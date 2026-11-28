@@ -21,6 +21,7 @@ import { SevereServiceError } from "webdriverio";
 import { appEnvironment } from "./app-environment.js";
 import { attachPort, hasExited, launchWithDevTools, respondsBefore } from "./attach.js";
 import { failureOutputFolder, screenshotPath } from "./failure-output.js";
+import { installFsmonitor } from "./fsmonitor.js";
 import { bringIntoViewBeforePointerActions } from "./into-view.js";
 import { commitStaged, runGit, sandboxGitconfig } from "./sandbox-git.js";
 
@@ -66,43 +67,6 @@ function createRemote(sandbox, gitconfig) {
   commitStaged(work, gitconfig, "First commit");
   git(work, "push", "--quiet", remote, "main");
   return remote;
-}
-
-/**
- * The file system monitor git runs in `git status`, which lets the smoke test step into a read of
- * the changes, the first thing a read of a diff does.
- *
- * Every read holds while `hold-reads` exists in `sandbox`, and adds a line to `held-reads` when it
- * starts to. The hold ends by itself, so a case that fails before it removes the marker leaves no
- * process behind.
- *
- * The next read after `ask-for-prompt` appears in `sandbox` raises a prompt, and leaves the answer
- * in `prompt-answer`. It asks through gikli's askpass, so the test needs no server that wants
- * credentials.
- */
-function installFsmonitor(sandbox, repository, gitconfig) {
-  const monitor = path.join(sandbox, "fsmonitor");
-  const folder = sandbox.replaceAll("\\", "/");
-  fs.writeFileSync(
-    monitor,
-    `#!/bin/sh
-if [ -e '${folder}/hold-reads' ]; then
-  echo held >> '${folder}/held-reads'
-  waited=0
-  while [ -e '${folder}/hold-reads' ] && [ "$waited" -lt 600 ]; do
-    sleep 0.1
-    waited=$((waited + 1))
-  done
-fi
-if [ -e '${folder}/ask-for-prompt' ]; then
-  rm '${folder}/ask-for-prompt'
-  "$GIT_ASKPASS" 'Username for smoke: ' > '${folder}/prompt-answer'
-fi
-exit 1
-`,
-    { mode: 0o755 },
-  );
-  runGit(repository, gitconfig, "config", "core.fsmonitor", monitor.replaceAll("\\", "/"));
 }
 
 /**
