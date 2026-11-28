@@ -1,4 +1,4 @@
-// The file system monitor git runs in the smoke test's repository, which lets the smoke test step
+// The file system monitor git runs in the smoke test's Repository, which lets the smoke test step
 // into the app's reads.
 
 import fs from "node:fs";
@@ -7,9 +7,9 @@ import path from "node:path";
 import { runGit } from "./sandbox-git.js";
 
 /**
- * Makes `monitor` in `sandbox` the file system monitor of `repository`. git runs it in every
- * command that reads the index, such as `git status` in a read of the changes, the first thing a
- * read of a diff does, or `git ls-files` in a read of the status area.
+ * Writes the script `fsmonitor` in `sandbox` and makes it the file system monitor of `repository`.
+ * git runs it in every command that reads the index, such as `git status` in a read of the
+ * changes, the first thing a read of a diff does, or `git ls-files` in a read of the status area.
  *
  * Every read holds while `hold-reads` exists in `sandbox`, and adds a line to `held-reads` when it
  * starts to. The hold ends by itself, so a case that fails before it removes the marker leaves no
@@ -18,7 +18,7 @@ import { runGit } from "./sandbox-git.js";
  * The next read after `ask-for-prompt` appears in `sandbox` raises a prompt, and leaves the answer
  * in `prompt-answer`. It asks through gikli's askpass, so the test needs no server that wants
  * credentials. Reads that run at the same time, as one of the changes and one of the status area
- * after the watcher saw a file change, raise one prompt between them (#238): a read takes the
+ * after the watcher saw a file change, raise one prompt between them (issue #238): a read takes the
  * marker only while it holds `taking-prompt`, a folder only one of them can create, and only the
  * read that took it asks. Neither checking the marker before removing it nor renaming it is enough:
  * with the sh of Git for Windows, several reads that rename the marker at the same time all succeed.

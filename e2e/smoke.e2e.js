@@ -274,7 +274,7 @@ describe("gikli", () => {
 
     // Not `prompt` hidden: WebdriverIO finds a stale element again by its selector, so it would wait
     // on any other prompt. The one answered is the only one, and none passes on to the cases after.
-    await browser.waitUntil(async () => (await $$('[data-testid="prompt"]').length) === 0, {
+    await browser.waitUntil(async () => (await $$('[data-testid="prompt"]')).length === 0, {
       timeout: 30000,
       timeoutMsg: "the answered prompt did not close, or another prompt came",
     });
