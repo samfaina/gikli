@@ -11,7 +11,7 @@ fail() {
 }
 
 # The names of ci.yml's jobs, one per line, as the workflow hands them over.
-jobs() {
+job_names() {
   printf '%s\n' "Windows" "Windows (minimum git)" "macOS" "Linux (latest git)" "Linux (minimum git)"
 }
 
@@ -24,7 +24,7 @@ check() {
     shift
   done
   shift
-  output=$(jobs | "$script" "${args[@]}" 2>&1)
+  output=$(job_names | "$script" "${args[@]}" 2>&1)
   status=$?
   expected=$(printf '%s\n' "$@")
   test "$status" -eq 0 || fail "exit status $status, printed $output"
@@ -37,7 +37,7 @@ check_fails() {
   local message=$1 output errors status
   shift
   errors=$(mktemp)
-  output=$(jobs | "$script" "$@" 2> "$errors")
+  output=$(job_names | "$script" "$@" 2> "$errors")
   status=$?
   test "$status" -ne 0 || fail "exit status 0"
   test -z "$output" || fail "printed [$output], not nothing"

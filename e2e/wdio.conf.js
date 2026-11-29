@@ -352,7 +352,7 @@ export const config = {
   },
 
   // An error thrown here fails the run; what the hook returns does not.
-  onComplete: async (exitCode, config, capabilities, results) => {
+  onComplete: async (_exitCode, _config, _capabilities, results) => {
     await stopAttached();
     fs.rmSync(process.env.GIKLI_E2E_SANDBOX, { recursive: true, force: true });
     if (filter !== undefined && ranNoCase(results)) {

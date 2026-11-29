@@ -59,6 +59,8 @@ gh workflow run ci.yml --ref <branch> -f smoke-runs=10 -f smoke-jobs="Windows" -
 GIKLI_E2E_FILTER='<filter>' npm run test:e2e
 ```
 
+In PowerShell: `$env:GIKLI_E2E_FILTER = '<filter>'; npm run test:e2e`, then `Remove-Item Env:GIKLI_E2E_FILTER`.
+
 The filter for #240's amend case, "amends the last commit from the panel, starting from its message":
 
 ```text
