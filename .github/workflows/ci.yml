@@ -8,10 +8,14 @@
 # A push to main whose files all count as docs (the paths-ignore below) runs none of it, as a
 # docs-only pull request skips the PR gate: no build or test reads those files.
 #
-# Run by hand (workflow_dispatch), on any branch, it runs the same jobs and measures how often the
-# smoke test fails on Linux and on Windows (issues #152 and #155): each Linux and Windows job runs
-# the smoke test the number of times asked for, in a row, and says how many of those runs failed.
-# macOS, which skips the smoke test, runs as on a push.
+# Run by hand (workflow_dispatch), on any branch, with one smoke run, it runs the same jobs as on a
+# push. With more than one it is a measuring run, which checks a fix for a flaky smoke case (issues
+# #152, #155 and #248; docs/agents/issue-tracker.md says how many runs to ask for): it starts only
+# the Windows and Linux jobs that smoke-jobs chooses, which build the app and run the smoke test the
+# number of times asked for, in a row, and say how many of those runs failed. They run no core
+# tests, no typecheck and no helper tests: the pull request gate has run them. macOS, which skips
+# the smoke test, does not run. In any run by hand, smoke-filter can narrow the smoke test to the
+# cases a fix is checked with. The first job, "Choose the jobs", says which jobs the run starts.
 #
 # On the push of a v* tag it releases (ADR-0009): a first job checks that the tag is on main and
 # names the version the repository carries, the same jobs as on a push to main run, and only when
@@ -35,9 +39,32 @@ on:
   workflow_dispatch:
     inputs:
       smoke-runs:
-        description: How many times in a row each Linux and Windows job runs the smoke test (about 3 minutes a run)
+        description: >-
+          How many times in a row each Linux and Windows job runs the smoke test (about 3 minutes a
+          run of every case). More than one makes a measuring run: only the jobs of smoke-jobs run,
+          and they run only the smoke test
         type: number
-        default: 20
+        default: 10
+      smoke-filter:
+        description: >-
+          Only the smoke test's cases whose full title this regular expression matches (Mocha's
+          grep), with every case they build on; empty runs every case
+        type: string
+        default: ""
+      # The job names of the matrices in the "Choose the jobs" job below: keep the two in step, and
+      # with .github/scripts/ci-jobs.sh and docs/agents/issue-tracker.md.
+      smoke-jobs:
+        description: The jobs a measuring run starts; a run of one smoke run starts every job
+        type: choice
+        default: all
+        options:
+          - all
+          - Windows jobs
+          - Linux jobs
+          - Windows
+          - Windows (minimum git)
+          - Linux (latest git)
+          - Linux (minimum git)
 
 concurrency:
   # A run by hand is a measurement: neither a push nor another run by hand cancels it. A tag is a
@@ -52,6 +79,61 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Holds the matrix of every job that builds gikli and runs its suite, and says which of them this
+  # run starts (.github/scripts/ci-jobs.sh): all of them, but in a measuring run only those of
+  # smoke-jobs. A matrix left with no job is [], and the job that would run it is skipped.
+  choose-jobs:
+    name: Choose the jobs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      windows-and-macos: ${{ steps.choose.outputs.windows-and-macos }}
+      linux: ${{ steps.choose.outputs.linux }}
+      measuring: ${{ steps.choose.outputs.measuring }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Choose the jobs this run starts
+        id: choose
+        env:
+          RUNS: ${{ github.event_name == 'workflow_dispatch' && inputs.smoke-runs || 1 }}
+          JOBS: ${{ inputs.smoke-jobs }}
+          FILTER: ${{ inputs.smoke-filter }}
+          # The options of smoke-jobs name these jobs: keep the two in step. git is preinstalled
+          # (the runner's) or minimum (MINIMUM_GIT_VERSION, which Windows only installs); see
+          # windows-and-macos.yml.
+          WINDOWS_AND_MACOS: >-
+            [
+              {"name": "Windows", "os": "windows-latest", "git": "preinstalled"},
+              {"name": "Windows (minimum git)", "os": "windows-latest", "git": "minimum"},
+              {"name": "macOS", "os": "macos-latest", "git": "preinstalled"}
+            ]
+          # git is the latest stable git or the minimum one, both of which the CI image holds.
+          LINUX: >-
+            [
+              {"name": "Linux (latest git)", "git": "latest"},
+              {"name": "Linux (minimum git)", "git": "minimum"}
+            ]
+        run: |
+          started=$(jq -r '.[].name' <<< "$WINDOWS_AND_MACOS $LINUX" | .github/scripts/ci-jobs.sh "$RUNS" "$JOBS") || exit 1
+          # The entries of the matrix $1 that this run starts, as JSON on one line.
+          keep() { jq -c --arg started "$started" '[.[] | select(.name | IN($started | split("\n")[]))]' <<< "$1"; }
+          echo "windows-and-macos=$(keep "$WINDOWS_AND_MACOS")" >> "$GITHUB_OUTPUT"
+          echo "linux=$(keep "$LINUX")" >> "$GITHUB_OUTPUT"
+          echo "::group::The jobs this run starts"
+          echo "$started"
+          echo "::endgroup::"
+          if [ "$RUNS" -gt 1 ]; then
+            echo "measuring=true" >> "$GITHUB_OUTPUT"
+            cases="every case"
+            [ -z "$FILTER" ] || cases="the cases /$FILTER/ matches"
+            echo "**Measuring run:** $RUNS smoke runs of $cases, on $(paste -sd , <<< "$started" | sed 's/,/, /g')." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "measuring=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # On the push of a tag, fails before any other job starts when the tag cannot be a release: the
   # commit it names is not in main's history, or its version is not the one Cargo.toml,
   # package.json and package-lock.json carry. A run by hand on a tag is a measurement, and skips it.
@@ -83,26 +165,27 @@ jobs:
 
   windows-and-macos:
     name: Windows and macOS
-    # Skipped on a release tag that fails its check; runs on every other push and run by hand.
-    needs: release-tag
-    if: ${{ !cancelled() && (needs.release-tag.result == 'success' || needs.release-tag.result == 'skipped') }}
+    # Skipped on a release tag that fails its check, and on a measuring run that chose no Windows
+    # job; runs on every other push and run by hand.
+    needs: [choose-jobs, release-tag]
+    if: >-
+      ${{ !cancelled() && needs.choose-jobs.result == 'success' && needs.choose-jobs.outputs.windows-and-macos != '[]' &&
+      (needs.release-tag.result == 'success' || needs.release-tag.result == 'skipped') }}
     uses: ./.github/workflows/windows-and-macos.yml
     with:
-      matrix: >-
-        [
-          {"name": "Windows", "os": "windows-latest", "git": "preinstalled"},
-          {"name": "Windows (minimum git)", "os": "windows-latest", "git": "minimum"},
-          {"name": "macOS", "os": "macos-latest", "git": "preinstalled"}
-        ]
+      matrix: ${{ needs.choose-jobs.outputs.windows-and-macos }}
       # A run by hand hands its number over as text, which the input, a number, does not take.
       smoke-runs: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.smoke-runs || '1') }}
+      smoke-filter: ${{ inputs.smoke-filter }}
 
   # On main, makes sure the CI image of this push's definition exists before the Linux jobs run in
   # it: it does not on the push that changes the image's definition or MINIMUM_GIT_VERSION, nor on
-  # the first push that runs the Linux jobs in the image.
+  # the first push that runs the Linux jobs in the image. A measuring run that chose no Linux job
+  # needs no image.
   look-for-ci-image:
     name: Look for the CI image
-    if: github.ref == 'refs/heads/main'
+    needs: choose-jobs
+    if: github.ref == 'refs/heads/main' && needs.choose-jobs.outputs.linux != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -144,9 +227,11 @@ jobs:
     # The image jobs above never stop these jobs: when the build fails, or is skipped on a branch
     # other than main or on a tag, they run in the previous :latest. A tag is on main, and is pushed
     # once main's run, which made sure of the image, has finished (ADR-0009). A release tag that
-    # fails its check stops them.
-    needs: [release-tag, look-for-ci-image, build-ci-image]
-    if: ${{ !cancelled() && (needs.release-tag.result == 'success' || needs.release-tag.result == 'skipped') }}
+    # fails its check stops them, and so does a measuring run that chose no Linux job.
+    needs: [choose-jobs, release-tag, look-for-ci-image, build-ci-image]
+    if: >-
+      ${{ !cancelled() && needs.choose-jobs.result == 'success' && needs.choose-jobs.outputs.linux != '[]' &&
+      (needs.release-tag.result == 'success' || needs.release-tag.result == 'skipped') }}
     runs-on: ubuntu-24.04
     # Pulls the CI image, which GHCR may hold as a private package.
     permissions:
@@ -175,11 +260,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Linux (latest git)
-            git: latest
-          - name: Linux (minimum git)
-            git: minimum
+        include: ${{ fromJSON(needs.choose-jobs.outputs.linux) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -226,25 +307,31 @@ jobs:
         run: npx tauri build --debug --no-bundle
 
       # --no-fail-fast: a test binary that fails would otherwise keep the ones after it from
-      # running, and hide what else fails.
+      # running, and hide what else fails. A measuring run skips these three steps: it runs only
+      # the smoke test.
       - name: Core tests
+        if: needs.choose-jobs.outputs.measuring != 'true'
         run: cargo test --workspace --no-fail-fast
 
       - name: Typecheck the UI
+        if: needs.choose-jobs.outputs.measuring != 'true'
         run: npm run typecheck
 
       - name: Test the smoke test's helpers
+        if: needs.choose-jobs.outputs.measuring != 'true'
         run: npm run test:e2e-helpers
 
       # Each run writes its WebDriver logs, and a screenshot of each case that failed, to a folder
       # of its own (see e2e/failure-output.js), which the step after the smoke test keeps. The
       # folder is in the workspace: in a container, the runner context names the runner's own
-      # folders, not the container's.
+      # folders, not the container's. With smoke-filter, each run takes only the cases it matches
+      # (see e2e/smoke-filter.js).
       - name: Smoke test (Linux)
         id: smoke-linux
         env:
           RUNS: ${{ github.event_name == 'workflow_dispatch' && inputs.smoke-runs || 1 }}
           JOB: ${{ matrix.name }}
+          GIKLI_E2E_FILTER: ${{ inputs.smoke-filter }}
         run: |
           [[ "$RUNS" =~ ^[1-9][0-9]*$ ]] || { echo "::error::smoke-runs is $RUNS, not a whole number of at least 1"; exit 1; }
           failed=()
