@@ -70,6 +70,16 @@ pub fn paths_in(change_set: &ChangeSet, name: &str) -> Vec<String> {
         .collect()
 }
 
+/// The paths of the files in Unversioned Files.
+pub fn unversioned_paths(change_set: &ChangeSet) -> Vec<String> {
+    change_set
+        .unversioned_files
+        .changes
+        .iter()
+        .map(|change| change.path.to_string_lossy().into_owned())
+        .collect()
+}
+
 /// The subjects of the log's `rows`, in order.
 pub fn log_subjects(rows: &[LogRow]) -> Vec<&str> {
     rows.iter().map(|row| row.subject.as_str()).collect()

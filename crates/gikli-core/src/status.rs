@@ -550,6 +550,7 @@ pub(crate) fn status_args(show_ignored: bool) -> Vec<&'static str> {
 }
 
 /// What git reports about the working tree of a Repository, in one read.
+#[derive(Clone)]
 pub(crate) struct Status {
     pub changes: Vec<Change>,
     /// The commit HEAD is on, or None when it is on no commit yet.

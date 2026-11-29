@@ -137,8 +137,9 @@ pub struct Gikli {
     /// Held while the Changelists of a Repository are read, changed and saved, so one change does
     /// not write over another.
     changelists: Mutex<()>,
-    /// The commits of a selection preparing the index of each Repository, which the Changelists
-    /// do not follow a read of the changes through.
+    /// The commits of a selection preparing the index of each Repository: a read of the changes
+    /// that overlaps one shows what the last read before it saw, and the Changelists do not follow
+    /// it.
     index_preparations: IndexPreparations,
     /// The Project each open window shows.
     windows: Mutex<ProjectWindows>,
@@ -2392,17 +2393,18 @@ impl Gikli {
                 folder: repository.root.clone(),
             })?;
         let store = ChangelistStore::in_git_dir(&git_dir);
-        let lists = {
+        let (lists, status) = {
             let _only_one_at_a_time = lock(&self.changelists);
+            // A commit preparing the index meanwhile can have shown a file left out of it as one
+            // git does not track: the read shows what the last read before it saw, and the
+            // Changelists keep what they had until a read after it.
+            let settled =
+                self.index_preparations
+                    .settled(&repository.root, preparations_before, status);
             let found = store.load()?;
             let mut followed = found.clone();
-            // A commit preparing the index meanwhile can have shown a file left out of it as one
-            // git does not track: the Changelists keep what they had until a read after it.
-            if self
-                .index_preparations
-                .untouched_since(&repository.root, preparations_before)
-            {
-                followed.follow(&status, &runner, &repository.root);
+            if settled.read_now {
+                followed.follow(&settled.status, &runner, &repository.root);
             }
             let mut chosen = followed.clone();
             choice(&mut chosen)?;
@@ -2412,7 +2414,7 @@ impl Gikli {
                     saved.map_err(|error| store.not_saved(&error))?;
                 }
             }
-            chosen
+            (chosen, settled.status)
         };
         let staging = settings.staging_mode.then(|| {
             StagingArea::new(

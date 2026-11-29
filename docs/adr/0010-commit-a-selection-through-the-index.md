@@ -5,7 +5,7 @@ In Changelist mode gikli commits the selected changes by preparing the index and
 ## Consequences
 
 - A commit holds exactly the selected changes, during an Operation in progress too. A change the operation brought that the user leaves out stays a local change, and a merge commit then keeps the version of HEAD at that path. During a merge gikli asks for confirmation before leaving any change out; during a cherry-pick it does not, as the JetBrains IDEs do.
-- While the index is prepared, a new file that is staged and left out of the commit is out of the index, so git does not track it for that moment. A read of the changes then, as the watcher makes, would take it out of its Changelist, and the read after the commit would put it in the Active changelist, where the commit panel ticks it. The Changelists therefore do not follow a read that overlapped the preparation of the index; the first read after it does.
+- While the index is prepared, a new file that is staged and left out of the commit is out of the index, so git does not track it for that moment. A read of the changes then, as the changes watcher makes, would show it in Unversioned Files and take it out of its Changelist, and the read after the commit would put it in the Active changelist, where the commit panel ticks it. A read that overlaps the preparation of the index therefore shows what the last read before it saw, and the Changelists do not follow it; the first read after the commit does.
 - A commit from the commit panel is refused while any Conflict is left in the Repository, as `git commit` with no paths refuses unmerged entries. Before this decision, a revert stopped on a Conflict let the user commit other files with `--only`.
 
 ## Considered Options

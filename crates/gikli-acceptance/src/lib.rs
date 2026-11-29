@@ -23,7 +23,7 @@ mod http_remote;
 
 pub use driving::{
     changelist, conflicts_left, log_subjects, opened, opened_project, path_bufs, paths, paths_in,
-    push_target, read_changes, the_notification, upstream,
+    push_target, read_changes, the_notification, unversioned_paths, upstream,
 };
 pub use http_remote::HttpRemote;
 
