@@ -48,6 +48,24 @@ fn explained_signing_output<T: std::fmt::Debug>(result: Result<T, Failure>) -> S
     output
 }
 
+/// Checks `output`, what a run in which the OpenPGP program `NO_SECRET_KEY` failed shows: the
+/// program's words on a git that `shows_what_the_program_wrote`, git's own lines on one that does
+/// not, and never the program's status lines.
+fn assert_shows_what_the_openpgp_program_wrote(output: &str, shows_what_the_program_wrote: bool) {
+    if shows_what_the_program_wrote {
+        assert!(
+            output.contains("gpg: signing failed: No secret key"),
+            "{output}"
+        );
+    } else {
+        assert!(!output.trim().is_empty(), "git's own lines are shown");
+    }
+    assert!(!output.contains("[GNUPG:]"), "{output}");
+}
+
+/// git before 2.40 discards what the signing program wrote, so there the failure is explained with
+/// git's own lines. git for Windows before 2.47 gives the program `-bsau` without `--status-fd=2`,
+/// and its run is a signing failure all the same.
 #[test]
 fn a_commit_the_openpgp_program_cannot_sign_shows_what_the_program_wrote() {
     let sandbox = Sandbox::new();
@@ -59,11 +77,10 @@ fn a_commit_the_openpgp_program_cannot_sign_shows_what_the_program_wrote() {
     let result = gikli.commit_files(&root, &paths(&["a.txt"]), "Change a");
 
     let output = explained_signing_output(result);
-    assert!(
-        output.contains("gpg: signing failed: No secret key"),
-        "{output}"
+    assert_shows_what_the_openpgp_program_wrote(
+        &output,
+        sandbox.git_shows_what_the_signing_program_wrote(),
     );
-    assert!(!output.contains("[GNUPG:]"), "{output}");
     assert_eq!(repository.commit_count(), "1\n");
     assert_eq!(repository.status_by_git(), vec![" M a.txt"]);
 }
@@ -84,7 +101,8 @@ fn a_commit_signed_with_an_ssh_key_that_cannot_be_loaded_shows_what_ssh_keygen_w
 }
 
 /// The git inside WSL forwards only some of its trace, and the start of the signing program has to
-/// be part of it.
+/// be part of it. git inside WSL before 2.40 discards what the signing program wrote, as any git
+/// before 2.40 does.
 #[test]
 fn a_commit_inside_wsl_the_openpgp_program_cannot_sign_shows_what_the_program_wrote() {
     let Some(repository) = WslRepository::create() else {
@@ -112,9 +130,9 @@ fn a_commit_inside_wsl_the_openpgp_program_cannot_sign_shows_what_the_program_wr
     let result = gikli.commit_files(&project.repositories[0], &paths(&["a.txt"]), "Add a");
 
     let output = explained_signing_output(result);
-    assert!(
-        output.contains("gpg: signing failed: No secret key"),
-        "{output}"
+    assert_shows_what_the_openpgp_program_wrote(
+        &output,
+        repository.git_shows_what_the_signing_program_wrote(),
     );
 }
 
