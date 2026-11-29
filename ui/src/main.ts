@@ -91,6 +91,7 @@ import { createDiffView } from "./diff-view";
 import { element, hasShortcutKey } from "./dom";
 import { createChangeSelection } from "./change-selection";
 import { createCommitPanel } from "./commit-panel";
+import { trace } from "./trace";
 import { createFileHistoryView } from "./file-history";
 import { createStashDialog, STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
 import { createStashesView } from "./stashes-view";
@@ -753,6 +754,7 @@ function handleCoreEvent(event: CoreEvent): void {
       statusArea.refresh();
       break;
     case "filesChanged":
+      trace("filesChanged"); // TEMPORARY (#244)
       shownRepositories.get(event.payload.repository.root)?.refresh();
       statusArea.refresh(event.payload.repository.root);
       stashesView.refreshIfShown(event.payload.repository);
@@ -1154,6 +1156,7 @@ function repositoryView(repository: Repository): HTMLElement {
   let readAgain = false;
   const refreshChanges = async (): Promise<void> => {
     if (reading) {
+      trace("read asked during a read"); // TEMPORARY (#244)
       readAgain = true;
       return;
     }
@@ -1163,8 +1166,10 @@ function repositoryView(repository: Repository): HTMLElement {
       do {
         readAgain = false;
         try {
+          trace("read start"); // TEMPORARY (#244)
           const changeSet = await readChanges(repository);
           const found = JSON.stringify(changeSet);
+          trace(`read end, ${found !== drawnChanges ? "drawn" : "same"}`); // TEMPORARY (#244)
           if (found !== drawnChanges) {
             // The row the user was on stays theirs when the rows are drawn again.
             const focused = changes.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.path : undefined;
