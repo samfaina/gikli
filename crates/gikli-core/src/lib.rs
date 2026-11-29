@@ -21,6 +21,7 @@ mod file_history;
 mod git;
 mod host;
 mod in_progress;
+mod index_preparations;
 mod left_waiting;
 mod listed_commit;
 mod log;
@@ -113,6 +114,7 @@ pub use window::ProjectWindow;
 use changelists::{ChangelistStore, Changelists};
 use events::EventBus;
 use git::{GitProgram, GitRunner, Invocation};
+use index_preparations::IndexPreparations;
 use notifications::{Deletion, Notifications, Rewritten};
 use operation_log::OperationLog;
 use operations::LongOperations;
@@ -135,6 +137,9 @@ pub struct Gikli {
     /// Held while the Changelists of a Repository are read, changed and saved, so one change does
     /// not write over another.
     changelists: Mutex<()>,
+    /// The commits of a selection preparing the index of each Repository, which the Changelists
+    /// do not follow a read of the changes through.
+    index_preparations: IndexPreparations,
     /// The Project each open window shows.
     windows: Mutex<ProjectWindows>,
     /// The result of looking for git, once gikli has looked.
@@ -905,6 +910,7 @@ impl Gikli {
             projects: Mutex::new(ProjectRegistry::load(&projects_file)),
             projects_file,
             changelists: Mutex::default(),
+            index_preparations: IndexPreparations::default(),
             windows: Mutex::default(),
             git: Mutex::default(),
             wsl_git: Mutex::default(),
@@ -2169,6 +2175,8 @@ impl Gikli {
             commit::CommitKind::Amend => Some(self.back_up_head(runner, repository)?),
             commit::CommitKind::New => None,
         };
+        let _preparing =
+            (scope == commit::CommitScope::Selection).then(|| self.index_preparations.begin(root));
         let failed = self
             .operations
             .run(operation, runner.runs_natively(), |run| {
@@ -2375,6 +2383,7 @@ impl Gikli {
     ) -> Result<ChangeSet, Failure> {
         let runner = self.runner(&repository.root)?;
         let settings = self.settings();
+        let preparations_before = self.index_preparations.now(&repository.root);
         let status = read_status(&runner, repository, settings.show_ignored_files)?;
         let git_dir = runner
             .git_dir(&repository.root)
@@ -2387,7 +2396,14 @@ impl Gikli {
             let _only_one_at_a_time = lock(&self.changelists);
             let found = store.load()?;
             let mut followed = found.clone();
-            followed.follow(&status, &runner, &repository.root);
+            // A commit preparing the index meanwhile can have shown a file left out of it as one
+            // git does not track: the Changelists keep what they had until a read after it.
+            if self
+                .index_preparations
+                .untouched_since(&repository.root, preparations_before)
+            {
+                followed.follow(&status, &runner, &repository.root);
+            }
             let mut chosen = followed.clone();
             choice(&mut chosen)?;
             if chosen != found {
