@@ -180,15 +180,17 @@ impl Sandbox {
         self.git_is_at_least(2, 46)
     }
 
+    /// Whether the git under test shows what the signing program wrote when it failed, as
+    /// [`GIT_SHOWING_THE_SIGNING_OUTPUT`] tells.
+    pub fn git_shows_what_the_signing_program_wrote(&self) -> bool {
+        let (major, minor) = GIT_SHOWING_THE_SIGNING_OUTPUT;
+        self.git_is_at_least(major, minor)
+    }
+
     /// Whether the git under test is version `major.minor` or later, as `git --version` reports.
     pub fn git_is_at_least(&self, major: u32, minor: u32) -> bool {
         let version = git_output(&self.root, &self.git_environment(), ["--version"]);
-        let version = String::from_utf8_lossy(&version.stdout).into_owned();
-        let mut numbers = version
-            .trim_start_matches("git version ")
-            .split('.')
-            .map_while(|number| number.trim().parse::<u32>().ok());
-        (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0)) >= (major, minor)
+        version_is_at_least(&String::from_utf8_lossy(&version.stdout), major, minor)
     }
 
     /// Makes every transfer of objects out of the sandbox's remotes hold until it is let through:
@@ -1100,6 +1102,21 @@ pub fn real_wsl() -> Option<PathBuf> {
     has_git.then_some(wsl)
 }
 
+/// The git from which every git shows what the OpenPGP signing program wrote when it failed. An
+/// older git reads it to look for the line that says the program signed, and then discards it, so
+/// its run holds only git's own lines. git for Windows before 2.47 does not read it at all and lets
+/// it through, which no test counts on.
+const GIT_SHOWING_THE_SIGNING_OUTPUT: (u32, u32) = (2, 40);
+
+/// Whether `version`, what `git --version` writes, names version `major.minor` or later.
+fn version_is_at_least(version: &str, major: u32, minor: u32) -> bool {
+    let mut numbers = version
+        .trim_start_matches("git version ")
+        .split('.')
+        .map_while(|number| number.trim().parse::<u32>().ok());
+    (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0)) >= (major, minor)
+}
+
 /// A throwaway repository inside the default WSL distribution, created with the git there, and
 /// removed when dropped.
 pub struct WslRepository {
@@ -1172,6 +1189,13 @@ impl WslRepository {
         let mut command = vec!["git"];
         command.extend(args);
         wsl_output(&self.wsl, Some(&self.linux_root), &command)
+    }
+
+    /// Whether the git inside WSL shows what the signing program wrote when it failed, as
+    /// [`GIT_SHOWING_THE_SIGNING_OUTPUT`] tells.
+    pub fn git_shows_what_the_signing_program_wrote(&self) -> bool {
+        let (major, minor) = GIT_SHOWING_THE_SIGNING_OUTPUT;
+        version_is_at_least(&self.git(&["--version"]), major, minor)
     }
 
     /// Writes a file in the working tree, through the `\\wsl$` share.

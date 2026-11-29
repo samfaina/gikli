@@ -211,9 +211,16 @@ fn kind_of_child(event: &serde_json::Value) -> Option<ChildKind> {
     Some(ChildKind::Fetch((*remote).to_owned()))
 }
 
-/// What git gives the program that signs in the OpenPGP and X.509 formats after its name, before
-/// the key: `gpg.program` or `gpg.x509.program`, `gpg` and `gpgsm` unless the user names another.
-const OPENPGP_SIGNING_ARGUMENTS: [&str; 2] = ["--status-fd=2", "-bsau"];
+/// What git gives the program that signs in the OpenPGP and X.509 formats right before the key:
+/// `gpg.program` or `gpg.x509.program`, `gpg` and `gpgsm` unless the user names another. It comes
+/// after the program's name and [`OPENPGP_STATUS_ARGUMENT`], or right after the name where git
+/// gives no status argument.
+const OPENPGP_SIGNING_ARGUMENT: &str = "-bsau";
+
+/// What git gives the program that signs in the OpenPGP and X.509 formats right after its name, to
+/// read its status lines from the error output. git for Windows before 2.47 gives none, and reads
+/// only the signature.
+const OPENPGP_STATUS_ARGUMENT: &str = "--status-fd=2";
 
 /// What git gives the program that signs in the SSH format after its name, before the key and the
 /// file to sign: `gpg.ssh.program`, `ssh-keygen` unless the user names another.
@@ -226,7 +233,10 @@ fn signs(argv: &[&str]) -> bool {
     let Some((_, arguments)) = argv.split_first() else {
         return false;
     };
-    arguments.starts_with(&OPENPGP_SIGNING_ARGUMENTS)
+    let openpgp_arguments = arguments
+        .strip_prefix(&[OPENPGP_STATUS_ARGUMENT])
+        .unwrap_or(arguments);
+    openpgp_arguments.first() == Some(&OPENPGP_SIGNING_ARGUMENT)
         || arguments.starts_with(&SSH_SIGNING_ARGUMENTS)
 }
 
@@ -309,7 +319,8 @@ const CHUNK_SIZE: usize = 16 * 1024;
 /// fetches into a submodule goes as `submodule`, and a program that signs, known by the arguments
 /// [`signs`] looks for, goes as `signing`. A pattern cannot tell where the program's name ends, so
 /// it finds those arguments anywhere after the name, which only the program that signs gets from
-/// git. It runs git without a trace when it cannot make the FIFO.
+/// git: [`OPENPGP_SIGNING_ARGUMENT`] alone stands for the OpenPGP ones, with or without
+/// [`OPENPGP_STATUS_ARGUMENT`] before it. It runs git without a trace when it cannot make the FIFO.
 ///
 /// The folder goes as soon as git has connected, which it does before it starts anything, so a git
 /// a hook starts can neither connect nor create a file there. It moves first, as removing it leaves
@@ -342,7 +353,7 @@ dir=$(mktemp -d 2>/dev/null) && mkfifo "$dir/trace" 2>/dev/null && exec 3<>"$dir
         event=${line%%,\"argv\":*}
         remote=${line##*,\"}
         printf '%s%s,"fetched":"%s}\n' "$marker" "$event" "${remote%]\}}" >&2 ;;
-      '{"event":"child_start"'*'"argv":["'*'","--status-fd=2","-bsau",'*|\
+      '{"event":"child_start"'*'"argv":["'*'","-bsau",'*|\
       '{"event":"child_start"'*'"argv":["'*'","-Y","sign","-n","git","-f",'*)
         event=${line%%,\"argv\":*}
         printf '%s%s,"signing":true}\n' "$marker" "$event" >&2 ;;
