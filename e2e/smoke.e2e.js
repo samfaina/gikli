@@ -24,9 +24,9 @@ async function idleRefresh() {
  * read is drawn. Until then the view can show what a read saw halfway through the case's git
  * commands, as the watcher starts one on the first change it sees (issue #244): a file the case
  * committed shown as an Unversioned File, unticked in the commit panel, before it is in a commit.
- * A read that starts after the click sees what the case left, and so does one the watcher started
- * just before it, which makes the button drop the click: either way, once no read is under way,
- * the last one drawn started after the case's git commands.
+ * The read the click starts sees what the case left. If the watcher started one just before the
+ * click, the button drops the click, but that read started after the case's git commands too.
+ * Either way, once no read is under way, the last one drawn started after them.
  */
 async function readChangesAgain() {
   await (await idleRefresh()).click();
