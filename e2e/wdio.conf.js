@@ -24,6 +24,7 @@ import { failureOutputFolder, screenshotPath } from "./failure-output.js";
 import { installFsmonitor } from "./fsmonitor.js";
 import { bringIntoViewBeforePointerActions } from "./into-view.js";
 import { commitStaged, runGit, sandboxGitconfig } from "./sandbox-git.js";
+import { ranNoCase, smokeFilter } from "./smoke-filter.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const exe = process.platform === "win32" ? ".exe" : "";
@@ -210,6 +211,11 @@ let attached = { app: undefined, driver: undefined };
 // its answer, to that folder instead of the terminal, and a screenshot of each case that fails.
 const outputFolder = failureOutputFolder(process.env);
 
+// With GIKLI_E2E_FILTER set, as a run by hand of the CI workflow can ask (issue #248), the run takes
+// only the cases whose full title the regular expression matches: "gikli", then each describe's
+// title, then the case's. The cases of a describe can build on the ones before them.
+const filter = smokeFilter(process.env);
+
 // How many times attach mode launches gikli, and how long each launch waits for WebView2's DevTools,
 // before the run fails (#155). On the GitHub-hosted runner the first launch of a job is the slow
 // one. Of 80 first launches timed, half answered within 2 s and the slowest after 18 s, in a burst
@@ -281,7 +287,7 @@ export const config = {
   ...(outputFolder === undefined ? {} : { outputDir: outputFolder }),
   framework: "mocha",
   reporters: ["spec"],
-  mochaOpts: { ui: "bdd", timeout: 60000 },
+  mochaOpts: { ui: "bdd", timeout: 60000, ...(filter === undefined ? {} : { grep: filter }) },
 
   // In attach mode the app and msedgedriver run here, in the launcher, because only an error
   // thrown from onPrepare stops the run: one from beforeSession is logged and the session is
@@ -345,8 +351,12 @@ export const config = {
     tauriDriver?.kill();
   },
 
-  onComplete: async () => {
+  // An error thrown here fails the run; what the hook returns does not.
+  onComplete: async (exitCode, config, capabilities, results) => {
     await stopAttached();
     fs.rmSync(process.env.GIKLI_E2E_SANDBOX, { recursive: true, force: true });
+    if (filter !== undefined && ranNoCase(results)) {
+      throw new Error(`The smoke test's filter, /${filter}/, matches no case: the run checked nothing.`);
+    }
   },
 };

@@ -1,7 +1,8 @@
 # Builds gikli and runs its suite on GitHub's Windows and macOS runners, one job for each entry of
 # the matrix it is given. Called by the PR gate (pr.yml), with Windows and the runner's
 # preinstalled git only, and by the CI workflow on main (ci.yml), with every Windows and macOS job,
-# so a pull request is checked exactly as main's Windows job checks it (ADR-0008).
+# so a pull request is checked exactly as main's Windows job checks it (ADR-0008). A measuring run
+# of ci.yml by hand gives it only the Windows jobs it chose.
 #
 # The Linux jobs run the same checks in the CI image; see ci.yml. Keep the two in step.
 name: Windows and macOS
@@ -18,9 +19,16 @@ on:
       smoke-runs:
         description: >-
           How many times in a row each Windows job runs the smoke test. More than one is a
-          measurement, asked for by a run of ci.yml by hand.
+          measuring run, asked for by a run of ci.yml by hand: the jobs build the app and run only
+          the smoke test, with no core tests, typecheck or helper tests.
         type: number
         default: 1
+      smoke-filter:
+        description: >-
+          Only the smoke test's cases whose full title this regular expression matches (Mocha's
+          grep; see e2e/smoke-filter.js). Empty, every case.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -93,14 +101,18 @@ jobs:
         run: npx tauri build --debug --no-bundle
 
       # --no-fail-fast: a test binary that fails would otherwise keep the ones after it from
-      # running, and hide what else fails.
+      # running, and hide what else fails. A measuring run skips these three steps: it runs only
+      # the smoke test.
       - name: Core tests
+        if: inputs.smoke-runs == 1
         run: cargo test --workspace --no-fail-fast
 
       - name: Typecheck the UI
+        if: inputs.smoke-runs == 1
         run: npm run typecheck
 
       - name: Test the smoke test's helpers
+        if: inputs.smoke-runs == 1
         run: npm run test:e2e-helpers
 
       # On this runner WebView2 ignores the WEBVIEW2_* variables, so tauri-driver cannot start a
@@ -121,7 +133,8 @@ jobs:
       # Not in bash: Git for Windows' bash puts its own git first on the PATH, so the minimum git
       # job would test the app against the runner's preinstalled git without saying so. Each run
       # writes its WebDriver logs, and a screenshot of each case that failed, to a folder of its own
-      # (see e2e/failure-output.js), which the step after the smoke test keeps.
+      # (see e2e/failure-output.js), which the step after the smoke test keeps. With smoke-filter,
+      # each run takes only the cases it matches.
       #
       # Each run starts from free ports: what the run before left behind would answer the next
       # run's wait for DevTools in place of the gikli it launches. That is gikli, msedgedriver, and
@@ -133,6 +146,7 @@ jobs:
         env:
           RUNS: ${{ inputs.smoke-runs }}
           JOB: ${{ matrix.name }}
+          GIKLI_E2E_FILTER: ${{ inputs.smoke-filter }}
         run: |
           if ($env:RUNS -notmatch '^[1-9][0-9]*$') {
             "::error::smoke-runs is $env:RUNS, not a whole number of at least 1"

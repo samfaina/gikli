@@ -34,6 +34,37 @@ Create a GitHub issue.
 
 Read it as in **Read an issue** above.
 
+## Flaky smoke cases
+
+A flaky smoke case is a case of the smoke test (`e2e/smoke.e2e.js`) that fails now and then on the same commit. When triage writes or reviews an issue about one, the issue asks for this evidence that a fix works:
+
+- **A test that reproduces the flake, when its cause is in the product.** The issue asks for a test below the smoke test that reproduces the flake every time: red before the fix, green after. #240's `a_read_during_a_commit_shows_a_staged_new_file_left_out_where_it_was` is one: it holds the commit in a `pre-commit` hook, so the race it fixed happens on every run. This test is the evidence.
+- **Then 10 smoke runs that confirm it.** The issue asks for a measuring run (below) of 10 smoke runs, only on the job or jobs where the flake was seen, filtered to the case. They confirm that the case still passes. They are not statistical proof: at one failure in 60 runs, as #240 failed before its fix, 60 green runs after a fix that changed nothing still happen about 36% of the time ((59/60)^60 ≈ 0.36).
+- **More runs only when no such test can be written.** Then the issue asks for as many as the flake's rate calls for, on the same jobs, and says why no test can reproduce it.
+
+### Asking for a measuring run
+
+A run of the CI workflow by hand with more than one smoke run is a measuring run. Its chosen jobs build the app and run only the smoke test, the number of times asked for, in a row. They run no core tests, no typecheck and no helper tests, and macOS does not run. Each job's summary says how many runs failed.
+
+```sh
+gh workflow run ci.yml --ref <branch> -f smoke-runs=10 -f smoke-jobs="Windows" -f smoke-filter="<filter>"
+```
+
+- `smoke-jobs`: `all` (every Windows and Linux job, the default), `Windows jobs`, `Linux jobs`, or one job's name: `Windows`, `Windows (minimum git)`, `Linux (latest git)` or `Linux (minimum git)`.
+- `smoke-filter`: a regular expression that Mocha's grep matches against each case's full title: `gikli`, the title of each `describe` the case is in, and the case's own title, joined by spaces. Empty, the default, runs every case. A filter that matches no case fails the run.
+
+**The filter has to take every case the case builds on.** The smoke test's cases share one app and one repository, and many need what the cases before them did. The cases of `with a Changelist the user created` build on one another: the amend case needs the commits made before it. That block also needs the first commit, which the `before` of `in the diff of tracked files` makes, and a `before` runs only when one case of its block does. So the filter takes the case, every case before it in its block, and one case of each earlier block whose setup it needs. Spell each case out far enough to name only it: `renames` alone also takes "renames a branch" at the end of the block. Try the filter on your machine first, where a run of a few cases takes about a minute:
+
+```sh
+GIKLI_E2E_FILTER='<filter>' npm run test:e2e
+```
+
+The filter for #240's amend case, "amends the last commit from the panel, starting from its message":
+
+```text
+in the diff of tracked files goes to the next difference with F7|with a Changelist the user created (creates a Changelist|renames a Changelist|moves a selected change|moves a change to another Changelist|keeps a comment|adds an Unversioned File|commits the Active changelist|keeps the message after a commit|amends the last commit)
+```
+
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
