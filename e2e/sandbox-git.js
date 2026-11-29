@@ -8,12 +8,14 @@ export function sandboxGitconfig(sandbox) {
   return path.join(sandbox, ".gitconfig");
 }
 
+/** The environment of a git isolated from the developer's git configuration, which is `gitconfig`. */
+export function sandboxGitEnvironment(gitconfig) {
+  return { ...process.env, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1" };
+}
+
 /** Runs git in `cwd`, isolated from the developer's git configuration, and returns what it wrote. */
 export function runGit(cwd, gitconfig, ...args) {
-  const git = spawnSync("git", args, {
-    cwd,
-    env: { ...process.env, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1" },
-  });
+  const git = spawnSync("git", args, { cwd, env: sandboxGitEnvironment(gitconfig) });
   if (git.status !== 0) {
     throw new Error(`git ${args.join(" ")} failed: ${git.stderr}`);
   }

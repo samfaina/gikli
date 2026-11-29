@@ -8,7 +8,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import { installFsmonitor } from "./fsmonitor.js";
-import { runGit, sandboxGitconfig } from "./sandbox-git.js";
+import { runGit, sandboxGitconfig, sandboxGitEnvironment } from "./sandbox-git.js";
 
 /**
  * A sandbox as the smoke test's, removed when the test ends: a repository with the monitor, and an
@@ -35,7 +35,7 @@ function gitStatus({ repository, gitconfig, askpass }) {
   const git = spawn("git", ["status", "--porcelain"], {
     cwd: repository,
     stdio: "ignore",
-    env: { ...process.env, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1", GIT_ASKPASS: askpass },
+    env: { ...sandboxGitEnvironment(gitconfig), GIT_ASKPASS: askpass },
   });
   return new Promise((resolve, reject) => {
     git.once("exit", resolve);
@@ -50,27 +50,27 @@ function questions({ asked }) {
 
 describe("installFsmonitor", () => {
   it("asks once for a marker, and leaves the answer in prompt-answer", async (t) => {
-    const box = sandbox(t);
-    fs.writeFileSync(path.join(box.folder, "ask-for-prompt"), "");
+    const fixture = sandbox(t);
+    fs.writeFileSync(path.join(fixture.folder, "ask-for-prompt"), "");
 
-    await gitStatus(box);
-    await gitStatus(box);
+    await gitStatus(fixture);
+    await gitStatus(fixture);
 
-    assert.deepEqual(questions(box), ["Username for smoke: "]);
-    assert.equal(fs.readFileSync(path.join(box.folder, "prompt-answer"), "utf8"), "ada\n");
-    assert.equal(fs.existsSync(path.join(box.folder, "ask-for-prompt")), false);
+    assert.deepEqual(questions(fixture), ["Username for smoke: "]);
+    assert.equal(fs.readFileSync(path.join(fixture.folder, "prompt-answer"), "utf8"), "ada\n");
+    assert.equal(fs.existsSync(path.join(fixture.folder, "ask-for-prompt")), false);
   });
 
   it("asks once for a marker that several git status see at the same time", async (t) => {
-    const box = sandbox(t);
+    const fixture = sandbox(t);
     // Without an atomic take, two of them ask in most rounds on Windows, where sh starts slowly.
     for (let round = 1; round <= 10; round += 1) {
-      fs.rmSync(box.asked, { force: true });
-      fs.writeFileSync(path.join(box.folder, "ask-for-prompt"), "");
+      fs.rmSync(fixture.asked, { force: true });
+      fs.writeFileSync(path.join(fixture.folder, "ask-for-prompt"), "");
 
-      await Promise.all([gitStatus(box), gitStatus(box), gitStatus(box)]);
+      await Promise.all([gitStatus(fixture), gitStatus(fixture), gitStatus(fixture)]);
 
-      assert.equal(questions(box).length, 1, `round ${round} asked ${questions(box).length} times`);
+      assert.equal(questions(fixture).length, 1, `round ${round} asked ${questions(fixture).length} times`);
     }
   });
 });
