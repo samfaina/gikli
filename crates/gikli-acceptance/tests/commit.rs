@@ -3,7 +3,10 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use gikli_acceptance::{Sandbox, TestRepository, as_git_writes_it, opened, paths};
+use gikli_acceptance::{
+    Sandbox, TestRepository, as_git_writes_it, changelist, opened, paths, paths_in, read_changes,
+    unversioned_paths, wait_until,
+};
 use gikli_core::{
     ChangeSet, ExplainedMessage, Failure, Gikli, LongOperation, MoveTarget, Repository,
 };
@@ -555,6 +558,70 @@ fn a_commit_is_a_long_operation_the_user_can_cancel_and_commits_nothing() {
     );
     assert_eq!(repository.commit_count(), "1\n");
     assert_eq!(repository.status_by_git(), vec!["?? new.txt"]);
+}
+
+/// While the commit prepares the index, a new file staged and left out is out of it, so git does
+/// not track it then, and the changes watcher can read the changes at that moment. That read shows
+/// the file where it was, and the file goes on belonging to its Changelist, so the commit panel
+/// does not tick it in the Active changelist for the next commit or amend.
+#[test]
+fn a_read_during_a_commit_shows_a_staged_new_file_left_out_where_it_was() {
+    let sandbox = Sandbox::new();
+    let repository = committed_repository(&sandbox);
+    let markers = sandbox.folder("markers");
+    let (holding, released) = (markers.join("holding"), markers.join("released"));
+    sandbox.hook(
+        "pre-commit",
+        &format!(
+            ": > '{}'\nwhile [ ! -e '{}' ]; do sleep 1; done\n",
+            as_git_writes_it(&holding),
+            as_git_writes_it(&released)
+        ),
+    );
+    repository.write("staged.txt", "staged\n");
+    repository.git(&["add", "--", "staged.txt"]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+    let created = gikli
+        .create_changelist(&root, "Feature", None)
+        .expect("create");
+    gikli
+        .set_active_changelist(&root, &changelist(&created, "Feature").id)
+        .expect("set active");
+    repository.write("new.txt", "new\n");
+    assert_eq!(
+        paths_in(&read_changes(&gikli, &repository), "Changes"),
+        vec!["staged.txt"]
+    );
+
+    let during = std::thread::scope(|scope| {
+        let commit = scope.spawn(|| gikli.commit_files(&root, &paths(&["new.txt"]), "Add new"));
+        wait_until("the hook to start", || holding.exists());
+        assert!(
+            repository
+                .status_by_git()
+                .contains(&"?? staged.txt".to_owned()),
+            "the file is out of the index while the hook runs"
+        );
+        let during = read_changes(&gikli, &repository);
+        std::fs::write(&released, "").expect("release the hook");
+        commit.join().expect("the commit ends").expect("commit");
+        during
+    });
+
+    assert_eq!(paths_in(&during, "Changes"), vec!["staged.txt"]);
+    assert_eq!(
+        unversioned_paths(&during),
+        vec!["new.txt"],
+        "the read shows the changes as they were before the commit"
+    );
+    assert_eq!(repository.last_commit_files(), vec!["A new.txt"]);
+    let after = read_changes(&gikli, &repository);
+    assert_eq!(paths_in(&after, "Changes"), vec!["staged.txt"]);
+    assert!(
+        paths_in(&after, "Feature").is_empty(),
+        "nothing went to the Active changelist"
+    );
 }
 
 /// git adds a path from the working tree, so committing the old path of the move would commit a

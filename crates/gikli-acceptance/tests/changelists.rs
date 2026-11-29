@@ -2,7 +2,7 @@
 //! changelist, and the Changelists follow what actually happens in git.
 
 use gikli_acceptance::{
-    Sandbox, TWO_CHANGELISTS, TestRepository, changelist, paths_in, read_changes,
+    Sandbox, TWO_CHANGELISTS, TestRepository, changelist, paths_in, read_changes, unversioned_paths,
 };
 use gikli_core::{ChangeSet, Failure, Gikli, MoveTarget};
 use std::fs;
@@ -77,16 +77,6 @@ fn create_feature(gikli: &Gikli, repository: &TestRepository) -> String {
 /// The identifier of the Changelist called `name`.
 fn id_of(change_set: &ChangeSet, name: &str) -> String {
     changelist(change_set, name).id.clone()
-}
-
-/// The paths of the files in Unversioned Files.
-fn unversioned_paths(change_set: &ChangeSet) -> Vec<String> {
-    change_set
-        .unversioned_files
-        .changes
-        .iter()
-        .map(|change| change.path.to_string_lossy().into_owned())
-        .collect()
 }
 
 fn committed_repository(sandbox: &Sandbox) -> TestRepository {
