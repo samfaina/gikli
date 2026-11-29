@@ -109,8 +109,14 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
   view.append(title, files, amendLabel, messageLabel, previousMessages, identity.view, warning.view, mergeCheck.view, result, submit, submitAndPush);
   // TEMPORARY (#244)
   for (const type of ["pointerdown", "pointerup", "click"]) {
-    view.addEventListener(type, (event) => trace(`${type} ${describeTarget(event.target)} trusted=${event.isTrusted}`), true);
+    view.addEventListener(
+      type,
+      (event) => trace(`${type} ${describeTarget(event.target)} trusted=${event.isTrusted} y=${(event as MouseEvent).clientY} ${where()}`),
+      true,
+    );
   }
+  const where = (): string => `scrollY=${window.scrollY} panelTop=${view.getBoundingClientRect().top} amendTop=${amend.getBoundingClientRect().top}`;
+  document.addEventListener("scroll", (event) => trace(`scroll ${describeTarget(event.target)} ${where()}`), true);
 
   let ticked = new Set<string>();
   /** The files of the Active changelist the last time, so that one the user unticked is told from one that just came in. */
@@ -554,6 +560,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
         `drawn ${lists.join(" ")} unversioned=${JSON.stringify(changeSet.unversionedFiles.changes.map((change) => change.path))} conflicts=${JSON.stringify(changeSet.conflicts.changes.map((change) => change.path))} ticked ${tickedBefore} -> ${JSON.stringify([...ticked])} amend=${amend.checked}`,
       );
       draw();
+      trace(`after draw ${where()}`); // TEMPORARY (#244)
       void followRevert();
     },
   };

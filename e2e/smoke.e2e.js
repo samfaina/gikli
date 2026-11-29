@@ -25,6 +25,20 @@ async function idleRefresh() {
 }
 
 /**
+ * Reads the changes again once a case has changed the Repository with git, and waits until that
+ * read is drawn. Until then the view can show what a read saw halfway through the case's git
+ * commands, as the watcher starts one on the first change it sees (issue #244): a file the case
+ * committed shown as an Unversioned File, unticked in the commit panel, before it is in a commit.
+ * A read that starts after the click sees what the case left, and so does one the watcher started
+ * just before it, which makes the button drop the click: either way, once no read is under way,
+ * the last one drawn started after the case's git commands.
+ */
+async function readChangesAgain() {
+  await (await idleRefresh()).click();
+  await idleRefresh();
+}
+
+/**
  * Waits for the log to be read, as after opening it or choosing a branch in its branches pane.
  * During a read the log says so above its body, which moves the branches pane down, and back up
  * when the read ends. WebKitWebDriver picks the point it clicks before it clicks, so a read that
@@ -1264,8 +1278,8 @@ describe("gikli", () => {
 
         // What the merge brought and the edit come into the Active changelist, and so are ticked.
         const tick = (path) => $(`[data-testid="commit-file"][data-path="${path}"] input`);
-        await (await idleRefresh()).click();
-        mark("refresh clicked");
+        await readChangesAgain();
+        mark("read again");
         for (const path of [file, unticked]) {
           await browser.waitUntil(async () => (await tick(path).isExisting()) && tick(path).isSelected(), {
             timeout: 30000,
@@ -1342,8 +1356,8 @@ describe("gikli", () => {
         mark("setup done");
 
         const tick = (path) => $(`[data-testid="commit-file"][data-path="${path}"] input`);
-        await (await idleRefresh()).click();
-        mark("refresh clicked");
+        await readChangesAgain();
+        mark("read again");
         await browser.waitUntil(async () => (await tick(file).isExisting()) && (await tick(unversioned).isExisting()), {
           timeout: 30000,
           timeoutMsg: "the panel did not show the merged file and the Unversioned File",
@@ -1421,8 +1435,8 @@ describe("gikli", () => {
         mark("setup done");
 
         const tick = $(`[data-testid="commit-file"][data-path="${file}"] input`);
-        await (await idleRefresh()).click();
-        mark("refresh clicked");
+        await readChangesAgain();
+        mark("read again");
         await tick.waitForExist({ timeout: 30000 });
         mark("tick exists");
         if (!(await tick.isSelected())) {
