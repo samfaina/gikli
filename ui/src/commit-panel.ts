@@ -24,7 +24,6 @@ import {
   type Repository,
 } from "./core";
 import { t } from "./strings";
-import { describeTarget, trace } from "./trace";
 
 /** What the panel needs from the view of the Repository around it. */
 export interface CommitPanelHost {
@@ -107,16 +106,6 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
   const warning = warningForm(() => void commitUnlessMergeLeavesOut());
   const mergeCheck = mergeCheckForm(host.describeChange, () => void commit());
   view.append(title, files, amendLabel, messageLabel, previousMessages, identity.view, warning.view, mergeCheck.view, result, submit, submitAndPush);
-  // TEMPORARY (#244)
-  for (const type of ["pointerdown", "pointerup", "click"]) {
-    view.addEventListener(
-      type,
-      (event) => trace(`${type} ${describeTarget(event.target)} trusted=${event.isTrusted} y=${(event as MouseEvent).clientY} ${where()}`),
-      true,
-    );
-  }
-  const where = (): string => `scrollY=${window.scrollY} panelTop=${view.getBoundingClientRect().top} amendTop=${amend.getBoundingClientRect().top}`;
-  document.addEventListener("scroll", (event) => trace(`scroll ${describeTarget(event.target)} ${where()}`), true);
 
   let ticked = new Set<string>();
   /** The files of the Active changelist the last time, so that one the user unticked is told from one that just came in. */
@@ -171,8 +160,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     }
   }
 
-  amend.addEventListener("change", (event) => {
-    trace(`amend change -> ${amend.checked} trusted=${event.isTrusted}`); // TEMPORARY (#244)
+  amend.addEventListener("change", () => {
     updateSubmit();
     void prefillMessage();
   });
@@ -196,7 +184,6 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     try {
       const text = await (amend.checked ? lastCommitMessage(host.repository) : prefilledCommitMessage(host.repository, paths));
       if (request === prefillRequests && !committing && message.value === prefilled) {
-        trace(`prefill ${JSON.stringify(text)} amend=${amend.checked}`); // TEMPORARY (#244)
         message.value = text ?? "";
         // Read back, as the box gives its line ends its own way.
         prefilled = message.value;
@@ -214,10 +201,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     box.type = "checkbox";
     box.dataset.tick = key;
     box.checked = checked;
-    box.addEventListener("change", (event) => {
-      trace(`tick change ${key} -> ${box.checked} trusted=${event.isTrusted} ticked before=${JSON.stringify([...ticked])}`); // TEMPORARY (#244)
-      toggled(box.checked);
-    });
+    box.addEventListener("change", () => toggled(box.checked));
     return box;
   };
 
@@ -334,7 +318,6 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
 
   /** Commits, unless the Repository is somewhere the user should hear about first. */
   async function commitUnlessWarned(): Promise<void> {
-    trace(`submit ticked=${JSON.stringify([...ticked])} amend=${amend.checked} committing=${committing} disabled=${submit.disabled}`); // TEMPORARY (#244)
     if (!startCommitting()) {
       return;
     }
@@ -407,7 +390,6 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
       }
       /** What kept the next revert from following a commit that went through, if anything did. */
       let nextRevertFailed: unknown = null;
-      trace(`commit ticked=${JSON.stringify([...ticked])} amend=${amend.checked}`); // TEMPORARY (#244)
       try {
         if (shownChanges?.staging != null) {
           await (amend.checked
@@ -518,7 +500,6 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
         return;
       }
       revertShown = prepared.commit;
-      trace(`revert ${prepared.commit} ${JSON.stringify(prepared.paths)}`); // TEMPORARY (#244)
       const listed = listedPaths(shownChanges);
       ticked = new Set(prepared.paths.filter((path) => listed.has(path)));
       amend.checked = false;
@@ -539,7 +520,6 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
   return {
     view,
     drawn: (changeSet) => {
-      const tickedBefore = JSON.stringify([...ticked]); // TEMPORARY (#244)
       const active = changeSet.changelists.find((list) => list.active);
       const activePaths = new Set((active?.group.changes ?? []).map((change) => change.path));
       const listed = listedPaths(changeSet);
@@ -554,13 +534,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
       }
       shownActivePaths = activePaths;
       shownChanges = changeSet;
-      // TEMPORARY (#244)
-      const lists = changeSet.changelists.map((list) => `${list.name}${list.active ? "*" : ""}${JSON.stringify(list.group.changes.map((change) => `${change.path}:${change.status}`))}`);
-      trace(
-        `drawn ${lists.join(" ")} unversioned=${JSON.stringify(changeSet.unversionedFiles.changes.map((change) => change.path))} conflicts=${JSON.stringify(changeSet.conflicts.changes.map((change) => change.path))} ticked ${tickedBefore} -> ${JSON.stringify([...ticked])} amend=${amend.checked}`,
-      );
       draw();
-      trace(`after draw ${where()}`); // TEMPORARY (#244)
       void followRevert();
     },
   };

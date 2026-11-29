@@ -9,11 +9,6 @@ import { Key } from "webdriverio";
 import { doubleClickUntilDisplayed } from "./double-click.js";
 import { commitStaged, FIXTURE_IDENTITY, runGit, runGitPastIndexLock, sandboxGitconfig } from "./sandbox-git.js";
 
-/** TEMPORARY (#244): marks a step of the case in the trace that a failure writes. */
-function mark(text) {
-  (globalThis.__smokeMarks ??= []).push(`${new Date().toISOString()} ${text}`);
-}
-
 /**
  * The Refresh button, once no read of the changes is under way. It is disabled during one, as when
  * the watcher saw a file change, and WebDriver drops a click on a disabled button silently.
@@ -1274,23 +1269,18 @@ describe("gikli", () => {
         const base = commitOf("HEAD");
         git("merge", "--quiet", "--no-ff", "--no-commit", "smoke/merge-from");
         fs.writeFileSync(inRepository(unticked), "edited during the merge");
-        mark("setup done");
 
         // What the merge brought and the edit come into the Active changelist, and so are ticked.
         const tick = (path) => $(`[data-testid="commit-file"][data-path="${path}"] input`);
         await readChangesAgain();
-        mark("read again");
         for (const path of [file, unticked]) {
           await browser.waitUntil(async () => (await tick(path).isExisting()) && tick(path).isSelected(), {
             timeout: 30000,
             timeoutMsg: `${path} was not ticked`,
           });
         }
-        mark("both ticked");
         await tick(unticked).click();
-        mark("unticked clicked");
         await $('[data-testid="commit-message"]').setValue("Merge from the panel");
-        mark("message set");
         const check = $('[data-testid="commit-merge-check"]');
         const leftOut = async () => {
           const paths = [];
@@ -1302,7 +1292,6 @@ describe("gikli", () => {
 
         const statusBefore = git("status", "--porcelain");
         await $('[data-testid="commit-submit"]').click();
-        mark("submit clicked");
         await check.waitForDisplayed({ timeout: 30000 });
         const listed = await leftOut();
         assert.ok(listed.includes(unticked), "the change left out is listed");
@@ -1353,11 +1342,9 @@ describe("gikli", () => {
         const base = commitOf("HEAD");
         git("merge", "--quiet", "--no-ff", "--no-commit", "smoke/merge-from");
         fs.writeFileSync(inRepository(unversioned), "new");
-        mark("setup done");
 
         const tick = (path) => $(`[data-testid="commit-file"][data-path="${path}"] input`);
         await readChangesAgain();
-        mark("read again");
         await browser.waitUntil(async () => (await tick(file).isExisting()) && (await tick(unversioned).isExisting()), {
           timeout: 30000,
           timeoutMsg: "the panel did not show the merged file and the Unversioned File",
@@ -1373,18 +1360,12 @@ describe("gikli", () => {
         };
         for (let box = await tickedInChangelists(), clicks = 0; box !== null; box = await tickedInChangelists(), clicks++) {
           assert.ok(clicks < 100, "the changes of the Changelists could not be unticked");
-          mark("unticking a box found ticked");
           await box.click();
-          mark("clicked it");
         }
-        mark("none ticked in the Changelists");
         await tick(unversioned).click();
-        mark("unversioned clicked");
         await $('[data-testid="commit-message"]').setValue("Merge with the new file alone");
-        mark("message set");
 
         await $('[data-testid="commit-submit"]').click();
-        mark("submit clicked");
 
         await browser.waitUntil(() => commitOf("HEAD") !== base, { timeout: 30000, timeoutMsg: "the merge commit was not made" });
         assert.equal(await $('[data-testid="commit-merge-check"]').isDisplayed(), false, "the panel did not ask");
@@ -1432,24 +1413,20 @@ describe("gikli", () => {
         fs.writeFileSync(inRepository(file), "both");
         git("add", "--", file);
         const head = commitOf("HEAD");
-        mark("setup done");
 
         const tick = $(`[data-testid="commit-file"][data-path="${file}"] input`);
         await readChangesAgain();
-        mark("read again");
+        // The status area reads again once the watcher tells of the rebase, and that raises the notification that it stopped,
+        // above the Project. Shown during a click on the panel, it moves the panel down under the pointer, so the click lands
+        // on the row above: Unversioned File ticked in place of Amend (issue #244).
+        await $('[data-testid="notification"][data-kind="rebaseStopped"]').waitForDisplayed({ timeout: 30000 });
         await tick.waitForExist({ timeout: 30000 });
-        mark("tick exists");
         if (!(await tick.isSelected())) {
-          mark("tick found unticked");
           await tick.click();
-          mark("tick clicked");
         }
         await amend.click();
-        mark("amend clicked");
         await $('[data-testid="commit-message"]').setValue("The main, amended with the merge");
-        mark("message set");
         await $('[data-testid="commit-submit"]').click();
-        mark("submit clicked");
         // Committing during a rebase asks first.
         await $('[data-testid="commit-warning"]').waitForDisplayed({ timeout: 30000 });
         await $('[data-testid="commit-warning-proceed"]').click();
@@ -1467,7 +1444,6 @@ describe("gikli", () => {
         assert.ok(rebasing() && hasRef("MERGE_HEAD"), "the rebase stays stopped on the merge");
       } finally {
         // The next cases start from main, with the local changes the rebase kept aside, and Amend unticked.
-        mark("cleanup");
         if (await amend.isSelected()) {
           await amend.click().catch((error) => console.warn(`unticking Amend failed: ${error.message}`));
         }
