@@ -257,7 +257,9 @@ describe("gikli", () => {
 
   it("brings a prompt to the user and gives git the answer", async () => {
     const sandbox = process.env.GIKLI_E2E_SANDBOX;
-    // A read already under way would take the marker, and its prompt would keep Refresh disabled.
+    // Whichever read takes the marker raises the one prompt, also a read of the changes or of the
+    // status area that the watcher starts once it sees the save of the case before. A read already
+    // under way may have run the monitor before the marker came, so the click waits for it to end.
     const refresh = await idleRefresh();
     fs.writeFileSync(path.join(sandbox, "ask-for-prompt"), "");
     await refresh.click();
@@ -270,7 +272,12 @@ describe("gikli", () => {
     await $('[data-testid="prompt-answer"]').setValue("ada");
     await $('[data-testid="prompt-submit"]').click();
 
-    await prompt.waitForDisplayed({ timeout: 30000, reverse: true });
+    // Not `prompt` hidden: WebdriverIO finds a stale element again by its selector, so it would wait
+    // on any other prompt. The one answered is the only one, and none passes on to the cases after.
+    await browser.waitUntil(async () => (await $$('[data-testid="prompt"]')).length === 0, {
+      timeout: 30000,
+      timeoutMsg: "the answered prompt did not close, or another prompt came",
+    });
     const answer = path.join(sandbox, "prompt-answer");
     await browser.waitUntil(() => fs.existsSync(answer) && fs.readFileSync(answer, "utf8") !== "", { timeout: 30000 });
     assert.equal(fs.readFileSync(answer, "utf8").trim(), "ada");
