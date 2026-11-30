@@ -1389,6 +1389,7 @@ describe("gikli", () => {
       /** Whether git keeps a rebase in `rebase-merge` in the smoke test's repository, as it does for one with `--rebase-merges`. */
       const rebasing = () => fs.existsSync(path.resolve(process.env.GIKLI_E2E_REPOSITORY, git("rev-parse", "--git-path", "rebase-merge").trim()));
       const amend = $('[data-testid="commit-amend"]');
+      const stopped = $('[data-testid="notification"][data-kind="rebaseStopped"]');
       const staged = await unstageAll();
       try {
         // On branches of their own, so main keeps its commits: a merge resolved by hand, and a branch to rebase it onto.
@@ -1419,7 +1420,7 @@ describe("gikli", () => {
         // The status area reads again once the watcher tells of the rebase, and that raises the notification that it stopped,
         // above the Project. Shown during a click on the panel, it moves the panel down under the pointer, so the click lands
         // on the row above: Unversioned File ticked in place of Amend (issue #244).
-        await $('[data-testid="notification"][data-kind="rebaseStopped"]').waitForDisplayed({ timeout: 30000 });
+        await stopped.waitForDisplayed({ timeout: 30000 });
         await tick.waitForExist({ timeout: 30000 });
         if (!(await tick.isSelected())) {
           await tick.click();
@@ -1452,6 +1453,13 @@ describe("gikli", () => {
         }
         await endOperationAndReturnToMain("smoke/rebase-main", "smoke/rebase-side", "smoke/rebase-onto");
         await stageAgain(staged);
+        // The notification goes once the status area reads again after the watcher sees the abort, which can be during
+        // the next case. Above the Project and the log, it moves them up as it goes, under the pointer of a click there:
+        // on Linux, where the case after this one is skipped, a click on a branch in the log's branches pane landed on the
+        // branch below it, or was pressed on one branch and released on the other, and chose none (issue #242).
+        await stopped
+          .waitForDisplayed({ timeout: 30000, reverse: true })
+          .catch((error) => console.warn(`the notification that the rebase stopped did not go: ${error.message}`));
       }
     });
 
