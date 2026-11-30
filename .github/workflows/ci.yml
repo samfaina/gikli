@@ -5,16 +5,22 @@
 # image (.github/ci-image/Dockerfile), which holds both gits, the Tauri prerequisites and the smoke
 # test's WebDriver, so they reach none of Ubuntu's package servers, Launchpad or kernel.org.
 #
+# On a push, to main or of a tag, the smoke test runs against the latest git only: on Windows and
+# on Linux (latest git). The two minimum git jobs build the app and run the core tests, the
+# typecheck and the helper tests, but not the smoke test (issue #249). What git writes to its trace
+# and its error output changes between versions, and the core tests check that against the minimum
+# git; the smoke test drives the UI over the same gikli-core. macOS skips the smoke test anyway.
+#
 # A push to main whose files all count as docs (the paths-ignore below) runs none of it, as a
 # docs-only pull request skips the PR gate: no build or test reads those files.
 #
 # Run by hand (workflow_dispatch), on any branch, with one smoke run, it runs the same jobs as on a
-# push. With more than one it is a measuring run, which checks a fix for a flaky smoke case (issues
-# #152, #155 and #248; docs/agents/issue-tracker.md says how many runs to ask for): it starts only
-# the Windows and Linux jobs that smoke-jobs chooses, which build the app and run the smoke test the
-# number of times asked for, in a row, and say how many of those runs failed. They run no core
-# tests, no typecheck and no helper tests: the pull request gate has run them. macOS, which skips
-# the smoke test, does not run. In any run by hand, smoke-filter can narrow the smoke test to the
+# push, and the minimum git jobs run the smoke test too. With more than one it is a measuring run,
+# which checks a fix for a flaky smoke case (issues #152, #155 and #248;
+# docs/agents/issue-tracker.md says how many runs to ask for): it starts only the Windows and Linux
+# jobs that smoke-jobs chooses, which build the app and run the smoke test the number of times
+# asked for, in a row, and say how many of those runs failed. They run no core tests, no typecheck
+# and no helper tests: the pull request gate has run them. macOS, which skips the smoke test, does not run. In any run by hand, smoke-filter can narrow the smoke test to the
 # cases a fix is checked with. The first job, "Choose the jobs", says which jobs the run starts.
 #
 # On the push of a v* tag it releases (ADR-0009): a first job checks that the tag is on main and
@@ -177,6 +183,9 @@ jobs:
       # A run by hand hands its number over as text, which the input, a number, does not take.
       smoke-runs: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.smoke-runs || '1') }}
       smoke-filter: ${{ inputs.smoke-filter }}
+      # A push, to main or of a tag, runs the smoke test against the latest git only (see the top of
+      # this file); a run by hand runs it on every job it starts. As the Linux job's smoke step.
+      smoke-minimum-git: ${{ github.event_name != 'push' }}
 
   # On main, makes sure the CI image of this push's definition exists before the Linux jobs run in
   # it: it does not on the push that changes the image's definition or MINIMUM_GIT_VERSION, nor on
@@ -325,9 +334,11 @@ jobs:
       # of its own (see e2e/failure-output.js), which the step after the smoke test keeps. The
       # folder is in the workspace: in a container, the runner context names the runner's own
       # folders, not the container's. With smoke-filter, each run takes only the cases it matches
-      # (see e2e/smoke-filter.js).
+      # (see e2e/smoke-filter.js). A push, to main or of a tag, skips it on the minimum git job (see
+      # the top of this file), as smoke-minimum-git does on Windows.
       - name: Smoke test (Linux)
         id: smoke-linux
+        if: matrix.git != 'minimum' || github.event_name != 'push'
         env:
           RUNS: ${{ github.event_name == 'workflow_dispatch' && inputs.smoke-runs || 1 }}
           JOB: ${{ matrix.name }}

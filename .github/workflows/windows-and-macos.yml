@@ -2,7 +2,8 @@
 # the matrix it is given. Called by the PR gate (pr.yml), with Windows and the runner's
 # preinstalled git only, and by the CI workflow on main (ci.yml), with every Windows and macOS job,
 # so a pull request is checked exactly as main's Windows job checks it (ADR-0008). A measuring run
-# of ci.yml by hand gives it only the Windows jobs it chose.
+# of ci.yml by hand gives it only the Windows jobs it chose. On a push, to main or of a tag, the
+# smoke test runs against the latest git only: the minimum git job skips it (smoke-minimum-git).
 #
 # The Linux jobs run the same checks in the CI image; see ci.yml. Keep the two in step.
 name: Windows and macOS
@@ -29,6 +30,13 @@ on:
           grep; see e2e/smoke-filter.js). Empty, every case.
         type: string
         default: ""
+      smoke-minimum-git:
+        description: >-
+          Whether the jobs whose git is minimum run the smoke test. ci.yml says false on a push, to
+          main or of a tag, where the core tests are what checks the minimum git (issue #249). The
+          jobs run every other step either way.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -142,7 +150,7 @@ jobs:
       # command line that names gikli, as their user data folder or as the app they run in.
       - name: Smoke test (Windows)
         id: smoke-windows
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && (matrix.git != 'minimum' || inputs.smoke-minimum-git)
         env:
           RUNS: ${{ inputs.smoke-runs }}
           JOB: ${{ matrix.name }}
