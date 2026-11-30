@@ -20,7 +20,7 @@ fn merges_by_git(repository: &TestRepository) -> String {
 /// The same fetch, once no worktree has the branch, fast-forwards it: the worktree is what makes
 /// git refuse, and nothing else in the setup.
 ///
-/// On the minimum git, older than 2.35, the feature cannot count on git to refuse.
+/// The minimum git is older than 2.35, so the feature cannot count on git to refuse.
 #[test]
 fn a_fetch_into_a_branch_checked_out_in_a_linked_worktree_fails_until_the_worktree_goes() {
     let sandbox = Sandbox::new();
