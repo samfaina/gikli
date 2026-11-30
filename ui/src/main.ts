@@ -91,7 +91,6 @@ import { createDiffView } from "./diff-view";
 import { element, hasShortcutKey } from "./dom";
 import { createChangeSelection } from "./change-selection";
 import { createCommitPanel } from "./commit-panel";
-import { trace, traceInput, where } from "./trace"; // TEMPORARY (#242)
 import { createFileHistoryView } from "./file-history";
 import { createStashDialog, STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
 import { createStashesView } from "./stashes-view";
@@ -139,7 +138,6 @@ const operationLogEntries = element<HTMLElement>("operation-log-entries");
 const softWrapInput = element<HTMLInputElement>("operation-log-soft-wrap");
 const clearOperationLogButton = element<HTMLButtonElement>("clear-operation-log");
 const notificationsView = element<HTMLElement>("notifications");
-traceInput(); // TEMPORARY (#242)
 const operationsView = element<HTMLElement>("operations");
 const promptsView = element<HTMLElement>("prompts");
 const useCredentialHelperInput = element<HTMLInputElement>("use-credential-helper");
@@ -346,7 +344,6 @@ const conflictsDialog = createConflictsDialog({
  * again at once, without waiting for the watcher.
  */
 function headMoved(repository: Repository): void {
-  trace("headMoved"); // TEMPORARY (#242)
   statusArea.refresh(repository.root);
   shownRepositories.get(repository.root)?.refresh();
   logView.refreshIfShown(repository);
@@ -709,7 +706,6 @@ function handleCoreEvent(event: CoreEvent): void {
     case "notificationRaised":
       shownNotifications.set(event.payload.id, event.payload);
       showNotifications();
-      trace(`notification raised ${event.payload.kind.kind} ${where()}`); // TEMPORARY (#242)
       break;
     case "notificationChanged":
       if (shownNotifications.has(event.payload.id)) {
@@ -721,7 +717,6 @@ function handleCoreEvent(event: CoreEvent): void {
       removedNotifications.add(event.payload.id);
       shownNotifications.delete(event.payload.id);
       showNotifications();
-      trace(`notification removed ${event.payload.id} ${where()}`); // TEMPORARY (#242)
       break;
     case "operationStarted":
       runningOperations.set(event.payload.id, {
@@ -758,7 +753,6 @@ function handleCoreEvent(event: CoreEvent): void {
       statusArea.refresh();
       break;
     case "filesChanged":
-      trace("filesChanged"); // TEMPORARY (#242)
       shownRepositories.get(event.payload.repository.root)?.refresh();
       statusArea.refresh(event.payload.repository.root);
       stashesView.refreshIfShown(event.payload.repository);
