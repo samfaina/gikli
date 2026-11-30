@@ -10,17 +10,17 @@ fn merges_by_git(repository: &TestRepository) -> String {
     repository.git(&["rev-list", "--merges", "--count", "HEAD"])
 }
 
-/// Pins "`git fetch <remote> <remote-branch>:<local-branch>` fails when the branch is checked out
-/// in a worktree", which shapes Update a branch that is not checked out (Scope 2): gikli reports
-/// such a branch and continues with the rest. A test of that feature through gikli replaces this
-/// one once it is built.
+/// Pins "From git 2.35 on, `git fetch <remote> <remote-branch>:<local-branch>` fails when the local
+/// branch is checked out in any worktree. Before git 2.35, git checks only the branch of the
+/// worktree it runs in: the fetch moves a branch a linked worktree has checked out, and leaves that
+/// worktree out of step with its branch", which shapes Update a branch that is not checked out
+/// (Scope 2): gikli reports such a branch and continues with the rest. A test of that feature
+/// through gikli replaces this one once it is built.
 ///
 /// The same fetch, once no worktree has the branch, fast-forwards it: the worktree is what makes
 /// git refuse, and nothing else in the setup.
 ///
-/// The fact holds from git 2.35 on. Before, git checked only the branch of the worktree it ran in,
-/// and fetched into a branch a linked worktree has checked out, leaving that worktree out of step
-/// with its branch: on the minimum git, the feature cannot count on git to refuse.
+/// The minimum git is older than 2.35, so the feature cannot count on git to refuse.
 #[test]
 fn a_fetch_into_a_branch_checked_out_in_a_linked_worktree_fails_until_the_worktree_goes() {
     let sandbox = Sandbox::new();
