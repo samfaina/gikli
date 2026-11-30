@@ -19,9 +19,9 @@ mod events;
 mod explainer;
 mod file_history;
 mod git;
+mod hidden_changes;
 mod host;
 mod in_progress;
-mod index_preparations;
 mod left_waiting;
 mod listed_commit;
 mod log;
@@ -114,7 +114,7 @@ pub use window::ProjectWindow;
 use changelists::{ChangelistStore, Changelists};
 use events::EventBus;
 use git::{GitProgram, GitRunner, Invocation};
-use index_preparations::IndexPreparations;
+use hidden_changes::{HiddenChanges, Hiding};
 use notifications::{Deletion, Notifications, Rewritten};
 use operation_log::OperationLog;
 use operations::LongOperations;
@@ -137,10 +137,10 @@ pub struct Gikli {
     /// Held while the Changelists of a Repository are read, changed and saved, so one change does
     /// not write over another.
     changelists: Mutex<()>,
-    /// The commits of a selection preparing the index of each Repository: a read of the changes
-    /// that overlaps one shows what the last read before it saw, and the Changelists do not follow
-    /// it.
-    index_preparations: IndexPreparations,
+    /// The operations hiding local changes of each Repository from git (ADR-0012): a read of the
+    /// changes that overlaps one shows what the last read none overlapped saw, and the Changelists
+    /// do not follow it.
+    hidden_changes: HiddenChanges,
     /// The Project each open window shows.
     windows: Mutex<ProjectWindows>,
     /// The result of looking for git, once gikli has looked.
@@ -911,7 +911,7 @@ impl Gikli {
             projects: Mutex::new(ProjectRegistry::load(&projects_file)),
             projects_file,
             changelists: Mutex::default(),
-            index_preparations: IndexPreparations::default(),
+            hidden_changes: HiddenChanges::default(),
             windows: Mutex::default(),
             git: Mutex::default(),
             wsl_git: Mutex::default(),
@@ -2176,8 +2176,8 @@ impl Gikli {
             commit::CommitKind::Amend => Some(self.back_up_head(runner, repository)?),
             commit::CommitKind::New => None,
         };
-        let _preparing =
-            (scope == commit::CommitScope::Selection).then(|| self.index_preparations.begin(root));
+        let _hiding =
+            (scope == commit::CommitScope::Selection).then(|| self.hidden_changes.begin(root));
         let failed = self
             .operations
             .run(operation, runner.runs_natively(), |run| {
@@ -2382,9 +2382,21 @@ impl Gikli {
         repository: &Repository,
         choice: impl FnOnce(&mut Changelists) -> Result<(), Failure>,
     ) -> Result<ChangeSet, Failure> {
+        self.read_changes_hidden_by(repository, None, choice)
+    }
+
+    /// Reads the changes of `repository` as [`Self::read_changes_with_choice`] does, while `by`,
+    /// when given, is the operation that hid local changes from git and put them back: what it hid
+    /// does not keep this read from following git.
+    fn read_changes_hidden_by(
+        &self,
+        repository: &Repository,
+        by: Option<&Hiding>,
+        choice: impl FnOnce(&mut Changelists) -> Result<(), Failure>,
+    ) -> Result<ChangeSet, Failure> {
         let runner = self.runner(&repository.root)?;
         let settings = self.settings();
-        let preparations_before = self.index_preparations.now(&repository.root);
+        let hidden_before = self.hidden_changes.now(&repository.root);
         let status = read_status(&runner, repository, settings.show_ignored_files)?;
         let git_dir = runner
             .git_dir(&repository.root)
@@ -2395,12 +2407,13 @@ impl Gikli {
         let store = ChangelistStore::in_git_dir(&git_dir);
         let (lists, status) = {
             let _only_one_at_a_time = lock(&self.changelists);
-            // A commit preparing the index meanwhile can have shown a file left out of it as one
-            // git does not track: the read shows what the last read before it saw, and the
-            // Changelists keep what they had until a read after it.
-            let settled =
-                self.index_preparations
-                    .settled(&repository.root, preparations_before, status);
+            // An operation hiding local changes meanwhile, as a commit preparing the index or a
+            // stash holding Saved local changes, can have shown them gone: the read shows what the
+            // last read none overlapped saw, and the Changelists keep what they had until a read
+            // after it.
+            let settled = self
+                .hidden_changes
+                .settled(&repository.root, hidden_before, status, by);
             let found = store.load()?;
             let mut followed = found.clone();
             if settled.read_now {
@@ -2925,9 +2938,13 @@ impl Gikli {
         let half_done = in_progress::read(&runner, repository)?
             .is_some_and(|operation| operation.kind == OperationKind::Merge);
         if half_done && saved.stash.is_some() {
-            store.keep(&saved)?;
+            // The merge stopped, so the reads show the state the Repository is really in, saved
+            // changes gone, until the changes come back once it is over (ADR-0012).
+            let kept = store.keep(&saved);
+            drop(saved);
+            kept?;
         } else {
-            self.restore_local_changes(project, &saved)?;
+            self.restore_local_changes(project, saved)?;
         }
         merged?;
         self.operation_in_progress(project, repository)
@@ -3577,8 +3594,11 @@ impl Gikli {
                 // Otherwise the changes come back whether the checkout went or not, onto whatever
                 // HEAD is on by then. Changes that cannot come back are what the user needs to
                 // hear of.
-                if !stopped {
-                    self.restore_local_changes(project, &saved)?;
+                if stopped {
+                    // The reads follow git again from here on, as the rebase stopped (ADR-0012).
+                    drop(saved);
+                } else {
+                    self.restore_local_changes(project, saved)?;
                 }
                 checked_out
             }
@@ -3778,7 +3798,7 @@ impl Gikli {
         let Some(saved) = store.take() else {
             return Ok(());
         };
-        match self.restore_local_changes(project, &saved) {
+        match self.restore_local_changes(project, saved) {
             Ok(_) | Err(Failure::StashNotFound { .. }) => Ok(()),
             Err(failure) => Err(failure),
         }
@@ -4312,6 +4332,10 @@ impl Gikli {
     /// operation that needs a clean working tree, as Saved local changes. Files git does not track
     /// stay, as git's `--autostash` leaves them. When there is nothing to save, nothing is put
     /// aside, and restoring what this returns restores nothing.
+    ///
+    /// From the moment they go in the stash until [`Self::restore_local_changes`] puts them back in
+    /// their Changelists, or what this returns is dropped, a read of the changes shows them where
+    /// they were, and the Changelists do not follow it (ADR-0012).
     pub fn save_local_changes(
         &self,
         repository: &Repository,
@@ -4322,6 +4346,8 @@ impl Gikli {
             followed = Some(lists.clone());
             Ok(())
         })?;
+        // Ends here when nothing is saved or saving fails.
+        let hiding = self.hidden_changes.begin(&repository.root);
         let options = StashOptions {
             message: saved_local_changes::STASH_MESSAGE.to_owned(),
             keep_index: false,
@@ -4334,6 +4360,7 @@ impl Gikli {
                     repository: repository.clone(),
                     stash: None,
                     changelist_of_path: BTreeMap::new(),
+                    hiding: None,
                 });
             }
             Err(Failure::StashUnavailable { folder, reason }) => {
@@ -4347,6 +4374,7 @@ impl Gikli {
             changelist_of_path: followed
                 .map(|lists| lists.changelist_of_path(&change_set.changes))
                 .unwrap_or_default(),
+            hiding: Some(hiding),
         })
     }
 
@@ -4355,10 +4383,15 @@ impl Gikli {
     /// is restored, and nothing when nothing was saved. When restoring leaves files in conflict,
     /// it says so with [`Event::ConflictsLeft`], so conflict resolution opens, and the stash is
     /// kept, as a pop that conflicts keeps it.
+    ///
+    /// Until the changes are back in their Changelists, a read of the changes shows them where the
+    /// last read before saving or restoring them saw them, and the Changelists do not follow it
+    /// (ADR-0012). That holds also for changes kept to restore later, which hid nothing from the
+    /// reads while they waited.
     pub fn restore_local_changes(
         &self,
         project: &Path,
-        saved: &SavedLocalChanges,
+        mut saved: SavedLocalChanges,
     ) -> Result<RestoredLocalChanges, Failure> {
         let Some(hash) = &saved.stash else {
             return Ok(RestoredLocalChanges {
@@ -4366,15 +4399,20 @@ impl Gikli {
             });
         };
         let repository = &saved.repository;
+        let hiding = saved
+            .hiding
+            .take()
+            .unwrap_or_else(|| self.hidden_changes.begin(&repository.root));
         let runner = self.runner(&repository.root)?;
         let args = ["stash", "apply", "--quiet", hash.as_str()];
         let unstashed = self.bring_back(&runner, project, repository, hash, &args, true)?;
         // The Changelists follow what git holds now first, so a file committed since leaves its
         // Changelist before the restored changes go back to theirs.
-        self.read_changes_with_choice(repository, |lists| {
+        self.read_changes_hidden_by(repository, Some(&hiding), |lists| {
             lists.put_back(&saved.changelist_of_path);
             Ok(())
         })?;
+        drop(hiding);
         Ok(RestoredLocalChanges {
             conflicts_left: unstashed.conflicts_left,
         })

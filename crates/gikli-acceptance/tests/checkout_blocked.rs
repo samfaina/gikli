@@ -224,6 +224,60 @@ fn saving_switching_and_restoring_brings_the_changes_onto_the_branch_checked_out
     assert_eq!(work.stashes_by_git(), Vec::<String>::new());
 }
 
+/// While the checkout runs, the Saved local changes are in a stash, and the changes watcher can read the
+/// changes at that moment. That read shows them where they were, and they go on belonging to their
+/// Changelists, so the commit panel does not untick them, nor tick one of another Changelist in
+/// the Active changelist once they are back. The first read after the checkout follows git again.
+#[test]
+fn a_read_during_a_checkout_over_saved_local_changes_shows_them_where_they_were() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_other_branch(&sandbox, &gikli);
+    // Only the checkout of a branch, which git tells the hook with 1.
+    let hook = sandbox.held_hook("post-checkout", "[ \"$3\" = 1 ]");
+    // As other holds notes.txt, so the checkout leaves it unchanged.
+    work.write("notes.txt", "zero\none\ntwo\n");
+    work.write("todo.txt", "first\nsecond\n");
+    gikli
+        .move_changes(
+            &root,
+            &["todo.txt".to_owned()],
+            &MoveTarget::NewChangelist {
+                name: "Feature".to_owned(),
+            },
+            false,
+        )
+        .expect("move todo.txt to Feature");
+
+    let (checked_out, (hidden, during)) = hook.while_held(
+        || {
+            gikli.check_out_over_local_changes(
+                work.root(),
+                &root,
+                &other_branch(),
+                &OverLocalChanges::SaveAndRestore,
+            )
+        },
+        || {
+            let hidden = work.status_by_git();
+            (hidden, gikli.read_changes(&root).expect("read the changes"))
+        },
+    );
+
+    checked_out.expect("save, check out and restore");
+    assert_eq!(hidden, Vec::<String>::new(), "the changes are in the stash");
+    assert_eq!(paths_in(&during, "Feature"), vec!["todo.txt"]);
+    assert_eq!(paths_in(&during, "Changes"), vec!["notes.txt"]);
+    assert_eq!(work.status_by_git(), vec![" M todo.txt"]);
+    let after = gikli.read_changes(&root).expect("read changes");
+    assert_eq!(paths_in(&after, "Feature"), vec!["todo.txt"]);
+    assert_eq!(
+        paths_in(&after, "Changes"),
+        Vec::<String>::new(),
+        "notes.txt is as HEAD holds it, and nothing went to the Active changelist"
+    );
+}
+
 #[test]
 fn restoring_onto_a_conflict_keeps_the_saved_changes_and_opens_conflict_resolution() {
     let sandbox = Sandbox::new();

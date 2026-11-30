@@ -28,7 +28,7 @@ fn saving_puts_the_changes_aside_in_a_stash_and_restoring_brings_them_back() {
     assert_eq!(work.stashes_by_git().len(), 1);
 
     let restored = gikli
-        .restore_local_changes(work.root(), &saved)
+        .restore_local_changes(work.root(), saved)
         .expect("restore local changes");
 
     assert!(!restored.conflicts_left);
@@ -64,12 +64,19 @@ fn restoring_puts_each_change_back_in_its_changelist() {
     move_to_feature(&gikli, &root, "notes.txt");
 
     let saved = gikli.save_local_changes(&root).expect("save local changes");
-    let clean = gikli.read_changes(&root).expect("read the clean tree");
-    assert_eq!(paths_in(&clean, "Feature"), Vec::<String>::new());
+    let during = gikli
+        .read_changes(&root)
+        .expect("read while the changes are saved");
     gikli
-        .restore_local_changes(work.root(), &saved)
+        .restore_local_changes(work.root(), saved)
         .expect("restore local changes");
 
+    assert_eq!(
+        paths_in(&during, "Feature"),
+        vec!["notes.txt"],
+        "a read while the changes are saved shows them where they were"
+    );
+    assert_eq!(paths_in(&during, "Changes"), vec!["todo.txt"]);
     let changes = gikli.read_changes(&root).expect("read changes");
     assert_eq!(paths_in(&changes, "Feature"), vec!["notes.txt"]);
     assert_eq!(paths_in(&changes, "Changes"), vec!["todo.txt"]);
@@ -90,7 +97,7 @@ fn changes_go_back_to_their_changelists_after_the_operation_moved_head() {
     let saved = gikli.save_local_changes(&root).expect("save local changes");
     work.git(&["switch", "--quiet", "other"]);
     gikli
-        .restore_local_changes(work.root(), &saved)
+        .restore_local_changes(work.root(), saved)
         .expect("restore local changes");
 
     assert_eq!(
@@ -117,7 +124,7 @@ fn when_nothing_was_saved_nothing_is_restored() {
     let saved = gikli.save_local_changes(&root).expect("save local changes");
     assert_eq!(saved.stash, None);
     let restored = gikli
-        .restore_local_changes(work.root(), &saved)
+        .restore_local_changes(work.root(), saved)
         .expect("restore nothing");
 
     assert!(!restored.conflicts_left);
@@ -150,7 +157,7 @@ fn only_what_this_operation_saved_is_restored() {
     stash_by_git(&work, "Made meanwhile");
 
     gikli
-        .restore_local_changes(work.root(), &saved)
+        .restore_local_changes(work.root(), saved)
         .expect("restore local changes");
 
     assert_eq!(work.status_by_git(), vec![" M notes.txt"]);
@@ -171,7 +178,7 @@ fn a_restore_that_conflicts_keeps_the_saved_changes_and_opens_conflict_resolutio
     let events = gikli.subscribe();
 
     let restored = gikli
-        .restore_local_changes(work.root(), &saved)
+        .restore_local_changes(work.root(), saved)
         .expect("restore onto a conflict");
 
     assert!(restored.conflicts_left);
@@ -230,7 +237,7 @@ fn both_paths_of_a_moved_file_go_back_to_its_changelist() {
 
     let saved = gikli.save_local_changes(&root).expect("save local changes");
     gikli
-        .restore_local_changes(work.root(), &saved)
+        .restore_local_changes(work.root(), saved)
         .expect("restore local changes");
 
     // Unstaged again, the move is the deletion of one path and the new file at the other.
@@ -253,7 +260,7 @@ fn a_new_file_comes_back_staged_in_its_changelist() {
 
     let saved = gikli.save_local_changes(&root).expect("save local changes");
     gikli
-        .restore_local_changes(work.root(), &saved)
+        .restore_local_changes(work.root(), saved)
         .expect("restore local changes");
 
     assert_eq!(work.status_by_git(), vec!["A  added.txt"]);
@@ -282,7 +289,7 @@ fn a_change_whose_changelist_was_deleted_meanwhile_goes_to_the_active_changelist
         .expect("delete Feature");
 
     gikli
-        .restore_local_changes(work.root(), &saved)
+        .restore_local_changes(work.root(), saved)
         .expect("restore local changes");
 
     let changes = gikli.read_changes(&root).expect("read changes");

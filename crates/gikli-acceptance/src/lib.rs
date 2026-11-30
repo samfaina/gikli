@@ -235,6 +235,26 @@ impl Sandbox {
         ));
     }
 
+    /// Installs the hook `name` of every repository in the sandbox, as [`Self::hook`] does, to hold
+    /// the git command that runs it whenever `condition`, a shell condition on the hook's arguments,
+    /// holds, until [`HeldHook::while_held`] releases it.
+    pub fn held_hook(&self, name: &str, condition: &str) -> HeldHook {
+        let markers = self.folder("held-hook");
+        let held = HeldHook {
+            holding: markers.join("holding"),
+            released: markers.join("released"),
+        };
+        self.hook(
+            name,
+            &format!(
+                "{condition} || exit 0\n: > '{}'\nwhile [ ! -e '{}' ]; do sleep 1; done\n",
+                as_git_writes_it(&held.holding),
+                as_git_writes_it(&held.released)
+            ),
+        );
+        held
+    }
+
     /// Writes `script` at `path` as a shell script git can start. It exits at once when its first
     /// argument is `--version`, as `wait_until_runnable` starts it to find out whether it can run.
     pub fn write_script(&self, path: &Path, script: &str) {
@@ -565,6 +585,43 @@ impl HeldTransfers {
     /// Lets every transfer from now on go through, as if nothing held them.
     pub fn let_through(&self) {
         fs::write(&self.through, "").expect("let the transfers through");
+    }
+}
+
+/// A hook installed by [`Sandbox::held_hook`].
+pub struct HeldHook {
+    /// Exists once the hook holds.
+    holding: PathBuf,
+    /// Once it exists, the hook lets every git command that runs it go on.
+    released: PathBuf,
+}
+
+impl HeldHook {
+    /// Runs `run`, which runs a git command that runs the hook, on a thread of its own. Once the
+    /// hook holds, runs `meanwhile`, then releases the hook, and returns what each one returned.
+    /// The hook is released also when waiting for it or `meanwhile` panics, so `run` ends.
+    pub fn while_held<T: Send, R>(
+        &self,
+        run: impl FnOnce() -> T + Send,
+        meanwhile: impl FnOnce() -> R,
+    ) -> (T, R) {
+        std::thread::scope(|scope| {
+            let running = scope.spawn(run);
+            let releasing = Releasing(&self.released);
+            wait_until("the hook to hold", || self.holding.exists());
+            let seen = meanwhile();
+            drop(releasing);
+            (running.join().expect("the run does not panic"), seen)
+        })
+    }
+}
+
+/// Releases a [`HeldHook`] when dropped.
+struct Releasing<'a>(&'a Path);
+
+impl Drop for Releasing<'_> {
+    fn drop(&mut self) {
+        fs::write(self.0, "").expect("release the hook");
     }
 }
 
