@@ -2382,16 +2382,19 @@ impl Gikli {
         repository: &Repository,
         choice: impl FnOnce(&mut Changelists) -> Result<(), Failure>,
     ) -> Result<ChangeSet, Failure> {
-        self.read_changes_hidden_by(repository, None, choice)
+        self.read_changes_hidden_by(repository, None, &BTreeMap::new(), choice)
     }
 
     /// Reads the changes of `repository` as [`Self::read_changes_with_choice`] does, while `by`,
     /// when given, is the operation that hid local changes from git and put them back: what it hid
-    /// does not keep this read from following git.
+    /// does not keep this read from following git. Once the Changelists followed git, each file
+    /// goes back to the Changelist `changelist_of_path` says, by path. When another operation hiding local
+    /// changes overlaps the read, that waits for the first read that follows git (ADR-0012).
     fn read_changes_hidden_by(
         &self,
         repository: &Repository,
         by: Option<&Hiding>,
+        changelist_of_path: &BTreeMap<String, String>,
         choice: impl FnOnce(&mut Changelists) -> Result<(), Failure>,
     ) -> Result<ChangeSet, Failure> {
         let runner = self.runner(&repository.root)?;
@@ -2410,22 +2413,33 @@ impl Gikli {
             // An operation hiding local changes meanwhile, as a commit preparing the index or a
             // stash holding Saved local changes, can have shown them gone: the read shows what the
             // last read none overlapped saw, and the Changelists keep what they had until a read
-            // after it.
-            let settled = self
-                .hidden_changes
-                .settled(&repository.root, hidden_before, status, by);
+            // after it, which also puts the changes restored meanwhile back in their Changelists.
+            let settled = self.hidden_changes.settled(
+                &repository.root,
+                hidden_before,
+                status,
+                by,
+                changelist_of_path,
+            );
             let found = store.load()?;
             let mut followed = found.clone();
             if settled.read_now {
                 followed.follow(&settled.status, &runner, &repository.root);
+                followed.put_back(&settled.changelist_of_path);
             }
             let mut chosen = followed.clone();
             choice(&mut chosen)?;
-            if chosen != found {
-                let saved = store.save(&chosen);
-                if chosen != followed {
-                    saved.map_err(|error| store.not_saved(&error))?;
-                }
+            let saved = if chosen == found {
+                Ok(())
+            } else {
+                store.save(&chosen)
+            };
+            if saved.is_ok() {
+                self.hidden_changes
+                    .put_back_done(&repository.root, &settled.changelist_of_path);
+            }
+            if chosen != followed {
+                saved.map_err(|error| store.not_saved(&error))?;
             }
             (chosen, settled.status)
         };
@@ -4408,10 +4422,8 @@ impl Gikli {
         let unstashed = self.bring_back(&runner, project, repository, hash, &args, true)?;
         // The Changelists follow what git holds now first, so a file committed since leaves its
         // Changelist before the restored changes go back to theirs.
-        self.read_changes_hidden_by(repository, Some(&hiding), |lists| {
-            lists.put_back(&saved.changelist_of_path);
-            Ok(())
-        })?;
+        let changelist_of_path = &saved.changelist_of_path;
+        self.read_changes_hidden_by(repository, Some(&hiding), changelist_of_path, |_| Ok(()))?;
         drop(hiding);
         Ok(RestoredLocalChanges {
             conflicts_left: unstashed.conflicts_left,

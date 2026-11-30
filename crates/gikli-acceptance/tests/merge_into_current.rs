@@ -280,6 +280,53 @@ fn while_a_merge_over_local_changes_is_stopped_the_reads_show_them_gone_until_th
     assert_eq!(paths_in(&after, "Changes"), vec!["notes.txt"]);
 }
 
+/// Committed from the commit panel, the merge is a commit of a selection, which hides local changes
+/// from git until it ends. Its `post-commit` hook runs once the merge is over but before the commit
+/// ends, and the changes watcher can read the operation in progress then. The saved changes are
+/// restored, and the read that should put them back in their Changelists overlaps the commit, so
+/// it cannot: the first read once the commit ends does.
+#[test]
+fn committing_the_merge_from_the_commit_panel_while_it_is_read_restores_the_local_changes_in_their_changelists()
+ {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_other_branch(&sandbox, &gikli);
+    commit_conflicting_notes(&work);
+    change_notes_and_todo_in_feature(&gikli, &work, &root);
+    gikli
+        .merge_over_local_changes(work.root(), &root, &local("other"))
+        .expect("save and merge onto a conflict");
+    let stopped = gikli.read_changes(&root).expect("read the changes");
+    assert_eq!(paths_in(&stopped, "Feature"), Vec::<String>::new());
+    gikli
+        .accept_side(
+            work.root(),
+            &root,
+            &["notes.txt".to_owned()],
+            ConflictSide::Yours,
+        )
+        .expect("keep my notes");
+    let hook = sandbox.held_hook("post-commit", "true");
+
+    let (committed, in_progress) = hook.while_held(
+        || gikli.commit_files(&root, &["plan.txt".to_owned()], "Merge other"),
+        || gikli.operation_in_progress(work.root(), &root),
+    );
+
+    committed.expect("commit the merge");
+    assert_eq!(in_progress.expect("read the operation in progress"), None);
+    assert_eq!(
+        work.git(&["rev-parse", "HEAD^2"]),
+        work.git(&["rev-parse", "other"]),
+        "the commit is the merge"
+    );
+    assert_eq!(work.status_by_git(), vec![" M notes.txt", " M todo.txt"]);
+    assert_eq!(work.stashes_by_git(), Vec::<String>::new());
+    let after = gikli.read_changes(&root).expect("read changes");
+    assert_eq!(paths_in(&after, "Feature"), vec!["todo.txt"]);
+    assert_eq!(paths_in(&after, "Changes"), vec!["notes.txt"]);
+}
+
 #[test]
 fn committing_the_merge_once_resolved_restores_the_local_changes_in_their_changelists() {
     let sandbox = Sandbox::new();
