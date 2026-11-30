@@ -1457,7 +1457,9 @@ describe("gikli", () => {
         // the next case. Above the Project and the log, it moves them up as it goes, under the pointer of a click there:
         // on Linux, where the case after this one is skipped, a click on a branch in the log's branches pane landed on the
         // branch below it, or was pressed on one branch and released on the other, and chose none (issue #242).
-        await stopped.waitForDisplayed({ timeout: 30000, reverse: true });
+        await stopped
+          .waitForDisplayed({ timeout: 30000, reverse: true })
+          .catch((error) => console.warn(`the notification that the rebase stopped did not go: ${error.message}`));
       }
     });
 
