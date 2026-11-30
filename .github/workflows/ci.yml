@@ -20,8 +20,9 @@
 # docs/agents/issue-tracker.md says how many runs to ask for): it starts only the Windows and Linux
 # jobs that smoke-jobs chooses, which build the app and run the smoke test the number of times
 # asked for, in a row, and say how many of those runs failed. They run no core tests, no typecheck
-# and no helper tests: the pull request gate has run them. macOS, which skips the smoke test, does not run. In any run by hand, smoke-filter can narrow the smoke test to the
-# cases a fix is checked with. The first job, "Choose the jobs", says which jobs the run starts.
+# and no helper tests: the pull request gate has run them. macOS, which skips the smoke test, does
+# not run. In any run by hand, smoke-filter can narrow the smoke test to the cases a fix is checked
+# with. The first job, "Choose the jobs", says which jobs the run starts.
 #
 # On the push of a v* tag it releases (ADR-0009): a first job checks that the tag is on main and
 # names the version the repository carries, the same jobs as on a push to main run, and only when
@@ -184,7 +185,8 @@ jobs:
       smoke-runs: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.smoke-runs || '1') }}
       smoke-filter: ${{ inputs.smoke-filter }}
       # A push, to main or of a tag, runs the smoke test against the latest git only (see the top of
-      # this file); a run by hand runs it on every job it starts. As the Linux job's smoke step.
+      # this file); a run by hand runs it on every job it starts. The Linux job's smoke step says
+      # the same: keep the two in step.
       smoke-minimum-git: ${{ github.event_name != 'push' }}
 
   # On main, makes sure the CI image of this push's definition exists before the Linux jobs run in

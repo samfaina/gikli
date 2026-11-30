@@ -72,8 +72,8 @@ on Windows, macOS and Linux, and once more on Windows and on Linux against git 2
 supported version. The Linux jobs run in the CI image (`.github/ci-image/Dockerfile`, published to
 GHCR by `.github/workflows/ci-image.yml` weekly, by hand, and when a push to `main` changes it),
 which holds their prerequisites and both gits. The smoke test runs on the latest git jobs, Windows
-and Linux (latest git): the minimum git jobs skip it, as the core tests check that git, and macOS
-reports it as skipped. On Windows it runs without tauri-driver, which cannot start a session on
+and Linux (latest git): on a push the minimum git jobs skip it, as the core tests check that git,
+and macOS reports it as skipped. On Windows it runs without tauri-driver, which cannot start a session on
 the GitHub-hosted runner (#54): a CI step opens a WebView2 DevTools port with the
 `AdditionalBrowserArguments` policy for `gikli.exe` and names it in
 `GIKLI_E2E_WEBVIEW2_DEBUG_PORT`, and with that variable set the smoke test launches the app itself
