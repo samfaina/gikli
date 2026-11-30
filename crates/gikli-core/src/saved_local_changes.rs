@@ -7,14 +7,17 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::hidden_changes::Hiding;
 use crate::project::{take_once, write_at_once};
 use crate::{Failure, Repository};
 
 /// The message of the stash that holds Saved local changes.
 pub(crate) const STASH_MESSAGE: &str = "Local changes saved by gikli";
 
-/// What saving the local changes of a Repository put aside, for restoring them afterwards.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// What saving the local changes of a Repository put aside, for restoring them afterwards. Until it
+/// is restored or dropped, a read of the changes does not follow git, which does not see them
+/// (ADR-0012).
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedLocalChanges {
     pub repository: Repository,
@@ -23,6 +26,10 @@ pub struct SavedLocalChanges {
     /// The identifier of the Changelist each saved change belonged to, by path relative to the
     /// Repository root, so restoring puts it back there.
     pub changelist_of_path: BTreeMap<String, String>,
+    /// The saving that hides the changes from git until they are restored, or until this is
+    /// dropped. Kept to restore later, they hide nothing while they wait.
+    #[serde(skip)]
+    pub(crate) hiding: Option<Hiding>,
 }
 
 /// What restoring Saved local changes came to.

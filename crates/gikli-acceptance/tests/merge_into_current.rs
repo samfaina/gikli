@@ -158,6 +158,36 @@ fn saving_merging_and_restoring_brings_the_local_changes_back_in_their_changelis
     assert_eq!(paths_in(&changes, "Changes"), vec!["notes.txt"]);
 }
 
+/// While the merge runs, the Saved local changes are in a stash, and the changes watcher can read the
+/// changes at that moment. That read shows them where they were, and they go on belonging to their
+/// Changelists, so the commit panel does not untick them, nor tick one of another Changelist in
+/// the Active changelist once they are back.
+#[test]
+fn a_read_during_a_merge_over_local_changes_shows_them_where_they_were() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_other_branch(&sandbox, &gikli);
+    let hook = sandbox.held_hook("post-merge", "true");
+    change_notes_and_todo_in_feature(&gikli, &work, &root);
+
+    let (merged, (hidden, during)) = hook.while_held(
+        || gikli.merge_over_local_changes(work.root(), &root, &local("other")),
+        || {
+            let hidden = work.status_by_git();
+            (hidden, gikli.read_changes(&root).expect("read the changes"))
+        },
+    );
+
+    assert_eq!(merged.expect("save, merge and restore"), None);
+    assert_eq!(hidden, Vec::<String>::new(), "the changes are in the stash");
+    assert_eq!(paths_in(&during, "Feature"), vec!["todo.txt"]);
+    assert_eq!(paths_in(&during, "Changes"), vec!["notes.txt"]);
+    assert_eq!(work.status_by_git(), vec![" M notes.txt", " M todo.txt"]);
+    let after = gikli.read_changes(&root).expect("read changes");
+    assert_eq!(paths_in(&after, "Feature"), vec!["todo.txt"]);
+    assert_eq!(paths_in(&after, "Changes"), vec!["notes.txt"]);
+}
+
 /// Commits a change to `notes.txt` on `main` that conflicts with what `other` does to it.
 fn commit_conflicting_notes(work: &TestRepository) {
     work.write("notes.txt", "uno\ntwo\n");
@@ -219,6 +249,35 @@ fn aborting_the_merge_restores_the_local_changes_in_their_changelists() {
     let changes = gikli.read_changes(&root).expect("read changes");
     assert_eq!(paths_in(&changes, "Feature"), vec!["todo.txt"]);
     assert_eq!(paths_in(&changes, "Changes"), vec!["notes.txt"]);
+}
+
+/// A merge stopped half done is a state the Repository is really in, so the reads show it, saved
+/// changes gone. Once the merge is over, the changes come back in their Changelists.
+#[test]
+fn while_a_merge_over_local_changes_is_stopped_the_reads_show_them_gone_until_they_come_back() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_other_branch(&sandbox, &gikli);
+    commit_conflicting_notes(&work);
+    change_notes_and_todo_in_feature(&gikli, &work, &root);
+    gikli
+        .merge_over_local_changes(work.root(), &root, &local("other"))
+        .expect("save and merge onto a conflict");
+
+    let stopped = gikli.read_changes(&root).expect("read the changes");
+    gikli
+        .take_operation_action(work.root(), &root, OperationAction::Abort)
+        .expect("abort the merge");
+
+    assert_eq!(paths_in(&stopped, "Feature"), Vec::<String>::new());
+    assert_eq!(
+        paths_in(&stopped, "Changes"),
+        vec!["plan.txt"],
+        "what the merge brought, and none of the saved changes"
+    );
+    let after = gikli.read_changes(&root).expect("read changes");
+    assert_eq!(paths_in(&after, "Feature"), vec!["todo.txt"]);
+    assert_eq!(paths_in(&after, "Changes"), vec!["notes.txt"]);
 }
 
 #[test]
