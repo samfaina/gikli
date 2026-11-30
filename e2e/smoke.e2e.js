@@ -20,6 +20,20 @@ async function idleRefresh() {
 }
 
 /**
+ * Reads the changes again once a case has changed the Repository with git, and waits until that
+ * read is drawn. Until then the view can show what a read saw halfway through the case's git
+ * commands, as the watcher starts one on the first change it sees (issue #244): a file the case
+ * committed shown as an Unversioned File, unticked in the commit panel, before it is in a commit.
+ * The read the click starts sees what the case left. If the watcher started one just before the
+ * click, the button drops the click, but that read started after the case's git commands too.
+ * Either way, once no read is under way, the last one drawn started after them.
+ */
+async function readChangesAgain() {
+  await (await idleRefresh()).click();
+  await idleRefresh();
+}
+
+/**
  * Waits for the log to be read, as after opening it or choosing a branch in its branches pane.
  * During a read the log says so above its body, which moves the branches pane down, and back up
  * when the read ends. WebKitWebDriver picks the point it clicks before it clicks, so a read that
@@ -1258,7 +1272,7 @@ describe("gikli", () => {
 
         // What the merge brought and the edit come into the Active changelist, and so are ticked.
         const tick = (path) => $(`[data-testid="commit-file"][data-path="${path}"] input`);
-        await (await idleRefresh()).click();
+        await readChangesAgain();
         for (const path of [file, unticked]) {
           await browser.waitUntil(async () => (await tick(path).isExisting()) && tick(path).isSelected(), {
             timeout: 30000,
@@ -1330,7 +1344,7 @@ describe("gikli", () => {
         fs.writeFileSync(inRepository(unversioned), "new");
 
         const tick = (path) => $(`[data-testid="commit-file"][data-path="${path}"] input`);
-        await (await idleRefresh()).click();
+        await readChangesAgain();
         await browser.waitUntil(async () => (await tick(file).isExisting()) && (await tick(unversioned).isExisting()), {
           timeout: 30000,
           timeoutMsg: "the panel did not show the merged file and the Unversioned File",
@@ -1401,7 +1415,11 @@ describe("gikli", () => {
         const head = commitOf("HEAD");
 
         const tick = $(`[data-testid="commit-file"][data-path="${file}"] input`);
-        await (await idleRefresh()).click();
+        await readChangesAgain();
+        // The status area reads again once the watcher tells of the rebase, and that raises the notification that it stopped,
+        // above the Project. Shown during a click on the panel, it moves the panel down under the pointer, so the click lands
+        // on the row above: Unversioned File ticked in place of Amend (issue #244).
+        await $('[data-testid="notification"][data-kind="rebaseStopped"]').waitForDisplayed({ timeout: 30000 });
         await tick.waitForExist({ timeout: 30000 });
         if (!(await tick.isSelected())) {
           await tick.click();
