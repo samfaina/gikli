@@ -5,7 +5,7 @@ A release of gikli is an annotated tag `vX.Y.Z` on a commit of `main`. The maint
 The push of a `v*` tag runs the CI workflow (`.github/workflows/ci.yml`, ADR-0008) in three steps:
 
 1. A first job checks the tag before any other job starts: it fails when the tagged commit is not in `main`'s history, or when `X.Y.Z` is not the version in each of those three files (`.github/scripts/release-version.sh`, which can be run by hand before tagging). Its error names the check that failed and the values it compared.
-2. The full matrix runs, the same five jobs as on a push to `main`, with the smoke test once. The Linux jobs run in `gikli-ci:latest`: the tagged commit is on `main`, whose run already made sure of the image.
+2. The full matrix runs, the same five jobs as on a push to `main`, with the smoke test once, against the latest git only (ADR-0008). The Linux jobs run in `gikli-ci:latest`: the tagged commit is on `main`, whose run already made sure of the image.
 3. Only when the check and every job of the matrix succeeded, a last job publishes a GitHub Release for the tag, marked as a pre-release, with GitHub's generated notes and no assets (`gh release create <tag> --verify-tag --prerelease --generate-notes`). It is the only job of the workflow that can write to the repository.
 
 A red run publishes nothing. The tag stays: the maintainer deletes it, or fixes the cause on `main` and pushes a new tag. Nothing deletes a tag on its own.
