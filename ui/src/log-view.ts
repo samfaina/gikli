@@ -7,6 +7,7 @@
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { branchGroup, branchList, sameLabel, type BranchActions, type BranchGroups } from "./branch-tree";
 import { createCommitMenu } from "./commit-menu";
+import { trace, where } from "./trace"; // TEMPORARY (#242)
 import {
   branches as readBranches,
   checkOutRevision,
@@ -219,6 +220,7 @@ export function createLogView(host: LogViewHost): LogView {
   renameBranchButton.textContent = t("logRenameBranch");
   renameBranchButton.title = t("logRenameBranchTitle");
   renameBranchButton.addEventListener("click", () => {
+    trace(`rename clicked, chosen=${chosen?.kind}:${chosen?.name}`); // TEMPORARY (#242)
     if (repository !== null && chosen?.kind === "local") {
       host.renameBranch(repository, chosen.name);
     }
@@ -279,6 +281,7 @@ export function createLogView(host: LogViewHost): LogView {
   window.addEventListener("resize", scheduleDraw);
 
   function open(toShow: Repository): void {
+    trace(`log open ${where()}`); // TEMPORARY (#242)
     repository = toShow;
     selected = null;
     selection = new Set();
@@ -346,6 +349,7 @@ export function createLogView(host: LogViewHost): LogView {
    * keeping the one chosen. Each local branch says how far it is from its upstream.
    */
   async function listBranches(shown: Repository): Promise<void> {
+    trace("branches read start"); // TEMPORARY (#242)
     let read: BranchGroups;
     try {
       read = await readBranches(shown, "");
@@ -360,6 +364,7 @@ export function createLogView(host: LogViewHost): LogView {
     if (repository !== shown) {
       return;
     }
+    trace(`branches read end, chosen=${chosen?.name} same repository=${repository === shown}`); // TEMPORARY (#242)
     listed = read;
     const labels = [...labelsOf(listed.local), ...labelsOf(listed.remote)];
     const kept = chosen;
@@ -402,12 +407,14 @@ export function createLogView(host: LogViewHost): LogView {
         return branchGroup(`log-branch-group-${group.id}`, heading, branchList(group.nodes, actions));
       });
     branchesPane.replaceChildren(every, ...groups, ...(failure === undefined ? [] : [failure]));
+    trace(`branches drawn, chosen=${chosen?.kind}:${chosen?.name} ${where()}`); // TEMPORARY (#242)
     goToBranchButton.disabled = chosen === null;
     renameBranchButton.disabled = chosen?.kind !== "local";
   }
 
   /** Filters the log by `branch`, or shows every branch again for null. Choosing it again, as a double-click does, changes nothing. */
   function chooseBranch(branch: RefLabel | null): void {
+    trace(`choose ${branch?.kind}:${branch?.name}, chosen=${chosen?.kind}:${chosen?.name}`); // TEMPORARY (#242)
     const same = branch === null || chosen === null ? branch === chosen : sameLabel(branch, chosen);
     if (same) {
       return;
@@ -631,6 +638,7 @@ export function createLogView(host: LogViewHost): LogView {
     reading = null;
     columns = 1;
     message.replaceChildren(t("logReading"));
+    trace(`log read start ${where()}`); // TEMPORARY (#242)
     return readPage(null);
   }
 
@@ -672,6 +680,7 @@ export function createLogView(host: LogViewHost): LogView {
       const emptyMessage = next !== null ? t("logSearching") : t(filtered ? "logNoMatches" : "logEmpty");
       message.replaceChildren(rows.length === 0 ? emptyMessage : "");
       draw();
+      trace(`log read end ${where()}`); // TEMPORARY (#242)
       return true;
     } catch (error) {
       if (thisRead !== latestRead) {

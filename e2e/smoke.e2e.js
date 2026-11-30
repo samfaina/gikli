@@ -9,6 +9,11 @@ import { Key } from "webdriverio";
 import { doubleClickUntilDisplayed } from "./double-click.js";
 import { commitStaged, FIXTURE_IDENTITY, runGit, runGitPastIndexLock, sandboxGitconfig } from "./sandbox-git.js";
 
+/** TEMPORARY (#242): marks a step of the case in the trace that a failure writes. */
+function mark(text) {
+  (globalThis.__smokeMarks ??= []).push(`${new Date().toISOString()} ${text}`);
+}
+
 /**
  * The Refresh button, once no read of the changes is under way. It is disabled during one, as when
  * the watcher saw a file change, and WebDriver drops a click on a disabled button silently.
@@ -1447,11 +1452,14 @@ describe("gikli", () => {
         if (await amend.isSelected()) {
           await amend.click().catch((error) => console.warn(`unticking Amend failed: ${error.message}`));
         }
+        mark("rebase case cleanup");
         if (rebasing()) {
           await gitPastIndexLock("rebase", "--abort");
         }
+        mark("rebase aborted");
         await endOperationAndReturnToMain("smoke/rebase-main", "smoke/rebase-side", "smoke/rebase-onto");
         await stageAgain(staged);
+        mark("rebase case done");
       }
     });
 
@@ -1491,10 +1499,19 @@ describe("gikli", () => {
       const hasBranch = (name) => runGit(repository, gitconfig, "branch", "--list", name).trim() !== "";
       const inPane = (name) => $(`[data-testid="log-branches-list"] [data-testid="branch"][data-name="${name}"]`);
 
+      mark("branch made");
       await $('[data-testid="open-log"]').click();
+      mark("log opened");
       await inPane("smoke/rename").waitForDisplayed({ timeout: 30000 });
-      await chooseInBranchesPane(inPane("smoke/rename"));
+      mark("smoke/rename shown");
+      await untilLogRead();
+      mark("log read");
+      await inPane("smoke/rename").click();
+      mark("smoke/rename clicked");
+      await untilLogRead();
+      mark("log read after the click");
       await $('[data-testid="log-rename-branch"]').click();
+      mark("Rename clicked");
       const rename = $('[data-testid="rename-branch"]');
       await rename.waitForDisplayed({ timeout: 30000 });
       await $('[data-testid="rename-branch-name"]').setValue("smoke/renamed");

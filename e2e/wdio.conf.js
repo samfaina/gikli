@@ -332,6 +332,14 @@ export const config = {
     bringIntoViewBeforePointerActions(browser);
   },
 
+  // TEMPORARY (#242): when the case before started, so that a failure writes the app's trace from then on.
+  beforeTest: () => {
+    globalThis.__smokeTraceStart = globalThis.__smokeCaseStart ?? "";
+    globalThis.__smokeCaseStart = new Date().toISOString();
+    globalThis.__smokeMarks = (globalThis.__smokeMarks ?? []).filter((line) => line >= globalThis.__smokeTraceStart);
+    (globalThis.__smokeMarks ??= []).push(`${globalThis.__smokeCaseStart} case start`);
+  },
+
   afterTest: async (test, context, { passed }) => {
     if (passed || outputFolder === undefined) {
       return;
@@ -339,6 +347,16 @@ export const config = {
     // Not test.fullTitle(): the test comes as a copy of mocha's, without its methods, and with the
     // title of its suite in `parent`.
     const title = [test.parent, test.title].filter(Boolean).join(" ");
+    // TEMPORARY (#242)
+    try {
+      fs.mkdirSync(outputFolder, { recursive: true });
+      const start = globalThis.__smokeTraceStart ?? "";
+      const app = (await browser.execute(() => window.__gikliTrace ?? [])).filter((line) => line >= start);
+      const lines = [...app, ...(globalThis.__smokeMarks ?? []).map((line) => line.replace(" ", " CASE "))].sort();
+      fs.writeFileSync(screenshotPath(outputFolder, title).replace(/\.png$/, ".trace.txt"), `${lines.join("\n")}\n`);
+    } catch (error) {
+      console.warn(`No trace of "${title}": ${error.message}`);
+    }
     try {
       fs.mkdirSync(outputFolder, { recursive: true });
       await browser.saveScreenshot(screenshotPath(outputFolder, title));
