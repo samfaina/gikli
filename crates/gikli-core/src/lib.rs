@@ -2382,19 +2382,17 @@ impl Gikli {
         repository: &Repository,
         choice: impl FnOnce(&mut Changelists) -> Result<(), Failure>,
     ) -> Result<ChangeSet, Failure> {
-        self.read_changes_hidden_by(repository, None, &BTreeMap::new(), choice)
+        self.read_changes_hidden_by(repository, None, choice)
     }
 
     /// Reads the changes of `repository` as [`Self::read_changes_with_choice`] does, while `by`,
     /// when given, is the operation that hid local changes from git and put them back: what it hid
-    /// does not keep this read from following git. Once the Changelists followed git, each file
-    /// goes back to the Changelist `changelist_of_path` says, by path. When another operation hiding local
-    /// changes overlaps the read, that waits for the first read that follows git (ADR-0012).
+    /// does not keep this read from following git. Once the Changelists followed git, the restored
+    /// Saved local changes waiting to go back to their Changelists go back there (ADR-0012).
     fn read_changes_hidden_by(
         &self,
         repository: &Repository,
         by: Option<&Hiding>,
-        changelist_of_path: &BTreeMap<String, String>,
         choice: impl FnOnce(&mut Changelists) -> Result<(), Failure>,
     ) -> Result<ChangeSet, Failure> {
         let runner = self.runner(&repository.root)?;
@@ -2414,13 +2412,9 @@ impl Gikli {
             // stash holding Saved local changes, can have shown them gone: the read shows what the
             // last read none overlapped saw, and the Changelists keep what they had until a read
             // after it, which also puts the changes restored meanwhile back in their Changelists.
-            let settled = self.hidden_changes.settled(
-                &repository.root,
-                hidden_before,
-                status,
-                by,
-                changelist_of_path,
-            );
+            let settled = self
+                .hidden_changes
+                .settled(&repository.root, hidden_before, status, by);
             let found = store.load()?;
             let mut followed = found.clone();
             if settled.read_now {
@@ -4272,7 +4266,8 @@ impl Gikli {
     /// Brings the stash `hash` back into `repository` with `args`, the arguments after `git` that
     /// apply it, and drops it after when `drops` says so. A stash that left files in conflict is
     /// kept, and a notification about the Project at `project` offers to drop it, once the user
-    /// confirms it. One dropped elsewhere since it applied is gone already.
+    /// confirms it. [`Self::start_bringing_back`] and [`Self::finish_bringing_back`] do it in two
+    /// steps.
     fn bring_back(
         &self,
         runner: &GitRunner,
@@ -4282,6 +4277,20 @@ impl Gikli {
         args: &[&str],
         drops: bool,
     ) -> Result<Unstashed, Failure> {
+        let applied = self.start_bringing_back(runner, repository, hash, args)?;
+        self.finish_bringing_back(runner, project, repository, applied, drops)
+    }
+
+    /// Applies the stash `hash` to `repository` with `args`, the arguments after `git` that apply
+    /// it. When git applied nothing, this fails with [`Failure::StashNotApplied`], and the stash
+    /// stays as it was.
+    fn start_bringing_back(
+        &self,
+        runner: &GitRunner,
+        repository: &Repository,
+        hash: &str,
+        args: &[&str],
+    ) -> Result<AppliedStash, Failure> {
         let stash = stash::available_stash(runner, repository, hash)?;
         let operation = LongOperation::ApplyStash {
             repository: repository.clone(),
@@ -4299,6 +4308,28 @@ impl Gikli {
                 },
             ));
         }
+        Ok(AppliedStash {
+            stash,
+            conflicts_left,
+        })
+    }
+
+    /// Goes on bringing back `applied`, a stash git applied to `repository`, and drops it when
+    /// `drops` says so. A stash that left files in conflict is kept, and a notification about the
+    /// Project at `project` offers to drop it, once the user confirms it. One dropped elsewhere
+    /// since it applied is gone already.
+    fn finish_bringing_back(
+        &self,
+        runner: &GitRunner,
+        project: &Path,
+        repository: &Repository,
+        applied: AppliedStash,
+        drops: bool,
+    ) -> Result<Unstashed, Failure> {
+        let AppliedStash {
+            stash,
+            conflicts_left,
+        } = applied;
         if drops && conflicts_left {
             self.notifications.raise(
                 project,
@@ -4309,7 +4340,7 @@ impl Gikli {
                 vec![NotificationAction::DropStash],
             );
         } else if drops {
-            stash::drop_if_there(runner, repository, hash)?;
+            stash::drop_if_there(runner, repository, &stash.hash)?;
         }
         Ok(Unstashed {
             stashes: stash::list(runner, repository)?,
@@ -4419,11 +4450,18 @@ impl Gikli {
             .unwrap_or_else(|| self.hidden_changes.begin(&repository.root));
         let runner = self.runner(&repository.root)?;
         let args = ["stash", "apply", "--quiet", hash.as_str()];
-        let unstashed = self.bring_back(&runner, project, repository, hash, &args, true)?;
+        // When git fails and the check for files in conflict after it fails too, there is no
+        // telling whether git applied anything, so nothing waits to go back, as when it refused:
+        // the stash stays in the stash list.
+        let applied = self.start_bringing_back(&runner, repository, hash, &args)?;
+        // The stash is dropped next, so whatever fails from here on, the changes wait to go back to
+        // their Changelists until a read follows git: this restore's own, or the first after it.
+        self.hidden_changes
+            .wait_to_put_back(&repository.root, &saved.changelist_of_path);
+        let unstashed = self.finish_bringing_back(&runner, project, repository, applied, true)?;
         // The Changelists follow what git holds now first, so a file committed since leaves its
         // Changelist before the restored changes go back to theirs.
-        let changelist_of_path = &saved.changelist_of_path;
-        self.read_changes_hidden_by(repository, Some(&hiding), changelist_of_path, |_| Ok(()))?;
+        self.read_changes_hidden_by(repository, Some(&hiding), |_| Ok(()))?;
         drop(hiding);
         Ok(RestoredLocalChanges {
             conflicts_left: unstashed.conflicts_left,
@@ -4555,6 +4593,14 @@ impl Gikli {
 /// The hooks git runs on a clone once it has checked out the files, when all that is left of the
 /// clone is running them.
 const HOOKS_AFTER_CHECKOUT: &[&str] = &["post-index-change", "post-checkout"];
+
+/// A stash git applied, cleanly or leaving files in conflict, which bringing it back goes on with.
+struct AppliedStash {
+    /// The stash, as the stash list showed it before git applied it.
+    stash: Stash,
+    /// Whether applying it left files in conflict.
+    conflicts_left: bool,
+}
 
 /// Where a clone goes, and what it has to do there.
 struct CloneTarget {

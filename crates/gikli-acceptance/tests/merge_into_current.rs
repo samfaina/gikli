@@ -327,6 +327,82 @@ fn committing_the_merge_from_the_commit_panel_while_it_is_read_restores_the_loca
     assert_eq!(paths_in(&after, "Changes"), vec!["notes.txt"]);
 }
 
+/// Committed with git directly, the merge ends without gikli, and the next read of the operation
+/// in progress restores the saved changes. Once git applied their stash, it is dropped, so when the
+/// restore's own read fails, as with `status.showUntrackedFiles` set to what git does not know, the
+/// changes are back in the working tree with nothing left to restore: the first read that follows
+/// git puts them back in their Changelists.
+#[test]
+fn a_restore_whose_own_read_fails_still_puts_the_local_changes_back_in_their_changelists() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_other_branch(&sandbox, &gikli);
+    commit_conflicting_notes(&work);
+    change_notes_and_todo_in_feature(&gikli, &work, &root);
+    gikli
+        .merge_over_local_changes(work.root(), &root, &local("other"))
+        .expect("save and merge onto a conflict");
+    let stopped = gikli.read_changes(&root).expect("read the changes");
+    assert_eq!(paths_in(&stopped, "Feature"), Vec::<String>::new());
+    work.write("notes.txt", "uno\ntwo\n");
+    work.git(&["add", "notes.txt"]);
+    work.git(&["commit", "--quiet", "--no-edit"]);
+    work.git(&["config", "status.showUntrackedFiles", "bogus"]);
+
+    let restored = gikli.operation_in_progress(work.root(), &root);
+
+    assert_eq!(
+        restored,
+        Err(Failure::ChangesUnreadable {
+            folder: root.root.clone(),
+        })
+    );
+    assert_eq!(work.stashes_by_git(), Vec::<String>::new());
+    assert_eq!(work.read("todo.txt"), "first\nsecond\nthird\n");
+    work.git(&["config", "--unset", "status.showUntrackedFiles"]);
+    let after = gikli.read_changes(&root).expect("read changes");
+    assert_eq!(paths_in(&after, "Feature"), vec!["todo.txt"]);
+    assert_eq!(paths_in(&after, "Changes"), vec!["notes.txt"]);
+}
+
+/// When git refuses to apply the stash of the saved changes, as a file it holds has changed since,
+/// they wait in the stash list, and nothing goes back to a Changelist: the changed file stays where
+/// git puts it.
+#[test]
+fn a_restore_git_refuses_to_apply_keeps_the_stash_and_puts_nothing_back() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_other_branch(&sandbox, &gikli);
+    commit_conflicting_notes(&work);
+    change_notes_and_todo_in_feature(&gikli, &work, &root);
+    gikli
+        .merge_over_local_changes(work.root(), &root, &local("other"))
+        .expect("save and merge onto a conflict");
+    let stopped = gikli.read_changes(&root).expect("read the changes");
+    assert_eq!(paths_in(&stopped, "Feature"), Vec::<String>::new());
+    work.write("notes.txt", "uno\ntwo\n");
+    work.git(&["add", "notes.txt"]);
+    work.git(&["commit", "--quiet", "--no-edit"]);
+    work.write("todo.txt", "first\nsecond\nlater\n");
+
+    let restored = gikli.operation_in_progress(work.root(), &root);
+
+    assert_eq!(
+        restored,
+        Err(Failure::StashNotApplied {
+            folder: root.root.clone(),
+        })
+    );
+    assert_eq!(
+        work.stashes_by_git(),
+        vec!["On main: Local changes saved by gikli"]
+    );
+    assert_eq!(work.status_by_git(), vec![" M todo.txt"]);
+    let after = gikli.read_changes(&root).expect("read changes");
+    assert_eq!(paths_in(&after, "Feature"), Vec::<String>::new());
+    assert_eq!(paths_in(&after, "Changes"), vec!["todo.txt"]);
+}
+
 #[test]
 fn committing_the_merge_once_resolved_restores_the_local_changes_in_their_changelists() {
     let sandbox = Sandbox::new();
