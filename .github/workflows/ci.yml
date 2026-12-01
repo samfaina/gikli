@@ -318,13 +318,14 @@ jobs:
       - name: Build the app
         run: npx tauri build --debug --no-bundle
 
-      # With cargo-nextest, from the CI image: tests from every test binary share one pool.
-      # --no-fail-fast: a test that fails would otherwise stop the run, and hide what else fails.
-      # A measuring run skips these three steps: it runs only the smoke test.
+      # With cargo-nextest (.config/nextest.toml), from the CI image: tests from every test binary
+      # share one pool, each in a process of its own. --no-fail-fast: a test that fails would
+      # otherwise stop the run, and hide what else fails. A measuring run skips the core tests, the
+      # typecheck and the helper tests: it runs only the smoke test.
       - name: Core tests
         if: needs.choose-jobs.outputs.measuring != 'true'
         run: |
-          cargo nextest --version > /dev/null 2>&1 || {
+          command -v cargo-nextest > /dev/null || {
             echo "::error::The CI image holds no cargo-nextest. Run the CI image workflow (gh workflow run ci-image.yml), then this job again."
             exit 1
           }
