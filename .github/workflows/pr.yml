@@ -79,4 +79,13 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' }}
     uses: ./.github/workflows/windows-and-macos.yml
     with:
-      matrix: '[{"name": "Windows", "os": "windows-latest", "git": "preinstalled"}]'
+      # TEMPORARY measuring harness for issue #243: the baseline gate and each change on its own,
+      # side by side. Removed before the merge.
+      matrix: >-
+        [
+          {"name": "Windows", "os": "windows-latest", "git": "preinstalled"},
+          {"name": "Windows (nextest)", "os": "windows-latest", "git": "preinstalled", "nextest": true},
+          {"name": "Windows (Defender)", "os": "windows-latest", "git": "preinstalled", "defender": true},
+          {"name": "Windows (temp volume)", "os": "windows-latest", "git": "preinstalled", "temp": true},
+          {"name": "Windows (all three)", "os": "windows-latest", "git": "preinstalled", "nextest": true, "defender": true, "temp": true}
+        ]
