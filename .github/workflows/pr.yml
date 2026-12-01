@@ -79,17 +79,4 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' }}
     uses: ./.github/workflows/windows-and-macos.yml
     with:
-      # TEMPORARY measuring harness for issue #243: the baseline gate and each change on its own,
-      # side by side. Removed before the merge.
-      matrix: >-
-        [
-          {"name": "Windows", "os": "windows-latest", "git": "preinstalled"},
-          {"name": "Windows (nextest)", "os": "windows-latest", "git": "preinstalled", "nextest": true},
-          {"name": "Windows (Defender)", "os": "windows-latest", "git": "preinstalled", "defender": true},
-          {"name": "Windows (temp volume)", "os": "windows-latest", "git": "preinstalled", "temp": true},
-          {"name": "Windows (all three)", "os": "windows-latest", "git": "preinstalled", "nextest": true, "defender": true, "temp": true},
-          {"name": "Paired 1", "os": "windows-latest", "git": "preinstalled", "paired": "cargo-C,nextest-C,cargo-D,nextest-D"},
-          {"name": "Paired 2", "os": "windows-latest", "git": "preinstalled", "paired": "nextest-C,cargo-D,nextest-D,cargo-C"},
-          {"name": "Paired 3", "os": "windows-latest", "git": "preinstalled", "paired": "cargo-D,nextest-D,cargo-C,nextest-C"},
-          {"name": "Paired 4", "os": "windows-latest", "git": "preinstalled", "paired": "nextest-D,cargo-C,nextest-C,cargo-D"}
-        ]
+      matrix: '[{"name": "Windows", "os": "windows-latest", "git": "preinstalled"}]'

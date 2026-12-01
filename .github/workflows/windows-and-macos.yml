@@ -48,9 +48,10 @@ jobs:
   test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    # Well above the slowest job's usual 8 minutes, so a step that hangs stops its job long before
-    # GitHub's 6-hour default. A job that repeats the smoke test gets the most a job can.
-    timeout-minutes: ${{ (inputs.smoke-runs > 1 && 360) || (matrix.paired && 90) || 30 }}
+    # Well above the 12 to 18 minutes the slowest job, Windows, usually takes, so a step that hangs
+    # stops its job long before GitHub's 6-hour default. A job that repeats the smoke test gets the
+    # most a job can.
+    timeout-minutes: ${{ inputs.smoke-runs > 1 && 360 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -90,18 +91,12 @@ jobs:
       - name: Show the git under test
         run: git --version
 
-      # TEMPORARY measuring harness (issue #243): which machine the job got.
-      - name: Show the runner's processor
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, NumberOfLogicalProcessors
-
       - uses: dtolnay/rust-toolchain@stable
 
-      # A prebuilt binary: building it would cost the job minutes. The Linux jobs find it in the CI
-      # image instead.
+      # A prebuilt binary, for the core tests: building it would cost the job minutes. The Linux jobs
+      # find it in the CI image instead.
       - name: Install cargo-nextest
-        if: matrix.nextest || matrix.paired
+        if: inputs.smoke-runs == 1
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
@@ -123,29 +118,20 @@ jobs:
         run: npx tauri build --debug --no-bundle
 
       # The core tests create every test repository under TEMP and TMP (the acceptance Sandbox's
-      # tempfile follows them), and these two steps point those at another volume for the core
-      # tests only: the runner's D: drive when it has one, or else a Dev Drive, a ReFS volume in a
-      # VHD that Defender scans in performance mode. The step after the core tests points them back.
-      - name: Give the core tests a temporary folder on another volume
+      # tempfile follows them). On C:, the system volume, where the runner keeps them, they run
+      # about a minute slower than on D:, the runner's local temporary disk (issue #243). This step
+      # points both at D: for the core tests only, and the step after them points them back. A
+      # runner with no D: keeps its own temporary folder, and says so.
+      - name: Give the core tests a temporary folder on D:
         id: temp
-        if: runner.os == 'Windows' && inputs.smoke-runs == 1 && matrix.temp
+        if: runner.os == 'Windows' && inputs.smoke-runs == 1
         shell: pwsh
         run: |
-          Get-Volume | Format-Table -AutoSize | Out-String -Width 200
-          if (Test-Path 'D:\') {
-            "The runner has a D: drive: the core tests' temporary folder goes there."
-            $drive = 'D:'
-          } else {
-            "The runner has no D: drive: the core tests' temporary folder goes on a Dev Drive."
-            $volume = New-VHD -Path 'C:\gikli-dev-drive.vhdx' -SizeBytes 20GB -Dynamic |
-              Mount-VHD -Passthru |
-              Initialize-Disk -Passthru |
-              New-Partition -AssignDriveLetter -UseMaximumSize |
-              Format-Volume -DevDrive -Confirm:$false -Force
-            $drive = "$($volume.DriveLetter):"
-            fsutil devdrv query $drive
+          if (-not (Test-Path 'D:\')) {
+            "::warning::This runner has no D: drive: the core tests keep the runner's temporary folder, $env:TEMP."
+            exit 0
           }
-          $folder = "$drive\gikli-temp"
+          $folder = 'D:\gikli-temp'
           New-Item -ItemType Directory -Force -Path $folder | Out-Null
           "The core tests' temporary folder: $folder"
           "previous-temp=$env:TEMP" >> $env:GITHUB_OUTPUT
@@ -153,64 +139,16 @@ jobs:
           "TEMP=$folder" >> $env:GITHUB_ENV
           "TMP=$folder" >> $env:GITHUB_ENV
 
-      # Keeps Defender's real-time scanning off the files the core tests build and write: the
-      # workspace, which holds the target folder, and their temporary folder.
-      - name: Exclude the workspace and the core tests' temporary folder from Defender's scanning
-        if: runner.os == 'Windows' && inputs.smoke-runs == 1 && matrix.defender
-        shell: pwsh
-        run: |
-          $status = Get-MpComputerStatus
-          "Defender before: real-time protection $($status.RealTimeProtectionEnabled), running mode $($status.AMRunningMode)"
-          "Excluded already: $((Get-MpPreference).ExclusionPath -join ', ')"
-          Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:TEMP
-          "Excluded now: $((Get-MpPreference).ExclusionPath -join ', ')"
-
-      # --no-fail-fast: a test binary that fails would otherwise keep the ones after it from
-      # running, and hide what else fails. A measuring run skips these three steps: it runs only
-      # the smoke test.
+      # With cargo-nextest (.config/nextest.toml): tests from every test binary share one pool,
+      # each in a process of its own. --no-fail-fast: a test that fails would otherwise stop the
+      # run, and hide what else fails. A measuring run skips the core tests, the typecheck and the
+      # helper tests, and the steps that prepare for them: it runs only the smoke test.
       - name: Core tests
-        if: inputs.smoke-runs == 1 && !matrix.nextest && !matrix.paired
-        run: cargo test --workspace --no-fail-fast
-
-      - name: Core tests (nextest)
-        if: inputs.smoke-runs == 1 && matrix.nextest
+        if: inputs.smoke-runs == 1
         run: cargo nextest run --workspace --no-fail-fast
 
-      # TEMPORARY measuring harness (issue #243): the core tests four ways on one machine, in the
-      # order the job names, so that the machine a job lands on weighs the same on each way.
-      - name: Paired core test runs
-        if: matrix.paired
-        shell: pwsh
-        env:
-          ORDER: ${{ matrix.paired }}
-        run: |
-          Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, NumberOfLogicalProcessors
-          New-Item -ItemType Directory -Force -Path 'D:\gikli-temp' | Out-Null
-          $runnerTemp = $env:TEMP
-          # Built first, so that no way pays for the build.
-          cargo test --workspace --no-run *> "$env:RUNNER_TEMP\paired-build.log"
-          foreach ($way in $env:ORDER -split ',') {
-            $tool, $volume = $way -split '-'
-            $folder = if ($volume -eq 'D') { 'D:\gikli-temp' } else { $runnerTemp }
-            $env:TEMP = $folder
-            $env:TMP = $folder
-            $log = "$env:RUNNER_TEMP\paired-$way.log"
-            $watch = [Diagnostics.Stopwatch]::StartNew()
-            if ($tool -eq 'cargo') {
-              cargo test --workspace --no-fail-fast *> $log
-            } else {
-              cargo nextest run --workspace --no-fail-fast *> $log
-            }
-            $code = $LASTEXITCODE
-            $watch.Stop()
-            $line = "Paired ${way}: $([int]$watch.Elapsed.TotalSeconds) s, exit $code, TEMP $folder"
-            $line
-            "- $line" >> $env:GITHUB_STEP_SUMMARY
-            Get-Content $log -Tail 3
-          }
-
       - name: Give the steps after the core tests the runner's temporary folder back
-        if: always() && steps.temp.outcome == 'success'
+        if: always() && steps.temp.outputs.previous-temp != ''
         shell: pwsh
         env:
           PREVIOUS_TEMP: ${{ steps.temp.outputs.previous-temp }}
