@@ -50,7 +50,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Well above the slowest job's usual 8 minutes, so a step that hangs stops its job long before
     # GitHub's 6-hour default. A job that repeats the smoke test gets the most a job can.
-    timeout-minutes: ${{ inputs.smoke-runs > 1 && 360 || 30 }}
+    timeout-minutes: ${{ (inputs.smoke-runs > 1 && 360) || (matrix.paired && 90) || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -90,12 +90,18 @@ jobs:
       - name: Show the git under test
         run: git --version
 
+      # TEMPORARY measuring harness (issue #243): which machine the job got.
+      - name: Show the runner's processor
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, NumberOfLogicalProcessors
+
       - uses: dtolnay/rust-toolchain@stable
 
       # A prebuilt binary: building it would cost the job minutes. The Linux jobs find it in the CI
       # image instead.
       - name: Install cargo-nextest
-        if: matrix.nextest
+        if: matrix.nextest || matrix.paired
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
@@ -163,12 +169,45 @@ jobs:
       # running, and hide what else fails. A measuring run skips these three steps: it runs only
       # the smoke test.
       - name: Core tests
-        if: inputs.smoke-runs == 1 && !matrix.nextest
+        if: inputs.smoke-runs == 1 && !matrix.nextest && !matrix.paired
         run: cargo test --workspace --no-fail-fast
 
       - name: Core tests (nextest)
         if: inputs.smoke-runs == 1 && matrix.nextest
         run: cargo nextest run --workspace --no-fail-fast
+
+      # TEMPORARY measuring harness (issue #243): the core tests four ways on one machine, in the
+      # order the job names, so that the machine a job lands on weighs the same on each way.
+      - name: Paired core test runs
+        if: matrix.paired
+        shell: pwsh
+        env:
+          ORDER: ${{ matrix.paired }}
+        run: |
+          Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, NumberOfLogicalProcessors
+          New-Item -ItemType Directory -Force -Path 'D:\gikli-temp' | Out-Null
+          $runnerTemp = $env:TEMP
+          # Built first, so that no way pays for the build.
+          cargo test --workspace --no-run *> "$env:RUNNER_TEMP\paired-build.log"
+          foreach ($way in $env:ORDER -split ',') {
+            $tool, $volume = $way -split '-'
+            $folder = if ($volume -eq 'D') { 'D:\gikli-temp' } else { $runnerTemp }
+            $env:TEMP = $folder
+            $env:TMP = $folder
+            $log = "$env:RUNNER_TEMP\paired-$way.log"
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            if ($tool -eq 'cargo') {
+              cargo test --workspace --no-fail-fast *> $log
+            } else {
+              cargo nextest run --workspace --no-fail-fast *> $log
+            }
+            $code = $LASTEXITCODE
+            $watch.Stop()
+            $line = "Paired ${way}: $([int]$watch.Elapsed.TotalSeconds) s, exit $code, TEMP $folder"
+            $line
+            "- $line" >> $env:GITHUB_STEP_SUMMARY
+            Get-Content $log -Tail 3
+          }
 
       - name: Give the steps after the core tests the runner's temporary folder back
         if: always() && steps.temp.outcome == 'success'
