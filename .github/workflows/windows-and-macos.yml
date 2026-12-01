@@ -122,7 +122,7 @@ jobs:
       # about a minute slower than on D:, the runner's local temporary disk (issue #243). This step
       # points both at D: for the core tests only, and the step after them points them back. A
       # runner with no D: keeps its own temporary folder, and says so.
-      - name: Give the core tests a temporary folder on D:
+      - name: "Give the core tests a temporary folder on D:"
         id: temp
         if: runner.os == 'Windows' && inputs.smoke-runs == 1
         shell: pwsh
