@@ -137,6 +137,11 @@ mod tests {
     /// events arrive is up to the machine, and a pause rightly makes two bursts. Only a stall longer
     /// than [`LONGEST_WAIT`] while the announcer takes the signals could still split this burst.
     #[test]
+    fn deliberately_failing_to_check_that_ci_fails() {
+        panic!("deliberately failing (#243): removed by the next commit");
+    }
+
+    #[test]
     fn a_burst_without_a_pause_is_announced_once() {
         let repository = Repository {
             root: PathBuf::from("app"),
