@@ -4,9 +4,10 @@
 //! and an operation over Saved local changes puts them in a stash until it applies the stash again.
 //! A read of the changes then sees no state the Repository is really in: shown, it would take the
 //! files out of the Changelists they are in, and a read after the operation would bring them into
-//! the Active one, where the commit panel ticks them.
+//! the Active one, where the commit panel ticks them. Putting the changes of an operation over
+//! Saved local changes back in their Changelists then waits for the first read that follows git.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -14,8 +15,9 @@ use std::sync::{Arc, Mutex};
 use crate::lock;
 use crate::status::Status;
 
-/// The operations hiding local changes of each Repository from git, and what the last read of its
-/// changes that none overlapped saw, by root. Its clones share them.
+/// The operations hiding local changes of each Repository from git, what the last read of its
+/// changes that none overlapped saw, and the changes waiting for such a read to go back in their
+/// Changelists, by root. Its clones share them.
 #[derive(Clone, Default)]
 pub(crate) struct HiddenChanges {
     by_root: Arc<Mutex<HashMap<PathBuf, RepositoryReads>>>,
@@ -29,6 +31,9 @@ struct RepositoryReads {
     counts: HidingCounts,
     /// What git reported in the last read that no operation hiding local changes overlapped.
     last_settled: Option<Status>,
+    /// The Changelist each file goes back to, by path, once a read that follows git saved them
+    /// there: what reads of restored Saved local changes put back, kept until then.
+    waiting_changelist_of_path: BTreeMap<String, String>,
 }
 
 /// How the local changes of one Repository stand, as a read of its changes sees it before and
@@ -47,6 +52,10 @@ pub(crate) struct SettledStatus {
     /// Whether the status is what git reported in this read, as no operation hiding local changes
     /// overlapped it. When not, it is that of the last read none overlapped, if there was one.
     pub read_now: bool,
+    /// The Changelist each file goes back to, by path, once the Changelists followed `status`: all
+    /// those waiting for a read that follows git, this read's included. Empty when the read does
+    /// not follow git. Once they are saved back, [`HiddenChanges::put_back_done`] tells so.
+    pub changelist_of_path: BTreeMap<String, String>,
 }
 
 impl HiddenChanges {
@@ -87,26 +96,46 @@ impl HiddenChanges {
     /// A read that `by`, the operation hiding them, makes itself once it put them back overlaps
     /// only that operation, which hides nothing from it: when no other one hid them since `before`,
     /// it goes on with `status` too.
+    ///
+    /// `changelist_of_path` is the Changelist each file goes back to, by path, once the read follows git.
+    /// They wait, with those of other such reads, until a read that follows git saves them there:
+    /// this one, or the first after it that does.
     pub fn settled(
         &self,
         root: &Path,
         before: HidingCounts,
         status: Status,
         by: Option<&Hiding>,
+        changelist_of_path: &BTreeMap<String, String>,
     ) -> SettledStatus {
         let mut by_root = lock(&self.by_root);
         let reads = by_root.entry(root.to_path_buf()).or_default();
+        reads
+            .waiting_changelist_of_path
+            .extend(changelist_of_path.clone());
         let running_by_others = before.running - usize::from(by.is_some());
         if running_by_others == 0 && reads.counts == before {
             reads.last_settled = Some(status.clone());
             return SettledStatus {
                 status,
                 read_now: true,
+                changelist_of_path: reads.waiting_changelist_of_path.clone(),
             };
         }
         SettledStatus {
             status: reads.last_settled.clone().unwrap_or(status),
             read_now: false,
+            changelist_of_path: BTreeMap::new(),
+        }
+    }
+
+    /// Tells that a read of the Repository at `root` that follows git saved `changelist_of_path`, what
+    /// [`Self::settled`] gave it, in the Changelists: those files no longer wait to go back.
+    pub fn put_back_done(&self, root: &Path, changelist_of_path: &BTreeMap<String, String>) {
+        if let Some(reads) = lock(&self.by_root).get_mut(root) {
+            reads
+                .waiting_changelist_of_path
+                .retain(|path, id| changelist_of_path.get(path) != Some(id));
         }
     }
 }
