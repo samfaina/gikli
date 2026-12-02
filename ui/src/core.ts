@@ -271,6 +271,7 @@ export type ExplainedMessage =
   /** `folder` is written as git writes it. */
   | { kind: "dubiousOwnership"; folder: string }
   | { kind: "indexLocked"; lock: string }
+  | { kind: "shallowLocked"; lock: string }
   | { kind: "longPaths" }
   | { kind: "authenticationFailed" }
   | { kind: "hostKeyUnknown" }
@@ -288,6 +289,7 @@ export type NextStep =
   | "checkSigning"
   | "trustFolder"
   | "removeIndexLock"
+  | "removeShallowLock"
   | "waitForOtherGitOperation"
   | "enableLongPaths"
   | "checkCredentials"
@@ -301,7 +303,8 @@ export type NextStep =
 /** Something gikli can do about a failure, once the user has confirmed. */
 export type FailureAction =
   | { action: "trustFolder"; repository: Repository; folder: string }
-  | { action: "removeIndexLock"; repository: Repository };
+  | { action: "removeIndexLock"; repository: Repository }
+  | { action: "removeShallowLock"; repository: Repository };
 
 /** A failure explained in plain words. git's raw output stays in the operation log. */
 export interface Explanation {
@@ -492,7 +495,8 @@ export type Failure =
   /** A name or email has to have some text. */
   | { kind: "commitIdentityEmpty" }
   | { kind: "commitIdentityNotSaved"; folder: string }
-  | { kind: "indexLockNotRemoved"; lock: string; message: string }
+  /** A lock git left behind, of the index or of where the history is cut. */
+  | { kind: "lockNotRemoved"; lock: string; message: string }
   | { kind: "folderNotTrusted"; folder: string }
   | { kind: "changesUnreadable"; folder: string }
   | { kind: "diffUnreadable"; path: string }

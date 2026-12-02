@@ -707,9 +707,9 @@ pub enum Failure {
     SearchPatternInvalid {
         message: String,
     },
-    /// The lock of the index could not be removed.
+    /// A lock git left behind, of the index or of where the history is cut, could not be removed.
     #[serde(rename_all = "camelCase")]
-    IndexLockNotRemoved {
+    LockNotRemoved {
         lock: PathBuf,
         message: String,
     },
@@ -1397,6 +1397,9 @@ impl Gikli {
             }
             FailureAction::RemoveIndexLock { repository } => {
                 explainer::remove_stale_index_lock(&self.runner(&repository.root)?, repository)
+            }
+            FailureAction::RemoveShallowLock { repository } => {
+                explainer::remove_stale_shallow_lock(&self.runner(&repository.root)?, repository)
             }
         }
     }
@@ -2605,26 +2608,33 @@ impl Gikli {
             .ok()
             .filter(|lock| !lock.exists());
         let args = shallow::fetch_rest_args(&remote);
-        let invocation = self.run_operation(&runner, operation, root, &args)?;
-        if invocation.success {
-            return Ok(());
-        }
-        if invocation.cancelled
-            && let Some(lock) = &unlocked
-        {
-            // No other git can take the lock while the cancelled one holds it, or after, while
-            // it stays. A git that took it first makes this fetch fail at once, before a cancel
-            // can reach it. A lock that cannot be removed fails the next fetch of the rest, which
-            // explains its failure as any other.
-            let _ = std::fs::remove_file(lock);
-        }
-        Err(failure_of_contacting_remotes(
-            &runner,
-            root,
-            &invocation,
-            &[remote],
-            fallback,
-        ))
+        // The failure is explained before the operation finishes: the UI reads the Repository
+        // again once it has, and the gits of those reads would make a stale lock look held.
+        self.operations
+            .run(operation, runner.runs_natively(), |run| {
+                let invocation = runner
+                    .run_operation(root, &args, run)
+                    .map_err(git_failed_to_start)?;
+                if invocation.success {
+                    return Ok(());
+                }
+                if invocation.cancelled
+                    && let Some(lock) = &unlocked
+                {
+                    // No other git can take the lock while the cancelled one holds it, or after,
+                    // while it stays. A git that took it first makes this fetch fail at once,
+                    // before a cancel can reach it. A lock that cannot be removed fails the next
+                    // fetch of the rest, which explains its failure as any other.
+                    let _ = std::fs::remove_file(lock);
+                }
+                Err(failure_of_contacting_remotes(
+                    &runner,
+                    root,
+                    &invocation,
+                    std::slice::from_ref(&remote),
+                    fallback,
+                ))
+            })
     }
 
     /// Fetches every remote of `repository`, and prunes the remote branches that are gone from

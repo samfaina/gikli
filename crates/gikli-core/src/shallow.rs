@@ -25,12 +25,16 @@ pub(crate) fn cut_commits(
     }
 }
 
+/// The name of the file that locks the `shallow` file, which git names in its failures in every
+/// language.
+pub(crate) const CUT_LOCK: &str = "shallow.lock";
+
 /// The lock git takes on the `shallow` file of `repository` while it changes where the history is
 /// cut, as a fetch of the rest does from its start. A git killed while it holds it, as a cancelled
 /// fetch is, leaves it behind, and every later fetch of the rest fails on it.
 pub(crate) fn cut_lock(runner: &GitRunner, repository: &Repository) -> io::Result<PathBuf> {
     let path = runner
-        .relative_git_path(&repository.root, "shallow.lock")?
+        .relative_git_path(&repository.root, CUT_LOCK)?
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "git names no git directory"))?;
     Ok(repository.root.join(path))
 }
