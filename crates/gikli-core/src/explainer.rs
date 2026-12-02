@@ -187,7 +187,7 @@ pub(crate) fn explain(
         return Some(explain_index_lock(runner, &repository, lock));
     }
     // The same for the lock of where the history is cut, which only a fetch that moves the cut takes.
-    if stderr.contains(SHALLOW_LOCK)
+    if stderr.contains(shallow::CUT_LOCK)
         && let Some(lock) = existing_shallow_lock(runner, &repository)
     {
         return Some(explain_shallow_lock(runner, &repository, lock));
@@ -694,9 +694,6 @@ const PATH_TOO_LONG: &str = "Filename too long";
 
 /// The name of the file that locks the index.
 const INDEX_LOCK: &str = "index.lock";
-
-/// The name of the file that locks the `shallow` file, where git keeps where the history is cut.
-const SHALLOW_LOCK: &str = "shallow.lock";
 
 /// How the names of the locks of the temporary indexes of `git commit --only` start, in the same
 /// folder as the lock of the index. The rest of each is the number of the git that made it.

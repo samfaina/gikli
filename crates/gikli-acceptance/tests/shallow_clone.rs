@@ -2,8 +2,9 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::thread;
 
-use gikli_acceptance::{Sandbox, TestRepository, file_url, minute_as_seconds, opened};
+use gikli_acceptance::{Sandbox, TestRepository, file_url, minute_as_seconds, opened, speaking};
 use gikli_core::{
     Event, ExplainedMessage, Explanation, Failure, FailureAction, LogRow, LongOperation, NextStep,
     RefKind,
@@ -644,31 +645,43 @@ fn what_runs_in_the_repository_once_the_fetch_finished_does_not_hold_back_the_of
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &clone);
     let events = gikli.subscribe();
-    let folder = clone.root().to_path_buf();
-    let reader = std::thread::spawn(move || {
-        while let Ok(event) = events.recv_timeout(std::time::Duration::from_secs(60)) {
-            if let Event::OperationFinished { .. } = event {
-                // A read the UI starts, held open until the fetch has been explained.
-                return std::process::Command::new("git")
-                    .args(["cat-file", "--batch"])
-                    .current_dir(&folder)
-                    .stdin(std::process::Stdio::piped())
-                    .stdout(std::process::Stdio::null())
-                    .spawn()
-                    .ok();
-            }
-        }
-        None
+    let ui = sandbox.existing_repository(clone.root());
+    let reader = thread::spawn(move || {
+        events
+            .iter()
+            .find(|event| matches!(event, Event::OperationFinished { .. }))
+            // A read the UI starts, held open until the fetch has been explained.
+            .map(|_| ui.running_git())
     });
 
     let fetched = gikli.fetch_rest_of_history(&root);
 
-    if let Some(mut read) = reader.join().expect("the reader ends") {
-        let _ = read.kill();
-        let _ = read.wait();
-    }
+    drop(reader.join().expect("the reader ends"));
     let Err(Failure::Explained { explanation }) = fetched else {
         panic!("got {fetched:?}");
     };
+    assert_eq!(explanation.next_step, NextStep::RemoveShallowLock);
+}
+
+/// What gikli says does not depend on the language git speaks. git translates its messages only
+/// where its translations are installed, as on Linux with the latest git in CI.
+#[test]
+fn a_stale_shallow_lock_is_explained_the_same_when_git_speaks_another_language() {
+    let sandbox = Sandbox::new();
+    let remote = remote_with_history(&sandbox);
+    let clone = shallow_clone(&sandbox, &remote, "1", &[]);
+    let lock = leave_a_shallow_lock(&clone);
+    let gikli = sandbox.gikli_in(speaking(sandbox.host_environment(), "de"));
+    let root = opened(&gikli, &clone);
+
+    let fetched = gikli.fetch_rest_of_history(&root);
+
+    let Err(Failure::Explained { explanation }) = fetched else {
+        panic!("got {fetched:?}");
+    };
+    assert_eq!(
+        explanation.message,
+        ExplainedMessage::ShallowLocked { lock }
+    );
     assert_eq!(explanation.next_step, NextStep::RemoveShallowLock);
 }
