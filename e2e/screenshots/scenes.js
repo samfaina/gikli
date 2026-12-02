@@ -11,7 +11,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { ASK_FOR_PASSWORD, BLOCK_POST_CHECKOUT } from "./sample-repositories.js";
+import { BLOCK_POST_CHECKOUT } from "../post-checkout.js";
+import { ASK_FOR_PASSWORD } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];

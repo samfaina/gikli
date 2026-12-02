@@ -6,15 +6,13 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+import { installBlockingPostCheckout } from "../post-checkout.js";
 import { sandboxGitEnvironment } from "../sandbox-git.js";
 
 /** The people who commit in the samples. The screenshots are taken as Laura, so hers are the user's own commits. */
 const LAURA = { name: "Laura Puig", email: "laura@example.com" };
 const MARC = { name: "Marc Soler", email: "marc@example.com" };
 const ANNA = { name: "Anna Vidal", email: "anna@example.com" };
-
-/** The marker that makes the next post-checkout hook wait, as during a long clone: see {@link installBlockingPostCheckout}. */
-export const BLOCK_POST_CHECKOUT = "block-post-checkout";
 
 /** The marker that makes the next read of `api` raise a password prompt: see {@link installPasswordPrompt}. */
 export const ASK_FOR_PASSWORD = "ask-for-password";
@@ -252,28 +250,6 @@ exit 1
     { mode: 0o755 },
   );
   git(repository, gitconfig, ["config", "core.fsmonitor", monitor.replaceAll("\\", "/")]);
-}
-
-/**
- * Makes the next post-checkout hook after {@link BLOCK_POST_CHECKOUT} appears in `sandbox` wait,
- * as in a clone that waits on a hook. The hook comes from the global configuration, since a clone
- * has no repository of its own before it starts. The wait ends by itself after five minutes.
- */
-function installBlockingPostCheckout(sandbox, gitconfig) {
-  const hooks = path.join(sandbox, "hooks");
-  const folder = sandbox.replaceAll("\\", "/");
-  fs.mkdirSync(hooks);
-  fs.writeFileSync(
-    path.join(hooks, "post-checkout"),
-    `#!/bin/sh
-if [ -e '${folder}/${BLOCK_POST_CHECKOUT}' ]; then
-  rm '${folder}/${BLOCK_POST_CHECKOUT}'
-  sleep 300
-fi
-`,
-    { mode: 0o755 },
-  );
-  git(sandbox, gitconfig, ["config", "--global", "core.hooksPath", hooks.replaceAll("\\", "/")]);
 }
 
 const ACME_INDEX_HTML = `<!doctype html>

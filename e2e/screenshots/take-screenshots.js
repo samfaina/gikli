@@ -19,6 +19,7 @@ import { chromium } from "@playwright/test";
 
 import { hasExited, waitForDevTools } from "../attach.js";
 import { runGitPastIndexLock, sandboxGitEnvironment } from "../sandbox-git.js";
+import { targetDirectory } from "../target-directory.js";
 import { createSampleRepositories } from "./sample-repositories.js";
 import { LAUNCHES, stepFiles, THEMES } from "./scenes.js";
 
@@ -29,15 +30,6 @@ const VIEWPORT = { width: 1440, height: 900 };
 
 /** How long a step waits for what it expects before it fails. */
 const STEP_TIMEOUT = 30000;
-
-/** The folder the cargo build writes to, where the sample repositories go too, under `demo`. */
-function targetDirectory() {
-  const metadata = spawnSync("cargo", ["metadata", "--format-version", "1", "--no-deps"], { cwd: root, encoding: "utf8" });
-  if (metadata.status !== 0) {
-    throw new Error(`cargo metadata failed: ${metadata.stderr}`);
-  }
-  return JSON.parse(metadata.stdout).target_directory;
-}
 
 /** A TCP port nothing listens on now. */
 async function freePort() {
@@ -190,6 +182,7 @@ async function main() {
   const output = path.resolve(process.env.INIT_CWD ?? process.cwd(), folders[0]);
   fs.mkdirSync(output, { recursive: true });
 
+  // The samples go next to the build, in `demo`.
   const target = targetDirectory();
   console.log("Creating the sample repositories.");
   const samples = createSampleRepositories(path.join(target, "demo"));

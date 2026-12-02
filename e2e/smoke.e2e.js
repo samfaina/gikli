@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { Key } from "webdriverio";
 
 import { doubleClickUntilDisplayed } from "./double-click.js";
+import { BLOCK_POST_CHECKOUT } from "./post-checkout.js";
 import { commitStaged, FIXTURE_IDENTITY, runGit, runGitPastIndexLock, sandboxGitconfig } from "./sandbox-git.js";
 
 /**
@@ -341,7 +342,7 @@ describe("gikli", () => {
     const target = path.join(sandbox, "cancelled clone");
     const windowsBefore = await browser.getWindowHandles();
 
-    const block = path.join(sandbox, "block-post-checkout");
+    const block = path.join(sandbox, BLOCK_POST_CHECKOUT);
     fs.writeFileSync(block, "");
     await $('[data-testid="toggle-clone"]').click();
     await startClone(target);

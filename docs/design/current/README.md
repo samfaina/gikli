@@ -1,14 +1,14 @@
-# Capturas de la interfaz actual
+# Screenshots of the current UI
 
-Estado de la UI en la rama `redesign-ui`, antes del rediseño (26/11/2026). Sirven de referencia para el brief (`../BRIEF.md`).
+The UI on the `redesign-ui` branch before the redesign (26/11/2026). The brief (`../BRIEF.md`) uses them as its reference.
 
-- **Cómo se hicieron:** build de depuración (`tauri build --debug --no-bundle`) en Windows 11 (WebView2), conducido con Playwright por CDP. Viewport de 1440×900 a 1×.
-- **Temas:** cada pantalla está en claro (`.light.png`) y oscuro (`.dark.png`). La app sigue el tema del sistema, y aquí se forzó con `prefers-color-scheme`.
-- **Datos:** repositorios de ejemplo generados para la ocasión:
-  - `acme-web`: ramas, un merge, tags, un remoto con un commit por delante y dos por detrás, un stash y cambios locales.
-  - `conflict-demo`: un merge y un rebase con conflictos.
-  - `workspace`: un Project con tres repositorios.
-- **Fuera de las capturas:** los diálogos nativos del sistema (Open Folder…, New Repository…, Browse…).
+- **How they were taken:** a debug build (`tauri build --debug --no-bundle`) on Windows 11 (WebView2), driven with Playwright over CDP. The viewport is 1440×900 at 1×.
+- **Themes:** every screen is taken in light (`.light.png`) and in dark (`.dark.png`). The app follows the system theme. Here the theme was forced with `prefers-color-scheme`.
+- **Data:** sample repositories made for the purpose:
+  - `acme-web`: branches, a merge, tags, a remote with one commit the local branch lacks and two it has that the remote lacks, a stash and local changes.
+  - `conflict-demo`: a merge and a rebase that stop on conflicts.
+  - `workspace`: a Project with three Repositories.
+- **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
 
 ## Taking the set again
 
@@ -27,98 +27,98 @@ npm run screenshots -- docs/design/after
 - If a step fails, the command stops and names that step. It also leaves `failed-<screenshot>.png` in the folder, showing where the app was.
 - The samples are the same on every run: commits, dates and, in one time zone, hashes, since the dates are written in local time. The paths are those of the checkout where the command ran. The hashes and the stash date differ from the set in this folder, which was taken before the command existed.
 
-## Arranque y Project
+## Startup and Project
 
-| Captura | Qué muestra |
+| Screenshot | What it shows |
 |---|---|
-| `00-no-project` | Ventana sin Project abierto |
-| `09-clone-form-empty` | Formulario de clonado, vacío |
-| `10-clone-form` | Formulario de clonado con una URL (HTTPS/SSH) |
-| `11-settings`, `11-settings-git-tested` | Ajustes, y el resultado de probar la ruta de git |
-| `12-operation-log` | Registro de operaciones (comandos git ejecutados) |
-| `80-project-repositories-not-added` | Project con repositorios encontrados sin añadir, con sus notificaciones |
-| `81-project-one-added` | Uno añadido y dos pendientes |
-| `82-project-several-repositories` (+ `-full`, página entera) | Varios repositorios apilados en la misma vista; barra de estado con uno por repositorio |
-| `83-git-prompt` | Pregunta de git al usuario (askpass: contraseña) |
-| `84-commit-identity-form` | Commit sin nombre ni email configurados |
-| `85-clone-running` | Operación larga en curso (clonado esperando un hook), con progreso y Cancel |
+| `00-no-project` | The window with no Project open |
+| `09-clone-form-empty` | The clone form, empty |
+| `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
+| `11-settings`, `11-settings-git-tested` | Settings, and the result of testing the git path |
+| `12-operation-log` | The operation log (the git commands run) |
+| `80-project-repositories-not-added` | A Project with Repositories found but not added, and their notifications |
+| `81-project-one-added` | One added and two still waiting |
+| `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories stacked in one view; a status bar with one entry per Repository |
+| `83-git-prompt` | git asking the user something (askpass: a password) |
+| `84-commit-identity-form` | A commit with no name or email configured |
+| `85-clone-running` | A long operation under way (a clone waiting on a hook), with progress and Cancel |
 
-## Cambios locales y commit
+## Local changes and commit
 
-| Captura | Qué muestra |
+| Screenshot | What it shows |
 |---|---|
-| `01-changes` | Vista principal: Changelist activa, Unversioned Files y panel de commit |
-| `02-changes-flat` | La misma lista sin agrupar por carpeta |
-| `03-change-context-menu` | Menú contextual de un cambio |
-| `04-move-to-changelist-form` | Mover a otra Changelist |
-| `05-rollback-form` | Confirmación de Rollback |
-| `06-unversioned-context-menu` | Menú de un archivo sin versionar |
-| `07-new-changelist-form` | Nueva Changelist |
-| `08-changes-ignored-files` | Con los archivos ignorados visibles |
-| `62-commit-panel-message` | Panel de commit con mensaje |
-| `63-commit-panel-amend` | Amend del último commit |
-| `64-staging-mode` | Modo Staging (Staged / Unstaged) en lugar de Changelists |
-| `65-staging-mode-staged-menu`, `66-staging-mode-unstaged-menu` | Menús en modo Staging |
-| `67-two-changelists` | Dos Changelists |
-| `70-clean-repository` | Repositorio sin cambios |
+| `01-changes` | The main view: the active Changelist, Unversioned Files and the commit panel |
+| `02-changes-flat` | The same list, not grouped by folder |
+| `03-change-context-menu` | The context menu of a change |
+| `04-move-to-changelist-form` | Moving to another Changelist |
+| `05-rollback-form` | Confirming a Rollback |
+| `06-unversioned-context-menu` | The menu of an unversioned file |
+| `07-new-changelist-form` | A new Changelist |
+| `08-changes-ignored-files` | With the ignored files shown |
+| `62-commit-panel-message` | The commit panel with a message |
+| `63-commit-panel-amend` | Amending the last commit |
+| `64-staging-mode` | Staging mode (Staged / Unstaged) in place of Changelists |
+| `65-staging-mode-staged-menu`, `66-staging-mode-unstaged-menu` | The menus in Staging mode |
+| `67-two-changelists` | Two Changelists |
+| `70-clean-repository` | A Repository with no changes |
 
 ## Diff
 
-| Captura | Qué muestra |
+| Screenshot | What it shows |
 |---|---|
-| `20-diff-modified-file` | Diff lado a lado (HEAD / Local) con líneas sin cambios plegadas |
-| `21-diff-with-unsaved-edit` | Lado local editado sin guardar |
-| `22-diff-next-file` | Siguiente archivo |
-| `23-diff-new-file`, `24-diff-deleted-file` | Archivo nuevo y archivo borrado |
-| `73-diff-conflicted-file` | Archivo en conflicto con sus marcadores |
+| `20-diff-modified-file` | A side-by-side diff (HEAD / Local) with the unchanged lines folded |
+| `21-diff-with-unsaved-edit` | The local side edited and not saved |
+| `22-diff-next-file` | The next file |
+| `23-diff-new-file`, `24-diff-deleted-file` | A new file and a deleted file |
+| `73-diff-conflicted-file` | A file in conflict, with its markers |
 
-## Log (historial)
+## Log (history)
 
-| Captura | Qué muestra |
+| Screenshot | What it shows |
 |---|---|
-| `30-log` | Log con grafo, panel de ramas, archivos cambiados y detalles |
-| `31-log-merge-commit-selected` | Commit de merge seleccionado (cambios contra cada padre) |
-| `32-log-commit-selected` | Commit normal seleccionado |
-| `33-log-commit-changes-flat` | Archivos cambiados en lista plana |
-| `34-log-commit-menu` | Menú contextual de un commit |
-| `35-log-long-edges` | Opción "Show long edges" |
-| `36-log-filtered-by-branch` | Log filtrado por una rama |
-| `37-log-text-search` | Búsqueda por texto |
-| `38-log-go-to` | Campo "Go to hash, branch or tag" |
-| `74-log-during-merge` | Log con un merge en curso |
+| `30-log` | The log with its graph, the branches pane, the changed files and the details |
+| `31-log-merge-commit-selected` | A merge commit selected (the changes against each parent) |
+| `32-log-commit-selected` | An ordinary commit selected |
+| `33-log-commit-changes-flat` | The changed files as a flat list |
+| `34-log-commit-menu` | The context menu of a commit |
+| `35-log-long-edges` | The "Show long edges" option |
+| `36-log-filtered-by-branch` | The log filtered by a branch |
+| `37-log-text-search` | A text search |
+| `38-log-go-to` | The "Go to hash, branch or tag" field |
+| `74-log-during-merge` | The log with a merge under way |
 
-## Ramas
+## Branches
 
-| Captura | Qué muestra |
+| Screenshot | What it shows |
 |---|---|
-| `13-branch-selector` | Selector de ramas (desde la barra de estado) |
-| `14-branch-selector-menu` | Menú de una rama: Check Out / Merge into Current |
-| `15-branch-selector-search` | Búsqueda en el selector |
-| `40-new-branch-dialog` | Nueva rama |
-| `41-rename-branch-dialog` | Renombrar rama |
-| `42-delete-branches-dialog` | Borrar ramas |
-| `43-branch-deleted-notification` | Notificación tras borrar, con Restore |
-| `44-unmerged-commits-dialog` | Commits que se llevó la rama borrada |
-| `45-file-history`, `46-file-history-first-revision` | Historial de un archivo |
-| `60-blocked-checkout-dialog` | Checkout bloqueado por cambios locales |
-| `61-local-commits-dialog` | Checkout de rama remota que perdería commits locales |
-| `68-blocked-merge-dialog` | Merge bloqueado por cambios locales |
+| `13-branch-selector` | The branch selector (from the status bar) |
+| `14-branch-selector-menu` | The menu of a branch: Check Out / Merge into Current |
+| `15-branch-selector-search` | A search in the selector |
+| `40-new-branch-dialog` | A new branch |
+| `41-rename-branch-dialog` | Renaming a branch |
+| `42-delete-branches-dialog` | Deleting branches |
+| `43-branch-deleted-notification` | The notification after a delete, with Restore |
+| `44-unmerged-commits-dialog` | The commits the deleted branch took with it |
+| `45-file-history`, `46-file-history-first-revision` | The history of a file |
+| `60-blocked-checkout-dialog` | A checkout blocked by local changes |
+| `61-local-commits-dialog` | A checkout of a remote branch that would lose local commits |
+| `68-blocked-merge-dialog` | A merge blocked by local changes |
 
-## Stash y remotos
+## Stash and remotes
 
-| Captura | Qué muestra |
+| Screenshot | What it shows |
 |---|---|
-| `50-stash-dialog` | Crear un stash |
-| `51-stashes` | Vista de stashes con archivos y diff |
-| `52-unstash-dialog` | Aplicar o hacer pop de un stash |
+| `50-stash-dialog` | Making a stash |
+| `51-stashes` | The stashes view, with files and a diff |
+| `52-unstash-dialog` | Applying or popping a stash |
 | `53-pull-dialog` | Pull |
-| `54-push-dialog` | Push: commits que se enviarán, archivos y diff |
-| `55-rejected-push-dialog` | Push rechazado: Merge / Rebase |
+| `54-push-dialog` | Push: the commits it will send, their files and a diff |
+| `55-rejected-push-dialog` | A rejected push: Merge / Rebase |
 
-## Conflictos y operaciones a medias
+## Conflicts and operations left half done
 
-| Captura | Qué muestra |
+| Screenshot | What it shows |
 |---|---|
-| `71-merge-conflicts-dialog` | Diálogo de conflictos (Accept Yours / Theirs / Mark Resolved) |
-| `72-merge-in-progress` | Merge a medias: notificación, grupo Conflicts y barra de estado con Commit Merge / Abort |
-| `75-rebase-stopped` | Rebase detenido: notificaciones y Continue / Skip / Abort |
+| `71-merge-conflicts-dialog` | The conflicts dialog (Accept Yours / Theirs / Mark Resolved) |
+| `72-merge-in-progress` | A merge left half done: the notification, the Conflicts group and the status bar with Commit Merge / Abort |
+| `75-rebase-stopped` | A stopped rebase: the notifications and Continue / Skip / Abort |
