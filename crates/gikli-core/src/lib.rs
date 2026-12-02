@@ -3042,7 +3042,8 @@ impl Gikli {
             // is left empty, for the user to skip. A commit whose signing or hook failed is left
             // half done in the same way, and its failure is explained, for the user to fix it and
             // continue.
-            let stopped_empty = half_done && !invocation.cancelled && !invocation.commit_failed();
+            let stopped_empty =
+                half_done && !invocation.cancelled && !invocation.signing_or_hook_failed();
             if stopped_on_conflict || stopped_empty {
                 return Ok(());
             }
@@ -4024,7 +4025,8 @@ impl Gikli {
                 });
                 return Ok(());
             }
-            if !invocation.commit_failed() && in_progress::head(&runner, repository)? != head_before
+            if !invocation.signing_or_hook_failed()
+                && in_progress::head(&runner, repository)? != head_before
             {
                 return Ok(());
             }

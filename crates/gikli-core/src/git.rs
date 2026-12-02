@@ -810,7 +810,7 @@ impl Invocation {
     /// Whether a commit of this run failed because the program that signs it or one of its hooks
     /// did. git leaves a cherry-pick or a rebase that failed so half done as it leaves one it
     /// stopped on a commit left empty, so only this tells the two apart.
-    pub fn commit_failed(&self) -> bool {
+    pub fn signing_or_hook_failed(&self) -> bool {
         self.signing_failed || self.failed_hook.is_some()
     }
 

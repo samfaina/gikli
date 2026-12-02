@@ -427,7 +427,7 @@ fn continuing_a_cherry_pick_once_signing_is_fixed_picks_it_and_the_commits_left_
         work.commit_of("feature"),
     ];
     explained_signing_output(gikli.cherry_pick(work.root(), &root, &selected));
-    sandbox.write_script(&sandbox.root().join("gpg-stand-in"), SIGNS);
+    sign_with_openpgp_program(&sandbox, SIGNS);
 
     let operation = gikli
         .take_operation_action(work.root(), &root, OperationAction::Continue)

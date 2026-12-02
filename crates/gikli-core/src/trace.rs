@@ -59,6 +59,16 @@ struct ChildRun {
     exit_code: Option<i64>,
 }
 
+/// The hooks git runs once what they follow is done, and whose end it ignores: when one of them
+/// fails, git goes on as if it had not, so it says nothing about why the run failed.
+const IGNORED_HOOKS: [&str; 5] = [
+    "post-applypatch",
+    "post-commit",
+    "post-index-change",
+    "post-merge",
+    "post-rewrite",
+];
+
 /// What a [`ChildRun`] does.
 enum ChildKind {
     /// Runs the hook of this name.
@@ -125,9 +135,11 @@ impl ChildRuns {
             .filter_map(|child| Some((child.hook()?, child)))
     }
 
-    /// The hook that ended with an error.
+    /// The hook that ended with an error, of those whose end git does not ignore.
     pub fn failed_hook(&self) -> Option<String> {
-        let (hook, _) = self.hooks().find(|(_, run)| run.failed())?;
+        let failing =
+            |(hook, run): &(&str, &ChildRun)| run.failed() && !IGNORED_HOOKS.contains(hook);
+        let (hook, _) = self.hooks().find(failing)?;
         Some(hook.to_owned())
     }
 

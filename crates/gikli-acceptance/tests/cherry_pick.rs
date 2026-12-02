@@ -573,7 +573,7 @@ fn a_cherry_pick_started_outside_gikli_after_its_own_was_aborted_picks_none_of_t
 }
 
 #[test]
-fn a_cherry_pick_whose_prepare_commit_msg_hook_fails_is_explained_as_the_failed_hook() {
+fn a_cherry_pick_whose_prepare_commit_msg_hook_fails_is_explained_and_in_progress() {
     let sandbox = Sandbox::new();
     let gikli = sandbox.gikli();
     let (work, root) = with_three_on_other(&sandbox, &gikli);
@@ -606,4 +606,28 @@ fn a_cherry_pick_whose_prepare_commit_msg_hook_fails_is_explained_as_the_failed_
             .map(|operation| operation.kind),
         Some(OperationKind::CherryPick)
     );
+}
+
+/// git ignores how the `post-commit` hook ends, so its failure says nothing about why git stopped.
+#[test]
+fn a_cherry_pick_that_stops_on_a_commit_left_empty_after_a_failed_post_commit_hook_is_in_progress()
+{
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_three_on_other(&sandbox, &gikli);
+    work.write("one.txt", "One\n");
+    work.commit_all("One on main");
+    sandbox.hook("post-commit", "exit 1");
+    // Two is committed, and its post-commit hook fails, before git stops on One.
+    let selected = [work.commit_of("other~1"), work.commit_of("other~2")];
+
+    let in_progress = gikli
+        .cherry_pick(work.root(), &root, &selected)
+        .expect("the cherry-pick stops on One");
+
+    assert_eq!(
+        in_progress.map(|operation| operation.kind),
+        Some(OperationKind::CherryPick)
+    );
+    assert_eq!(work.subjects(), vec!["Two", "One on main", "Base"]);
 }
