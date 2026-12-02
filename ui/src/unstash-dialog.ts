@@ -4,7 +4,7 @@
 // keeps a stash that conflicts; this only draws the dialog.
 
 import { applyStash, cleanBranchName, stashBranch, unstashPlan, type Repository, type Stash, type Unstashed } from "./core";
-import { element } from "./dom";
+import { type Elements } from "./dom";
 import { cleanAsTyped } from "./new-branch-dialog";
 import { t } from "./strings";
 
@@ -25,7 +25,7 @@ export interface UnstashDialog {
   close(): void;
 }
 
-export function createUnstashDialog(host: UnstashDialogHost): UnstashDialog {
+export function createUnstashDialog(element: Elements, host: UnstashDialogHost): UnstashDialog {
   const view = element<HTMLElement>("unstash-dialog");
   const title = element<HTMLElement>("unstash-dialog-title");
   const stashLine = element<HTMLElement>("unstash-dialog-stash");

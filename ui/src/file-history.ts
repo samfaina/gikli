@@ -21,7 +21,7 @@ import {
   type Repository,
 } from "./core";
 import { createDiffPreview } from "./diff-view";
-import { element } from "./dom";
+import { type Elements } from "./dom";
 import { cell, fillCommitRow } from "./listed-commit";
 import { note, SHORT_HASH_LENGTH } from "./log-details";
 import { t } from "./strings";
@@ -43,7 +43,7 @@ export interface FileHistoryView {
   close(): void;
 }
 
-export function createFileHistoryView(host: FileHistoryViewHost): FileHistoryView {
+export function createFileHistoryView(element: Elements, host: FileHistoryViewHost): FileHistoryView {
   const view = element<HTMLElement>("file-history");
   const title = element<HTMLElement>("file-history-title");
   const message = element<HTMLElement>("file-history-message");

@@ -2,7 +2,7 @@
 // cleans the name as it is typed, and checks and renames the branch; this only draws the dialog.
 
 import { cleanBranchName, isFailure, localBranches, renameBranch, type Repository } from "./core";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { cleanAsTyped } from "./new-branch-dialog";
 import { t } from "./strings";
 
@@ -21,7 +21,7 @@ export interface RenameBranchDialog {
   close(): void;
 }
 
-export function createRenameBranchDialog(host: RenameBranchDialogHost): RenameBranchDialog {
+export function createRenameBranchDialog(element: Elements, host: RenameBranchDialogHost): RenameBranchDialog {
   const view = element<HTMLElement>("rename-branch");
   const title = element<HTMLElement>("rename-branch-title");
   const nameInput = element<HTMLInputElement>("rename-branch-name");

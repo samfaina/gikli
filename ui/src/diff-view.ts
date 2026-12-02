@@ -20,7 +20,7 @@ import {
   type StagingSide,
   type TextDiff,
 } from "./core";
-import { element, hasShortcutKey, isMac } from "./dom";
+import { hasShortcutKey, isMac, type Elements } from "./dom";
 import { t, type StringKey } from "./strings";
 
 /** What the diff view needs from the window around it. */
@@ -183,7 +183,7 @@ export function createDiffPreview(parent: HTMLElement, text: TextDiff): MergeVie
   return merge;
 }
 
-export function createDiffView(host: DiffViewHost): DiffView {
+export function createDiffView(element: Elements, host: DiffViewHost): DiffView {
   const section = element<HTMLElement>("diff");
   const title = element<HTMLElement>("diff-title");
   const message = element<HTMLElement>("diff-message");

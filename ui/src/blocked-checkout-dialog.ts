@@ -5,7 +5,7 @@
 import { confirm } from "@tauri-apps/plugin-dialog";
 
 import { checkOutOverLocalChanges, checkoutBlocked, type CheckoutTarget, type OverLocalChanges, type Repository } from "./core";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { t } from "./strings";
 
 /** The files that block a checkout, as the core tells them. */
@@ -28,7 +28,7 @@ export interface BlockedCheckoutDialog {
   close(): void;
 }
 
-export function createBlockedCheckoutDialog(host: BlockedCheckoutDialogHost): BlockedCheckoutDialog {
+export function createBlockedCheckoutDialog(element: Elements, host: BlockedCheckoutDialogHost): BlockedCheckoutDialog {
   const view = element<HTMLElement>("blocked-checkout-dialog");
   const title = element<HTMLElement>("blocked-checkout-title");
   const localGroup = element<HTMLElement>("blocked-checkout-local");

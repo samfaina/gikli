@@ -33,7 +33,7 @@ import {
   type Repository,
   type Settings,
 } from "./core";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { operationInProgressView, type OperationsHost } from "./operation-in-progress";
 import { t } from "./strings";
@@ -68,7 +68,7 @@ export interface BranchSelector {
 /** How long the user stops typing before the branches are searched, in milliseconds. */
 const SEARCH_DELAY = 150;
 
-export function createBranchSelector(host: BranchSelectorHost): BranchSelector {
+export function createBranchSelector(element: Elements, host: BranchSelectorHost): BranchSelector {
   const view = element<HTMLElement>("branch-selector");
   const title = element<HTMLElement>("branch-selector-title");
   const current = element<HTMLElement>("branch-selector-current");

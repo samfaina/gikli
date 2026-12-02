@@ -22,7 +22,7 @@ import {
   type Stashes,
 } from "./core";
 import { createDiffPreview } from "./diff-view";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { cell } from "./listed-commit";
 import { note } from "./log-details";
 import { STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
@@ -58,7 +58,7 @@ function sameStashes(a: Stash[], b: Stash[]): boolean {
   return a.length === b.length && a.every((stash, index) => stash.hash === b[index]?.hash && stash.name === b[index]?.name);
 }
 
-export function createStashesView(host: StashesViewHost): StashesView {
+export function createStashesView(element: Elements, host: StashesViewHost): StashesView {
   const view = element<HTMLElement>("stashes");
   const title = element<HTMLElement>("stashes-title");
   const againstSelect = element<HTMLSelectElement>("stashes-against");

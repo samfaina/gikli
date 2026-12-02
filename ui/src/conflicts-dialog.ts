@@ -12,7 +12,7 @@ import {
   type Repository,
   type SideChange,
 } from "./core";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import type { StringKey } from "./strings";
 import { t } from "./strings";
 
@@ -46,7 +46,7 @@ const SIDE_CHANGES: Record<SideChange, StringKey> = {
   absent: "conflictSideAbsent",
 };
 
-export function createConflictsDialog(host: ConflictsDialogHost): ConflictsDialog {
+export function createConflictsDialog(element: Elements, host: ConflictsDialogHost): ConflictsDialog {
   const view = element<HTMLElement>("conflicts");
   const title = element<HTMLElement>("conflicts-title");
   const list = element<HTMLUListElement>("conflicts-list");

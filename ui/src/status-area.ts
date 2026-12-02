@@ -3,7 +3,7 @@
 // do about it. The core reads them; this only draws them. What HEAD is on opens the branch selector.
 
 import { currentBranch, type CurrentBranch, type OperationInProgress, type Repository, type Upstream } from "./core";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { operationInProgressView, type OperationsHost } from "./operation-in-progress";
 import { t } from "./strings";
@@ -29,11 +29,14 @@ interface ShownRepository {
 }
 
 export function createStatusArea(
+  element: Elements,
   describeError: (error: unknown) => string,
   openBranches: (repository: Repository) => void,
   operations: OperationsHost,
 ): StatusArea {
   const view = element<HTMLElement>("status-area");
+  /** The id of the branch selector what HEAD is on opens. */
+  const branchSelector = element<HTMLElement>("branch-selector").id;
   /** Each Repository shown, by root. */
   let shown = new Map<string, ShownRepository>();
 
@@ -45,7 +48,7 @@ export function createStatusArea(
         item.dataset.testid = "current-branch";
         item.dataset.root = repository.root;
         item.title = repository.root;
-        return [repository.root, { repository, view: item, branch: branchButton(() => openBranches(repository)), latestRead: 0 }];
+        return [repository.root, { repository, view: item, branch: branchButton(branchSelector, () => openBranches(repository)), latestRead: 0 }];
       }),
     );
     view.replaceChildren(...[...shown.values()].map(({ view: item }) => item));
@@ -110,15 +113,15 @@ function redraw(entry: ShownRepository, before: HTMLElement[], after: HTMLElemen
   branch.after(...after);
 }
 
-/** The button that shows what HEAD is on, and opens the branch selector with `open`. */
-function branchButton(open: () => void): HTMLButtonElement {
+/** The button that shows what HEAD is on, and opens the branch selector, whose id is `selector`, with `open`. */
+function branchButton(selector: string, open: () => void): HTMLButtonElement {
   const branch = document.createElement("button");
   branch.type = "button";
   branch.className = "status-branch";
   branch.dataset.testid = "status-branch";
   branch.title = t("statusOpenBranches");
   branch.setAttribute("aria-haspopup", "dialog");
-  branch.setAttribute("aria-controls", "branch-selector");
+  branch.setAttribute("aria-controls", selector);
   branch.addEventListener("click", open);
   return branch;
 }
