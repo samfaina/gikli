@@ -23,8 +23,10 @@ import { attachPort, hasExited, launchWithDevTools, respondsBefore } from "./att
 import { failureOutputFolder, screenshotPath } from "./failure-output.js";
 import { installFsmonitor } from "./fsmonitor.js";
 import { bringIntoViewBeforePointerActions } from "./into-view.js";
+import { installBlockingPostCheckout } from "./post-checkout.js";
 import { commitStaged, runGit, sandboxGitconfig } from "./sandbox-git.js";
 import { ranNoCase, smokeFilter } from "./smoke-filter.js";
+import { targetDirectory } from "./target-directory.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const exe = process.platform === "win32" ? ".exe" : "";
@@ -68,40 +70,6 @@ function createRemote(sandbox, gitconfig) {
   commitStaged(work, gitconfig, "First commit");
   git(work, "push", "--quiet", remote, "main");
   return remote;
-}
-
-/**
- * Makes the next `post-checkout` after `block-post-checkout` appears in `sandbox` block until gikli
- * ends it. Every other run of the hook exits at once. The hook comes from the global configuration
- * because a clone has no repository of its own to hold one before it starts. The block outlasts any
- * case and still ends by itself, so a case that fails before it cancels leaves no process for good.
- */
-function installBlockingPostCheckout(sandbox, gitconfig) {
-  const hooks = path.join(sandbox, "hooks");
-  const folder = sandbox.replaceAll("\\", "/");
-  fs.mkdirSync(hooks);
-  fs.writeFileSync(
-    path.join(hooks, "post-checkout"),
-    `#!/bin/sh
-if [ -e '${folder}/block-post-checkout' ]; then
-  rm '${folder}/block-post-checkout'
-  sleep 300
-fi
-`,
-    { mode: 0o755 },
-  );
-  runGit(sandbox, gitconfig, "config", "--global", "core.hooksPath", hooks.replaceAll("\\", "/"));
-}
-
-function targetDirectory() {
-  const metadata = spawnSync("cargo", ["metadata", "--format-version", "1", "--no-deps"], {
-    cwd: root,
-    encoding: "utf8",
-  });
-  if (metadata.status !== 0) {
-    throw new Error(`cargo metadata failed: ${metadata.stderr}`);
-  }
-  return JSON.parse(metadata.stdout).target_directory;
 }
 
 // The launcher and each worker load this file; only the launcher creates the repository, and

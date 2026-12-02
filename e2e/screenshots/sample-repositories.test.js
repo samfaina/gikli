@@ -1,0 +1,171 @@
+// Tests of the sample repositories the screenshots show, against what docs/design/current/README.md
+// says of them, on real repositories (ADR-0006).
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { before, describe, it } from "node:test";
+
+import { createSampleRepositories } from "./sample-repositories.js";
+import { runGit } from "../sandbox-git.js";
+
+/** The sample repositories, created once in a temporary folder removed when the tests end. */
+let samples;
+before(() => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "gikli-samples-"));
+  process.on("exit", () => fs.rmSync(folder, { recursive: true, force: true }));
+  samples = createSampleRepositories(path.join(folder, "demo"));
+});
+
+/** Runs git in `repository` with the sample repositories' global configuration. */
+const git = (repository, ...args) => runGit(repository, samples.gitconfig, ...args);
+
+/** The lines of `text`, without the empty one after the last line end, sorted. */
+const sortedLines = (text) => text.split("\n").filter(Boolean).sort();
+
+/** Whether git in `repository` has a value for the configuration `key`. */
+function hasConfig(repository, key) {
+  try {
+    git(repository, "config", key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+describe("acme-web", () => {
+  it("has branches, tags and a remote one commit ahead and two behind", () => {
+    const { acmeWeb } = samples;
+    assert.deepEqual(sortedLines(git(acmeWeb, "branch", "--format=%(refname:short)")), [
+      "bugfix/header-overflow",
+      "feature/checkout",
+      "feature/dark-mode",
+      "main",
+    ]);
+    assert.deepEqual(sortedLines(git(acmeWeb, "branch", "--remotes", "--format=%(refname:short)")), [
+      "origin/feature/checkout",
+      "origin/feature/dark-mode",
+      "origin/main",
+    ]);
+    assert.deepEqual(sortedLines(git(acmeWeb, "tag")), ["v0.2.0", "v0.3.0"]);
+    assert.equal(git(acmeWeb, "rev-list", "--left-right", "--count", "origin/main...main"), "1\t2\n");
+  });
+
+  it("has a merge of feature/checkout, tagged v0.2.0", () => {
+    const { acmeWeb } = samples;
+    assert.equal(git(acmeWeb, "log", "-1", "--format=%s", "v0.2.0"), "Merge branch 'feature/checkout'\n");
+    assert.equal(git(acmeWeb, "rev-parse", "v0.2.0^2"), git(acmeWeb, "rev-parse", "feature/checkout"));
+  });
+
+  it("has commits by three authors, dated in local time from the first of January 2026", () => {
+    const { acmeWeb } = samples;
+    assert.deepEqual(sortedLines(git(acmeWeb, "log", "--all", "--format=%an <%ae>")).filter((line, index, all) => all.indexOf(line) === index), [
+      "Anna Vidal <anna@example.com>",
+      "Laura Puig <laura@example.com>",
+      "Marc Soler <marc@example.com>",
+    ]);
+    const root = git(acmeWeb, "rev-list", "--max-parents=0", "HEAD").trim();
+    assert.equal(git(acmeWeb, "log", "-1", "--date=format:%d/%m/%Y %H:%M", "--format=%ad %s", root), "01/01/2026 19:54 Initial commit\n");
+    assert.equal(git(acmeWeb, "log", "-1", "--date=format:%d/%m/%Y %H:%M", "--format=%ad %s", "main"), "09/01/2026 05:51 Show the search box under the header\n");
+  });
+
+  it("commits as Laura Puig, so her commits are the user's own", () => {
+    assert.equal(git(samples.acmeWeb, "config", "user.name"), "Laura Puig\n");
+  });
+
+  it("has a stash", () => {
+    const { acmeWeb } = samples;
+    assert.equal(git(acmeWeb, "stash", "list", "--format=%gd: %gs"), "stash@{0}: On main: WIP header border\n");
+    assert.deepEqual(sortedLines(git(acmeWeb, "stash", "show", "--name-only", "stash@{0}")), ["docs/NOTES.md", "styles/main.css"]);
+  });
+
+  it("has local changes: staged, unstaged, untracked and ignored", () => {
+    const status = git(samples.acmeWeb, "status", "--porcelain", "--ignored", "--untracked-files=normal");
+    assert.deepEqual(sortedLines(status), [
+      " M src/components/cart.ts",
+      " M styles/main.css",
+      "!! dist/",
+      "!! node_modules/",
+      "?? .env.example",
+      "?? src/pages/",
+      "A  .gitignore",
+      "D  docs/CONTRIBUTING.md",
+    ]);
+  });
+
+  it("has checked out the other branches last, so the branch selector lists them as recent", () => {
+    const moves = git(samples.acmeWeb, "reflog", "--format=%gs")
+      .split("\n")
+      .filter((line) => line.startsWith("checkout: moving from"))
+      .slice(0, 4);
+    assert.deepEqual(moves, [
+      "checkout: moving from bugfix/header-overflow to main",
+      "checkout: moving from feature/dark-mode to bugfix/header-overflow",
+      "checkout: moving from feature/checkout to feature/dark-mode",
+      "checkout: moving from main to feature/checkout",
+    ]);
+  });
+
+  it("has a blocked checkout of feature/dark-mode, over the local change to styles/main.css", () => {
+    const { acmeWeb } = samples;
+    const changedLocally = sortedLines(git(acmeWeb, "diff", "--name-only", "HEAD"));
+    const changedByCheckout = sortedLines(git(acmeWeb, "diff", "--name-only", "HEAD", "feature/dark-mode"));
+    assert.deepEqual(changedLocally.filter((file) => changedByCheckout.includes(file)), ["styles/main.css"]);
+  });
+});
+
+describe("conflict-demo", () => {
+  it("is clean on main, with no upstream", () => {
+    const { conflictDemo } = samples;
+    assert.equal(git(conflictDemo, "status", "--porcelain"), "");
+    assert.equal(git(conflictDemo, "symbolic-ref", "--short", "HEAD"), "main\n");
+    assert.equal(hasConfig(conflictDemo, "branch.main.remote"), false);
+  });
+
+  it("has a merge and a rebase of feature/tls that both stop on a conflict in config.yml", () => {
+    const { conflictDemo } = samples;
+    assert.throws(() => git(conflictDemo, "merge", "--quiet", "feature/tls"), /failed/);
+    assert.equal(git(conflictDemo, "diff", "--name-only", "--diff-filter=U"), "config.yml\n");
+    git(conflictDemo, "merge", "--abort");
+
+    git(conflictDemo, "switch", "--quiet", "feature/tls");
+    assert.throws(() => git(conflictDemo, "rebase", "main"), /failed/);
+    assert.equal(git(conflictDemo, "diff", "--name-only", "--diff-filter=U"), "config.yml\n");
+    git(conflictDemo, "rebase", "--abort");
+    git(conflictDemo, "switch", "--quiet", "main");
+  });
+});
+
+describe("workspace", () => {
+  it("is a folder of three Repositories, which is not a Repository itself", () => {
+    const { workspace } = samples;
+    assert.deepEqual(fs.readdirSync(workspace).sort(), ["api", "mobile-app", "shared-ui"]);
+    assert.equal(fs.existsSync(path.join(workspace, ".git")), false);
+    for (const name of ["api", "mobile-app", "shared-ui"]) {
+      assert.ok(fs.existsSync(path.join(workspace, name, ".git")), `${name} is a Repository`);
+    }
+  });
+
+  it("has local changes in api alone", () => {
+    const { workspace } = samples;
+    assert.deepEqual(sortedLines(git(path.join(workspace, "api"), "status", "--porcelain")), [" M README.md", "?? .env.example"]);
+    assert.equal(git(path.join(workspace, "mobile-app"), "status", "--porcelain"), "");
+    assert.equal(git(path.join(workspace, "shared-ui"), "status", "--porcelain"), "");
+  });
+
+  it("has no name or email to commit with", () => {
+    for (const name of ["api", "mobile-app", "shared-ui"]) {
+      const repository = path.join(samples.workspace, name);
+      assert.equal(hasConfig(repository, "user.name") || hasConfig(repository, "user.email"), false, `${name} has none`);
+    }
+  });
+});
+
+describe("the remote", () => {
+  it("is a bare repository acme-web pushes to, to clone from", () => {
+    const { acmeWeb, remote } = samples;
+    assert.equal(git(remote, "rev-parse", "--is-bare-repository"), "true\n");
+    assert.equal(path.resolve(git(acmeWeb, "remote", "get-url", "origin").trim()), remote);
+  });
+});
