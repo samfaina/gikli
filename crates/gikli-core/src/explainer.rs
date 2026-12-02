@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::git::{GitRunner, Invocation};
 use crate::url_passwords::hide_url_passwords;
-use crate::{CloneTarget, Failure, Repository, canonicalize, processes};
+use crate::{CloneTarget, Failure, Repository, canonicalize, processes, shallow};
 
 /// A failure explained in plain words. The UI words the message and the next step.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -45,6 +45,9 @@ pub enum ExplainedMessage {
     /// The index of the Repository is locked: another git operation is using it, or one ended
     /// without cleaning up after itself and left `lock` behind.
     IndexLocked { lock: PathBuf },
+    /// Where the history of the Repository is cut is locked: another git operation is fetching
+    /// more of it, or one ended without cleaning up after itself and left `lock` behind.
+    ShallowLocked { lock: PathBuf },
     /// A path in the Repository is longer than Windows allows by default.
     LongPaths,
     /// The remote did not accept the credentials it got, or got none because the user declined to
@@ -87,6 +90,9 @@ pub enum NextStep {
     TrustFolder,
     /// No other git operation is running, so the lock is stale and can go.
     RemoveIndexLock,
+    /// No other git operation is running in any worktree of the Repository, so the lock of where
+    /// its history is cut is stale and can go.
+    RemoveShallowLock,
     /// Wait for the other git operation to finish, then try again. gikli offers to remove the
     /// lock only when it can tell that none is running, which it cannot for the git inside WSL.
     WaitForOtherGitOperation,
@@ -127,6 +133,9 @@ pub enum FailureAction {
     /// `git commit --only` keeps next to it, once the user has confirmed and as long as no other
     /// git operation has started running there.
     RemoveIndexLock { repository: Repository },
+    /// Removes the stale lock of where the history of `repository` is cut, once the user has
+    /// confirmed and as long as no other git operation has started running in any worktree of it.
+    RemoveShallowLock { repository: Repository },
 }
 
 /// The explanation of the failure of `invocation`, run in `folder`, when gikli knows this failure.
@@ -176,6 +185,12 @@ pub(crate) fn explain(
         && let Some(lock) = existing_index_lock(runner, folder)
     {
         return Some(explain_index_lock(runner, &repository, lock));
+    }
+    // The same for the lock of where the history is cut, which only a fetch that moves the cut takes.
+    if stderr.contains(SHALLOW_LOCK)
+        && let Some(lock) = existing_shallow_lock(runner, &repository)
+    {
+        return Some(explain_shallow_lock(runner, &repository, lock));
     }
     if cfg!(windows) && runner.runs_natively() && stderr.contains(PATH_TOO_LONG) {
         return Some(explained(
@@ -619,8 +634,25 @@ pub(crate) fn remove_stale_index_lock(
     Ok(())
 }
 
+/// Removes the lock of where the history of `repository` is cut, unless a git operation may have
+/// started running in a worktree of it since the user was offered this. A lock already gone is
+/// fine.
+pub(crate) fn remove_stale_shallow_lock(
+    runner: &GitRunner,
+    repository: &Repository,
+) -> Result<(), Failure> {
+    let Some(lock) = existing_shallow_lock(runner, repository) else {
+        return Ok(());
+    };
+    let explanation = explain_shallow_lock(runner, repository, lock.clone());
+    if explanation.next_step != NextStep::RemoveShallowLock {
+        return Err(Failure::Explained { explanation });
+    }
+    remove_lock(&lock)
+}
+
 fn remove_lock(lock: &Path) -> Result<(), Failure> {
-    std::fs::remove_file(lock).map_err(|error| Failure::IndexLockNotRemoved {
+    std::fs::remove_file(lock).map_err(|error| Failure::LockNotRemoved {
         lock: lock.to_path_buf(),
         message: error.to_string(),
     })
@@ -663,6 +695,9 @@ const PATH_TOO_LONG: &str = "Filename too long";
 /// The name of the file that locks the index.
 const INDEX_LOCK: &str = "index.lock";
 
+/// The name of the file that locks the `shallow` file, where git keeps where the history is cut.
+const SHALLOW_LOCK: &str = "shallow.lock";
+
 /// How the names of the locks of the temporary indexes of `git commit --only` start, in the same
 /// folder as the lock of the index. The rest of each is the number of the git that made it.
 const NEXT_INDEX_LOCK_PREFIX: &str = "next-index-";
@@ -680,8 +715,7 @@ fn existing_index_lock(runner: &GitRunner, folder: &Path) -> Option<PathBuf> {
 /// lock of a running one would corrupt the index.
 fn explain_index_lock(runner: &GitRunner, repository: &Repository, lock: PathBuf) -> Explanation {
     let git_dir = lock.parent().unwrap_or(&repository.root);
-    let stale =
-        runner.runs_natively() && !processes::git_runs_in(&[repository.root.as_path(), git_dir]);
+    let stale = no_git_runs_in(runner, &[repository.root.as_path(), git_dir]);
     let (next_step, actions) = if stale {
         (
             NextStep::RemoveIndexLock,
@@ -697,6 +731,68 @@ fn explain_index_lock(runner: &GitRunner, repository: &Repository, lock: PathBuf
         next_step,
         actions,
     }
+}
+
+/// The lock of where the history of `repository` is cut, when there is one. All the worktrees of a
+/// Repository share it, in the common git directory.
+fn existing_shallow_lock(runner: &GitRunner, repository: &Repository) -> Option<PathBuf> {
+    let lock = shallow::cut_lock(runner, repository).ok()?;
+    if !lock.exists() {
+        return None;
+    }
+    canonicalize(&lock).ok()
+}
+
+/// The explanation of where the history of `repository` is cut being locked by `lock`. Removing
+/// the lock is offered only when gikli can tell that no other git operation is running in any
+/// worktree of the Repository, as they all share the lock: removing the lock of a running fetch
+/// would let another git change the cut under it.
+fn explain_shallow_lock(runner: &GitRunner, repository: &Repository, lock: PathBuf) -> Explanation {
+    let git_dir = lock.parent().unwrap_or(&repository.root);
+    let stale = worktrees(runner, repository).is_some_and(|worktrees| {
+        let mut folders = vec![repository.root.as_path(), git_dir];
+        folders.extend(worktrees.iter().map(PathBuf::as_path));
+        no_git_runs_in(runner, &folders)
+    });
+    let (next_step, actions) = if stale {
+        (
+            NextStep::RemoveShallowLock,
+            vec![FailureAction::RemoveShallowLock {
+                repository: repository.clone(),
+            }],
+        )
+    } else {
+        (NextStep::WaitForOtherGitOperation, vec![])
+    };
+    Explanation {
+        message: ExplainedMessage::ShallowLocked { lock },
+        next_step,
+        actions,
+    }
+}
+
+/// The folders of every worktree of `repository`, the main one and the linked ones, as `git
+/// worktree list` gives them, or None when git cannot list them.
+fn worktrees(runner: &GitRunner, repository: &Repository) -> Option<Vec<PathBuf>> {
+    let listed = runner
+        .run(&repository.root, &["worktree", "list", "--porcelain"])
+        .ok()?;
+    if !listed.success {
+        return None;
+    }
+    Some(
+        listed
+            .stdout_text()
+            .lines()
+            .filter_map(|line| line.strip_prefix("worktree "))
+            .map(PathBuf::from)
+            .collect(),
+    )
+}
+
+/// Whether gikli can tell that no git runs in any of `folders`. It cannot see the git inside WSL.
+fn no_git_runs_in(runner: &GitRunner, folders: &[&Path]) -> bool {
+    runner.runs_natively() && !processes::git_runs_in(folders)
 }
 
 /// The folder in the command git recommends when it refuses a repository for its owner, on a line

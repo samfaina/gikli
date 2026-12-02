@@ -2122,6 +2122,8 @@ function describeExplainedMessage(message: ExplainedMessage): string {
       return t("failureDubiousOwnership", { folder: message.folder });
     case "indexLocked":
       return t("failureIndexLocked", { lock: message.lock });
+    case "shallowLocked":
+      return t("failureShallowLocked", { lock: message.lock });
     case "longPaths":
       return t("failureLongPaths");
     case "authenticationFailed":
@@ -2157,6 +2159,7 @@ const NEXT_STEPS: Record<NextStep, StringKey> = {
   checkSigning: "nextStepCheckSigning",
   trustFolder: "nextStepTrustFolder",
   removeIndexLock: "nextStepRemoveIndexLock",
+  removeShallowLock: "nextStepRemoveShallowLock",
   waitForOtherGitOperation: "nextStepWaitForOtherGitOperation",
   enableLongPaths: "nextStepEnableLongPaths",
   checkCredentials: "nextStepCheckCredentials",
@@ -2170,7 +2173,8 @@ const NEXT_STEPS: Record<NextStep, StringKey> = {
 
 const FAILURE_ACTION_LABELS: Record<FailureAction["action"], StringKey> = {
   trustFolder: "trustFolder",
-  removeIndexLock: "removeIndexLock",
+  removeIndexLock: "removeLock",
+  removeShallowLock: "removeLock",
 };
 
 function describeConfirmation(action: FailureAction): string {
@@ -2179,6 +2183,8 @@ function describeConfirmation(action: FailureAction): string {
       return t("confirmTrustFolder", { folder: action.folder });
     case "removeIndexLock":
       return t("confirmRemoveIndexLock", { repository: action.repository.root });
+    case "removeShallowLock":
+      return t("confirmRemoveShallowLock", { repository: action.repository.root });
   }
 }
 
@@ -2428,8 +2434,8 @@ function describeFailure(failure: Failure): string {
       return t("failureCommitIdentityEmpty");
     case "commitIdentityNotSaved":
       return t("failureCommitIdentityNotSaved", { folder: failure.folder });
-    case "indexLockNotRemoved":
-      return t("failureIndexLockNotRemoved", { lock: failure.lock, message: failure.message });
+    case "lockNotRemoved":
+      return t("failureLockNotRemoved", { lock: failure.lock, message: failure.message });
     case "folderNotTrusted":
       return t("failureFolderNotTrusted", { folder: failure.folder });
     case "noOperationInProgress":

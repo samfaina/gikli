@@ -1,8 +1,12 @@
 //! A shallow clone: the log shows where its history is cut, and gikli fetches the rest.
 
+use std::fs;
+use std::path::PathBuf;
+
 use gikli_acceptance::{Sandbox, TestRepository, file_url, minute_as_seconds, opened};
 use gikli_core::{
-    Event, ExplainedMessage, Explanation, Failure, LogRow, LongOperation, NextStep, RefKind,
+    Event, ExplainedMessage, Explanation, Failure, FailureAction, LogRow, LongOperation, NextStep,
+    RefKind,
 };
 
 /// A bare remote whose `main` holds the commits First, Second and Third, one a minute, and whose
@@ -440,4 +444,231 @@ fn on_a_detached_head_the_rest_comes_from_origin() {
         })
     );
     assert!(!gikli.read_log(&root, None, 50).expect("read").history_cut);
+}
+
+/// Leaves the lock of the `shallow` file of `clone` behind, as a git killed while it changed where
+/// the history is cut does. Returns the lock, as plain git's own path to it.
+fn leave_a_shallow_lock(clone: &TestRepository) -> PathBuf {
+    let path = clone.git(&[
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-path",
+        "shallow.lock",
+    ]);
+    let path = PathBuf::from(path.trim_end());
+    fs::write(&path, "").expect("leave a lock behind");
+    dunce::canonicalize(path).expect("the lock is there")
+}
+
+#[test]
+fn a_stale_shallow_lock_is_explained_and_removed_only_when_the_user_takes_the_offer() {
+    let sandbox = Sandbox::new();
+    let remote = remote_with_history(&sandbox);
+    let clone = shallow_clone(&sandbox, &remote, "1", &[]);
+    let lock = leave_a_shallow_lock(&clone);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &clone);
+
+    let fetched = gikli.fetch_rest_of_history(&root);
+
+    let remove = FailureAction::RemoveShallowLock {
+        repository: root.clone(),
+    };
+    assert_eq!(
+        fetched,
+        Err(Failure::Explained {
+            explanation: Explanation {
+                message: ExplainedMessage::ShallowLocked { lock: lock.clone() },
+                next_step: NextStep::RemoveShallowLock,
+                actions: vec![remove.clone()],
+            }
+        })
+    );
+    assert!(
+        lock.exists(),
+        "a lock that was there before the fetch stays"
+    );
+    assert!(gikli.read_log(&root, None, 50).expect("read").history_cut);
+
+    gikli
+        .take_failure_action(&remove)
+        .expect("remove the stale lock");
+
+    assert!(!lock.exists());
+    gikli
+        .fetch_rest_of_history(&root)
+        .expect("fetch the rest once the lock is gone");
+    let after = gikli.read_log(&root, None, 50).expect("read the log again");
+    assert!(!after.history_cut);
+    assert_eq!(after.rows.last().expect("a commit").subject, "First");
+}
+
+#[test]
+fn removing_the_shallow_lock_is_not_offered_while_another_git_operation_runs_in_the_repository() {
+    let sandbox = Sandbox::new();
+    let remote = remote_with_history(&sandbox);
+    let clone = shallow_clone(&sandbox, &remote, "1", &[]);
+    let lock = leave_a_shallow_lock(&clone);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &clone);
+    let operation = clone.running_git();
+
+    let while_running = gikli.fetch_rest_of_history(&root);
+    let forced = gikli.take_failure_action(&FailureAction::RemoveShallowLock {
+        repository: root.clone(),
+    });
+
+    let locked = Err(Failure::Explained {
+        explanation: Explanation {
+            message: ExplainedMessage::ShallowLocked { lock: lock.clone() },
+            next_step: NextStep::WaitForOtherGitOperation,
+            actions: vec![],
+        },
+    });
+    assert_eq!(while_running, locked);
+    assert_eq!(forced, locked, "gikli checks again when the user acts");
+    assert!(lock.exists(), "the running operation may own the lock");
+
+    drop(operation);
+
+    let Err(Failure::Explained { explanation }) = gikli.fetch_rest_of_history(&root) else {
+        panic!("the history is still locked");
+    };
+    assert_eq!(explanation.next_step, NextStep::RemoveShallowLock);
+}
+
+/// Every worktree of a Repository shares where its history is cut, so a git in any of them may
+/// hold the lock.
+#[test]
+fn removing_the_shallow_lock_is_not_offered_while_a_git_runs_in_another_worktree() {
+    let sandbox = Sandbox::new();
+    let remote = remote_with_history(&sandbox);
+    let clone = shallow_clone(&sandbox, &remote, "1", &[]);
+    let worktree = clone.linked_worktree("feature");
+    let lock = leave_a_shallow_lock(&worktree);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &worktree);
+    let operation = clone.running_git();
+
+    let while_running = gikli.fetch_rest_of_history(&root);
+    let forced = gikli.take_failure_action(&FailureAction::RemoveShallowLock {
+        repository: root.clone(),
+    });
+
+    let locked = Err(Failure::Explained {
+        explanation: Explanation {
+            message: ExplainedMessage::ShallowLocked { lock: lock.clone() },
+            next_step: NextStep::WaitForOtherGitOperation,
+            actions: vec![],
+        },
+    });
+    assert_eq!(while_running, locked);
+    assert_eq!(forced, locked);
+    assert!(lock.exists());
+
+    drop(operation);
+
+    let Err(Failure::Explained { explanation }) = gikli.fetch_rest_of_history(&root) else {
+        panic!("the history is still locked");
+    };
+    gikli
+        .take_failure_action(&explanation.actions[0])
+        .expect("remove the stale lock");
+    assert!(!lock.exists());
+    gikli
+        .fetch_rest_of_history(&root)
+        .expect("fetch the rest once the lock is gone");
+}
+
+#[test]
+fn removing_a_shallow_lock_that_is_already_gone_succeeds() {
+    let sandbox = Sandbox::new();
+    let remote = remote_with_history(&sandbox);
+    let clone = shallow_clone(&sandbox, &remote, "1", &[]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &clone);
+
+    let removed = gikli.take_failure_action(&FailureAction::RemoveShallowLock { repository: root });
+
+    assert_eq!(removed, Ok(()));
+}
+
+/// git names the file in the failure only when it is there: a name like it elsewhere in what git
+/// says is no lock.
+#[test]
+fn a_failure_that_only_names_a_shallow_lock_is_classified_as_any_other() {
+    let sandbox = Sandbox::new();
+    let remote = remote_with_history(&sandbox);
+    let clone = shallow_clone(&sandbox, &remote, "1", &[]);
+    let nowhere = file_url(&sandbox.root().join("shallow.lock"));
+    clone.git(&["remote", "set-url", "origin", &nowhere]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &clone);
+
+    let fetched = gikli.fetch_rest_of_history(&root);
+
+    let url = clone
+        .git(&["remote", "get-url", "origin"])
+        .trim_end()
+        .to_owned();
+    assert_eq!(
+        fetched,
+        Err(Failure::Explained {
+            explanation: Explanation {
+                message: ExplainedMessage::RemoteWithoutRepository {
+                    remote: Some("origin".to_owned()),
+                    url,
+                },
+                next_step: NextStep::CheckRemoteUrl,
+                actions: vec![],
+            }
+        })
+    );
+    let refused = gikli
+        .operation_log()
+        .into_iter()
+        .find(|entry| entry.args.contains(&"--unshallow".to_owned()))
+        .expect("the fetch is logged");
+    assert!(refused.stderr.contains("shallow.lock"), "{refused:?}");
+}
+
+/// The UI reads the Repository again as soon as a long operation finishes, so gikli explains the
+/// failure of the fetch before it says the fetch finished: the gits of those reads would otherwise
+/// make a stale lock look held.
+#[test]
+fn what_runs_in_the_repository_once_the_fetch_finished_does_not_hold_back_the_offer() {
+    let sandbox = Sandbox::new();
+    let remote = remote_with_history(&sandbox);
+    let clone = shallow_clone(&sandbox, &remote, "1", &[]);
+    leave_a_shallow_lock(&clone);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &clone);
+    let events = gikli.subscribe();
+    let folder = clone.root().to_path_buf();
+    let reader = std::thread::spawn(move || {
+        while let Ok(event) = events.recv_timeout(std::time::Duration::from_secs(60)) {
+            if let Event::OperationFinished { .. } = event {
+                // A read the UI starts, held open until the fetch has been explained.
+                return std::process::Command::new("git")
+                    .args(["cat-file", "--batch"])
+                    .current_dir(&folder)
+                    .stdin(std::process::Stdio::piped())
+                    .stdout(std::process::Stdio::null())
+                    .spawn()
+                    .ok();
+            }
+        }
+        None
+    });
+
+    let fetched = gikli.fetch_rest_of_history(&root);
+
+    if let Some(mut read) = reader.join().expect("the reader ends") {
+        let _ = read.kill();
+        let _ = read.wait();
+    }
+    let Err(Failure::Explained { explanation }) = fetched else {
+        panic!("got {fetched:?}");
+    };
+    assert_eq!(explanation.next_step, NextStep::RemoveShallowLock);
 }

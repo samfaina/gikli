@@ -398,7 +398,7 @@ export const en = {
   failureCommitIdentityMissing: "git has no name or email to write in the commit, so nothing was committed.",
   failureCommitIdentityEmpty: "Fill in every field, then try again.",
   failureCommitIdentityNotSaved: "git could not save the name and email for {folder}. The operation log shows git's output.",
-  failureIndexLockNotRemoved: "gikli could not remove {lock}: {message}",
+  failureLockNotRemoved: "gikli could not remove {lock}: {message}",
   failureFolderNotTrusted: "git could not add {folder} to your trusted folders. The operation log shows git's output.",
   failureServerUnreachable: "git could not reach the server.",
   failureRemoteWithoutRepository:
@@ -416,6 +416,8 @@ export const en = {
   failureDubiousOwnership: "git refuses to work in {folder} because the folder belongs to another user.",
   failureIndexLocked:
     "The git index of this Repository is locked by {lock}. Another git operation is using it, or one stopped without cleaning up.",
+  failureShallowLocked:
+    "The history of this Repository is locked by {lock}. Another git operation is fetching more of it, or one stopped without cleaning up.",
   failureLongPaths: "A path in this Repository is longer than Windows allows by default.",
   failureAuthenticationFailed: "The remote did not accept your credentials, or it got none.",
   failureHostKeyUnknown: "SSH does not know the host key of this server, and it was not accepted.",
@@ -427,6 +429,8 @@ export const en = {
     "Check your signing key (user.signingKey), that your gpg or ssh agent is running, and the signing program your git configuration names, then try again. gikli leaves your signing configuration to you.",
   nextStepTrustFolder: "If you know where this folder comes from, you can trust it.",
   nextStepRemoveIndexLock: "No other git operation is running here, so the lock is stale. You can remove it, then try again.",
+  nextStepRemoveShallowLock:
+    "No other git operation is running in this Repository or its other worktrees, so the lock is stale. You can remove it, then try again.",
   nextStepWaitForOtherGitOperation:
     "Wait for the other git operation to finish, then try again. If the lock stays, make sure no git is running in this Repository, including inside WSL, where gikli cannot see it, and delete the file.",
   nextStepEnableLongPaths:
@@ -622,10 +626,12 @@ export const en = {
   confirmDiffDiscardEdits: "Discard your edits to {path} and read the file again?",
   failurePromptGone: "This prompt is no longer waiting for an answer.",
   trustFolder: "Trust This Folder…",
-  removeIndexLock: "Remove the Lock…",
+  removeLock: "Remove the Lock…",
   confirmTrustFolder:
     "Trust {folder}? This adds it to safe.directory in your global git configuration, and git will then run this Repository's hooks and settings as your own.",
   confirmRemoveIndexLock: "Remove the lock of the git index of {repository}? Do this only if no git operation is running there.",
+  confirmRemoveShallowLock:
+    "Remove the lock of the history of {repository}? Do this only if no git operation is running there or in its other worktrees.",
   failureActionDone: "Done. You can try again.",
   failureNotificationGone: "This notification is no longer available.",
   failureNoOperationInProgress: "Nothing is half done in this Repository any more: no merge, rebase, revert or cherry-pick to continue or abort.",
