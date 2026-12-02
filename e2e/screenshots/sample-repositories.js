@@ -1,0 +1,459 @@
+// The sample repositories the screenshots of the UI show, as docs/design/current/README.md
+// describes them. Every run makes them again from nothing, the same each time: the same commits,
+// authors and dates, so that two sets of screenshots compare side by side.
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+import { sandboxGitEnvironment } from "../sandbox-git.js";
+
+/** The people who commit in the samples. The screenshots are taken as Laura, so hers are the user's own commits. */
+const LAURA = { name: "Laura Puig", email: "laura@example.com" };
+const MARC = { name: "Marc Soler", email: "marc@example.com" };
+const ANNA = { name: "Anna Vidal", email: "anna@example.com" };
+
+/** The marker that makes the next post-checkout hook wait, as during a long clone: see {@link installBlockingPostCheckout}. */
+export const BLOCK_POST_CHECKOUT = "block-post-checkout";
+
+/** The marker that makes the next read of `api` raise a password prompt: see {@link installPasswordPrompt}. */
+export const ASK_FOR_PASSWORD = "ask-for-password";
+
+/** The text of the password prompt {@link ASK_FOR_PASSWORD} raises. */
+const PASSWORD_PROMPT = "Password for 'https://laura@git.example.com': ";
+
+/**
+ * Creates the sample repositories in `demo`, removing whatever it held:
+ *
+ * - `projects/acme-web`: branches, a merge, tags, a remote one commit ahead and two behind, a stash,
+ *   and local changes of every kind;
+ * - `projects/conflict-demo`: a branch whose merge and rebase stop on a conflict;
+ * - `workspace`: a Project of three Repositories, with no name or email to commit with;
+ * - `remote.git`: the remote of acme-web, which is also the one to clone;
+ * - `sandbox`: what the app needs around them, as its global git configuration.
+ *
+ * The git configuration is the developer's in nothing: the app runs with `gitconfig` as its global
+ * one, which turns no hook on until a marker in `sandbox` asks for it.
+ */
+export function createSampleRepositories(demo) {
+  fs.rmSync(demo, { recursive: true, force: true });
+  fs.mkdirSync(demo, { recursive: true });
+  // The native realpath, as the app canonicalizes the folders it opens.
+  const root = fs.realpathSync.native(demo);
+  const sandbox = path.join(root, "sandbox");
+  fs.mkdirSync(sandbox);
+  const gitconfig = path.join(sandbox, ".gitconfig");
+  fs.writeFileSync(gitconfig, "[init]\n\tdefaultBranch = main\n");
+
+  const remote = path.join(root, "remote.git");
+  const samples = {
+    demo: root,
+    sandbox,
+    gitconfig,
+    remote,
+    acmeWeb: createAcmeWeb(path.join(root, "projects", "acme-web"), remote, gitconfig, sandbox),
+    conflictDemo: createConflictDemo(path.join(root, "projects", "conflict-demo"), gitconfig),
+    workspace: createWorkspace(path.join(root, "workspace"), gitconfig),
+    clones: path.join(root, "clones"),
+  };
+  installPasswordPrompt(sandbox, path.join(samples.workspace, "api"), gitconfig);
+  installBlockingPostCheckout(sandbox, gitconfig);
+  return samples;
+}
+
+/** Runs git in `cwd` with `gitconfig` as its global configuration and `env` on top, and returns what it wrote. */
+function git(cwd, gitconfig, args, env = {}) {
+  const run = spawnSync("git", args, { cwd, env: { ...sandboxGitEnvironment(gitconfig), ...env } });
+  if (run.status !== 0) {
+    throw new Error(`git ${args.join(" ")} failed in ${cwd}: ${run.stderr}`);
+  }
+  return String(run.stdout);
+}
+
+/** The environment that makes git write `who` as author and committer, at `date` in local time (as 2026-01-09T05:51). */
+function signedBy(who, date) {
+  return {
+    GIT_AUTHOR_NAME: who.name,
+    GIT_AUTHOR_EMAIL: who.email,
+    GIT_COMMITTER_NAME: who.name,
+    GIT_COMMITTER_EMAIL: who.email,
+    GIT_AUTHOR_DATE: `${date}:00`,
+    GIT_COMMITTER_DATE: `${date}:00`,
+  };
+}
+
+/** Writes `files`, a map of paths relative to `repository` to their text, making the folders they need. */
+function write(repository, files) {
+  for (const [file, text] of Object.entries(files)) {
+    const full = path.join(repository, file);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, text);
+  }
+}
+
+/** A sample repository at `folder`, with helpers to build its history. */
+function repository(folder, gitconfig) {
+  fs.mkdirSync(folder, { recursive: true });
+  const run = (...args) => git(folder, gitconfig, args);
+  run("init", "--quiet");
+  return {
+    folder,
+    git: run,
+    /** Writes `files`, stages every change and commits it as `who` at `date`. */
+    commit(message, who, date, files = {}) {
+      write(folder, files);
+      run("add", "--all");
+      git(folder, gitconfig, ["commit", "--quiet", "--message", message], signedBy(who, date));
+    },
+    /** Merges `branch` into the current branch with a merge commit, as `who` at `date`. */
+    merge(branch, who, date) {
+      git(folder, gitconfig, ["merge", "--quiet", "--no-ff", "--message", `Merge branch '${branch}'`, branch], signedBy(who, date));
+    },
+  };
+}
+
+function createAcmeWeb(folder, remote, gitconfig, sandbox) {
+  const acme = repository(folder, gitconfig);
+  const { git: run } = acme;
+  run("config", "user.name", LAURA.name);
+  run("config", "user.email", LAURA.email);
+
+  acme.commit("Initial commit", LAURA, "2026-01-01T19:54", {
+    "README.md": "# acme-web\n\nThe storefront of Acme.\n",
+    "package.json": '{\n  "name": "acme-web",\n  "version": "0.1.0",\n  "private": true\n}\n',
+    "index.html": ACME_INDEX_HTML,
+  });
+  acme.commit("Add the header and the cart", LAURA, "2026-01-02T14:14", {
+    "src/components/header.ts": HEADER_TS,
+    "src/components/cart.ts": CART_TS,
+    "src/main.ts": MAIN_TS,
+  });
+  acme.commit("Format prices with Intl.NumberFormat", MARC, "2026-01-03T05:45", { "src/utils/format.ts": FORMAT_TS });
+  acme.commit("Add the base styles", ANNA, "2026-01-03T22:20", { "styles/main.css": MAIN_CSS });
+  acme.commit("Add the checkout summary", MARC, "2026-01-04T10:09", { "src/components/checkout.ts": CHECKOUT_TS });
+  run("switch", "--quiet", "--create", "feature/checkout");
+  acme.commit("Validate the shipping address", MARC, "2026-01-04T23:34", { "src/components/checkout.ts": CHECKOUT_VALIDATED_TS });
+  run("switch", "--quiet", "main");
+  acme.commit("Add the contributing guide", LAURA, "2026-01-05T11:05", { "docs/CONTRIBUTING.md": CONTRIBUTING_MD });
+  acme.merge("feature/checkout", LAURA, "2026-01-05T12:05");
+  run("tag", "v0.2.0");
+
+  run("switch", "--quiet", "--create", "feature/dark-mode");
+  acme.commit("Follow the system's dark mode", ANNA, "2026-01-06T01:44", { "styles/main.css": MAIN_CSS + DARK_MODE_CSS });
+  run("switch", "--quiet", "main");
+  run("switch", "--quiet", "--create", "bugfix/header-overflow");
+  acme.commit("Keep a long title inside the header", LAURA, "2026-01-06T17:25", { "src/components/header.ts": HEADER_OVERFLOW_TS });
+  run("switch", "--quiet", "main");
+
+  acme.commit("Add a debounce helper for the search box", ANNA, "2026-01-07T04:54", { "src/utils/debounce.ts": DEBOUNCE_TS });
+  acme.commit("Bump the version to 0.3.0", LAURA, "2026-01-07T22:13", {
+    "package.json": '{\n  "name": "acme-web",\n  "version": "0.3.0",\n  "private": true\n}\n',
+  });
+  run("tag", "v0.3.0");
+
+  // The remote gets main as it is now, and one commit of Marc's on top of it.
+  git(path.dirname(remote), gitconfig, ["init", "--quiet", "--bare", remote]);
+  run("remote", "add", "origin", remote);
+  run("push", "--quiet", "--set-upstream", "origin", "main", "feature/checkout", "feature/dark-mode");
+  const elsewhere = path.join(sandbox, "deploy-work");
+  git(sandbox, gitconfig, ["clone", "--quiet", remote, elsewhere]);
+  write(elsewhere, { "docs/DEPLOY.md": DEPLOY_MD });
+  git(elsewhere, gitconfig, ["add", "--all"]);
+  git(elsewhere, gitconfig, ["commit", "--quiet", "--message", "Document the deploy"], signedBy(MARC, "2026-01-08T16:06"));
+  git(elsewhere, gitconfig, ["push", "--quiet", "origin", "main"]);
+  fs.rmSync(elsewhere, { recursive: true, force: true });
+  // Without origin/HEAD, which recent git sets on a fetch: the remote branches are the three pushed.
+  run("config", "remote.origin.followRemoteHEAD", "never");
+  run("fetch", "--quiet", "origin");
+
+  acme.commit("Add the search box", LAURA, "2026-01-08T13:39", { "src/components/search.ts": SEARCH_TS });
+  acme.commit("Show the search box under the header", LAURA, "2026-01-09T05:51", { "src/main.ts": MAIN_WITH_SEARCH_TS });
+
+  write(folder, { "styles/main.css": MAIN_CSS.replace("  color: white;\n}\n", "  color: white;\n  border-bottom: 1px solid rgba(0, 0, 0, 0.1);\n}\n"), "docs/NOTES.md": NOTES_MD });
+  run("add", "--", "docs/NOTES.md");
+  git(folder, gitconfig, ["stash", "push", "--quiet", "--message", "WIP header border"], signedBy(LAURA, "2026-01-09T18:08"));
+
+  // The branch selector lists as recent the branches checked out last.
+  for (const branch of ["feature/checkout", "feature/dark-mode", "bugfix/header-overflow", "main"]) {
+    run("switch", "--quiet", branch);
+  }
+
+  run("rm", "--quiet", "--", "docs/CONTRIBUTING.md");
+  write(folder, { ".gitignore": "dist/\nnode_modules/\n" });
+  run("add", "--", ".gitignore");
+  write(folder, {
+    "src/components/cart.ts": CART_LOCAL_TS,
+    "styles/main.css": MAIN_CSS.replace("#d9480f", "#1971c2"),
+    "src/pages/product.ts": PRODUCT_TS,
+    ".env.example": "API_URL=http://localhost:3000\n",
+    "dist/main.js": "// Built by the bundler.\n",
+    "node_modules/.package-lock.json": "{}\n",
+  });
+  return folder;
+}
+
+function createConflictDemo(folder, gitconfig) {
+  const demo = repository(folder, gitconfig);
+  demo.git("config", "user.name", LAURA.name);
+  demo.git("config", "user.email", LAURA.email);
+  demo.commit("Add the configuration", LAURA, "2026-01-10T00:42", {
+    "config.yml": "server:\n  port: 8080\n  host: localhost\nlogging:\n  level: info\n",
+  });
+  demo.git("switch", "--quiet", "--create", "feature/tls");
+  demo.commit("Serve over TLS", MARC, "2026-01-10T10:49", {
+    "config.yml": "server:\n  port: 8443\n  tls: true\n  host: localhost\nlogging:\n  level: debug\n",
+  });
+  demo.git("switch", "--quiet", "main");
+  demo.commit("Move the server to 9090", LAURA, "2026-01-11T01:04", {
+    "config.yml": "server:\n  port: 9090\n  host: localhost\nlogging:\n  level: warn\n",
+  });
+  return folder;
+}
+
+function createWorkspace(folder, gitconfig) {
+  const readme = (name, what) => `# ${name}\n\n${what}\n`;
+  const api = repository(path.join(folder, "api"), gitconfig);
+  api.commit("Start the API", MARC, "2026-01-12T09:30", { "README.md": readme("api", "The HTTP API of Acme.") });
+  write(api.folder, {
+    "README.md": `${readme("api", "The HTTP API of Acme.")}\n## Endpoints\n\n- \`GET /products\` lists the products.\n`,
+    ".env.example": "DATABASE_URL=postgres://localhost/acme\n",
+  });
+  repository(path.join(folder, "mobile-app"), gitconfig).commit("Start the mobile app", ANNA, "2026-01-12T10:15", {
+    "README.md": readme("mobile-app", "The mobile app of Acme."),
+  });
+  repository(path.join(folder, "shared-ui"), gitconfig).commit("Start the shared components", ANNA, "2026-01-12T11:40", {
+    "README.md": readme("shared-ui", "The components the web and the mobile app share."),
+  });
+  return folder;
+}
+
+/**
+ * Makes the next read of `repository` after {@link ASK_FOR_PASSWORD} appears in `sandbox` ask for a
+ * password through the app's askpass, as git does for a remote that wants one. git runs its file
+ * system monitor in every command that reads the index, and the monitor asks. It takes the marker
+ * only while it holds `taking-prompt`, so that reads at the same time raise one prompt between them.
+ */
+function installPasswordPrompt(sandbox, repository, gitconfig) {
+  const folder = sandbox.replaceAll("\\", "/");
+  const monitor = path.join(sandbox, "fsmonitor");
+  fs.writeFileSync(
+    monitor,
+    `#!/bin/sh
+if [ -e '${folder}/${ASK_FOR_PASSWORD}' ] && mkdir '${folder}/taking-prompt' 2> /dev/null; then
+  rm '${folder}/${ASK_FOR_PASSWORD}' 2> /dev/null
+  removed=$?
+  rmdir '${folder}/taking-prompt'
+  if [ "$removed" -eq 0 ]; then
+    "$GIT_ASKPASS" "${PASSWORD_PROMPT}" > /dev/null
+  fi
+fi
+exit 1
+`,
+    { mode: 0o755 },
+  );
+  git(repository, gitconfig, ["config", "core.fsmonitor", monitor.replaceAll("\\", "/")]);
+}
+
+/**
+ * Makes the next post-checkout hook after {@link BLOCK_POST_CHECKOUT} appears in `sandbox` wait,
+ * as in a clone that waits on a hook. The hook comes from the global configuration, since a clone
+ * has no repository of its own before it starts. The wait ends by itself after five minutes.
+ */
+function installBlockingPostCheckout(sandbox, gitconfig) {
+  const hooks = path.join(sandbox, "hooks");
+  const folder = sandbox.replaceAll("\\", "/");
+  fs.mkdirSync(hooks);
+  fs.writeFileSync(
+    path.join(hooks, "post-checkout"),
+    `#!/bin/sh
+if [ -e '${folder}/${BLOCK_POST_CHECKOUT}' ]; then
+  rm '${folder}/${BLOCK_POST_CHECKOUT}'
+  sleep 300
+fi
+`,
+    { mode: 0o755 },
+  );
+  git(sandbox, gitconfig, ["config", "--global", "core.hooksPath", hooks.replaceAll("\\", "/")]);
+}
+
+const ACME_INDEX_HTML = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Acme</title>
+    <link rel="stylesheet" href="styles/main.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="src/main.ts"></script>
+  </body>
+</html>
+`;
+
+const HEADER_TS = `export function renderHeader(): HTMLElement {
+  const header = document.createElement("header");
+  header.className = "site-header";
+  header.textContent = "Acme";
+  return header;
+}
+`;
+
+const HEADER_OVERFLOW_TS = `export function renderHeader(): HTMLElement {
+  const header = document.createElement("header");
+  header.className = "site-header";
+  header.textContent = "Acme";
+  header.title = header.textContent;
+  header.style.overflow = "hidden";
+  header.style.textOverflow = "ellipsis";
+  return header;
+}
+`;
+
+const CART_TS = `export interface CartItem {
+  id: string;
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+export function total(items: CartItem[]): number {
+  return items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+}
+
+export function renderCart(): HTMLElement {
+  const cart = document.createElement("section");
+  cart.className = "cart";
+  return cart;
+}
+`;
+
+const CART_LOCAL_TS = `import { formatPrice } from "../utils/format";
+
+export interface CartItem {
+  id: string;
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+export function total(items: CartItem[]): number {
+  return items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+}
+
+export function itemCount(items: CartItem[]): number {
+  return items.reduce((count, item) => count + item.quantity, 0);
+}
+
+export function renderCart(items: CartItem[] = []): HTMLElement {
+  const cart = document.createElement("section");
+  cart.className = "cart";
+  const heading = document.createElement("h2");
+  heading.textContent = \`Cart (\${itemCount(items)})\`;
+  const sum = document.createElement("p");
+  sum.textContent = formatPrice(total(items));
+  cart.append(heading, sum);
+  return cart;
+}
+`;
+
+const MAIN_TS = `import { renderHeader } from "./components/header";
+import { renderCart } from "./components/cart";
+
+const root = document.getElementById("app")!;
+root.append(renderHeader(), renderCart());
+`;
+
+const MAIN_WITH_SEARCH_TS = `import { renderHeader } from "./components/header";
+import { renderCart } from "./components/cart";
+import { renderSearch } from "./components/search";
+
+const root = document.getElementById("app")!;
+root.append(renderHeader(), renderSearch(), renderCart());
+`;
+
+const FORMAT_TS = `const prices = new Intl.NumberFormat("en-US", { style: "currency", currency: "EUR" });
+
+export function formatPrice(amount: number): string {
+  return prices.format(amount);
+}
+`;
+
+const MAIN_CSS = `:root {
+  --brand: #d9480f;
+  --text: #1f2328;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: var(--text);
+}
+
+.site-header {
+  padding: 16px 24px;
+  background: var(--brand);
+  color: white;
+}
+`;
+
+const DARK_MODE_CSS = `
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e6edf3;
+  }
+
+  body {
+    background: #0d1117;
+  }
+}
+`;
+
+const CHECKOUT_TS = `import { type CartItem, total } from "./cart";
+import { formatPrice } from "../utils/format";
+
+export function renderCheckout(items: CartItem[]): HTMLElement {
+  const summary = document.createElement("section");
+  summary.className = "checkout";
+  summary.textContent = \`Total: \${formatPrice(total(items))}\`;
+  return summary;
+}
+`;
+
+const CHECKOUT_VALIDATED_TS = `${CHECKOUT_TS}
+export function isValidAddress(address: string): boolean {
+  return address.trim().length >= 5;
+}
+`;
+
+const CONTRIBUTING_MD = "# Contributing\n\nOpen a pull request against `main`. Keep commits small and describe why, not what.\n";
+
+const DEBOUNCE_TS = `export function debounce<T extends unknown[]>(run: (...args: T) => void, wait: number): (...args: T) => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return (...args: T) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => run(...args), wait);
+  };
+}
+`;
+
+const SEARCH_TS = `import { debounce } from "../utils/debounce";
+
+export function renderSearch(onSearch: (text: string) => void = () => {}): HTMLElement {
+  const input = document.createElement("input");
+  input.type = "search";
+  input.placeholder = "Search products";
+  input.addEventListener("input", debounce(() => onSearch(input.value), 200));
+  return input;
+}
+`;
+
+const DEPLOY_MD = "# Deploy\n\nMerge into `main`: the pipeline builds `dist/` and publishes it.\n";
+
+const NOTES_MD = "# Notes\n\nTry a thinner border under the header.\n";
+
+const PRODUCT_TS = `export function renderProduct(id: string): HTMLElement {
+  const page = document.createElement("article");
+  page.dataset.id = id;
+  return page;
+}
+`;

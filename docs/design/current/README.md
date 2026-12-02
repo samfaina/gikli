@@ -10,6 +10,23 @@ Estado de la UI en la rama `redesign-ui`, antes del rediseño (26/11/2026). Sirv
   - `workspace`: un Project con tres repositorios.
 - **Fuera de las capturas:** los diálogos nativos del sistema (Open Folder…, New Repository…, Browse…).
 
+## Taking the set again
+
+One command takes every screenshot below, light and dark, into the folder given to it:
+
+```sh
+npm run screenshots -- docs/design/after
+```
+
+- It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
+- It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo` and `workspace`. Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
+- Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
+- `e2e/screenshots/scenes.js` holds the steps that bring the app to each screenshot, in the order taken. They find elements by `data-testid`. When the UI moves a control, only the way to reach it there changes.
+- If a step fails, the command stops and names that step. It also leaves `failed-<screenshot>.png` in the folder, showing where the app was.
+- The samples are the same on every run: commits, dates and, in one time zone, hashes, since the dates are written in local time. The paths are those of the checkout where the command ran. The hashes and the stash date differ from the set in this folder, which was taken before the command existed.
+
 ## Arranque y Project
 
 | Captura | Qué muestra |

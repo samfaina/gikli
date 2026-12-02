@@ -1,0 +1,784 @@
+// The screenshots of the UI, and how to bring the app to each. docs/design/current/README.md says
+// what each one shows.
+//
+// The app is launched once for each Project, in LAUNCHES, and each launch takes its screenshots in
+// order: a step starts where the one before it left the app. A step brings the app to what its
+// screenshot shows with `run`, and `after` puts back what the steps after it count on.
+//
+// The steps reach elements by their data-testid, which the redesign keeps (docs/design/BRIEF.md).
+// When a change of the UI moves a control, only the way to reach it here changes.
+
+import fs from "node:fs";
+import path from "node:path";
+
+import { ASK_FOR_PASSWORD, BLOCK_POST_CHECKOUT } from "./sample-repositories.js";
+
+/** The themes of a screenshot, in the order taken, as the suffix of its file. */
+export const THEMES = ["light", "dark"];
+
+/** The files a step writes: one for each theme, or one alone for a step that says so. */
+export function stepFiles(step) {
+  return step.oneTheme === undefined ? THEMES.map((theme) => `${step.shot}.${theme}.png`) : [`${step.shot}.png`];
+}
+
+/** Every file the script writes, in the order it writes them. */
+export function screenshotFiles() {
+  return LAUNCHES.flatMap((launch) => launch.steps.filter((step) => step.shot !== undefined).flatMap(stepFiles));
+}
+
+/** The CSS selector of the element with this data-testid. */
+const byTestId = (id) => `[data-testid="${id}"]`;
+
+/** The element with this data-testid. */
+const testId = (page, id) => page.locator(byTestId(id));
+
+/** The row of the change at `file`, in the group or Changelist `within` if given. */
+const changeRow = (page, file, within) => page.locator(`${within ?? ""} [data-testid="change"][data-path="${file}"]`.trim());
+
+/** The branch called `name` in the group `group` of the branch selector: recent, local, remote or tags. */
+const selectorBranch = (page, group, name) => page.locator(`[data-testid="branch-group-${group}"] [data-testid="branch"][data-name="${name}"]`);
+
+/** The row of the log whose subject is `subject`. */
+const logRow = (page, subject) => testId(page, "log-row").filter({ has: page.locator(".log-subject", { hasText: subject }) });
+
+/** Waits until no read of the changes is under way: the Refresh button is disabled during one. */
+async function untilChangesRead(page) {
+  const refresh = testId(page, "refresh-changes").first();
+  await refresh.waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="refresh-changes"]')].every((button) => !button.disabled));
+}
+
+/** Waits until the log is read: during a read, and after an error, its message says so. */
+async function untilLogRead(page) {
+  await testId(page, "log").waitFor();
+  await page.waitForFunction(() => document.querySelector('[data-testid="log-message"]')?.textContent === "");
+}
+
+/** Waits until `selector` finds `count` elements. */
+async function untilCount(page, selector, count) {
+  await page.waitForFunction(([css, expected]) => document.querySelectorAll(css).length === expected, [selector, count]);
+}
+
+/** Opens the context menu of `target` and waits for the menu `menuTestId`. */
+async function openContextMenu(page, target, menuTestId) {
+  await target.click({ button: "right" });
+  await testId(page, menuTestId).waitFor();
+}
+
+/** Closes the open menu `menuTestId` with Escape. */
+async function closeMenu(page, menuTestId) {
+  await page.keyboard.press("Escape");
+  await testId(page, menuTestId).waitFor({ state: "hidden" });
+}
+
+/** Opens the diff of the change at `file` with a double-click, and waits for its two sides. */
+async function openDiff(page, file, within) {
+  await untilChangesRead(page);
+  await changeRow(page, file, within).dblclick();
+  await page.waitForFunction((title) => document.querySelector('[data-testid="diff-title"]')?.textContent === title, file);
+  await page.locator(".cm-merge-b .cm-content").waitFor();
+}
+
+/** Closes the diff, and waits for the changes. */
+async function closeDiff(page) {
+  await testId(page, "diff-close").click();
+  await testId(page, "diff").waitFor({ state: "hidden" });
+  await testId(page, "changes").first().waitFor();
+}
+
+/** Opens the branch selector from the status area, with nothing searched. */
+async function openBranchSelector(page) {
+  const selector = testId(page, "branch-selector");
+  if (!(await selector.isVisible())) {
+    await testId(page, "status-branch").first().click();
+    await selector.waitFor();
+  }
+  await testId(page, "branch-selector-search").fill("");
+  await testId(page, "branch-group-local").waitFor();
+}
+
+/** Closes the branch selector if it is open. */
+async function closeBranchSelector(page) {
+  const selector = testId(page, "branch-selector");
+  if (await selector.isVisible()) {
+    await testId(page, "branch-selector-close").click();
+    await selector.waitFor({ state: "hidden" });
+  }
+}
+
+/** Opens or closes the settings, with the button that toggles them. */
+async function toggleSettings(page, open) {
+  if ((await testId(page, "settings").isVisible()) !== open) {
+    await testId(page, "toggle-settings").click();
+  }
+  await testId(page, "settings").waitFor({ state: open ? "visible" : "hidden" });
+}
+
+/** Opens the log, and waits for it to be read. */
+async function openLog(page) {
+  await testId(page, "open-log").first().click();
+  await untilLogRead(page);
+}
+
+/** Closes the log, and waits for the changes. */
+async function closeLog(page) {
+  await testId(page, "log-close").click();
+  await testId(page, "log").waitFor({ state: "hidden" });
+  await testId(page, "changes").first().waitFor();
+}
+
+/** Chooses the branch `name` in the log's branches pane, and waits for the log to be read again. */
+async function chooseInBranchesPane(page, name) {
+  await untilLogRead(page);
+  await page.locator(`[data-testid="log-branches-list"] [data-testid="branch"][data-name="${name}"]`).click();
+  await untilLogRead(page);
+}
+
+/** Selects the commit of the log whose subject is `subject`, and waits for its details. */
+async function selectCommit(page, subject) {
+  await logRow(page, subject).click();
+  await page.waitForFunction((text) => document.querySelector('[data-testid="log-details-message"]')?.textContent?.startsWith(text), subject);
+}
+
+/** The view of the Repository whose root ends with `name`, in a Project of several: what holds its root. */
+const repositoryView = (page, name) => page.locator('[data-testid="repository-root"]', { hasText: name }).locator("xpath=..");
+
+/** Adds the Repository `name`, found in the Project's folder and not added yet. */
+async function addRepository(page, name) {
+  await testId(page, "unregistered-repositories").locator("li", { hasText: name }).locator('[data-testid="add-repository"]').click();
+  await page.locator('[data-testid="repository-root"]', { hasText: name }).waitFor();
+}
+
+/** The paths in acme-web the steps use. */
+const CART = "src/components/cart.ts";
+const STYLES = "styles/main.css";
+const CONTRIBUTING = "docs/CONTRIBUTING.md";
+const PRODUCT = "src/pages/product.ts";
+const ENV_EXAMPLE = ".env.example";
+
+/** acme-web, open on the changes, read. */
+async function acmeWebOpen({ page }) {
+  await page.locator('[data-testid="repository-root"]').waitFor();
+  await changeRow(page, CART).waitFor();
+  await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
+  await untilChangesRead(page);
+}
+
+/**
+ * The launches of the app, each with the Project it opens (from the sample repositories) and its
+ * steps. A step with `shot` writes that screenshot once its `run` has ended, before its `after`.
+ */
+export const LAUNCHES = [
+  {
+    name: "no Project",
+    project: () => undefined,
+    steps: [
+      {
+        shot: "00-no-project",
+        run: async ({ page }) => {
+          await page.waitForFunction(() => /^git \d/.test(document.querySelector('[data-testid="git-status"]')?.textContent ?? ""));
+        },
+      },
+      {
+        shot: "09-clone-form-empty",
+        run: async ({ page }) => {
+          await testId(page, "toggle-clone").click();
+          await testId(page, "clone-url").focus();
+        },
+      },
+    ],
+  },
+  {
+    name: "acme-web",
+    project: (samples) => samples.acmeWeb,
+    steps: [
+      { shot: "01-changes", run: acmeWebOpen },
+      {
+        shot: "02-changes-flat",
+        run: async ({ page }) => {
+          await testId(page, "group-by-folder").click();
+          await untilCount(page, byTestId("change-folder"), 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "group-by-folder").click();
+          await testId(page, "change-folder").first().waitFor();
+        },
+      },
+      {
+        shot: "03-change-context-menu",
+        run: ({ page }) => openContextMenu(page, changeRow(page, CART), "change-menu"),
+        after: ({ page }) => closeMenu(page, "change-menu"),
+      },
+      {
+        shot: "04-move-to-changelist-form",
+        run: async ({ page }) => {
+          await openContextMenu(page, changeRow(page, CART), "change-menu");
+          await testId(page, "move-to-another-changelist").click();
+          await testId(page, "move-form").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "move-form-cancel").click();
+          await testId(page, "move-form").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "05-rollback-form",
+        run: async ({ page }) => {
+          await openContextMenu(page, changeRow(page, CART), "change-menu");
+          await testId(page, "rollback-changes").click();
+          await testId(page, "rollback-form").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "rollback-cancel").click();
+          await testId(page, "rollback-form").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "06-unversioned-context-menu",
+        run: ({ page }) => openContextMenu(page, changeRow(page, ENV_EXAMPLE), "change-menu"),
+        after: ({ page }) => closeMenu(page, "change-menu"),
+      },
+      {
+        shot: "07-new-changelist-form",
+        run: async ({ page }) => {
+          await testId(page, "new-changelist").click();
+          await testId(page, "changelist-form").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "changelist-form-cancel").click();
+          await testId(page, "changelist-form").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "08-changes-ignored-files",
+        run: async ({ page }) => {
+          await testId(page, "show-ignored-files").click();
+          await testId(page, "ignored-files").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "show-ignored-files").click();
+          await testId(page, "ignored-files").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "10-clone-form",
+        run: async ({ page }) => {
+          await testId(page, "toggle-clone").click();
+          await testId(page, "clone-url").fill("https://github.com/acme/acme-web.git");
+          await page.waitForFunction(() => !document.querySelector('[data-testid="clone-url-https"]')?.disabled);
+        },
+        after: async ({ page }) => {
+          await testId(page, "clone-url").fill("");
+          await testId(page, "toggle-clone").click();
+          await testId(page, "clone").waitFor({ state: "hidden" });
+        },
+      },
+      { shot: "11-settings", run: ({ page }) => toggleSettings(page, true) },
+      {
+        shot: "11-settings-git-tested",
+        run: async ({ page }) => {
+          await testId(page, "test-git").click();
+          await page.waitForFunction(() => document.querySelector('[data-testid="git-test-result"]')?.textContent !== "");
+        },
+        after: ({ page }) => toggleSettings(page, false),
+      },
+      {
+        shot: "12-operation-log",
+        run: async ({ page }) => {
+          await testId(page, "toggle-operation-log").click();
+          await testId(page, "log-entry").first().waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "toggle-operation-log").click();
+          await testId(page, "operation-log").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "13-branch-selector",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await testId(page, "branch-group-recent").waitFor();
+        },
+      },
+      {
+        shot: "14-branch-selector-menu",
+        run: ({ page }) => openContextMenu(page, selectorBranch(page, "recent", "feature/dark-mode"), "branch-menu"),
+        after: ({ page }) => closeMenu(page, "branch-menu"),
+      },
+      {
+        shot: "15-branch-selector-search",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await testId(page, "branch-selector-search").fill("feat");
+          await untilCount(page, '[data-testid="branch-selector-groups"] [data-testid="branch"][data-name="main"]', 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "branch-selector-search").fill("");
+          await closeBranchSelector(page);
+        },
+      },
+      { shot: "20-diff-modified-file", run: ({ page }) => openDiff(page, CART) },
+      {
+        shot: "21-diff-with-unsaved-edit",
+        run: async ({ page }) => {
+          // The second line of the local side, empty in the sample.
+          await page.locator(".cm-merge-b .cm-line").nth(1).click();
+          await page.keyboard.type("// edited ");
+          await page.waitForFunction(() => document.querySelector('[data-testid="diff"]')?.getAttribute("data-edited") === "true");
+        },
+        // Undone, so that moving to the next file has nothing to save and the sample stays as it was.
+        after: async ({ page }) => {
+          const diff = testId(page, "diff");
+          for (let undo = 0; undo < 20 && (await diff.getAttribute("data-edited")) === "true"; undo++) {
+            await page.keyboard.press("Control+Z");
+          }
+          await page.waitForFunction(() => document.querySelector('[data-testid="diff"]')?.getAttribute("data-edited") !== "true");
+        },
+      },
+      {
+        shot: "22-diff-next-file",
+        run: async ({ page }) => {
+          await testId(page, "diff-next-file").click();
+          await page.waitForFunction((title) => document.querySelector('[data-testid="diff-title"]')?.textContent === title, STYLES);
+          await page.locator(".cm-merge-b .cm-content").waitFor();
+        },
+        after: ({ page }) => closeDiff(page),
+      },
+      { shot: "23-diff-new-file", run: ({ page }) => openDiff(page, PRODUCT), after: ({ page }) => closeDiff(page) },
+      { shot: "24-diff-deleted-file", run: ({ page }) => openDiff(page, CONTRIBUTING), after: ({ page }) => closeDiff(page) },
+      {
+        shot: "30-log",
+        run: async ({ page }) => {
+          await openLog(page);
+          await untilCount(page, byTestId("log-row"), 15);
+        },
+      },
+      { shot: "31-log-merge-commit-selected", run: ({ page }) => selectCommit(page, "Merge branch 'feature/checkout'") },
+      { shot: "32-log-commit-selected", run: ({ page }) => selectCommit(page, "Add the header and the cart") },
+      {
+        shot: "33-log-commit-changes-flat",
+        run: ({ page }) => testId(page, "log-changes-grouping").click(),
+        after: ({ page }) => testId(page, "log-changes-grouping").click(),
+      },
+      {
+        shot: "34-log-commit-menu",
+        run: ({ page }) => openContextMenu(page, logRow(page, "Follow the system's dark mode"), "commit-menu"),
+        after: ({ page }) => closeMenu(page, "commit-menu"),
+      },
+      {
+        shot: "35-log-long-edges",
+        run: ({ page }) => testId(page, "log-long-edges").check(),
+        after: ({ page }) => testId(page, "log-long-edges").uncheck(),
+      },
+      {
+        shot: "36-log-filtered-by-branch",
+        run: async ({ page }) => {
+          await chooseInBranchesPane(page, "feature/dark-mode");
+          await untilCount(page, byTestId("log-row"), 9);
+        },
+      },
+      {
+        shot: "37-log-text-search",
+        run: async ({ page }) => {
+          await testId(page, "log-all-branches").click();
+          await untilLogRead(page);
+          await testId(page, "log-search").fill("search");
+          await testId(page, "log-search").press("Enter");
+          await untilCount(page, byTestId("log-row"), 3);
+          await untilLogRead(page);
+        },
+        after: async ({ page }) => {
+          await testId(page, "log-search").fill("");
+          await untilCount(page, byTestId("log-row"), 15);
+          await untilLogRead(page);
+        },
+      },
+      {
+        shot: "38-log-go-to",
+        run: async ({ page }) => {
+          await testId(page, "log-go-to").click();
+          await page.keyboard.type("v0.2");
+        },
+        after: ({ page }) => testId(page, "log-go-to").fill(""),
+      },
+      {
+        shot: "40-new-branch-dialog",
+        run: async ({ page }) => {
+          await testId(page, "log-new-branch").click();
+          await testId(page, "new-branch").waitFor();
+          await testId(page, "new-branch-name").fill("feature/wishlist");
+        },
+        after: async ({ page }) => {
+          await testId(page, "new-branch-cancel").click();
+          await testId(page, "new-branch").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "41-rename-branch-dialog",
+        run: async ({ page }) => {
+          await chooseInBranchesPane(page, "bugfix/header-overflow");
+          await testId(page, "log-rename-branch").click();
+          await testId(page, "rename-branch").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "rename-branch-cancel").click();
+          await testId(page, "rename-branch").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "42-delete-branches-dialog",
+        run: async ({ page }) => {
+          await testId(page, "log-delete-branches").click();
+          await page.locator('[data-testid="delete-branches-branch"][data-name="bugfix/header-overflow"]').waitFor();
+        },
+      },
+      {
+        shot: "43-branch-deleted-notification",
+        run: async ({ page }) => {
+          await testId(page, "delete-branches-delete").click();
+          await testId(page, "delete-branches").waitFor({ state: "hidden" });
+          await page.locator('[data-testid="notification"][data-kind="branchesDeleted"]').waitFor();
+          await untilLogRead(page);
+        },
+      },
+      {
+        shot: "44-unmerged-commits-dialog",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="notification"][data-kind="branchesDeleted"] [data-testid="notification-action"][data-action="showUnmergedCommits"]').click();
+          await testId(page, "unmerged-commit").first().waitFor();
+        },
+        // The branch comes back, as the samples have it.
+        after: async ({ page }) => {
+          await testId(page, "unmerged-commits-close").click();
+          await testId(page, "unmerged-commits").waitFor({ state: "hidden" });
+          const deleted = page.locator('[data-testid="notification"][data-kind="branchesDeleted"]');
+          await deleted.locator('[data-testid="notification-action"][data-action="restoreBranches"]').click();
+          await deleted.waitFor({ state: "hidden" });
+          await page.locator('[data-testid="log-branches-list"] [data-testid="branch"][data-name="bugfix/header-overflow"]').waitFor();
+          await untilLogRead(page);
+        },
+      },
+      {
+        shot: "45-file-history",
+        run: async ({ page }) => {
+          await selectCommit(page, "Show the search box under the header");
+          await page.locator('[data-testid="log-changes-content"] .change:has(> .change-path[title="src/main.ts"]) [data-testid="show-file-history"]').click();
+          await untilCount(page, byTestId("file-history-row"), 2);
+          await testId(page, "file-history-row").first().click();
+          await page.locator('[data-testid="file-history-preview"] .cm-mergeView').waitFor();
+        },
+      },
+      {
+        shot: "46-file-history-first-revision",
+        run: async ({ page }) => {
+          await testId(page, "file-history-row").nth(1).click();
+          await page.waitForFunction(() => document.querySelectorAll('[data-testid="file-history-affected-file"]').length === 3);
+        },
+        after: async ({ page }) => {
+          await testId(page, "file-history-close").click();
+          await testId(page, "file-history").waitFor({ state: "hidden" });
+          if (await testId(page, "log").isVisible()) {
+            await closeLog(page);
+          }
+        },
+      },
+      {
+        shot: "50-stash-dialog",
+        run: async ({ page }) => {
+          await untilChangesRead(page);
+          await changeRow(page, CONTRIBUTING).click();
+          await testId(page, "open-stash").first().click();
+          await testId(page, "stash-dialog").waitFor();
+          await testId(page, "stash-dialog-message").fill("Cart heading and new brand colour");
+        },
+        after: async ({ page }) => {
+          await testId(page, "stash-dialog-cancel").click();
+          await testId(page, "stash-dialog").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "51-stashes",
+        run: async ({ page }) => {
+          await testId(page, "open-stashes").first().click();
+          await testId(page, "stashes-row").first().click();
+          await page.locator(`[data-testid="stashes-file"][data-path="${STYLES}"]`).click();
+          await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
+        },
+      },
+      {
+        shot: "52-unstash-dialog",
+        run: async ({ page }) => {
+          await testId(page, "stashes-unstash").click();
+          await testId(page, "unstash-dialog").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "unstash-dialog-cancel").click();
+          await testId(page, "unstash-dialog").waitFor({ state: "hidden" });
+          await testId(page, "stashes-close").click();
+          await testId(page, "stashes").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "53-pull-dialog",
+        run: async ({ page }) => {
+          await testId(page, "open-pull").first().click();
+          await testId(page, "pull-dialog").waitFor();
+          await page.waitForFunction(() => !document.querySelector('[data-testid="pull-start"]')?.disabled);
+        },
+        after: async ({ page }) => {
+          await testId(page, "pull-cancel").click();
+          await testId(page, "pull-dialog").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "54-push-dialog",
+        run: async ({ page }) => {
+          await testId(page, "open-push").first().click();
+          await untilCount(page, byTestId("push-commit"), 2);
+          await testId(page, "push-file").first().waitFor();
+          await page.locator('[data-testid="push-dialog"] .cm-merge-b .cm-lineNumbers .cm-gutterElement').nth(1).waitFor();
+        },
+      },
+      {
+        shot: "55-rejected-push-dialog",
+        run: async ({ page }) => {
+          await testId(page, "push-start").click();
+          await testId(page, "rejected-push-dialog").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "rejected-push-cancel").click();
+          await testId(page, "rejected-push-dialog").waitFor({ state: "hidden" });
+          await testId(page, "push-cancel").click();
+          await testId(page, "push-dialog").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "60-blocked-checkout-dialog",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await selectorBranch(page, "local", "feature/dark-mode").click();
+          await testId(page, "blocked-checkout-dialog").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "blocked-checkout-cancel").click();
+          await testId(page, "blocked-checkout-dialog").waitFor({ state: "hidden" });
+          await closeBranchSelector(page);
+        },
+      },
+      {
+        shot: "61-local-commits-dialog",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await selectorBranch(page, "remote", "origin/main").click();
+          await testId(page, "local-commits-dialog").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "local-commits-cancel").click();
+          await testId(page, "local-commits-dialog").waitFor({ state: "hidden" });
+          await closeBranchSelector(page);
+        },
+      },
+      {
+        shot: "62-commit-panel-message",
+        run: async ({ page }) => {
+          await testId(page, "commit-message").fill(
+            "Show the item count in the cart heading\n\nThe heading reads Cart (n), so the user sees at a glance how many items it holds.",
+          );
+        },
+      },
+      {
+        shot: "63-commit-panel-amend",
+        run: ({ page }) => testId(page, "commit-amend").check(),
+        after: async ({ page }) => {
+          await testId(page, "commit-amend").uncheck();
+          await testId(page, "commit-message").fill("");
+        },
+      },
+      {
+        shot: "64-staging-mode",
+        run: async ({ page }) => {
+          await toggleSettings(page, true);
+          await testId(page, "staging-mode").check();
+          await toggleSettings(page, false);
+          await testId(page, "staged-changes").waitFor();
+          await untilChangesRead(page);
+        },
+      },
+      {
+        shot: "65-staging-mode-staged-menu",
+        run: ({ page }) => openContextMenu(page, changeRow(page, CONTRIBUTING, '[data-testid="staged-changes"]'), "change-menu"),
+        after: ({ page }) => closeMenu(page, "change-menu"),
+      },
+      {
+        shot: "66-staging-mode-unstaged-menu",
+        run: ({ page }) => openContextMenu(page, changeRow(page, CART, '[data-testid="unstaged-changes"]'), "change-menu"),
+        after: async ({ page }) => {
+          await closeMenu(page, "change-menu");
+          await toggleSettings(page, true);
+          await testId(page, "staging-mode").uncheck();
+          await toggleSettings(page, false);
+          await testId(page, "changelist").first().waitFor();
+          await untilChangesRead(page);
+        },
+      },
+      {
+        shot: "67-two-changelists",
+        run: async ({ page }) => {
+          await openContextMenu(page, changeRow(page, CART), "change-menu");
+          await testId(page, "move-to-another-changelist").click();
+          await testId(page, "move-form-name").fill("Cart heading");
+          await testId(page, "move-form-submit").click();
+          const moved = changeRow(page, CART, '[data-testid="changelist"][data-name="Cart heading"]');
+          await moved.waitFor();
+          await untilChangesRead(page);
+          await moved.click();
+        },
+      },
+      {
+        shot: "68-blocked-merge-dialog",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await openContextMenu(page, selectorBranch(page, "local", "feature/dark-mode"), "branch-menu");
+          await testId(page, "branch-menu-merge").click();
+          await testId(page, "blocked-merge-dialog").waitFor();
+          await closeBranchSelector(page);
+        },
+      },
+    ],
+  },
+  {
+    name: "conflict-demo",
+    project: (samples) => samples.conflictDemo,
+    steps: [
+      {
+        shot: "70-clean-repository",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="repository-root"]').waitFor();
+          await testId(page, "commit-panel").waitFor();
+          await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
+          await untilChangesRead(page);
+        },
+      },
+      {
+        shot: "71-merge-conflicts-dialog",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await openContextMenu(page, selectorBranch(page, "local", "feature/tls"), "branch-menu");
+          await testId(page, "branch-menu-merge").click();
+          await testId(page, "conflict").first().waitFor();
+          await closeBranchSelector(page);
+          await testId(page, "operation-in-progress").waitFor();
+          await untilChangesRead(page);
+        },
+      },
+      {
+        shot: "72-merge-in-progress",
+        run: async ({ page }) => {
+          await testId(page, "conflicts-close").click();
+          await testId(page, "conflicts").waitFor({ state: "hidden" });
+          await testId(page, "notification").first().waitFor();
+          await untilChangesRead(page);
+        },
+      },
+      {
+        shot: "73-diff-conflicted-file",
+        run: ({ page }) => openDiff(page, "config.yml", '[data-testid="conflicts-group"]'),
+        after: ({ page }) => closeDiff(page),
+      },
+      {
+        shot: "74-log-during-merge",
+        run: async ({ page }) => {
+          await openLog(page);
+          await untilCount(page, byTestId("log-row"), 3);
+        },
+        after: ({ page }) => closeLog(page),
+      },
+      {
+        shot: "75-rebase-stopped",
+        run: async ({ page, samples, git }) => {
+          const repository = samples.conflictDemo;
+          await git(repository, "merge", "--abort");
+          await git(repository, "switch", "--quiet", "feature/tls");
+          await git.expectingFailure(repository, "rebase", "main");
+          await testId(page, "refresh-changes").click();
+          await page.locator('[data-testid="notification"][data-kind="rebaseStopped"]').waitFor();
+          await changeRow(page, "config.yml").waitFor();
+          await untilChangesRead(page);
+          await changeRow(page, "config.yml").click();
+        },
+      },
+    ],
+  },
+  {
+    name: "workspace",
+    project: (samples) => samples.workspace,
+    steps: [
+      {
+        shot: "80-project-repositories-not-added",
+        run: async ({ page }) => {
+          await untilCount(page, '[data-testid="unregistered-repositories"] li', 3);
+          await untilCount(page, byTestId("notification"), 3);
+        },
+      },
+      {
+        shot: "81-project-one-added",
+        run: async ({ page }) => {
+          await addRepository(page, "mobile-app");
+          await untilCount(page, byTestId("notification"), 2);
+          await untilChangesRead(page);
+        },
+      },
+      {
+        shot: "82-project-several-repositories",
+        run: async ({ page }) => {
+          await addRepository(page, "api");
+          await addRepository(page, "shared-ui");
+          await testId(page, "unregistered-repositories").waitFor({ state: "hidden" });
+          await untilCount(page, byTestId("notification"), 0);
+          await repositoryView(page, "api").locator(`[data-testid="change"][data-path="README.md"]`).waitFor();
+          await untilChangesRead(page);
+        },
+      },
+      { shot: "82-project-several-repositories-full", oneTheme: "light", fullPage: true, run: async () => {} },
+      {
+        shot: "83-git-prompt",
+        run: async ({ page, samples }) => {
+          await untilChangesRead(page);
+          fs.writeFileSync(path.join(samples.sandbox, ASK_FOR_PASSWORD), "");
+          await repositoryView(page, "api").locator('[data-testid="refresh-changes"]').click();
+          await testId(page, "prompt").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "prompt-cancel").click();
+          await untilCount(page, byTestId("prompt"), 0);
+          await untilChangesRead(page);
+        },
+      },
+      {
+        shot: "84-commit-identity-form",
+        run: async ({ page }) => {
+          const api = repositoryView(page, "api");
+          await api.locator('[data-testid="commit-message"]').fill("Document the endpoints");
+          await api.locator('[data-testid="commit-submit"]').click();
+          await api.locator('[data-testid="commit-identity-name"]').waitFor();
+        },
+      },
+      {
+        shot: "85-clone-running",
+        run: async ({ page, samples }) => {
+          await testId(page, "toggle-clone").click();
+          await testId(page, "clone-url").fill(samples.remote);
+          await testId(page, "clone-folder").fill(path.join(samples.clones, "acme-web"));
+          fs.writeFileSync(path.join(samples.sandbox, BLOCK_POST_CHECKOUT), "");
+          await testId(page, "start-clone").click();
+          await page.locator('[data-testid="operation"] [data-testid="operation-hook"]').waitFor();
+        },
+        after: async ({ page, samples }) => {
+          await page.locator('[data-testid="operation"] [data-testid="cancel-operation"]').click();
+          await untilCount(page, byTestId("operation"), 0);
+          fs.rmSync(path.join(samples.sandbox, BLOCK_POST_CHECKOUT), { force: true });
+        },
+      },
+    ],
+  },
+];
