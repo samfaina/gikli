@@ -1,0 +1,9 @@
+# cargo-nextest's configuration, which `cargo nextest run` reads from here wherever it runs: on a
+# developer's machine as in CI (issue #243). CI runs the core tests with it; `cargo test --workspace`
+# still runs them too, one test binary after another.
+
+[profile.default]
+# A test that fails fails the run, and is never run again: a retry would hide a flaky test, which
+# the project wants to see and track, not pass on a second try. No retries is nextest's default as
+# well; it is written down here so that it stays a choice of this repository, not of nextest.
+retries = 0

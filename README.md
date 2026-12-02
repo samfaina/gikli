@@ -52,6 +52,7 @@ npm install
 npm run dev             # run the app with the UI hot-reloading
 npm run build           # build the app for this platform
 cargo test --workspace  # core tests, all but one through the application interface
+cargo nextest run --workspace # the core tests as CI runs them, with cargo-nextest (.config/nextest.toml)
 npm run typecheck       # typecheck the UI
 npm run test:e2e-helpers # tests of the smoke test's own helpers, such as how it attaches on Windows CI
 npm run test:e2e        # smoke test: builds the app, launches it, opens a Project

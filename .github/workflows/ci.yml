@@ -260,8 +260,9 @@ jobs:
       # Without it a cancelled run's killed processes stay zombies, keep its process group alive,
       # and the cancel waits out gikli-core's `GRACE`.
       options: --shm-size=1g --init
-    # Well above the slowest job's usual 8 minutes, so a step that hangs stops its job long before
-    # GitHub's 6-hour default. A run by hand repeats the smoke test, and gets the most a job can.
+    # Well above the 2 to 4 minutes these jobs usually take, so a step that hangs stops its job long
+    # before GitHub's 6-hour default. A run by hand repeats the smoke test, and gets the most a job
+    # can.
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 360 || 30 }}
     # In a container a `run:` step without a shell runs under `sh` (dash), which knows none of the
     # smoke test's `[[`, arrays or `${#…}`. bash, as windows-and-macos.yml names on each step.
@@ -317,12 +318,18 @@ jobs:
       - name: Build the app
         run: npx tauri build --debug --no-bundle
 
-      # --no-fail-fast: a test binary that fails would otherwise keep the ones after it from
-      # running, and hide what else fails. A measuring run skips these three steps: it runs only
-      # the smoke test.
+      # With cargo-nextest (.config/nextest.toml), from the CI image: tests from every test binary
+      # share one pool, each in a process of its own. --no-fail-fast: a test that fails would
+      # otherwise stop the run, and hide what else fails. A measuring run skips the core tests, the
+      # typecheck and the helper tests: it runs only the smoke test.
       - name: Core tests
         if: needs.choose-jobs.outputs.measuring != 'true'
-        run: cargo test --workspace --no-fail-fast
+        run: |
+          command -v cargo-nextest > /dev/null || {
+            echo "::error::The CI image holds no cargo-nextest. Run the CI image workflow (gh workflow run ci-image.yml), then this job again."
+            exit 1
+          }
+          cargo nextest run --workspace --no-fail-fast
 
       - name: Typecheck the UI
         if: needs.choose-jobs.outputs.measuring != 'true'

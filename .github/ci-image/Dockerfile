@@ -5,7 +5,7 @@
 # - the latest stable git from ppa:git-core/ppa, first on the PATH, for Linux (latest git);
 # - git at MINIMUM_GIT_VERSION, built from source into /opt/git-<version>, off the PATH, which
 #   Linux (minimum git) puts first;
-# - tauri-driver, in /usr/local/bin.
+# - tauri-driver and cargo-nextest, in /usr/local/bin.
 #
 # Built and published to GHCR by .github/workflows/ci-image.yml, which passes MINIMUM_GIT_VERSION
 # as gikli-core declares it and tags each build with .github/scripts/ci-image-tag.sh, so a change
@@ -67,6 +67,12 @@ RUN test -n "${MINIMUM_GIT_VERSION}" \
  && "/opt/git-${MINIMUM_GIT_VERSION}/bin/git" --version
 
 COPY --from=tauri-driver /out/bin/tauri-driver /usr/local/bin/tauri-driver
+
+# cargo-nextest, which runs the core tests, as its prebuilt binary: `cargo nextest` finds it on the
+# PATH, next to the toolchain the jobs install.
+RUN curl -fsSL --retry 3 --connect-timeout 30 --max-time 150 https://get.nexte.st/latest/linux \
+      | tar -xzf - -C /usr/local/bin \
+ && cargo-nextest nextest --version
 
 # A container cannot give WebKitGTK the namespaces its sandbox needs; without this its web process
 # would not start there. The smoke test only loads gikli's own pages.

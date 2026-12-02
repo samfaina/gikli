@@ -48,8 +48,9 @@ jobs:
   test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    # Well above the slowest job's usual 8 minutes, so a step that hangs stops its job long before
-    # GitHub's 6-hour default. A job that repeats the smoke test gets the most a job can.
+    # Well above the 12 to 18 minutes the slowest job, Windows, usually takes, so a step that hangs
+    # stops its job long before GitHub's 6-hour default. A job that repeats the smoke test gets the
+    # most a job can.
     timeout-minutes: ${{ inputs.smoke-runs > 1 && 360 || 30 }}
     strategy:
       fail-fast: false
@@ -92,6 +93,14 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # A prebuilt binary, for the core tests: building it would cost the job minutes. The Linux jobs
+      # find it in the CI image instead.
+      - name: Install cargo-nextest
+        if: inputs.smoke-runs == 1
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
       # Keyed by the git under test and shared between workflows, so the PR gate starts from the
       # cache of main's Windows job.
       - uses: Swatinem/rust-cache@v2
@@ -108,12 +117,45 @@ jobs:
       - name: Build the app
         run: npx tauri build --debug --no-bundle
 
-      # --no-fail-fast: a test binary that fails would otherwise keep the ones after it from
-      # running, and hide what else fails. A measuring run skips these three steps: it runs only
-      # the smoke test.
+      # The core tests create every test repository under TEMP and TMP (the acceptance Sandbox's
+      # tempfile follows them). On C:, the system volume, where the runner keeps them, they run
+      # about a minute slower than on D:, the runner's local temporary disk (issue #243). This step
+      # points both at D: for the core tests only, and the step after them points them back. A
+      # runner with no D: keeps its own temporary folder, and says so.
+      - name: "Give the core tests a temporary folder on D:"
+        id: temp
+        if: runner.os == 'Windows' && inputs.smoke-runs == 1
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'D:\')) {
+            "::warning::This runner has no D: drive: the core tests keep the runner's temporary folder, $env:TEMP."
+            exit 0
+          }
+          $folder = 'D:\gikli-temp'
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          "The core tests' temporary folder: $folder"
+          "previous-temp=$env:TEMP" >> $env:GITHUB_OUTPUT
+          "previous-tmp=$env:TMP" >> $env:GITHUB_OUTPUT
+          "TEMP=$folder" >> $env:GITHUB_ENV
+          "TMP=$folder" >> $env:GITHUB_ENV
+
+      # With cargo-nextest (.config/nextest.toml): tests from every test binary share one pool,
+      # each in a process of its own. --no-fail-fast: a test that fails would otherwise stop the
+      # run, and hide what else fails. A measuring run skips the core tests, the typecheck and the
+      # helper tests, and the steps that prepare for them: it runs only the smoke test.
       - name: Core tests
         if: inputs.smoke-runs == 1
-        run: cargo test --workspace --no-fail-fast
+        run: cargo nextest run --workspace --no-fail-fast
+
+      - name: Give the steps after the core tests the runner's temporary folder back
+        if: always() && steps.temp.outputs.previous-temp != ''
+        shell: pwsh
+        env:
+          PREVIOUS_TEMP: ${{ steps.temp.outputs.previous-temp }}
+          PREVIOUS_TMP: ${{ steps.temp.outputs.previous-tmp }}
+        run: |
+          "TEMP=$env:PREVIOUS_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:PREVIOUS_TMP" >> $env:GITHUB_ENV
 
       - name: Typecheck the UI
         if: inputs.smoke-runs == 1
