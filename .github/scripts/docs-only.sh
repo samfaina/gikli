@@ -12,7 +12,7 @@
 # No build or test reads them. A Markdown file anywhere else, such as under crates/ or e2e/, is
 # code: it may be a fixture. So are .github/ and .claude/.
 #
-# The PR gate (pr.yml) skips its Windows job on a docs-only pull request. ci.yml's push trigger
+# The PR gate (pr.yml) skips its Windows jobs on a docs-only pull request. ci.yml's push trigger
 # repeats the three globs as its paths-ignore, since paths-ignore cannot call a script: keep the two
 # in step.
 #

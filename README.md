@@ -67,16 +67,16 @@ smoke test does not run.
 
 CI builds the app and runs these checks in two tiers
 ([ADR-0008](docs/adr/0008-ci-in-two-tiers-linux-jobs-in-an-image.md)). A pull request against
-`main` runs one job (`.github/workflows/pr.yml`), on Windows with the runner's preinstalled git.
-Every push to `main` (`.github/workflows/ci.yml`) runs them
-on Windows, macOS and Linux, and once more on Windows and on Linux against git 2.34, the oldest
-supported version. The Linux jobs run in the CI image (`.github/ci-image/Dockerfile`, published to
-GHCR by `.github/workflows/ci-image.yml` weekly, by hand, and when a push to `main` changes it),
-which holds their prerequisites and both gits. The smoke test runs on the latest git jobs, Windows
-and Linux (latest git): on a push the minimum git jobs skip it, as the core tests check that git,
-and macOS reports it as skipped. On Windows it runs without tauri-driver, which cannot start a session on
-the GitHub-hosted runner (#54): a CI step opens a WebView2 DevTools port with the
-`AdditionalBrowserArguments` policy for `gikli.exe` and names it in
+`main` runs two jobs (`.github/workflows/pr.yml`), on Windows: one with the runner's preinstalled
+git, and one against git 2.34, the oldest supported version. Every push to `main`
+(`.github/workflows/ci.yml`) runs the checks on Windows, macOS and Linux, and once more on Windows
+and on Linux against git 2.34. The Linux jobs run in the CI image (`.github/ci-image/Dockerfile`,
+published to GHCR by `.github/workflows/ci-image.yml` weekly, by hand, and when a push to `main`
+changes it), which holds their prerequisites and both gits. The smoke test runs on the latest git
+jobs, Windows and Linux (latest git): on a pull request and on a push the minimum git jobs skip it,
+as the core tests check that git, and macOS reports it as skipped. On Windows it runs without
+tauri-driver, which cannot start a session on the GitHub-hosted runner (#54): a CI step opens a
+WebView2 DevTools port with the `AdditionalBrowserArguments` policy for `gikli.exe` and names it in
 `GIKLI_E2E_WEBVIEW2_DEBUG_PORT`, and with that variable set the smoke test launches the app itself
 and attaches the Edge WebDriver to that port. The runner can be slow to start WebView2 on a job's
 first launch (#155), so when the port does not answer within 60 s the smoke test stops the app and

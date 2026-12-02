@@ -1,9 +1,10 @@
 # Builds gikli and runs its suite on GitHub's Windows and macOS runners, one job for each entry of
-# the matrix it is given. Called by the PR gate (pr.yml), with Windows and the runner's
-# preinstalled git only, and by the CI workflow on main (ci.yml), with every Windows and macOS job,
-# so a pull request is checked exactly as main's Windows job checks it (ADR-0008). A measuring run
-# of ci.yml by hand gives it only the Windows jobs it chose. On a push, to main or of a tag, the
-# smoke test runs against the latest git only: the minimum git job skips it (smoke-minimum-git).
+# the matrix it is given. Called by the PR gate (pr.yml), with the two Windows jobs, Windows with
+# the runner's preinstalled git and Windows (minimum git), and by the CI workflow on main (ci.yml),
+# with every Windows and macOS job, so a pull request is checked exactly as main's two Windows jobs
+# check it (ADR-0008). A measuring run of ci.yml by hand gives it only the Windows jobs it chose. On
+# a pull request and on a push, to main or of a tag, the smoke test runs against the latest git
+# only: the minimum git job skips it (smoke-minimum-git).
 #
 # The Linux jobs run the same checks in the CI image; see ci.yml. Keep the two in step.
 name: Windows and macOS
@@ -32,9 +33,9 @@ on:
         default: ""
       smoke-minimum-git:
         description: >-
-          Whether the jobs whose git is minimum run the smoke test. ci.yml says false on a push, to
-          main or of a tag, where the core tests are what checks the minimum git (issue #249). The
-          jobs run every other step either way.
+          Whether the jobs whose git is minimum run the smoke test. pr.yml says false, and so does
+          ci.yml on a push, to main or of a tag: there the core tests are what checks the minimum
+          git (issue #249). The jobs run every other step either way.
         type: boolean
         default: true
 
@@ -101,8 +102,8 @@ jobs:
         with:
           tool: cargo-nextest
 
-      # Keyed by the git under test and shared between workflows, so the PR gate starts from the
-      # cache of main's Windows job.
+      # Keyed by the git under test and shared between workflows, so each job of the PR gate starts
+      # from the cache of the Windows job of main with the same git.
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ${{ runner.os }}-${{ matrix.git }}
