@@ -20,7 +20,7 @@ import {
   type Repository,
 } from "./core";
 import { createDiffPreview } from "./diff-view";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { fillCommitRow } from "./listed-commit";
 import { note } from "./log-details";
 import { t } from "./strings";
@@ -52,7 +52,7 @@ export interface PushDialog {
 /** How long the target waits for the user to stop typing before the commits are read again. */
 const TARGET_TYPING_PAUSE_MS = 300;
 
-export function createPushDialog(host: PushDialogHost): PushDialog {
+export function createPushDialog(element: Elements, host: PushDialogHost): PushDialog {
   const view = element<HTMLElement>("push-dialog");
   const title = element<HTMLElement>("push-title");
   const closeButton = element<HTMLButtonElement>("push-close");

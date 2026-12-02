@@ -4,7 +4,7 @@
 // together.
 
 import { pull, pullPlan, type PullOptions, type PullPlan, type Repository } from "./core";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { t, type StringKey } from "./strings";
 
 /** What the pull dialog needs from the window around it. */
@@ -46,7 +46,7 @@ const CONTRADICTIONS: [OptionName, OptionName][] = [
   ["noFf", "squash"],
 ];
 
-export function createPullDialog(host: PullDialogHost): PullDialog {
+export function createPullDialog(element: Elements, host: PullDialogHost): PullDialog {
   const view = element<HTMLElement>("pull-dialog");
   const title = element<HTMLElement>("pull-title");
   const remoteSelect = element<HTMLSelectElement>("pull-remote");

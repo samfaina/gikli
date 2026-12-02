@@ -3,7 +3,7 @@
 // when there is nothing to stash or the Repository cannot stash; this only draws the dialog.
 
 import { currentBranch, stash, stashes, type Repository, type StashUnavailable } from "./core";
-import { element } from "./dom";
+import { type Elements } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { t, type StringKey } from "./strings";
 
@@ -27,7 +27,7 @@ export const STASH_UNAVAILABLE_LABELS: Record<StashUnavailable, StringKey> = {
   noCommits: "stashUnavailableNoCommits",
 };
 
-export function createStashDialog(host: StashDialogHost): StashDialog {
+export function createStashDialog(element: Elements, host: StashDialogHost): StashDialog {
   const view = element<HTMLElement>("stash-dialog");
   const title = element<HTMLElement>("stash-dialog-title");
   const repositorySelect = element<HTMLSelectElement>("stash-dialog-repository");

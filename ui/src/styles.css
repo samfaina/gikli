@@ -69,8 +69,14 @@ body {
 }
 
 /* As in a page that scrolls, nothing is squeezed to fit; the views that fill the room grow into it. */
-.window-body > * {
+.window-body > *,
+.window-body > .project-tab-part > * {
   flex-shrink: 0;
+}
+
+/* The views of one open Project lay out as if the window held them itself. */
+.project-tab-part {
+  display: contents;
 }
 
 .toolbar {

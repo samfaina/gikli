@@ -1,0 +1,450 @@
+// What the UI shows for an error from the core: its message, and for an explained failure what gikli can do about it.
+
+import { confirm } from "@tauri-apps/plugin-dialog";
+
+import {
+  formatVersion,
+  isFailure,
+  takeFailureAction,
+  type ExplainedMessage,
+  type Explanation,
+  type Failure,
+  type FailureAction,
+  type NextStep,
+  type StashUnavailable,
+} from "./core";
+import { line } from "./dom";
+import { SHORT_HASH_LENGTH } from "./log-details";
+import { describeOperationAction, describeOperationKind } from "./operation-in-progress";
+import { STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
+import { t, type StringKey } from "./strings";
+
+/**
+ * What to show for an error from the core. An explained failure offers what gikli can do about it;
+ * `retry`, if given, runs once it is done.
+ */
+export function errorView(error: unknown, retry?: () => void): HTMLElement {
+  if (isFailure(error) && error.kind === "explained") {
+    return explanationView(error.explanation, retry);
+  }
+  if (isFailure(error) && error.kind === "operationCancelled" && error.leftBehind !== null) {
+    const view = document.createElement("div");
+    view.append(line("message", t("failureOperationCancelled")), explanationView(error.leftBehind, retry));
+    return view;
+  }
+  return line("message", describeError(error));
+}
+
+function explanationView(explanation: Explanation, retry?: () => void): HTMLElement {
+  const view = document.createElement("div");
+  view.className = "failure-explanation";
+  view.dataset.testid = "failure-explanation";
+  view.dataset.message = explanation.message.kind;
+  const message = document.createElement("p");
+  message.textContent = describeExplainedMessage(explanation.message);
+  view.append(message);
+  const shown = shownOutput(explanation.message);
+  if (shown !== null) {
+    const output = document.createElement("pre");
+    output.dataset.testid = shown.testid;
+    output.textContent = shown.output;
+    view.append(output);
+  }
+  const nextStep = document.createElement("p");
+  nextStep.textContent = t(NEXT_STEPS[explanation.nextStep]);
+  view.append(nextStep);
+  const buttons = explanation.actions.map((action) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.testid = "failure-action";
+    button.dataset.action = action.action;
+    button.textContent = t(FAILURE_ACTION_LABELS[action.action]);
+    button.addEventListener("click", async () => {
+      if (!(await confirm(describeConfirmation(action), { kind: "warning" }))) {
+        return;
+      }
+      buttons.forEach((other) => (other.disabled = true));
+      try {
+        await takeFailureAction(action);
+        view.replaceWith(line("message", t("failureActionDone")));
+        retry?.();
+      } catch (error) {
+        view.replaceWith(errorView(error, retry));
+      }
+    });
+    return button;
+  });
+  if (buttons.length > 0) {
+    const actions = document.createElement("div");
+    actions.className = "notification-actions";
+    actions.append(...buttons);
+    view.append(actions);
+  }
+  return view;
+}
+
+/**
+ * The part of a run an explained failure shows below its message, the one part of git's output
+ * shown outside the operation log: what a hook wrote, or what git and the signing program wrote.
+ */
+function shownOutput(message: ExplainedMessage): { testid: string; output: string } | null {
+  switch (message.kind) {
+    case "hookFailed":
+      return { testid: "hook-output", output: message.output };
+    case "signingFailed":
+      return { testid: "signing-output", output: message.output };
+    default:
+      return null;
+  }
+}
+
+function describeExplainedMessage(message: ExplainedMessage): string {
+  switch (message.kind) {
+    case "hookFailed":
+      return t("failureHookFailed", { hook: message.hook });
+    case "signingFailed":
+      return t("failureSigningFailed");
+    case "dubiousOwnership":
+      return t("failureDubiousOwnership", { folder: message.folder });
+    case "indexLocked":
+      return t("failureIndexLocked", { lock: message.lock });
+    case "shallowLocked":
+      return t("failureShallowLocked", { lock: message.lock });
+    case "longPaths":
+      return t("failureLongPaths");
+    case "authenticationFailed":
+      return t("failureAuthenticationFailed");
+    case "hostKeyUnknown":
+      return t("failureHostKeyUnknown");
+    case "hostKeyChanged":
+      return t("failureHostKeyChanged");
+    case "serverUnreachable":
+      return t("failureServerUnreachable");
+    case "remoteWithoutRepository":
+      return message.remote === null
+        ? t("failureUrlWithoutRepository", { url: message.url })
+        : t("failureRemoteWithoutRepository", { remote: message.remote, url: message.url });
+    case "cloneTargetNotEmpty":
+      return t("failureCloneTargetNotEmpty", { folder: message.folder });
+    case "submodulesNotCloned": {
+      const notCloned = t("failureSubmodulesNotCloned", { folder: message.folder });
+      return message.cause === null
+        ? notCloned
+        : t("failureSubmodulesNotClonedCause", { message: notCloned, cause: describeExplainedMessage(message.cause) });
+    }
+  }
+}
+
+/** What the user reads when the local changes of a Repository cannot be saved in a stash. */
+const LOCAL_CHANGES_NOT_SAVABLE_LABELS: Record<StashUnavailable, StringKey> = {
+  noCommits: "failureLocalChangesNotSavableNoCommits",
+};
+
+const NEXT_STEPS: Record<NextStep, StringKey> = {
+  fixHook: "nextStepFixHook",
+  checkSigning: "nextStepCheckSigning",
+  trustFolder: "nextStepTrustFolder",
+  removeIndexLock: "nextStepRemoveIndexLock",
+  removeShallowLock: "nextStepRemoveShallowLock",
+  waitForOtherGitOperation: "nextStepWaitForOtherGitOperation",
+  enableLongPaths: "nextStepEnableLongPaths",
+  checkCredentials: "nextStepCheckCredentials",
+  verifyHostKey: "nextStepVerifyHostKey",
+  checkChangedHostKey: "nextStepCheckChangedHostKey",
+  checkConnection: "nextStepCheckConnection",
+  checkRemoteUrl: "nextStepCheckRemoteUrl",
+  chooseEmptyFolder: "nextStepChooseEmptyFolder",
+  useOrDeleteClone: "nextStepUseOrDeleteClone",
+};
+
+const FAILURE_ACTION_LABELS: Record<FailureAction["action"], StringKey> = {
+  trustFolder: "trustFolder",
+  removeIndexLock: "removeLock",
+  removeShallowLock: "removeLock",
+};
+
+function describeConfirmation(action: FailureAction): string {
+  switch (action.action) {
+    case "trustFolder":
+      return t("confirmTrustFolder", { folder: action.folder });
+    case "removeIndexLock":
+      return t("confirmRemoveIndexLock", { repository: action.repository.root });
+    case "removeShallowLock":
+      return t("confirmRemoveShallowLock", { repository: action.repository.root });
+  }
+}
+
+/** The message for an error from the core: a {@link Failure}, or anything unexpected. */
+export function describeError(error: unknown): string {
+  return isFailure(error) ? describeFailure(error) : t("unexpectedError", { message: String(error) });
+}
+
+function describeFailure(failure: Failure): string {
+  switch (failure.kind) {
+    case "explained":
+      return t("failureExplained", {
+        message: describeExplainedMessage(failure.explanation.message),
+        nextStep: t(NEXT_STEPS[failure.explanation.nextStep]),
+      });
+    case "operationCancelled":
+      return t("failureOperationCancelled");
+    case "cancelledCloneNotRemoved":
+      return t("failureCancelledCloneNotRemoved", { folder: failure.folder, message: failure.message });
+    case "gitNotFound":
+      return t("failureGitNotFound");
+    case "gitTooOld":
+      return t("failureGitTooOld", {
+        version: formatVersion(failure.version),
+        minimum: formatVersion(failure.minimum),
+      });
+    case "gitUnrecognized":
+      return t("failureGitUnrecognized");
+    case "gitFailedToStart":
+      return t("failureGitFailedToStart", { message: failure.message });
+    case "settingsNotSaved":
+      return t("failureSettingsNotSaved", { message: failure.message });
+    case "projectNotSaved":
+      return t("failureProjectNotSaved", { message: failure.message });
+    case "folderNotCreated":
+      return t("failureFolderNotCreated", { folder: failure.folder, message: failure.message });
+    case "repositoryExists":
+      return t("failureRepositoryExists", { folder: failure.folder });
+    case "repositoryNotCreated":
+      return t("failureRepositoryNotCreated", { folder: failure.folder });
+    case "repositoryOutsideProject":
+      return t("failureRepositoryOutsideProject", { folder: failure.folder });
+    case "notARepositoryRoot":
+      return t("failureNotARepositoryRoot", { folder: failure.folder });
+    case "folderNotFound":
+      return t("failureFolderNotFound", { folder: failure.folder });
+    case "notInRepository":
+      return t("failureNotInRepository", { folder: failure.folder });
+    case "notAWorkingTree":
+      return t("failureNotAWorkingTree", { folder: failure.folder });
+    case "projectNotOpened":
+      return t("failureProjectNotOpened", { folder: failure.folder });
+    case "changesUnreadable":
+      return t("failureChangesUnreadable", { folder: failure.folder });
+    case "diffUnreadable":
+      return t("failureDiffUnreadable", { path: failure.path });
+    case "localFileUnreadable":
+      return t("failureLocalFileUnreadable", { path: failure.path, message: failure.message });
+    case "localSideNotEditable":
+      return t("failureLocalSideNotEditable", { path: failure.path });
+    case "localFileChanged":
+      return t("failureLocalFileChanged", { path: failure.path });
+    case "localFileNotSaved":
+      return t("failureLocalFileNotSaved", { path: failure.path, message: failure.message });
+    case "changelistGone":
+      return t("failureChangelistGone");
+    case "changelistNameEmpty":
+      return t("failureChangelistNameEmpty");
+    case "changelistNameTaken":
+      return t("failureChangelistNameTaken", { name: failure.name });
+    case "activeChangelistNotDeletable":
+      return t("failureActiveChangelistNotDeletable");
+    case "changelistsUnreadable":
+      return t("failureChangelistsUnreadable", { file: failure.file, message: failure.message });
+    case "activeChangelistMissing":
+      return t("failureActiveChangelistMissing", { file: failure.file });
+    case "changelistsFromNewerGikli":
+      return t("failureChangelistsFromNewerGikli", { file: failure.file });
+    case "changelistsNotSaved":
+      return t("failureChangelistsNotSaved", { file: failure.file, message: failure.message });
+    case "changesNotWatched":
+      return t("failureChangesNotWatched", { folder: failure.folder, message: failure.message });
+    case "cloneFailed":
+      return t("failureCloneFailed", { url: failure.url, folder: failure.folder });
+    case "filesNotAdded":
+      return t("failureFilesNotAdded", { folder: failure.folder });
+    case "filesNotUnstaged":
+      return t("failureFilesNotUnstaged", { folder: failure.folder });
+    case "filesNotRolledBack":
+      return t("failureFilesNotRolledBack", { folder: failure.folder });
+    case "rollbackListOutdated":
+      return t("failureRollbackListOutdated");
+    case "commitMessageEmpty":
+      return t("failureCommitMessageEmpty");
+    case "nothingToCommit":
+      return t("failureNothingToCommit");
+    case "nothingToAmend":
+      return t("failureNothingToAmend");
+    case "amendDuringOperation":
+      // git amends during most of a rebase, so one is refused only when it stopped on a merge, and says so.
+      if (failure.operation === "rebase") {
+        return t("failureAmendDuringRebaseStoppedOnMerge");
+      }
+      return t("failureAmendDuringOperation", { operation: describeOperationKind(failure.operation) });
+    case "commitFailed":
+      return t("failureCommitFailed", { folder: failure.folder });
+    case "notLastCommit":
+      return t("failureNotLastCommit", { hash: failure.commit.slice(0, SHORT_HASH_LENGTH) });
+    case "commitPushedToProtectedBranch":
+      return t("failureCommitPushedToProtectedBranch", { hash: failure.commit.slice(0, SHORT_HASH_LENGTH), branch: failure.branch });
+    case "backupNotSaved":
+      return t("failureBackupNotSaved", { folder: failure.folder });
+    case "backupNotRestored":
+      return t("failureBackupNotRestored", { folder: failure.folder });
+    case "branchMovedSinceRewrite":
+      return t("failureBranchMovedSinceRewrite", { branch: failure.branch ?? "HEAD" });
+    case "commitNotUndone":
+      return t("failureCommitNotUndone", { folder: failure.folder });
+    case "commitInputNotWritten":
+      return t("failureCommitInputNotWritten", { folder: failure.folder, message: failure.message });
+    case "logUnreadable":
+      return t("failureLogUnreadable", { folder: failure.folder });
+    case "logChanged":
+      return t("failureLogChanged");
+    case "noRemoteToFetchFrom":
+      return t("failureNoRemoteToFetchFrom", { folder: failure.folder });
+    case "historyNotFetched":
+      return t("failureHistoryNotFetched", { folder: failure.folder, remote: failure.remote });
+    case "noUpstream":
+      return t("failureNoUpstream", { branch: failure.branch });
+    case "fetchFailed":
+      return t("failureFetchFailed", { folder: failure.folder });
+    case "remoteNotFound":
+      return t("failureRemoteNotFound", { remote: failure.remote });
+    case "branchNameInvalid":
+      return t("failureBranchNameInvalid", { name: failure.name });
+    case "branchNameTaken":
+      return t("failureBranchNameTaken", { name: failure.name });
+    case "branchNotCreated":
+      return t("failureBranchNotCreated", { folder: failure.folder, name: failure.name });
+    case "checkoutFailed":
+      return t("failureCheckoutFailed", { folder: failure.folder });
+    case "checkoutBlocked":
+      return t("failureCheckoutBlocked", { folder: failure.folder, files: [...failure.localChanges, ...failure.untrackedFiles].join(", ") });
+    case "localCommitsWouldBeLost":
+      return t(failure.commits === 1 ? "failureLocalCommitWouldBeLost" : "failureLocalCommitsWouldBeLost", {
+        branch: failure.branch,
+        remoteBranch: failure.remoteBranch,
+        commits: String(failure.commits),
+      });
+    case "branchNotRenamed":
+      return t("failureBranchNotRenamed", { folder: failure.folder, name: failure.name });
+    case "upstreamNotUnset":
+      return t("failureUpstreamNotUnset", { folder: failure.folder, name: failure.name });
+    case "currentBranchNotDeleted":
+      return t("failureCurrentBranchNotDeleted", { name: failure.name });
+    case "branchNotDeleted":
+      return t("failureBranchNotDeleted", { folder: failure.folder, name: failure.name });
+    case "remoteBranchNotDeleted":
+      return t("failureRemoteBranchNotDeleted", { folder: failure.folder, remote: failure.remote, branch: failure.branch });
+    case "detachedHeadNotPushed":
+      return t("failureDetachedHeadNotPushed");
+    case "branchWithoutCommits":
+      return t("failureBranchWithoutCommits", { branch: failure.branch });
+    case "pushFailed":
+      return t("failurePushFailed", { folder: failure.folder });
+    case "pushRejected":
+      return t("failurePushRejected", { folder: failure.folder, remote: failure.remote, branch: failure.branch });
+    case "updateStoppedOnConflicts":
+      return t("failureUpdateStoppedOnConflicts", { folder: failure.folder });
+    case "detachedHeadNotPulled":
+      return t("failureDetachedHeadNotPulled");
+    case "pullFailed":
+      return t("failurePullFailed", { folder: failure.folder });
+    case "mergeBlocked":
+      return t("failureMergeBlocked", { folder: failure.folder, files: [...failure.localChanges, ...failure.untrackedFiles].join(", ") });
+    case "mergeFailed":
+      return t("failureMergeFailed", { folder: failure.folder });
+    case "commitOnCurrentBranch":
+      return t("failureCommitOnCurrentBranch", { hash: failure.commit.slice(0, SHORT_HASH_LENGTH) });
+    case "operationAlreadyInProgress":
+      return t("failureOperationAlreadyInProgress", { operation: describeOperationKind(failure.operation) });
+    case "commitsToPickNotKept":
+      return t("failureCommitsToPickNotKept", { file: failure.file, message: failure.message });
+    case "cherryPickFailed":
+      return t("failureCherryPickFailed", { folder: failure.folder });
+    case "commitNotOnCurrentBranch":
+      return t("failureCommitNotOnCurrentBranch", { hash: failure.commit.slice(0, SHORT_HASH_LENGTH) });
+    case "commitsToRevertNotKept":
+      return t("failureCommitsToRevertNotKept", { file: failure.file, message: failure.message });
+    case "stagedChangesBlockRevert":
+      return t("failureStagedChangesBlockRevert", { folder: failure.folder, files: failure.paths.join(", ") });
+    case "nextRevertFailed": {
+      const hash = failure.commit.slice(0, SHORT_HASH_LENGTH);
+      const reason = describeFailure(failure.failure);
+      return failure.left.length === 0
+        ? t("failureNextRevertFailed", { hash, reason })
+        : t("failureNextRevertFailedWithLeft", { hash, reason, left: failure.left.map((left) => left.slice(0, SHORT_HASH_LENGTH)).join(", ") });
+    }
+    case "revertFailed":
+      return t("failureRevertFailed", { folder: failure.folder });
+    case "localChangesNotKeptForMerge":
+      return t("failureLocalChangesNotKeptForMerge", { file: failure.file, message: failure.message });
+    case "pullOptionsIncompatible":
+      return t("failurePullOptionsIncompatible", { first: failure.first, second: failure.second });
+    case "remoteNameTaken":
+      return t("failureRemoteNameTaken", { name: failure.name });
+    case "remoteNameInvalid":
+      return t("failureRemoteNameInvalid", { name: failure.name });
+    case "remoteUrlEmpty":
+      return t("failureRemoteUrlEmpty");
+    case "remoteNotAdded":
+      return t("failureRemoteNotAdded", { folder: failure.folder, name: failure.name });
+    case "branchesUnreadable":
+      return t("failureBranchesUnreadable", { folder: failure.folder });
+    case "revisionNotFound":
+      return t("failureRevisionNotFound", { revision: failure.revision });
+    case "fileVersionNotRestored":
+      return t("failureFileVersionNotRestored", { path: failure.path });
+    case "stashUnavailable":
+      return t(STASH_UNAVAILABLE_LABELS[failure.reason]);
+    case "localChangesNotSavable":
+      return t(LOCAL_CHANGES_NOT_SAVABLE_LABELS[failure.reason], { folder: failure.folder });
+    case "nothingToStash":
+      return t("failureNothingToStash", { folder: failure.folder });
+    case "notStashed":
+      return t("failureNotStashed", { folder: failure.folder });
+    case "stashesUnreadable":
+      return t("failureStashesUnreadable", { folder: failure.folder });
+    case "stashNotFound":
+      return t("failureStashNotFound", { hash: failure.hash.slice(0, SHORT_HASH_LENGTH) });
+    case "stashNotDropped":
+      return t("failureStashNotDropped", { folder: failure.folder });
+    case "stashesChanged":
+      return t("failureStashesChanged", { folder: failure.folder });
+    case "stashesNotCleared":
+      return t("failureStashesNotCleared", { folder: failure.folder });
+    case "stashNotApplied":
+      return t("failureStashNotApplied", { folder: failure.folder });
+    case "searchPatternInvalid":
+      return t("failureSearchPatternInvalid", { message: failure.message });
+    case "commitMessagesUnreadable":
+      return t("failureCommitMessagesUnreadable", { folder: failure.folder });
+    case "commitIdentityMissing":
+      return t("failureCommitIdentityMissing");
+    case "commitIdentityEmpty":
+      return t("failureCommitIdentityEmpty");
+    case "commitIdentityNotSaved":
+      return t("failureCommitIdentityNotSaved", { folder: failure.folder });
+    case "lockNotRemoved":
+      return t("failureLockNotRemoved", { lock: failure.lock, message: failure.message });
+    case "folderNotTrusted":
+      return t("failureFolderNotTrusted", { folder: failure.folder });
+    case "noOperationInProgress":
+      return t("failureNoOperationInProgress");
+    case "operationActionNotOffered":
+      return t("failureOperationActionNotOffered", { action: describeOperationAction(failure.action) });
+    case "conflictsNotResolved":
+      return t("failureConflictsNotResolved");
+    case "fileNotInConflict":
+      return t("failureFileNotInConflict", { path: failure.path });
+    case "filesNotResolved":
+      return t("failureFilesNotResolved", { folder: failure.folder });
+    case "operationActionFailed":
+      return t("failureOperationActionFailed", {
+        action: describeOperationAction(failure.action),
+        operation: describeOperationKind(failure.operation),
+        folder: failure.folder,
+      });
+    case "notificationGone":
+      return t("failureNotificationGone");
+    case "notificationActionNotOffered":
+      return t("failureNotificationActionNotOffered");
+    case "promptGone":
+      return t("failurePromptGone");
+  }
+}

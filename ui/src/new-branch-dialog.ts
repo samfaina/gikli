@@ -4,7 +4,7 @@
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { checkoutBlocked, cleanBranchName, createBranch, newBranchPrefixes, type CheckoutTarget, type NewBranchBase, type Repository } from "./core";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { t } from "./strings";
 
 /** What the new branch dialog needs from the window around it. */
@@ -42,7 +42,7 @@ export async function cleanAsTyped(input: HTMLInputElement): Promise<void> {
   input.setSelectionRange(selectionStart, selectionEnd);
 }
 
-export function createNewBranchDialog(host: NewBranchDialogHost): NewBranchDialog {
+export function createNewBranchDialog(element: Elements, host: NewBranchDialogHost): NewBranchDialog {
   const view = element<HTMLElement>("new-branch");
   const title = element<HTMLElement>("new-branch-title");
   const nameInput = element<HTMLInputElement>("new-branch-name");

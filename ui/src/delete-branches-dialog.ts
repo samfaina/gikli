@@ -3,7 +3,7 @@
 // them back; this only draws the dialog.
 
 import { currentBranch, deleteBranches, localBranches, type Repository } from "./core";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { t } from "./strings";
 
 /** What the delete dialog needs from the window around it. */
@@ -23,7 +23,7 @@ export interface DeleteBranchesDialog {
   close(): void;
 }
 
-export function createDeleteBranchesDialog(host: DeleteBranchesDialogHost): DeleteBranchesDialog {
+export function createDeleteBranchesDialog(element: Elements, host: DeleteBranchesDialogHost): DeleteBranchesDialog {
   const view = element<HTMLElement>("delete-branches");
   const title = element<HTMLElement>("delete-branches-title");
   const list = element<HTMLUListElement>("delete-branches-list");

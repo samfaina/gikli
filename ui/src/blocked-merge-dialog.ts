@@ -3,7 +3,7 @@
 // track are for the user to move or commit. The core does all of it; this only draws the dialog.
 
 import { mergeBlocked, mergeOverLocalChanges, type RefLabel, type Repository } from "./core";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { t } from "./strings";
 
 /** The files that block a merge, as the core tells them. */
@@ -26,7 +26,7 @@ export interface BlockedMergeDialog {
   close(): void;
 }
 
-export function createBlockedMergeDialog(host: BlockedMergeDialogHost): BlockedMergeDialog {
+export function createBlockedMergeDialog(element: Elements, host: BlockedMergeDialogHost): BlockedMergeDialog {
   const view = element<HTMLElement>("blocked-merge-dialog");
   const title = element<HTMLElement>("blocked-merge-title");
   const localGroup = element<HTMLElement>("blocked-merge-local");

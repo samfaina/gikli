@@ -4,7 +4,7 @@
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { checkOutRemoteBranch, checkoutBlocked, localCommitsWouldBeLost, type CheckoutTarget, type LocalCommits, type Repository } from "./core";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { t } from "./strings";
 
 /** The local commits a checkout of a remote branch would lose, as the core tells them. */
@@ -29,7 +29,7 @@ export interface LocalCommitsDialog {
   close(): void;
 }
 
-export function createLocalCommitsDialog(host: LocalCommitsDialogHost): LocalCommitsDialog {
+export function createLocalCommitsDialog(element: Elements, host: LocalCommitsDialogHost): LocalCommitsDialog {
   const view = element<HTMLElement>("local-commits-dialog");
   const title = element<HTMLElement>("local-commits-title");
   const explanation = element<HTMLElement>("local-commits-explanation");

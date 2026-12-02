@@ -36,7 +36,7 @@ import {
   type Repository,
   type TextSearch,
 } from "./core";
-import { element } from "./dom";
+import { type Elements } from "./dom";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { t } from "./strings";
 
@@ -99,7 +99,7 @@ const SVG = "http://www.w3.org/2000/svg";
 
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" });
 
-export function createLogView(host: LogViewHost): LogView {
+export function createLogView(element: Elements, host: LogViewHost): LogView {
   const view = element<HTMLElement>("log");
   const title = element<HTMLElement>("log-title");
   const message = element<HTMLElement>("log-message");
@@ -146,7 +146,7 @@ export function createLogView(host: LogViewHost): LogView {
   let searches: TextSearch[] = [];
   let suggestionTimer: number | undefined;
 
-  const panes = createCommitPanes({
+  const panes = createCommitPanes(element, {
     errorView: (error) => host.errorView(error),
     goToCommit: (hash) => void goToCommit(hash, hash.slice(0, SHORT_HASH_LENGTH)),
     showFileHistory: (shown, path) => host.showFileHistory(shown, path),

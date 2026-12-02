@@ -2,7 +2,7 @@
 // HEAD did not have when the branch went. The core finds them; this only lists them.
 
 import type { ListedCommit } from "./core";
-import { element } from "./dom";
+import { type Elements } from "./dom";
 import { fillCommitRow } from "./listed-commit";
 import { t } from "./strings";
 
@@ -13,7 +13,7 @@ export interface UnmergedCommitsView {
   close(): void;
 }
 
-export function createUnmergedCommitsView(): UnmergedCommitsView {
+export function createUnmergedCommitsView(element: Elements): UnmergedCommitsView {
   const view = element<HTMLElement>("unmerged-commits");
   const title = element<HTMLElement>("unmerged-commits-title");
   const list = element<HTMLUListElement>("unmerged-commits-list");

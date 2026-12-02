@@ -12,7 +12,7 @@ import {
   type CommitDetails,
   type Repository,
 } from "./core";
-import { element } from "./dom";
+import { type Elements } from "./dom";
 import { t } from "./strings";
 
 /** What the panes need from the log around them. */
@@ -39,7 +39,7 @@ export const SHORT_HASH_LENGTH = 8;
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** The panes beside the commit list, in the elements of index.html that hold them. */
-export function createCommitPanes(host: CommitPanesHost): CommitPanes {
+export function createCommitPanes(element: Elements, host: CommitPanesHost): CommitPanes {
   const changesTitle = element<HTMLElement>("log-changes-title");
   const groupingButton = element<HTMLButtonElement>("log-changes-grouping");
   const changesView = element<HTMLElement>("log-changes-content");

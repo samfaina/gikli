@@ -1,0 +1,929 @@
+// The views of one open Project, with everything they hold: its changes, its log, its diff and their edits, its stashes, its
+// dialogs, its status area, its notifications and its running operations. Each copy has state and markup of its own, so a window
+// can hold several side by side; the window gives each the events from the core that are about it.
+
+import { confirm } from "@tauri-apps/plugin-dialog";
+
+import {
+  actOnNotification,
+  addRepository,
+  capabilities,
+  cherryPick,
+  createChangelist,
+  deleteChangelist,
+  dismissNotification,
+  fetchAll,
+  formatVersion,
+  ignoreRepository,
+  operationInProgress,
+  readChanges,
+  removeRepository,
+  renameChangelist,
+  revertCommits,
+  setActiveChangelist,
+  setChangeGrouping,
+  setChangelistComment,
+  setShowIgnoredFiles,
+  settings,
+  stageAll,
+  stageTracked,
+  takeOperationAction,
+  undoCommit,
+  unwatchChanges,
+  watchChanges,
+  type Capability,
+  type Change,
+  type CoreEvent,
+  type Notification,
+  type NotificationAction,
+  type Project,
+  type Repository,
+} from "./core";
+import { createBlockedCheckoutDialog } from "./blocked-checkout-dialog";
+import { createBlockedMergeDialog } from "./blocked-merge-dialog";
+import { createBranchSelector } from "./branch-selector";
+import { createChangeSelection } from "./change-selection";
+import {
+  changeDetails,
+  changeList,
+  changelistButton,
+  changelistForm,
+  focusChangeRow,
+  STATUS_LABELS,
+  type ChangelistActions,
+} from "./changes-list";
+import { createCommitPanel } from "./commit-panel";
+import { createConflictsDialog } from "./conflicts-dialog";
+import { createDeleteBranchesDialog } from "./delete-branches-dialog";
+import { createDiffView } from "./diff-view";
+import { copyTemplates, line } from "./dom";
+import { describeError, errorView } from "./failures";
+import { createFileHistoryView } from "./file-history";
+import { createLocalCommitsDialog } from "./local-commits-dialog";
+import { SHORT_HASH_LENGTH } from "./log-details";
+import { createLogView } from "./log-view";
+import { createNewBranchDialog } from "./new-branch-dialog";
+import { type OperationsHost } from "./operation-in-progress";
+import { createOperationsView, type OperationsState } from "./operations-view";
+import { createPullDialog } from "./pull-dialog";
+import { createPushDialog } from "./push-dialog";
+import { createRejectedPushDialog } from "./rejected-push-dialog";
+import { createRenameBranchDialog } from "./rename-branch-dialog";
+import { createStashDialog } from "./stash-dialog";
+import { createStashesView } from "./stashes-view";
+import { createStatusArea } from "./status-area";
+import { createUnmergedCommitsView } from "./unmerged-commits";
+import { createUnstashDialog } from "./unstash-dialog";
+import { t, type StringKey } from "./strings";
+
+export interface ProjectTab {
+  /** The folder of the Project it shows. */
+  readonly folder: string;
+  /** Its views that go in the body of the window, in one element that lays them out as if the window held them. */
+  readonly body: HTMLElement;
+  /** Its views that go at the foot of the window: its dialogs, its running operations and its status area, likewise. */
+  readonly foot: HTMLElement;
+  /** Shows its Project again as `project` has it now, as after a Repository was added to it, ignored or removed. */
+  show(project: Project): void;
+  /**
+   * Applies an event from the core that the window gave it: a notification about its Project, a long operation, files that changed
+   * or conflicts left in a Repository. It ignores the ones about another Project's Repositories and notifications.
+   */
+  handle(event: CoreEvent): void;
+  /** Saves what the user edited in its diff, and says whether it could. When it could not, its diff shows why. */
+  saveEdits(): Promise<boolean>;
+  /** Reads the changes of its Repositories again, as after a setting of what the changes view shows changed. */
+  refreshChanges(): void;
+  /** Shows its diff again, as after a setting of the diff changed. */
+  refreshDiff(): void;
+  /** Shows an error above its views. `retry`, if given, runs once the user has done what an explained failure offers. */
+  report(error: unknown, retry?: () => void): void;
+}
+
+/** What a Project tab starts with, which the window held for it until it was created. */
+export interface ProjectTabStart {
+  /** The notifications raised about its Project. */
+  notifications: Notification[];
+  /** The long operations running, which it shows from then on. */
+  operations: OperationsState;
+  /**
+   * Puts its views in the page: `body` where the views of the window's body go, and `foot` where those at its foot go. It is called
+   * before anything is drawn in them, so that a screen reader announces what their live regions show from the start.
+   */
+  place(body: HTMLElement, foot: HTMLElement): void;
+}
+
+/** How many Project tabs were created in this page, so the ids of each are its own. */
+let created = 0;
+
+/** Creates the views of `project`, with nothing in them from any other Project. */
+export function createProjectTab(project: Project, start: ProjectTabStart): ProjectTab {
+  created += 1;
+  const {
+    copies: [bodyCopy, footCopy],
+    element,
+  } = copyTemplates(`project-tab-${created}-`, "project-tab-body", "project-tab-foot");
+  const body = bodyCopy!.firstElementChild as HTMLElement;
+  const foot = footCopy!.firstElementChild as HTMLElement;
+  start.place(body, foot);
+  const folder = project.folder;
+  const projectView = element<HTMLElement>("project");
+  const logSection = element<HTMLElement>("log");
+  const notificationsView = element<HTMLElement>("notifications");
+  notificationsView.setAttribute("aria-label", t("notificationsTitle"));
+
+  /** The Repositories shown, by root, each with the function that reads its changes again. */
+  const shownRepositories = new Map<string, { repository: Repository; refresh: () => void }>();
+
+  /** The notifications raised about this Project, by id. */
+  const shownNotifications = new Map<number, Notification>(start.notifications.map((notification) => [notification.id, notification]));
+
+  const operationsView = createOperationsView(element<HTMLElement>("operations"), report, start.operations);
+
+  const diffView = createDiffView(element, {
+    errorView,
+    opened: () => {
+      projectView.hidden = true;
+    },
+    closed: (path) => {
+      projectView.hidden = false;
+      focusChangeRow(projectView, path);
+    },
+  });
+
+  /** What shows the operations half done in the Repositories of this Project, and takes the actions on them. */
+  const operationsHost: OperationsHost = {
+    read: (repository) => operationInProgress(folder, repository),
+    take: async (repository, action) => {
+      try {
+        await takeOperationAction(folder, repository, action);
+      } catch (error) {
+        report(error);
+      } finally {
+        // An action that failed may still have moved HEAD, as when a hook after a commit fails.
+        headMoved(repository);
+      }
+    },
+  };
+
+  const statusArea = createStatusArea(element, describeError, (repository) => branchSelector.toggle(repository), operationsHost);
+
+  const logView = createLogView(element, {
+    errorView,
+    opened: () => {
+      projectView.hidden = true;
+    },
+    closed: () => {
+      projectView.hidden = false;
+    },
+    showFileHistory: (repository, path) => fileHistoryView.open(repository, path),
+    newBranch: (repository, base, baseName) => newBranchDialog.open(repository, base, baseName),
+    headMoved: (repository) => headMoved(repository),
+    checkoutBlocked: (repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked),
+    renameBranch: (repository, name) => renameBranchDialog.open(repository, name),
+    deleteBranches: (repository, ticked) => deleteBranchesDialog.open(repository, ticked),
+    undoCommit: async (repository, commit) => {
+      try {
+        await undoCommit(folder, repository, commit);
+      } finally {
+        // The branch moved, or nothing did: reading again shows which.
+        headMoved(repository);
+      }
+    },
+    cherryPick: async (repository, commits) => {
+      try {
+        // One that stops on a conflict opens the conflicts dialog, and the status area offers to go on or abort.
+        await cherryPick(folder, repository, commits);
+      } finally {
+        // A cherry-pick that failed may still have picked the commits before the one it failed on.
+        headMoved(repository);
+      }
+    },
+    revertCommits: async (repository, commits) => {
+      // The inverse of the first one waits in the working tree for the commit panel, beside the changes, which reads it from there:
+      // one that stops on a conflict opens the conflicts dialog too.
+      await revertCommits(repository, commits);
+      logView.close();
+      headMoved(repository);
+    },
+  });
+
+  const branchSelector = createBranchSelector(element, {
+    errorView,
+    project: () => folder,
+    newBranch: (repository) => newBranchDialog.open(repository, { kind: "head" }, "HEAD"),
+    headMoved: (repository) => headMoved(repository),
+    checkoutBlocked: (repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked),
+    mergeBlocked: (repository, branch, blocked) => blockedMergeDialog.open(repository, branch, blocked),
+    localCommitsWouldBeLost: (repository, lost) => localCommitsDialog.open(repository, lost),
+    operations: operationsHost,
+  });
+
+  const localCommitsDialog = createLocalCommitsDialog(element, {
+    errorView,
+    project: () => folder,
+    headMoved: (repository) => headMoved(repository),
+    checkoutBlocked: (repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked),
+  });
+
+  const newBranchDialog = createNewBranchDialog(element, {
+    errorView,
+    branchesMoved: (repository) => headMoved(repository),
+    checkoutBlocked: (repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked),
+  });
+
+  const blockedCheckoutDialog = createBlockedCheckoutDialog(element, {
+    errorView,
+    project: () => folder,
+    headMoved: (repository) => headMoved(repository),
+  });
+
+  const blockedMergeDialog = createBlockedMergeDialog(element, {
+    errorView,
+    project: () => folder,
+    headMoved: (repository) => headMoved(repository),
+  });
+
+  const pullDialog = createPullDialog(element, {
+    errorView,
+    project: () => folder,
+    branchesMoved: (repository) => headMoved(repository),
+  });
+
+  const renameBranchDialog = createRenameBranchDialog(element, {
+    errorView,
+    branchesMoved: (repository) => headMoved(repository),
+  });
+
+  const deleteBranchesDialog = createDeleteBranchesDialog(element, {
+    errorView,
+    project: () => folder,
+    branchesMoved: (repository) => headMoved(repository),
+  });
+
+  const unmergedCommitsView = createUnmergedCommitsView(element);
+
+  const conflictsDialog = createConflictsDialog(element, {
+    errorView,
+    project: () => folder,
+    conflictsChanged: (repository) => headMoved(repository),
+  });
+
+  /**
+   * HEAD of `repository` moved, or its branches changed: the status area, its changes and the log, when it shows it, are read
+   * again at once, without waiting for the watcher.
+   */
+  function headMoved(repository: Repository): void {
+    statusArea.refresh(repository.root);
+    shownRepositories.get(repository.root)?.refresh();
+    logView.refreshIfShown(repository);
+  }
+
+  /** The views the file history took the place of, which come back when it closes. */
+  let underFileHistory: HTMLElement[] = [];
+
+  const fileHistoryView = createFileHistoryView(element, {
+    errorView,
+    opened: () => {
+      underFileHistory.push(...[projectView, logSection].filter((view) => !view.hidden));
+      for (const view of underFileHistory) {
+        view.hidden = true;
+      }
+    },
+    closed: () => {
+      for (const view of underFileHistory) {
+        view.hidden = false;
+      }
+      underFileHistory = [];
+    },
+  });
+
+  /** The views the stashes tab took the place of, which come back when it closes. */
+  let underStashes: HTMLElement[] = [];
+
+  const stashesView = createStashesView(element, {
+    errorView,
+    opened: () => {
+      underStashes.push(...[projectView, logSection].filter((view) => !view.hidden));
+      for (const view of underStashes) {
+        view.hidden = true;
+      }
+    },
+    closed: () => {
+      for (const view of underStashes) {
+        view.hidden = false;
+      }
+      underStashes = [];
+    },
+    newStash: (repository) => openStashDialog(repository),
+    unstash: (repository, stash) => unstashDialog.open(repository, stash),
+  });
+
+  const unstashDialog = createUnstashDialog(element, {
+    errorView,
+    project: () => folder,
+    unstashed: (repository) => {
+      // A branch from a stash moves HEAD, and any unstash changes the files and the stashes.
+      headMoved(repository);
+      stashesView.refreshIfShown(repository);
+    },
+  });
+
+  const stashDialog = createStashDialog(element, {
+    errorView,
+    stashed: (repository) => {
+      shownRepositories.get(repository.root)?.refresh();
+      stashesView.refreshIfShown(repository);
+    },
+  });
+
+  /** Opens the stash dialog on `repository`, offering every Repository the tab shows. */
+  function openStashDialog(repository: Repository): void {
+    stashDialog.open(
+      repository,
+      [...shownRepositories.values()].map((shown) => shown.repository),
+    );
+  }
+
+  /** The views the push dialog took the place of, which come back when it closes. */
+  let underPushDialog: HTMLElement[] = [];
+
+  const rejectedPushDialog = createRejectedPushDialog(element, {
+    errorView,
+    branchesMoved: (repository) => headMoved(repository),
+  });
+
+  const pushDialog = createPushDialog(element, {
+    errorView,
+    pushRejected: (repository, target, tags, pushed) => rejectedPushDialog.open(repository, target, tags, pushed),
+    opened: () => {
+      underPushDialog.push(...[projectView, logSection].filter((view) => !view.hidden));
+      for (const view of underPushDialog) {
+        view.hidden = true;
+      }
+    },
+    closed: () => {
+      for (const view of underPushDialog) {
+        view.hidden = false;
+      }
+      underPushDialog = [];
+    },
+    branchesMoved: (repository) => statusArea.refresh(repository.root),
+  });
+
+  show(project);
+  showNotifications();
+
+  return {
+    folder,
+    body,
+    foot,
+    show,
+    handle,
+    saveEdits: () => diffView.saveEdits(),
+    refreshChanges: () => {
+      for (const { refresh } of shownRepositories.values()) {
+        refresh();
+      }
+    },
+    refreshDiff: () => void diffView.refresh(),
+    report,
+  };
+
+  function handle(event: CoreEvent): void {
+    switch (event.event) {
+      case "notificationRaised":
+        if (event.payload.project === folder) {
+          shownNotifications.set(event.payload.id, event.payload);
+          showNotifications();
+        }
+        break;
+      case "notificationChanged":
+        if (shownNotifications.has(event.payload.id)) {
+          shownNotifications.set(event.payload.id, event.payload);
+          showNotifications();
+        }
+        break;
+      case "notificationRemoved":
+        if (shownNotifications.delete(event.payload.id)) {
+          showNotifications();
+        }
+        break;
+      case "operationStarted":
+      case "operationProgress":
+      case "operationHook":
+        operationsView.handle(event);
+        break;
+      case "operationFinished":
+        operationsView.handle(event);
+        // A fetch, a commit or a clone can move a branch or its upstream.
+        statusArea.refresh();
+        break;
+      case "filesChanged":
+        shownRepositories.get(event.payload.repository.root)?.refresh();
+        statusArea.refresh(event.payload.repository.root);
+        stashesView.refreshIfShown(event.payload.repository);
+        if (diffView.shownRoot() === event.payload.repository.root) {
+          void diffView.refresh();
+        }
+        break;
+      case "conflictsLeft":
+        if (shownRepositories.has(event.payload.repository.root)) {
+          conflictsDialog.open(event.payload.repository);
+        }
+        break;
+    }
+  }
+
+  function report(error: unknown, retry?: () => void): void {
+    projectView.prepend(errorView(error, retry));
+  }
+
+  /** Shows `project`: the Repositories gikli offers to add, the ones that broke, the ignored ones, and the changes of the others. */
+  function show(project: Project): void {
+    // A Repository that leaves the view, removed or ignored, is no longer watched.
+    const shownRoots = new Set(project.repositories.map((repository) => repository.root));
+    for (const { repository } of shownRepositories.values()) {
+      if (!shownRoots.has(repository.root)) {
+        void unwatchChanges(repository);
+      }
+    }
+    shownRepositories.clear();
+    statusArea.show(project.repositories);
+    const options = document.createElement("div");
+    void viewOptions().then((view) => options.replaceWith(view));
+    const choose = (choice: typeof addRepository, repository: Repository) => choice(project.folder, repository);
+    projectView.replaceChildren(
+      line("project-folder", t("projectFolder", { folder: project.folder })),
+      ...repositoryChoices("unregistered-repositories", t("unregisteredRepositoriesTitle"), project.unregisteredRepositories, (repository) => [
+        { testId: "add-repository", text: t("addRepository"), act: () => choose(addRepository, repository) },
+        { testId: "ignore-repository", text: t("ignoreRepository"), act: () => choose(ignoreRepository, repository) },
+      ]),
+      ...repositoryChoices("invalid-repositories", t("invalidRepositoriesTitle"), project.invalidRepositories, (repository) => [
+        { testId: "remove-repository", text: t("removeRepository"), act: () => choose(removeRepository, repository) },
+      ]),
+      options,
+      ...project.repositories.map(repositoryView),
+      ...repositoryChoices("ignored-repositories", t("ignoredRepositoriesTitle"), project.ignoredRepositories, (repository) => [
+        { testId: "add-repository", text: t("addRepository"), act: () => choose(addRepository, repository) },
+      ]),
+    );
+  }
+
+  /**
+   * A titled list of `repositories`, each with the buttons `choices` gives it; nothing when the
+   * list is empty. A choice shows the Project again once made.
+   */
+  function repositoryChoices(
+    testId: string,
+    title: string,
+    repositories: Repository[],
+    choices: (repository: Repository) => RepositoryChoice[],
+  ): HTMLElement[] {
+    if (repositories.length === 0) {
+      return [];
+    }
+    const section = document.createElement("section");
+    section.className = "repository-choices";
+    section.dataset.testid = testId;
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    const list = document.createElement("ul");
+    for (const repository of repositories) {
+      const item = document.createElement("li");
+      const root = document.createElement("span");
+      root.textContent = repository.root;
+      const buttons = choices(repository).map((choice) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.testid = choice.testId;
+        button.textContent = choice.text;
+        button.addEventListener("click", async () => {
+          buttons.forEach((other) => (other.disabled = true));
+          try {
+            show(await choice.act());
+          } catch (error) {
+            report(error);
+            buttons.forEach((other) => (other.disabled = false));
+          }
+        });
+        return button;
+      });
+      item.append(root, ...buttons);
+      list.append(item);
+    }
+    section.append(heading, list);
+    return [section];
+  }
+
+  /** The options of the changes view: grouping by folder and showing ignored files. */
+  async function viewOptions(): Promise<HTMLElement> {
+    const current = await settings();
+    const options = document.createElement("div");
+    options.className = "view-options";
+    options.append(
+      settingCheckbox("group-by-folder", t("groupByFolder"), current.changeGrouping === "folder", (checked) =>
+        setChangeGrouping(checked ? "folder" : "flat"),
+      ),
+      settingCheckbox("show-ignored-files", t("showIgnoredFiles"), current.showIgnoredFiles, (checked) =>
+        setShowIgnoredFiles(checked),
+      ),
+    );
+    return options;
+  }
+
+  /** A labelled checkbox for a setting of the changes view: it saves the setting with `save`, then reads every shown Repository's changes again. */
+  function settingCheckbox(
+    testId: string,
+    text: string,
+    checked: boolean,
+    save: (checked: boolean) => Promise<unknown>,
+  ): HTMLLabelElement {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.dataset.testid = testId;
+    input.checked = checked;
+    input.addEventListener("change", async () => {
+      input.disabled = true;
+      try {
+        await save(input.checked);
+        for (const { refresh } of shownRepositories.values()) {
+          refresh();
+        }
+      } catch (error) {
+        input.checked = !input.checked;
+        projectView.prepend(errorView(error));
+      } finally {
+        input.disabled = false;
+      }
+    });
+    label.append(input, document.createTextNode(text));
+    return label;
+  }
+
+  /** A Repository's root and its uncommitted changes, with a button that reads them again. */
+  function repositoryView(repository: Repository): HTMLElement {
+    const section = document.createElement("section");
+    section.className = "repository";
+    const header = document.createElement("div");
+    header.className = "changes-header";
+    const title = document.createElement("h2");
+    title.textContent = t("localChangesTitle");
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.dataset.testid = "refresh-changes";
+    refresh.textContent = t("refreshChanges");
+    const openLog = document.createElement("button");
+    openLog.type = "button";
+    openLog.dataset.testid = "open-log";
+    openLog.textContent = t("logOpen");
+    openLog.addEventListener("click", () => logView.open(repository));
+    const stashButton = document.createElement("button");
+    stashButton.type = "button";
+    stashButton.dataset.testid = "open-stash";
+    stashButton.textContent = t("stashOpen");
+    stashButton.addEventListener("click", () => openStashDialog(repository));
+    const openStashes = document.createElement("button");
+    openStashes.type = "button";
+    openStashes.dataset.testid = "open-stashes";
+    openStashes.textContent = t("stashesOpen");
+    openStashes.addEventListener("click", () => stashesView.open(repository));
+    const fetchButton = document.createElement("button");
+    fetchButton.type = "button";
+    fetchButton.dataset.testid = "fetch-all";
+    fetchButton.textContent = t("fetchAll");
+    fetchButton.addEventListener("click", async () => {
+      fetchButton.disabled = true;
+      try {
+        await fetchAll(repository);
+      } catch (error) {
+        changes.prepend(errorView(error));
+        drawnChanges = null;
+      } finally {
+        fetchButton.disabled = false;
+        statusArea.refresh(repository.root);
+      }
+    });
+    const pushButton = document.createElement("button");
+    pushButton.type = "button";
+    pushButton.dataset.testid = "open-push";
+    pushButton.textContent = t("pushOpen");
+    pushButton.addEventListener("click", () => pushDialog.open(repository));
+    const pullButton = document.createElement("button");
+    pullButton.type = "button";
+    pullButton.dataset.testid = "open-pull";
+    pullButton.textContent = t("pullOpen");
+    pullButton.addEventListener("click", () => pullDialog.open(repository));
+    // Outside the rows, which are drawn again on every read: what the user is typing stays.
+    const form = changelistForm(() => void refreshChanges());
+    const changes = document.createElement("div");
+    changes.dataset.testid = "changes";
+    // What the rows show. Rows drawn again under the mouse lose the click or the drag that started on
+    // them, so a read that finds the same leaves them alone. null when something else is on show.
+    let drawnChanges: string | null = null;
+    const runChangelistAction = async (action: () => Promise<unknown>): Promise<void> => {
+      try {
+        await action();
+        void refreshChanges();
+      } catch (error) {
+        changes.prepend(errorView(error));
+        drawnChanges = null;
+      }
+    };
+    const describeChange = (change: Change): string => [t(STATUS_LABELS[change.status]), ...changeDetails(change)].join(" · ");
+    const selection = createChangeSelection({
+      repository,
+      changes,
+      run: (action) => void runChangelistAction(action),
+      changed: () => void refreshChanges(),
+      describeError,
+      describeChange,
+      showFileHistory: (path) => fileHistoryView.open(repository, path),
+    });
+    const commitPanel = createCommitPanel({
+      repository,
+      project: () => folder,
+      describeChange,
+      committed: () => void refreshChanges(),
+      openPushDialog: () => pushDialog.open(repository),
+      pushRejected: (target, pushed) => rejectedPushDialog.open(repository, target, "none", pushed),
+      branchesMoved: () => statusArea.refresh(repository.root),
+      errorView,
+    });
+    const newChangelist = changelistButton("new-changelist", t("newChangelist"), () =>
+      form.open({
+        title: t("changelistFormNewTitle"),
+        submit: t("changelistFormCreate"),
+        name: "",
+        description: "",
+        comment: null,
+        save: ({ name, description }) => createChangelist(repository, name, description),
+      }),
+    );
+    header.append(title, refresh, fetchButton, pullButton, pushButton, openLog, stashButton, openStashes, newChangelist);
+    const watching = document.createElement("div");
+    const features = document.createElement("div");
+    const changesColumn = document.createElement("div");
+    changesColumn.className = "changes-column";
+    changesColumn.append(form.view, selection.form, selection.rollbackForm, selection.menu, watching, changes, features);
+    const body = document.createElement("div");
+    body.className = "repository-body";
+    body.append(changesColumn, commitPanel.view);
+    section.append(line("repository-root", t("repositoryRoot", { root: repository.root })), header, body);
+    void showUnavailableFeatures(repository, features);
+
+    const actions: ChangelistActions = {
+      setActive: (list) => void runChangelistAction(() => setActiveChangelist(repository, list.id)),
+      delete: (list) => void runChangelistAction(() => deleteChangelist(repository, list.id)),
+      rename: (list) =>
+        form.open({
+          title: t("changelistFormRenameTitle", { name: list.name }),
+          submit: t("changelistFormRename"),
+          name: list.name,
+          description: null,
+          comment: null,
+          save: ({ name }) => renameChangelist(repository, list.id, name),
+        }),
+      comment: (list) =>
+        form.open({
+          title: t("changelistFormCommentTitle", { name: list.name }),
+          submit: t("changelistFormSaveComment"),
+          name: null,
+          description: null,
+          comment: list.comment ?? "",
+          save: ({ comment }) => setChangelistComment(repository, list.id, comment),
+        }),
+      stageAll: () => void runChangelistAction(() => stageAll(repository)),
+      stageTracked: () => void runChangelistAction(() => stageTracked(repository)),
+      openDiff: (path, side) => void diffView.open(repository, path, side),
+      resolveConflicts: () => conflictsDialog.open(repository),
+    };
+    // One read at a time: a request while one runs reads once more when it ends, so requests from
+    // the watcher and the button never pile up.
+    let reading = false;
+    let readAgain = false;
+    const refreshChanges = async (): Promise<void> => {
+      if (reading) {
+        readAgain = true;
+        return;
+      }
+      reading = true;
+      refresh.disabled = true;
+      try {
+        do {
+          readAgain = false;
+          try {
+            const changeSet = await readChanges(repository);
+            const found = JSON.stringify(changeSet);
+            if (found !== drawnChanges) {
+              // The row the user was on stays theirs when the rows are drawn again.
+              const focused = changes.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.path : undefined;
+              changes.replaceChildren(changeList(changeSet, actions));
+              // Changelists are not what Staging mode shows, so there is nothing to add one to.
+              newChangelist.hidden = changeSet.staging !== null;
+              selection.drawn(changeSet);
+              commitPanel.drawn(changeSet);
+              drawnChanges = found;
+              if (focused !== undefined) {
+                focusChangeRow(changes, focused);
+              }
+            }
+          } catch (error) {
+            changes.replaceChildren(errorView(error, () => void refreshChanges()));
+            drawnChanges = null;
+          }
+        } while (readAgain);
+      } finally {
+        reading = false;
+        refresh.disabled = false;
+      }
+    };
+    shownRepositories.set(repository.root, { repository, refresh: () => void refreshChanges() });
+    refresh.addEventListener("click", () => void refreshChanges());
+    changes.replaceChildren(line("message", t("readingChanges")));
+    void refreshChanges();
+    // Without a watcher the view still works, refreshed with the button.
+    watchChanges(repository).catch((error: unknown) => {
+      watching.replaceChildren(line("message", describeError(error)));
+    });
+    return section;
+  }
+
+  /** Shows the notifications about this Project, each with its actions and a way to dismiss it. */
+  function showNotifications(): void {
+    const mine = [...shownNotifications.values()].sort((first, second) => first.id - second.id);
+    notificationsView.hidden = mine.length === 0;
+    notificationsView.replaceChildren(...mine.map(notificationView));
+  }
+
+  function notificationView(notification: Notification): HTMLElement {
+    const view = document.createElement("div");
+    view.className = "notification";
+    view.dataset.testid = "notification";
+    view.dataset.kind = notification.kind.kind;
+    const message = document.createElement("p");
+    message.textContent = describeNotification(notification);
+    const buttons = notification.actions.map((action) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.testid = "notification-action";
+      button.dataset.action = action.action;
+      button.textContent = describeAction(action);
+      button.addEventListener("click", async () => {
+        if (!(await confirmAction(notification, action))) {
+          return;
+        }
+        buttons.forEach((other) => (other.disabled = true));
+        try {
+          const outcome = await actOnNotification(notification.id, action);
+          switch (outcome.outcome) {
+            case "projectChanged":
+              show(outcome.payload);
+              break;
+            case "branchesChanged":
+            case "headMoved":
+              headMoved(outcome.payload);
+              break;
+            case "unmergedCommits":
+              if (action.action === "showUnmergedCommits") {
+                unmergedCommitsView.open(action.branch, outcome.payload);
+              }
+              break;
+            case "resolveConflicts":
+              conflictsDialog.open(outcome.payload);
+              break;
+            case "stashesChanged":
+              stashesView.refreshIfShown(outcome.payload);
+              break;
+          }
+          // A notification that stays, as after showing the commits, can be acted on again.
+          buttons.forEach((other) => (other.disabled = false));
+        } catch (error) {
+          report(error);
+          buttons.forEach((other) => (other.disabled = false));
+        }
+      });
+      return button;
+    });
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.dataset.testid = "dismiss-notification";
+    dismiss.textContent = t("dismissNotification");
+    dismiss.addEventListener("click", () => void dismissNotification(notification.id));
+    const actions = document.createElement("div");
+    actions.className = "notification-actions";
+    actions.append(...buttons, dismiss);
+    view.append(message, actions);
+    return view;
+  }
+}
+
+/** A button that changes which Repositories the Project holds, and returns the Project after the change. */
+interface RepositoryChoice {
+  testId: string;
+  text: string;
+  act: () => Promise<Project>;
+}
+
+/** The features the Repository's git is too old for, shown disabled with the version each needs. */
+async function showUnavailableFeatures(repository: Repository, container: HTMLElement): Promise<void> {
+  let states;
+  try {
+    states = await capabilities(repository);
+  } catch {
+    // Without a usable git, the changes view already says what is wrong.
+    return;
+  }
+  const unavailable = states.filter((state) => !state.available);
+  if (unavailable.length === 0) {
+    return;
+  }
+  container.className = "unavailable-features";
+  container.dataset.testid = "unavailable-features";
+  const title = document.createElement("h2");
+  title.textContent = t("unavailableFeaturesTitle");
+  const list = document.createElement("ul");
+  for (const state of unavailable) {
+    const item = document.createElement("li");
+    item.dataset.capability = state.capability;
+    item.setAttribute("aria-disabled", "true");
+    item.textContent = t("unavailableFeature", {
+      feature: t(CAPABILITY_LABELS[state.capability]),
+      required: formatVersion(state.required),
+    });
+    list.append(item);
+  }
+  container.replaceChildren(title, list);
+}
+
+const CAPABILITY_LABELS: Record<Capability, StringKey> = {
+  rebaseUpdateRefs: "capabilityRebaseUpdateRefs",
+};
+
+/** Whether the user confirms `action` of `notification`, for an action that loses work; any other goes on at once. */
+async function confirmAction(notification: Notification, action: NotificationAction): Promise<boolean> {
+  if (action.action !== "dropStash" || notification.kind.kind !== "stashKept") {
+    return true;
+  }
+  const { stash } = notification.kind;
+  return confirm(t("dropStashConfirm", { name: stash.name, message: stash.message }), { title: t("dropStash"), kind: "warning" });
+}
+
+function describeNotification(notification: Notification): string {
+  switch (notification.kind.kind) {
+    case "unregisteredRepository":
+      return t("notificationUnregisteredRepository", { root: notification.kind.repository.root });
+    case "invalidRepository":
+      return t("notificationInvalidRepository", { root: notification.kind.repository.root });
+    case "hookNotFinished":
+      return t("notificationHookNotFinished", { root: notification.kind.repository.root, hook: notification.kind.hook });
+    case "branchesDeleted": {
+      const { branches, repository } = notification.kind;
+      const names = branches.map((branch) => branch.name).join(", ");
+      const unmerged = branches.filter((branch) => branch.unmerged).map((branch) => branch.name);
+      return unmerged.length === 0
+        ? t("notificationBranchesDeleted", { branches: names, root: repository.root })
+        : t("notificationBranchesDeletedUnmerged", { branches: names, root: repository.root, unmerged: unmerged.join(", ") });
+    }
+    case "rebaseStopped":
+      return t("notificationRebaseStopped", { root: notification.kind.repository.root });
+    case "conflictsUnresolved":
+      return t("notificationConflictsUnresolved", { root: notification.kind.repository.root });
+    case "historyRewritten": {
+      const { repository, rewrite, backup } = notification.kind;
+      const key = { undoCommit: "notificationCommitUndone", amend: "notificationCommitAmended", dropLocalCommits: "notificationLocalCommitsDropped" } as const;
+      return t(key[rewrite], {
+        hash: backup.commit.slice(0, SHORT_HASH_LENGTH),
+        branch: backup.branch ?? "HEAD",
+        root: repository.root,
+        backup: backup.reference,
+      });
+    }
+    case "stashKept": {
+      const { repository, stash } = notification.kind;
+      return t("notificationStashKept", { name: stash.name, message: stash.message, root: repository.root });
+    }
+  }
+}
+
+/** The label of the button that takes `action`. */
+function describeAction(action: NotificationAction): string {
+  switch (action.action) {
+    case "addRepository":
+    case "ignoreRepository":
+    case "removeRepository":
+    case "restoreBranches":
+    case "continueRebase":
+    case "abortRebase":
+    case "resolveConflicts":
+    case "abortOperation":
+    case "restoreBackup":
+    case "dropStash":
+      return t(action.action);
+    case "showUnmergedCommits":
+      return t("showUnmergedCommits", { branch: action.branch });
+    case "deleteRemoteBranch":
+      return t("deleteRemoteBranch", { remote: action.upstream.remote, branch: action.upstream.branch });
+  }
+}

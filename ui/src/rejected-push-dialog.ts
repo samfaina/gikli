@@ -3,7 +3,7 @@
 // The core integrates, pushes again and remembers the choice; this draws the dialog.
 
 import { updateAndPush, type PushTags, type PushTarget, type Repository, type UpdateMethod } from "./core";
-import { element, folderName } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { t } from "./strings";
 
 /** What the rejected push dialog needs from the window around it. */
@@ -24,7 +24,7 @@ export interface RejectedPushDialog {
   close(): void;
 }
 
-export function createRejectedPushDialog(host: RejectedPushDialogHost): RejectedPushDialog {
+export function createRejectedPushDialog(element: Elements, host: RejectedPushDialogHost): RejectedPushDialog {
   const view = element<HTMLElement>("rejected-push-dialog");
   const title = element<HTMLElement>("rejected-push-title");
   const explanation = element<HTMLElement>("rejected-push-explanation");
