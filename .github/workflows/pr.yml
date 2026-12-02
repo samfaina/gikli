@@ -1,12 +1,20 @@
-# The PR gate (ADR-0008): a pull request against main runs one job on Windows with the runner's
-# preinstalled git: the build, the core tests, the UI typecheck, the smoke test's helper tests and
-# the smoke test. The full matrix runs once the pull request is merged (ci.yml).
+# The PR gate (ADR-0008): a pull request against main runs two jobs on Windows, in parallel, the
+# same two Windows jobs main runs on a push (ci.yml):
 #
-# A docs-only pull request skips that job: a first job, on Linux, lists the files the pull request
+#   Windows                  with the runner's preinstalled git: the build, the core tests, the UI
+#                            typecheck, the smoke test's helper tests and the smoke test.
+#   Windows (minimum git)    with git at MINIMUM_GIT_VERSION: the same steps without the smoke test,
+#                            as on a push to main (#249). The minimum git is where gikli-core
+#                            breaks between git versions (#235), and this job needs no CI image.
+#
+# A failure in either job fails the gate, and one job's failure does not cancel the other. The full
+# matrix runs once the pull request is merged (ci.yml).
+#
+# A docs-only pull request skips both jobs: a first job, on Linux, lists the files the pull request
 # changes and says whether every one of them counts as docs (.github/scripts/docs-only.sh). That
 # job is a check of its own that ends green in seconds, so a docs-only pull request still gets one
-# green check, and the Windows job shows as skipped, with no Windows runner started. When the
-# listing fails or may be incomplete, the Windows job runs: an error never skips the gate.
+# green check, and the gate shows as skipped, with no Windows runner started. When the listing
+# fails or may be incomplete, the Windows jobs run: an error never skips the gate.
 #
 # A workflow of its own, not a job of ci.yml: a job that ci.yml skipped on a pull request would
 # still show on it, as a skipped check.
@@ -79,4 +87,13 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' }}
     uses: ./.github/workflows/windows-and-macos.yml
     with:
-      matrix: '[{"name": "Windows", "os": "windows-latest", "git": "preinstalled"}]'
+      # ci.yml's two Windows entries, so each job has the name of its job on main and shares that
+      # job's cache: keep the two in step.
+      matrix: >-
+        [
+          {"name": "Windows", "os": "windows-latest", "git": "preinstalled"},
+          {"name": "Windows (minimum git)", "os": "windows-latest", "git": "minimum"}
+        ]
+      # As on a push to main: the core tests check the minimum git, and the smoke test runs against
+      # the runner's git only.
+      smoke-minimum-git: false

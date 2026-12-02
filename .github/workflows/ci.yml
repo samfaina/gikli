@@ -1,15 +1,19 @@
 # Builds gikli and runs its suite on every push to main: the full matrix of CI's two tiers
-# (ADR-0008; a pull request runs only the PR gate, pr.yml). It runs on Windows, macOS and Linux,
-# and on Windows once more against the oldest git gikli supports. On Linux it runs twice: once
-# against the latest stable git and once against that oldest git. The Linux jobs run in the CI
-# image (.github/ci-image/Dockerfile), which holds both gits, the Tauri prerequisites and the smoke
-# test's WebDriver, so they reach none of Ubuntu's package servers, Launchpad or kernel.org.
+# (ADR-0008). It runs on Windows, macOS and Linux, and on Windows once more against the oldest git
+# gikli supports. On Linux it runs twice: once against the latest stable git and once against that
+# oldest git. The Linux jobs run in the CI image (.github/ci-image/Dockerfile), which holds both
+# gits, the Tauri prerequisites and the smoke test's WebDriver, so they reach none of Ubuntu's
+# package servers, Launchpad or kernel.org.
 #
 # On a push, to main or of a tag, the smoke test runs against the latest git only: on Windows and
 # on Linux (latest git). The two minimum git jobs build the app and run the core tests, the
 # typecheck and the helper tests, but not the smoke test (issue #249). What git writes to its trace
 # and its error output changes between versions, and the core tests check that against the minimum
 # git; the smoke test drives the UI over the same gikli-core. macOS skips the smoke test anyway.
+#
+# A pull request runs only the PR gate (pr.yml): the two Windows jobs below, Windows and Windows
+# (minimum git), from the same reusable workflow, and the minimum git job skips the smoke test there
+# as it does on a push. A change that breaks only macOS or Linux shows up here, after the merge.
 #
 # A push to main whose files all count as docs (the paths-ignore below) runs none of it, as a
 # docs-only pull request skips the PR gate: no build or test reads those files.
@@ -108,8 +112,9 @@ jobs:
           RUNS: ${{ github.event_name == 'workflow_dispatch' && inputs.smoke-runs || 1 }}
           JOBS: ${{ inputs.smoke-jobs }}
           FILTER: ${{ inputs.smoke-filter }}
-          # The options of smoke-jobs name these jobs: keep the two in step. git is preinstalled
-          # (the runner's) or minimum (MINIMUM_GIT_VERSION, which Windows only installs); see
+          # The options of smoke-jobs name these jobs: keep the two in step. The PR gate (pr.yml)
+          # repeats the two Windows entries: keep those in step too. git is preinstalled (the
+          # runner's) or minimum (MINIMUM_GIT_VERSION, which Windows only installs); see
           # windows-and-macos.yml.
           WINDOWS_AND_MACOS: >-
             [
