@@ -1,8 +1,13 @@
 //! Signing commits as the user configured it: a signing program that fails gets a message of its
 //! own, with what the program wrote, whichever format the user signs with.
 
+use std::path::Path;
+
 use gikli_acceptance::{Sandbox, TestRepository, WslRepository, as_git_writes_it, opened, paths};
-use gikli_core::{ExplainedMessage, Explanation, Failure, NextStep};
+use gikli_core::{
+    ExplainedMessage, Explanation, Failure, Gikli, NextStep, OperationAction, OperationKind,
+    Repository,
+};
 
 /// A repository with one commit that holds `a.txt`, and a change to it.
 fn repository_with_a_change(sandbox: &Sandbox) -> TestRepository {
@@ -234,4 +239,200 @@ fn a_commit_signed_with_an_ssh_key_is_committed_signed() {
 
     let signed = repository.git(&["cat-file", "commit", "HEAD"]);
     assert!(signed.contains("BEGIN SSH SIGNATURE"), "{signed}");
+}
+
+/// A signing program that signs every commit as gpg does, for git: it writes the status line git
+/// looks for once the signature is made, at the start of a line, and a signature, which git does
+/// not check.
+const SIGNS: &str = "cat >/dev/null\n\
+                     echo >&2\n\
+                     echo '[GNUPG:] SIG_CREATED D 22 8 00 1700000000 0123456789ABCDEF' >&2\n\
+                     echo '-----BEGIN PGP SIGNATURE-----'\n\
+                     echo\n\
+                     echo 'c3RhbmQtaW4='\n\
+                     echo '-----END PGP SIGNATURE-----'";
+
+/// A signing program that signs every commit but the one whose message has the line `subject`, on
+/// which it fails as [`NO_SECRET_KEY`] does.
+fn signs_all_but(subject: &str) -> String {
+    format!("if grep -qx '{subject}'; then\n{NO_SECRET_KEY}\nfi\n{SIGNS}")
+}
+
+/// A repository whose `main` holds `notes.txt`, and whose branch `other` went on with the commits
+/// One and Two, which each add a file of their own, opened as a Project on `main`.
+fn with_two_on_other(sandbox: &Sandbox, gikli: &Gikli) -> (TestRepository, Repository) {
+    let work = sandbox.repository("work");
+    work.write("notes.txt", "notes\n");
+    work.commit_all("Base");
+    work.git(&["switch", "--quiet", "--create", "other"]);
+    for name in ["One", "Two"] {
+        work.write(
+            &format!("{}.txt", name.to_lowercase()),
+            &format!("{name}\n"),
+        );
+        work.commit_all(name);
+    }
+    work.git(&["switch", "--quiet", "main"]);
+    let root = opened(gikli, &work);
+    (work, root)
+}
+
+/// The kind of the operation half done in `repository` of the Project at `project`, if any.
+fn in_progress(gikli: &Gikli, project: &Path, repository: &Repository) -> Option<OperationKind> {
+    gikli
+        .operation_in_progress(project, repository)
+        .expect("read the operation in progress")
+        .map(|operation| operation.kind)
+}
+
+#[test]
+fn a_cherry_pick_the_openpgp_program_cannot_sign_shows_what_the_program_wrote_and_is_in_progress() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_two_on_other(&sandbox, &gikli);
+    sign_with_openpgp_program(&sandbox, NO_SECRET_KEY);
+
+    let result = gikli.cherry_pick(work.root(), &root, &[work.commit_of("other~1")]);
+
+    let output = explained_signing_output(result);
+    assert_shows_what_the_openpgp_program_wrote(
+        &output,
+        sandbox.git_shows_what_the_signing_program_wrote(),
+    );
+    assert_eq!(
+        in_progress(&gikli, work.root(), &root),
+        Some(OperationKind::CherryPick)
+    );
+    assert_eq!(work.subjects(), vec!["Base"]);
+}
+
+#[test]
+fn a_cherry_pick_whose_signing_fails_on_its_second_commit_keeps_the_first_and_is_in_progress() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_two_on_other(&sandbox, &gikli);
+    sign_with_openpgp_program(&sandbox, &signs_all_but("Two"));
+    let selected = [work.commit_of("other~1"), work.commit_of("other")];
+
+    let result = gikli.cherry_pick(work.root(), &root, &selected);
+
+    explained_signing_output(result);
+    assert_eq!(
+        in_progress(&gikli, work.root(), &root),
+        Some(OperationKind::CherryPick)
+    );
+    assert_eq!(work.subjects(), vec!["One", "Base"]);
+    let one = work.git(&["cat-file", "commit", "HEAD"]);
+    assert!(one.contains("BEGIN PGP SIGNATURE"), "{one}");
+}
+
+/// [`with_two_on_other`], where `main` went on with a commit that changes `notes.txt`, and so
+/// does One on `other`, so picking One and Two stops on a conflict at One.
+fn with_one_in_conflict(sandbox: &Sandbox, gikli: &Gikli) -> (TestRepository, Repository) {
+    let work = sandbox.repository("work");
+    work.write("notes.txt", "notes\n");
+    work.commit_all("Base");
+    work.git(&["switch", "--quiet", "--create", "other"]);
+    work.write("notes.txt", "theirs\n");
+    work.commit_all("One");
+    work.write("two.txt", "Two\n");
+    work.commit_all("Two");
+    work.git(&["switch", "--quiet", "main"]);
+    work.write("notes.txt", "ours\n");
+    work.commit_all("Ours");
+    let root = opened(gikli, &work);
+    (work, root)
+}
+
+#[test]
+fn continuing_a_cherry_pick_whose_signing_fails_on_a_later_commit_is_explained_and_in_progress() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_one_in_conflict(&sandbox, &gikli);
+    let selected = [work.commit_of("other~1"), work.commit_of("other")];
+    gikli
+        .cherry_pick(work.root(), &root, &selected)
+        .expect("the cherry-pick stops on a conflict at One");
+    work.write("notes.txt", "both\n");
+    gikli
+        .mark_resolved(work.root(), &root, &["notes.txt".to_owned()])
+        .expect("mark notes.txt resolved");
+    sign_with_openpgp_program(&sandbox, &signs_all_but("Two"));
+
+    let result = gikli.take_operation_action(work.root(), &root, OperationAction::Continue);
+
+    explained_signing_output(result);
+    assert_eq!(
+        in_progress(&gikli, work.root(), &root),
+        Some(OperationKind::CherryPick)
+    );
+    assert_eq!(work.subjects(), vec!["One", "Ours", "Base"]);
+}
+
+#[test]
+fn continuing_a_rebase_whose_signing_fails_on_a_later_commit_is_explained_and_in_progress() {
+    let sandbox = Sandbox::new();
+    let work = sandbox.repository("work");
+    work.write("file.txt", "base\n");
+    work.commit_all("Base");
+    work.git(&["switch", "--quiet", "--create", "other"]);
+    work.write("file.txt", "theirs\n");
+    work.commit_all("Theirs");
+    work.git(&["switch", "--quiet", "main"]);
+    work.write("file.txt", "ours\n");
+    work.commit_all("Ours");
+    work.write("more.txt", "more\n");
+    work.commit_all("More");
+    // git keeps whether a rebase signs from its start.
+    sign_with_openpgp_program(&sandbox, &signs_all_but("More"));
+    assert!(!work.git_succeeds(&["rebase", "other"]));
+    work.write("file.txt", "both\n");
+    work.git(&["add", "file.txt"]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+
+    let result = gikli.take_operation_action(work.root(), &root, OperationAction::Continue);
+
+    explained_signing_output(result);
+    assert_eq!(
+        in_progress(&gikli, work.root(), &root),
+        Some(OperationKind::Rebase)
+    );
+    assert_eq!(work.subjects(), vec!["Ours", "Theirs", "Base"]);
+}
+
+#[test]
+fn continuing_a_cherry_pick_once_signing_is_fixed_picks_it_and_the_commits_left_after_it() {
+    let sandbox = Sandbox::new();
+    // `main` of the remote is a protected branch, so Fix and More, which it holds, go in a run of
+    // their own, and Feature in the one after it.
+    let remote = sandbox.bare_remote("remote.git");
+    let work = sandbox.clone_of(&remote, "work");
+    work.git(&["switch", "--quiet", "--create", "main"]);
+    for name in ["Base", "Fix", "More"] {
+        work.write(&format!("{}.txt", name.to_lowercase()), "\n");
+        work.commit_all(name);
+    }
+    work.git(&["push", "--quiet", "origin", "main"]);
+    work.git(&["switch", "--quiet", "--create", "feature"]);
+    work.write("feature.txt", "feature\n");
+    work.commit_all("Feature");
+    work.git(&["switch", "--quiet", "--create", "release", "main~2"]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+    sign_with_openpgp_program(&sandbox, &signs_all_but("More"));
+    let selected = [
+        work.commit_of("main~1"),
+        work.commit_of("main"),
+        work.commit_of("feature"),
+    ];
+    explained_signing_output(gikli.cherry_pick(work.root(), &root, &selected));
+    sign_with_openpgp_program(&sandbox, SIGNS);
+
+    let operation = gikli
+        .take_operation_action(work.root(), &root, OperationAction::Continue)
+        .expect("continue the cherry-pick");
+
+    assert_eq!(operation, None, "the cherry-pick is over");
+    assert_eq!(work.subjects(), vec!["Feature", "More", "Fix", "Base"]);
 }

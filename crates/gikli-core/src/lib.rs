@@ -2976,11 +2976,13 @@ impl Gikli {
     ///
     /// A cherry-pick that stops on a conflict says so with [`Event::ConflictsLeft`], so the
     /// conflicts dialog opens, and is in progress, as is one that stops on a commit whose changes
-    /// the branch has already, for the user to skip. The commits picked with where they came from
-    /// and the others go in runs of their own, and those of the runs after the one git stopped
-    /// on are picked once the user continues it from gikli, and given up when they abort it. Each
-    /// run goes as a [`LongOperation`] that reports the hook it waits on and that the user can
-    /// cancel. A commit the current branch holds already
+    /// the branch has already, for the user to skip. One that git leaves half done because the
+    /// program that signs a commit or a hook of it failed returns that failure, explained, and is
+    /// in progress too, for the user to fix it and continue. The commits picked with where they
+    /// came from and the others go in runs of their own, and those of the runs after the one git
+    /// stopped on are picked once the user continues it from gikli, and given up when they abort
+    /// it. Each run goes as a [`LongOperation`] that reports the hook it waits on and that the
+    /// user can cancel. A commit the current branch holds already
     /// returns [`Failure::CommitOnCurrentBranch`], and an operation half done in the Repository
     /// [`Failure::OperationAlreadyInProgress`]: nothing is picked.
     pub fn cherry_pick(
@@ -3006,9 +3008,10 @@ impl Gikli {
 
     /// Cherry-picks `runs` onto the current branch of `repository` through `runner`, which takes
     /// the messages git prepared as they are, one after the other. When git stops half done, on a
-    /// conflict or on a commit left empty, the runs after it wait in the git directory, for
-    /// [`Self::take_operation_action`] to pick once the user continues. Any other failure of git's
-    /// is the one git's output explains, or [`Failure::CherryPickFailed`].
+    /// conflict, on a commit left empty, or because a commit's signing or hook failed, the runs
+    /// after it wait in the git directory, for [`Self::take_operation_action`] to pick once the
+    /// user continues. A failed signing or hook, and any other failure of git's, is the one
+    /// explained, or [`Failure::CherryPickFailed`].
     fn pick(
         &self,
         runner: &GitRunner,
@@ -3036,8 +3039,12 @@ impl Gikli {
                 left_waiting::keep(runner, repository, Left::ToPick(left))?;
             }
             // git stops on a conflict, or on a commit whose changes the branch has already, which
-            // is left empty, for the user to skip.
-            if stopped_on_conflict || (half_done && !invocation.cancelled) {
+            // is left empty, for the user to skip. A commit whose signing or hook failed is left
+            // half done in the same way, and its failure is explained, for the user to fix it and
+            // continue.
+            let stopped_empty =
+                half_done && !invocation.cancelled && !invocation.signing_or_hook_failed();
+            if stopped_on_conflict || stopped_empty {
                 return Ok(());
             }
             return Err(failure_of(
@@ -3927,9 +3934,11 @@ impl Gikli {
     /// Takes `action` on the operation half done in `repository`, a Repository of the Project at
     /// `project`, and returns the operation in progress after that. A rebase, revert or
     /// cherry-pick that goes on and stops at a later commit, on a conflict or on one the
-    /// resolution left empty, is still in progress. A cherry-pick from gikli that is over once the
-    /// user continued or skipped picks the commits left after it, as [`Self::cherry_pick`] tells,
-    /// and a revert from gikli reverts the next one, as [`Self::revert_commits`] tells.
+    /// resolution left empty, is still in progress. So is one that git leaves half done at a
+    /// commit whose signing or hook failed, and this returns that failure, explained. A
+    /// cherry-pick from gikli that is over once the user continued or skipped picks the commits
+    /// left after it, as [`Self::cherry_pick`] tells, and a revert from gikli reverts the next
+    /// one, as [`Self::revert_commits`] tells.
     /// git runs as a [`LongOperation`] that reports the hook it waits on and that the user can
     /// cancel, and takes the messages it prepared for the commits it makes as they are. With
     /// nothing half done this returns [`Failure::NoOperationInProgress`], with an action the
@@ -4004,7 +4013,8 @@ impl Gikli {
             return Ok(());
         }
         // git went on and stopped at a later commit, which the user resolves or skips next: on a
-        // conflict, or after committing what it could, on one the resolution left empty.
+        // conflict, or after committing what it could, on one the resolution left empty. One whose
+        // signing or hook failed is left half done in the same way, and its failure is explained.
         if action != OperationAction::Abort
             && !invocation.cancelled
             && in_progress::read(&runner, repository)?.is_some()
@@ -4015,7 +4025,9 @@ impl Gikli {
                 });
                 return Ok(());
             }
-            if in_progress::head(&runner, repository)? != head_before {
+            if !invocation.signing_or_hook_failed()
+                && in_progress::head(&runner, repository)? != head_before
+            {
                 return Ok(());
             }
         }

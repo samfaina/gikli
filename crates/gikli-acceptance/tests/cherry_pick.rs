@@ -2,7 +2,10 @@
 
 use gikli_acceptance::{Sandbox, TestRepository, conflicts_left, opened};
 
-use gikli_core::{Failure, Gikli, OperationAction, OperationInProgress, OperationKind, Repository};
+use gikli_core::{
+    ExplainedMessage, Explanation, Failure, Gikli, NextStep, OperationAction, OperationInProgress,
+    OperationKind, Repository,
+};
 
 /// A repository whose `main` holds `notes.txt`, and whose branch `other` went on with the commits
 /// One, Two and Three, which each add a file of their own, opened as a Project on `main`.
@@ -567,4 +570,64 @@ fn a_cherry_pick_started_outside_gikli_after_its_own_was_aborted_picks_none_of_t
         vec!["Fix", "Other", "Ours", "Base"],
         "Feature is not picked"
     );
+}
+
+#[test]
+fn a_cherry_pick_whose_prepare_commit_msg_hook_fails_is_explained_and_in_progress() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_three_on_other(&sandbox, &gikli);
+    sandbox.hook(
+        "prepare-commit-msg",
+        "echo 'No ticket in the message' >&2\nexit 1",
+    );
+
+    let result = gikli.cherry_pick(work.root(), &root, &[work.commit_of("other~2")]);
+
+    let Err(Failure::Explained {
+        explanation:
+            Explanation {
+                message: ExplainedMessage::HookFailed { hook, output },
+                next_step,
+                ..
+            },
+    }) = result
+    else {
+        panic!("the hook's failure is explained: {result:?}");
+    };
+    assert_eq!(hook, "prepare-commit-msg");
+    // git adds a line of its own after it, in the user's language.
+    assert!(output.starts_with("No ticket in the message\n"), "{output}");
+    assert_eq!(next_step, NextStep::FixHook);
+    assert_eq!(
+        gikli
+            .operation_in_progress(work.root(), &root)
+            .expect("read the operation in progress")
+            .map(|operation| operation.kind),
+        Some(OperationKind::CherryPick)
+    );
+}
+
+/// git ignores how the `post-commit` hook ends, so its failure says nothing about why git stopped.
+#[test]
+fn a_cherry_pick_that_stops_on_a_commit_left_empty_after_a_failed_post_commit_hook_is_in_progress()
+{
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_three_on_other(&sandbox, &gikli);
+    work.write("one.txt", "One\n");
+    work.commit_all("One on main");
+    sandbox.hook("post-commit", "exit 1");
+    // Two is committed, and its post-commit hook fails, before git stops on One.
+    let selected = [work.commit_of("other~1"), work.commit_of("other~2")];
+
+    let in_progress = gikli
+        .cherry_pick(work.root(), &root, &selected)
+        .expect("the cherry-pick stops on One");
+
+    assert_eq!(
+        in_progress.map(|operation| operation.kind),
+        Some(OperationKind::CherryPick)
+    );
+    assert_eq!(work.subjects(), vec!["Two", "One on main", "Base"]);
 }
