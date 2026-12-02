@@ -807,6 +807,13 @@ impl Invocation {
         String::from_utf8_lossy(&self.stdout).into_owned()
     }
 
+    /// Whether a commit of this run failed because the program that signs it or one of its hooks
+    /// did. git leaves a cherry-pick or a rebase that failed so half done as it leaves one it
+    /// stopped on a commit left empty, so only this tells the two apart.
+    pub fn commit_failed(&self) -> bool {
+        self.signing_failed || self.failed_hook.is_some()
+    }
+
     /// This run of `git clone`, with only what a hook wrote in its error output, as far as that
     /// can be told: without the line that names the folder, the first one, in the user's language,
     /// and without the progress of git and of the remote.
