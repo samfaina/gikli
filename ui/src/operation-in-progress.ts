@@ -55,6 +55,7 @@ export function operationInProgressView(
   const buttons = operation.actions.map((action) => {
     const button = document.createElement("button");
     button.type = "button";
+    button.className = "button-ghost";
     button.dataset.testid = "operation-action";
     button.dataset.action = action;
     button.textContent = describeOperationAction(action);

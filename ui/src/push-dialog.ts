@@ -21,6 +21,7 @@ import {
 } from "./core";
 import { createDiffPreview } from "./diff-view";
 import { folderName, type Elements } from "./dom";
+import { labelWithIcon } from "./icons";
 import { fillCommitRow } from "./listed-commit";
 import { note } from "./log-details";
 import { t } from "./strings";
@@ -88,7 +89,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   let latestFile = 0;
 
   title.textContent = t("pushTitle");
-  closeButton.textContent = t("pushClose");
+  labelWithIcon(closeButton, "x", t("pushClose"));
   cancelButton.textContent = t("pushCancel");
   pushButton.textContent = t("pushStart");
   newBadge.textContent = t("pushNewBranch");

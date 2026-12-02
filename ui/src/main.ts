@@ -48,6 +48,8 @@ import {
   type PromptKind,
 } from "./core";
 import { element, folderName, line } from "./dom";
+import { labelWithIcon } from "./icons";
+import { installTooltips } from "./tooltip";
 import { describeError, errorView } from "./failures";
 import { createOperationsView } from "./operations-view";
 import { createProjectTab, type ProjectTab } from "./project-tab";
@@ -90,12 +92,13 @@ const autoUpdateIfPushRejectedInput = element<HTMLInputElement>("auto-update-if-
 const addCherryPickedFromInput = element<HTMLInputElement>("add-cherry-picked-from-for-protected-branches");
 const stagingModeInput = element<HTMLInputElement>("staging-mode");
 
+installTooltips();
 document.title = t("appTitle");
-openButton.textContent = t("openFolder");
+labelWithIcon(openButton, "folder-open", t("openFolder"));
 openButton.disabled = true;
-newRepositoryButton.textContent = t("newRepository");
+labelWithIcon(newRepositoryButton, "folder-plus", t("newRepository"));
 newRepositoryButton.disabled = true;
-cloneButton.textContent = t("cloneRepository");
+labelWithIcon(cloneButton, "hard-drive-download", t("cloneRepository"));
 cloneButton.disabled = true;
 clonePanel.setAttribute("aria-label", t("cloneTitle"));
 element<HTMLElement>("clone-url-label").textContent = t("cloneUrlLabel");
@@ -108,13 +111,13 @@ browseCloneFolderButton.textContent = t("cloneFolderBrowse");
 startCloneButton.textContent = t("cloneStart");
 gitStatus.textContent = t("checkingGit");
 showMessage(t("noProject"));
-settingsButton.textContent = t("settings");
+labelWithIcon(settingsButton, "settings", t("settings"));
 element<HTMLElement>("git-path-label").textContent = t("gitPathLabel");
 element<HTMLElement>("git-path-hint").textContent = t("gitPathHint");
 gitPathInput.placeholder = t("gitPathPlaceholder");
 testGitButton.textContent = t("testGit");
 saveGitPathButton.textContent = t("saveGitPath");
-operationLogButton.textContent = t("operationLog");
+labelWithIcon(operationLogButton, "scroll-text", t("operationLog"));
 element<HTMLElement>("operation-log-title").textContent = t("operationLogTitle");
 element<HTMLElement>("operation-log-soft-wrap-label").textContent = t("softWrap");
 clearOperationLogButton.textContent = t("clearOperationLog");
@@ -743,8 +746,11 @@ function promptView(prompt: Prompt): HTMLElement {
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.dataset.testid = "prompt-submit";
+  submit.className = "button-primary";
   submit.textContent = t("promptAnswer");
-  actions.append(submit, button("prompt-cancel", "promptCancel", () => cancelPrompt(prompt.id)));
+  const cancel = button("prompt-cancel", "promptCancel", () => cancelPrompt(prompt.id));
+  cancel.className = "button-ghost";
+  actions.append(submit, cancel);
   const notKept = document.createElement("p");
   notKept.className = "hint";
   notKept.textContent = t("promptNotKept");

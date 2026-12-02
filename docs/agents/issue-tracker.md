@@ -44,7 +44,7 @@ A flaky smoke case is a case of the smoke test (`e2e/smoke.e2e.js`) that fails n
 
 ### Asking for a measuring run
 
-A run of the CI workflow by hand with more than one smoke run is a measuring run. Its chosen jobs build the app and run only the smoke test, the number of times asked for, in a row. They run no core tests, no typecheck and no helper tests, and macOS does not run. Each job's summary says how many runs failed.
+A run of the CI workflow by hand with more than one smoke run is a measuring run. Its chosen jobs build the app and run only the smoke test, the number of times asked for, in a row. They run no core tests, no typecheck, no design token check and no helper tests, and macOS does not run. Each job's summary says how many runs failed.
 
 ```sh
 gh workflow run ci.yml --ref <branch> -f smoke-runs=10 -f smoke-jobs="Windows" -f smoke-filter="<filter>"

@@ -22,6 +22,7 @@ import {
 } from "./core";
 import { createDiffPreview } from "./diff-view";
 import { type Elements } from "./dom";
+import { labelWithIcon } from "./icons";
 import { cell, fillCommitRow } from "./listed-commit";
 import { note, SHORT_HASH_LENGTH } from "./log-details";
 import { t } from "./strings";
@@ -71,8 +72,8 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
 
   element<HTMLElement>("file-history-branch-label").textContent = t("fileHistoryBranch");
   element<HTMLElement>("file-history-limit-label").textContent = t("fileHistoryRowLimit");
-  refreshButton.textContent = t("fileHistoryRefresh");
-  closeButton.textContent = t("fileHistoryClose");
+  labelWithIcon(refreshButton, "refresh-cw", t("fileHistoryRefresh"));
+  labelWithIcon(closeButton, "x", t("fileHistoryClose"));
   getButton.textContent = t("fileHistoryGet");
   getButton.title = t("fileHistoryGetHint");
   previewTitle.textContent = t("fileHistoryPreview");

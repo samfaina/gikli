@@ -34,6 +34,7 @@ import {
   type Settings,
 } from "./core";
 import { folderName, type Elements } from "./dom";
+import { labelWithIcon } from "./icons";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { operationInProgressView, type OperationsHost } from "./operation-in-progress";
 import { t } from "./strings";
@@ -108,7 +109,7 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
   element<HTMLElement>("branch-selector-show-tags-label").textContent = t("branchSelectorShowTags");
   element<HTMLElement>("branch-selector-group-by-directory-label").textContent = t("branchesGroupByDirectory");
   closeButton.textContent = t("branchSelectorClose");
-  newBranchButton.textContent = t("branchSelectorNewBranch");
+  labelWithIcon(newBranchButton, "plus", t("branchSelectorNewBranch"));
   newBranchButton.addEventListener("click", () => {
     const shown = repository;
     if (shown !== null) {

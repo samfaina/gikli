@@ -339,10 +339,12 @@ function moveForm(host: ChangeSelectionHost): { view: HTMLFormElement; open: (ch
   message.dataset.testid = "move-form-message";
   const submit = document.createElement("button");
   submit.type = "submit";
+  submit.className = "button-primary";
   submit.dataset.testid = "move-form-submit";
   submit.textContent = t("moveFormMove");
   const cancel = document.createElement("button");
   cancel.type = "button";
+  cancel.className = "button-ghost";
   cancel.dataset.testid = "move-form-cancel";
   cancel.textContent = t("changelistFormCancel");
   const buttons = document.createElement("div");

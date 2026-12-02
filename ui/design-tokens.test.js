@@ -1,0 +1,173 @@
+// Checks the design tokens of DESIGN.md as the UI ships them: ui/src/tokens.css defines each token once for
+// light and once for dark, ui/src/styles.css takes every color, radius, spacing and shadow from a token, and
+// text meets WCAG AA contrast in both themes.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const TOKENS = readFileSync(new URL("./src/tokens.css", import.meta.url), "utf8");
+const STYLES = readFileSync(new URL("./src/styles.css", import.meta.url), "utf8");
+
+/** The text of `css` without its comments. */
+function withoutComments(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
+/** The body of the block that starts at the `{` at `open` in `css`. */
+function blockAt(css, open) {
+  let depth = 0;
+  for (let at = open; at < css.length; at += 1) {
+    if (css[at] === "{") {
+      depth += 1;
+    } else if (css[at] === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return css.slice(open + 1, at);
+      }
+    }
+  }
+  throw new Error("a block of tokens.css is not closed");
+}
+
+/** The custom properties declared directly in `body`, by name. */
+function declarations(body) {
+  const found = new Map();
+  for (const match of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+    found.set(match[1], match[2].trim());
+  }
+  return found;
+}
+
+/** The tokens of each theme: light on `:root`, dark on `:root` under `prefers-color-scheme: dark`. */
+function themes() {
+  const css = withoutComments(TOKENS);
+  const dark = css.indexOf("@media (prefers-color-scheme: dark)");
+  assert.notEqual(dark, -1, "tokens.css has a dark theme");
+  const darkBody = blockAt(css, css.indexOf("{", dark));
+  const lightCss = css.slice(0, dark) + css.slice(dark).replace(/^@media[^{]*/, "").slice(darkBody.length + 2);
+  const lightRoot = lightCss.indexOf(":root");
+  assert.notEqual(lightRoot, -1, "tokens.css has a light theme on :root");
+  return {
+    light: declarations(blockAt(lightCss, lightCss.indexOf("{", lightRoot))),
+    dark: declarations(blockAt(darkBody, darkBody.indexOf("{", darkBody.indexOf(":root")))),
+  };
+}
+
+test("every color token is defined for light and for dark, and only the colors change in dark", () => {
+  const { light, dark } = themes();
+  for (const name of ["--ground", "--panel", "--ink", "--accent", "--lane-1", "--status-modified", "--warning-ink", "--shadow-card"]) {
+    assert.ok(light.has(name), `light defines ${name}`);
+  }
+  const colored = [...light].filter(([, value]) => /#[0-9a-f]{3,8}\b|%23[0-9a-f]{6}|rgba?\(/i.test(value)).map(([name]) => name);
+  assert.deepEqual(colored.filter((name) => !dark.has(name)), [], "color tokens dark does not define");
+  assert.deepEqual([...dark.keys()].filter((name) => !colored.includes(name)), [], "tokens dark defines that are not colors of light");
+});
+
+/** The relative luminance of the hex color `hex`, as WCAG 2 defines it. */
+function luminance(hex) {
+  const [red, green, blue] = [1, 3, 5].map((at) => {
+    const channel = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+/** The contrast ratio of two hex colors, as WCAG 2 defines it. */
+function contrast(first, second) {
+  const [lighter, darker] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/** Text tokens and the backgrounds each is drawn on. AA asks 4.5:1 of text. */
+const TEXT_ON = {
+  "--ink": ["--ground", "--panel", "--field", "--field-press", "--selection", "--row-current", "--accent-wash", "--warning-bg"],
+  "--ink-muted": ["--ground", "--panel", "--field", "--field-hover", "--selection", "--row-current"],
+  "--ink-faint": ["--ground", "--panel", "--field", "--selection", "--row-current"],
+  "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
+  "--on-accent": ["--accent", "--accent-hover", "--accent-press"],
+  "--on-danger": ["--danger", "--danger-hover"],
+  "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground"],
+  "--on-lane": ["--lane-1", "--lane-2", "--lane-3", "--lane-4", "--lane-5", "--lane-6", "--lane-7"],
+  "--info-ink": ["--info-bg"],
+  "--warning-ink": ["--warning-bg"],
+  "--error-ink": ["--error-bg"],
+  "--panel": ["--ink", "--ink-muted"],
+};
+for (const status of ["modified", "added", "deleted", "renamed", "copied", "untracked", "ignored", "conflicted"]) {
+  TEXT_ON[`--status-${status}`] = [...(TEXT_ON[`--status-${status}`] ?? []), "--panel", "--selection", "--row-current"];
+}
+for (const lane of [1, 2, 3, 4, 5, 6, 7]) {
+  // A remote-tracking ref is an outlined bullet with lane-colored text on the card.
+  TEXT_ON[`--lane-${lane}`] = ["--panel", "--row-current", "--selection"];
+}
+
+for (const theme of ["light", "dark"]) {
+  test(`text meets WCAG AA contrast in ${theme}`, () => {
+    const tokens = themes()[theme];
+    const hex = (name) => {
+      const value = tokens.get(name) ?? themes().light.get(name);
+      assert.match(value ?? "", /^#[0-9a-f]{6}$/i, `${name} is a hex color in ${theme}`);
+      return value;
+    };
+    const failing = [];
+    for (const [text, backgrounds] of Object.entries(TEXT_ON)) {
+      for (const background of backgrounds) {
+        const ratio = contrast(hex(text), hex(background));
+        if (ratio < 4.5) {
+          failing.push(`${text} on ${background}: ${ratio.toFixed(2)}`);
+        }
+      }
+    }
+    assert.deepEqual(failing, [], "pairs under 4.5:1");
+  });
+
+  test(`the focus ring and the checkbox border stand out from what they sit on in ${theme}`, () => {
+    const tokens = themes()[theme];
+    const failing = [];
+    for (const [mark, backgrounds] of Object.entries({ "--accent": ["--ground", "--panel", "--field"], "--ink-faint": ["--panel", "--field"] })) {
+      for (const background of backgrounds) {
+        const ratio = contrast(tokens.get(mark), tokens.get(background));
+        if (ratio < 3) {
+          failing.push(`${mark} on ${background}: ${ratio.toFixed(2)}`);
+        }
+      }
+    }
+    assert.deepEqual(failing, [], "pairs under 3:1");
+  });
+}
+
+/** Each declaration of `css` as [property, value], with the selector it belongs to. */
+function styleDeclarations(css) {
+  const found = [];
+  for (const rule of withoutComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const match of rule[2].matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) {
+      found.push({ selector: rule[1].trim(), property: match[1].toLowerCase(), value: match[2].trim() });
+    }
+  }
+  return found;
+}
+
+const NAMED_COLORS = /\b(white|black|red|green|blue|gray|grey|silver|yellow|orange|purple|pink)\b/i;
+const LENGTH = /(^|[\s(,-])\d*\.?\d+(px|em|rem|vh|vw|%)/;
+const SPACING = /^(padding|margin|gap|row-gap|column-gap)(-|$)/;
+
+test("styles.css takes every color, radius, spacing and shadow from a token", () => {
+  const literals = [];
+  for (const { selector, property, value } of styleDeclarations(STYLES)) {
+    if (property.startsWith("--")) {
+      literals.push(`${selector} defines ${property}: custom properties belong in tokens.css`);
+      continue;
+    }
+    const withoutTokens = value.replace(/var\(--[\w-]+\)/g, "var");
+    if (/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i.test(value) || NAMED_COLORS.test(withoutTokens)) {
+      literals.push(`${selector} { ${property}: ${value} } holds a color`);
+    }
+    if ((SPACING.test(property) || /radius/.test(property)) && LENGTH.test(withoutTokens)) {
+      literals.push(`${selector} { ${property}: ${value} } holds a length`);
+    }
+    if (property === "box-shadow" && withoutTokens !== "var" && withoutTokens !== "none") {
+      literals.push(`${selector} { ${property}: ${value} } is not a shadow token`);
+    }
+  }
+  assert.deepEqual(literals, []);
+});

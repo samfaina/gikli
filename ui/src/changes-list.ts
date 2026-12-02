@@ -86,6 +86,7 @@ export interface ChangelistActions {
 export function changelistButton(testId: string, text: string, act: () => void): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
+  button.className = "button-ghost";
   button.dataset.testid = testId;
   button.textContent = text;
   button.addEventListener("click", act);
@@ -114,7 +115,9 @@ function changelistView(list: Changelist, actions: ChangelistActions): HTMLEleme
   header.push(changelistButton("rename-changelist", t("renameChangelist"), () => actions.rename(list)));
   header.push(changelistButton("comment-changelist", t("commentChangelist"), () => actions.comment(list)));
   if (!list.active) {
-    header.push(changelistButton("delete-changelist", t("deleteChangelist"), () => actions.delete(list)));
+    const remove = changelistButton("delete-changelist", t("deleteChangelist"), () => actions.delete(list));
+    remove.classList.add("button-danger");
+    header.push(remove);
   }
   const view = changeGroupView(actions, "changelist", header, list.group.nodes);
   view.dataset.active = String(list.active);
@@ -170,9 +173,11 @@ export function changelistForm(saved: () => void): { view: HTMLFormElement; open
   message.dataset.testid = "changelist-form-message";
   const submit = document.createElement("button");
   submit.type = "submit";
+  submit.className = "button-primary";
   submit.dataset.testid = "changelist-form-submit";
   const cancel = document.createElement("button");
   cancel.type = "button";
+  cancel.className = "button-ghost";
   cancel.dataset.testid = "changelist-form-cancel";
   cancel.textContent = t("changelistFormCancel");
   const buttons = document.createElement("div");

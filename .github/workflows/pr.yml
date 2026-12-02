@@ -2,7 +2,8 @@
 # same two Windows jobs main runs on a push (ci.yml):
 #
 #   Windows                  with the runner's preinstalled git: the build, the core tests, the UI
-#                            typecheck, the smoke test's helper tests and the smoke test.
+#                            typecheck, the design token check, the smoke test's helper tests and
+#                            the smoke test.
 #   Windows (minimum git)    with git at MINIMUM_GIT_VERSION: the same steps without the smoke test,
 #                            as on a push to main (#249). The minimum git is where gikli-core
 #                            breaks between git versions (#235), and this job needs no CI image.
