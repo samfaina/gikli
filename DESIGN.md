@@ -511,6 +511,8 @@ A 20 px pill with Bullet type and a 2 px border, up to 160 px with an ellipsis. 
 ### Changelist line (signature, Direction)
 In the Changes view each Changelist header carries its name as a line bullet; a 3 px line in that colour runs from the first file's station to the last, and each file row has a station before its checkbox. The active Changelist takes `lane-1`; others take the next lanes. Unversioned Files is an outlined bullet in `status-untracked` with a dashed line (5 px dash, 4 px gap). The Conflicts group uses `status-conflicted`. Status is written at the right of each row in its status colour.
 
+The files a commit takes are ticked in these rows, as in JetBrains IDEs; the commit panel does not list them again and holds only amend, the message and the commit actions. Both the line and the ticked rows are built in #212.
+
 ### Navigation (Direction)
 - **Project tabs:** 30 px, 8 px radius, Inter 500. The active tab is a card (panel fill, card shadow); others are text on the ground. Each shows the folder name, a close button, and one marker by priority: a spinner while a long operation runs; a `warning-ink` dot for an Operation in progress or an unread notification; an accent dot for uncommitted changes. The tooltip says which.
 - **Navigation bar:** two capsules (40 px wide, pill, card fill and shadow) of 32 px circular items with 16 px Lucide icons. Active: `accent-wash` fill, accent icon. Hover: `field` fill, `ink` icon. Each item has a tooltip to its right.
