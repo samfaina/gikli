@@ -1,0 +1,137 @@
+/*
+ * The tooltip: what an element's title says, drawn in the UI's own style instead of the system's, after the
+ * pointer rests on the element or the keyboard focuses it.
+ *
+ * Elements keep saying their tooltip with the title attribute, so it stays their accessible description. While
+ * the pointer is on one, its title moves aside so the system's own tooltip does not show over this one, and it
+ * comes back when the pointer leaves.
+ */
+
+/** How long the pointer rests on an element before its tooltip shows. */
+const DELAY_MS = 500;
+
+let tooltip: HTMLDivElement | null = null;
+/** The element the tooltip is for, or will be once the delay ends. */
+let owner: HTMLElement | null = null;
+/** Whether the pointer, rather than the keyboard focus, brought the owner's tooltip. */
+let byPointer = false;
+/** The owner's title while it is moved aside. */
+let movedTitle: string | null = null;
+let timer: number | undefined;
+
+/** Shows the title of an element as a tooltip, on every element of the page, now and later. */
+export function installTooltips(): void {
+  document.addEventListener("pointerover", (event) => {
+    // Moving between the parts of the owner, such as its icon and its label, keeps its tooltip.
+    if (owner !== null && event.target instanceof Node && owner.contains(event.target)) {
+      return;
+    }
+    const target = titled(event.target);
+    release();
+    if (target !== null) {
+      schedule(target, true);
+    }
+  });
+  document.addEventListener("pointerout", (event) => {
+    if (owner !== null && !(event.relatedTarget instanceof Node && owner.contains(event.relatedTarget))) {
+      release();
+    }
+  });
+  document.addEventListener("focusin", (event) => {
+    const target = titled(event.target);
+    if (target !== null && target === event.target && target.matches(":focus-visible")) {
+      release();
+      schedule(target, false);
+    }
+  });
+  document.addEventListener("focusout", () => {
+    // The focus leaving an element does not take away the tooltip the pointer brought.
+    if (!byPointer) {
+      release();
+    }
+  });
+  // A click or a scroll takes the tooltip away; the title stays aside while the pointer is still on its element.
+  document.addEventListener("pointerdown", () => dismiss(), true);
+  document.addEventListener("scroll", () => dismiss(), true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      dismiss();
+    }
+  });
+}
+
+/** The element `target` is in that has a title, if any. */
+function titled(target: EventTarget | null): HTMLElement | null {
+  if (!(target instanceof Element)) {
+    return null;
+  }
+  const found = target.closest<HTMLElement>("[title]");
+  return found !== null && found.title !== "" ? found : null;
+}
+
+/** Shows the tooltip of `element` after the delay; `pointer` moves its title aside at once, before the system shows its own. */
+function schedule(element: HTMLElement, pointer: boolean): void {
+  owner = element;
+  byPointer = pointer;
+  if (pointer) {
+    movedTitle = element.title;
+    element.removeAttribute("title");
+  }
+  timer = window.setTimeout(() => show(element), DELAY_MS);
+}
+
+function show(element: HTMLElement): void {
+  if (!element.isConnected) {
+    return;
+  }
+  const text = movedTitle ?? element.title;
+  const shown = tooltip ?? made();
+  shown.textContent = text;
+  // Measured where it has the whole window's width, so its size does not depend on where the last one was.
+  shown.style.left = "0";
+  shown.style.top = "0";
+  shown.hidden = false;
+  if (!element.hasAttribute("aria-describedby")) {
+    element.setAttribute("aria-describedby", shown.id);
+  }
+  const gap = parseFloat(getComputedStyle(shown).getPropertyValue("--space-3"));
+  const anchor = element.getBoundingClientRect();
+  const size = shown.getBoundingClientRect();
+  const below = anchor.bottom + gap + size.height <= window.innerHeight;
+  const top = below ? anchor.bottom + gap : Math.max(gap, anchor.top - gap - size.height);
+  const left = Math.min(Math.max(gap, anchor.left + anchor.width / 2 - size.width / 2), window.innerWidth - size.width - gap);
+  shown.style.top = `${top}px`;
+  shown.style.left = `${left}px`;
+}
+
+/** Takes the tooltip away and stops it from coming, but leaves the owner as it is. */
+function dismiss(): void {
+  window.clearTimeout(timer);
+  if (tooltip !== null) {
+    tooltip.hidden = true;
+    if (owner !== null && owner.getAttribute("aria-describedby") === tooltip.id) {
+      owner.removeAttribute("aria-describedby");
+    }
+  }
+}
+
+/** Takes the tooltip away, and gives its owner its title back unless something gave it another meanwhile. */
+function release(): void {
+  dismiss();
+  if (owner !== null && movedTitle !== null && !owner.hasAttribute("title")) {
+    owner.title = movedTitle;
+  }
+  owner = null;
+  byPointer = false;
+  movedTitle = null;
+}
+
+function made(): HTMLDivElement {
+  tooltip = document.createElement("div");
+  tooltip.id = "tooltip";
+  tooltip.className = "tooltip";
+  tooltip.setAttribute("role", "tooltip");
+  tooltip.hidden = true;
+  document.body.append(tooltip);
+  return tooltip;
+}

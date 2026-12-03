@@ -57,6 +57,7 @@ import { createConflictsDialog } from "./conflicts-dialog";
 import { createDeleteBranchesDialog } from "./delete-branches-dialog";
 import { createDiffView } from "./diff-view";
 import { copyTemplates, line } from "./dom";
+import { icon, iconButton, type IconName, labelWithIcon } from "./icons";
 import { describeError, errorView } from "./failures";
 import { createFileHistoryView } from "./file-history";
 import { createLocalCommitsDialog } from "./local-commits-dialog";
@@ -573,26 +574,31 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const refresh = document.createElement("button");
     refresh.type = "button";
     refresh.dataset.testid = "refresh-changes";
-    refresh.textContent = t("refreshChanges");
+    refresh.className = "button-ghost";
+    labelWithIcon(refresh, "refresh-cw", t("refreshChanges"));
     const openLog = document.createElement("button");
     openLog.type = "button";
     openLog.dataset.testid = "open-log";
-    openLog.textContent = t("logOpen");
+    openLog.className = "button-ghost";
+    labelWithIcon(openLog, "history", t("logOpen"));
     openLog.addEventListener("click", () => logView.open(repository));
     const stashButton = document.createElement("button");
     stashButton.type = "button";
     stashButton.dataset.testid = "open-stash";
-    stashButton.textContent = t("stashOpen");
+    stashButton.className = "button-ghost";
+    labelWithIcon(stashButton, "archive", t("stashOpen"));
     stashButton.addEventListener("click", () => openStashDialog(repository));
     const openStashes = document.createElement("button");
     openStashes.type = "button";
     openStashes.dataset.testid = "open-stashes";
-    openStashes.textContent = t("stashesOpen");
+    openStashes.className = "button-ghost";
+    labelWithIcon(openStashes, "layers", t("stashesOpen"));
     openStashes.addEventListener("click", () => stashesView.open(repository));
     const fetchButton = document.createElement("button");
     fetchButton.type = "button";
     fetchButton.dataset.testid = "fetch-all";
-    fetchButton.textContent = t("fetchAll");
+    fetchButton.className = "button-ghost";
+    labelWithIcon(fetchButton, "cloud-download", t("fetchAll"));
     fetchButton.addEventListener("click", async () => {
       fetchButton.disabled = true;
       try {
@@ -608,12 +614,14 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const pushButton = document.createElement("button");
     pushButton.type = "button";
     pushButton.dataset.testid = "open-push";
-    pushButton.textContent = t("pushOpen");
+    pushButton.className = "button-ghost";
+    labelWithIcon(pushButton, "arrow-up-from-line", t("pushOpen"));
     pushButton.addEventListener("click", () => pushDialog.open(repository));
     const pullButton = document.createElement("button");
     pullButton.type = "button";
     pullButton.dataset.testid = "open-pull";
-    pullButton.textContent = t("pullOpen");
+    pullButton.className = "button-ghost";
+    labelWithIcon(pullButton, "arrow-down-to-line", t("pullOpen"));
     pullButton.addEventListener("click", () => pullDialog.open(repository));
     // Outside the rows, which are drawn again on every read: what the user is typing stays.
     const form = changelistForm(() => void refreshChanges());
@@ -661,6 +669,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         save: ({ name, description }) => createChangelist(repository, name, description),
       }),
     );
+    newChangelist.replaceChildren(icon("plus"), t("newChangelist"));
     header.append(title, refresh, fetchButton, pullButton, pushButton, openLog, stashButton, openStashes, newChangelist);
     const watching = document.createElement("div");
     const features = document.createElement("div");
@@ -762,11 +771,14 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     view.className = "notification";
     view.dataset.testid = "notification";
     view.dataset.kind = notification.kind.kind;
+    const tone = NOTIFICATION_TONES[notification.kind.kind];
+    view.dataset.tone = tone;
     const message = document.createElement("p");
     message.textContent = describeNotification(notification);
     const buttons = notification.actions.map((action) => {
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "button-ghost";
       button.dataset.testid = "notification-action";
       button.dataset.action = action.action;
       button.textContent = describeAction(action);
@@ -809,15 +821,31 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const dismiss = document.createElement("button");
     dismiss.type = "button";
     dismiss.dataset.testid = "dismiss-notification";
-    dismiss.textContent = t("dismissNotification");
+    iconButton(dismiss, "x", t("dismissNotification"));
     dismiss.addEventListener("click", () => void dismissNotification(notification.id));
     const actions = document.createElement("div");
     actions.className = "notification-actions";
     actions.append(...buttons, dismiss);
-    view.append(message, actions);
+    view.append(icon(TONE_ICONS[tone]), message, actions);
     return view;
   }
 }
+
+/** How much a notification asks of the user: news, or something left to do before work goes on as usual. */
+type NotificationTone = "info" | "warning";
+
+const NOTIFICATION_TONES: Record<Notification["kind"]["kind"], NotificationTone> = {
+  unregisteredRepository: "info",
+  invalidRepository: "warning",
+  hookNotFinished: "warning",
+  branchesDeleted: "info",
+  rebaseStopped: "warning",
+  conflictsUnresolved: "warning",
+  historyRewritten: "info",
+  stashKept: "warning",
+};
+
+const TONE_ICONS: Record<NotificationTone, IconName> = { info: "info", warning: "triangle-alert" };
 
 /** A button that changes which Repositories the Project holds, and returns the Project after the change. */
 interface RepositoryChoice {

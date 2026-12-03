@@ -59,6 +59,7 @@ export function createOperationsView(view: HTMLElement, report: (error: unknown)
     if (cancellable) {
       const cancel = document.createElement("button");
       cancel.type = "button";
+      cancel.className = "button-ghost";
       cancel.dataset.testid = "cancel-operation";
       cancel.textContent = t("operationCancel");
       cancel.disabled = cancelling.has(id);

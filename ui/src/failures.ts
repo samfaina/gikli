@@ -24,6 +24,12 @@ import { t, type StringKey } from "./strings";
  * `retry`, if given, runs once it is done.
  */
 export function errorView(error: unknown, retry?: () => void): HTMLElement {
+  const view = errorContent(error, retry);
+  view.classList.add("message-error");
+  return view;
+}
+
+function errorContent(error: unknown, retry?: () => void): HTMLElement {
   if (isFailure(error) && error.kind === "explained") {
     return explanationView(error.explanation, retry);
   }
@@ -69,7 +75,9 @@ function explanationView(explanation: Explanation, retry?: () => void): HTMLElem
         view.replaceWith(line("message", t("failureActionDone")));
         retry?.();
       } catch (error) {
-        view.replaceWith(errorView(error, retry));
+        // Inside a failure that already shows as one, the new failure does not show as another.
+        const nested = view.parentElement?.closest(".message-error") != null;
+        view.replaceWith(nested ? errorContent(error, retry) : errorView(error, retry));
       }
     });
     return button;

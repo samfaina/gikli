@@ -21,6 +21,7 @@ import {
   type TextDiff,
 } from "./core";
 import { hasShortcutKey, isMac, type Elements } from "./dom";
+import { type IconName, labelWithIcon } from "./icons";
 import { t, type StringKey } from "./strings";
 
 /** What the diff view needs from the window around it. */
@@ -195,19 +196,19 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
   const nextFileButton = element<HTMLButtonElement>("diff-next-file");
 
   const key = t(isMac() ? "shortcutKeyMac" : "shortcutKey");
-  const setUpButton = (id: string, label: StringKey, shortcut: StringKey, act: () => void): void => {
+  const setUpButton = (id: string, label: StringKey, shortcut: StringKey, act: () => void, symbol: IconName): void => {
     const made = element<HTMLButtonElement>(id);
-    made.textContent = t(label);
+    labelWithIcon(made, symbol, t(label));
     made.title = t("diffWithShortcut", { action: t(label), shortcut: t(shortcut, { key }) });
     made.addEventListener("click", act);
   };
 
-  setUpButton("diff-previous-difference", "diffPreviousDifference", "shortcutPreviousDifference", () => void moveToDifference(-1));
-  setUpButton("diff-next-difference", "diffNextDifference", "shortcutNextDifference", () => void moveToDifference(1));
-  setUpButton("diff-previous-file", "diffPreviousFile", "shortcutPreviousFile", () => void moveToFile("previous"));
-  setUpButton("diff-next-file", "diffNextFile", "shortcutNextFile", () => void moveToFile("next"));
-  setUpButton("diff-save", "diffSave", "shortcutSave", () => void saveEdits());
-  setUpButton("diff-close", "diffClose", "shortcutClose", () => void close());
+  setUpButton("diff-previous-difference", "diffPreviousDifference", "shortcutPreviousDifference", () => void moveToDifference(-1), "chevron-up");
+  setUpButton("diff-next-difference", "diffNextDifference", "shortcutNextDifference", () => void moveToDifference(1), "chevron-down");
+  setUpButton("diff-previous-file", "diffPreviousFile", "shortcutPreviousFile", () => void moveToFile("previous"), "chevron-left");
+  setUpButton("diff-next-file", "diffNextFile", "shortcutNextFile", () => void moveToFile("next"), "chevron-right");
+  setUpButton("diff-save", "diffSave", "shortcutSave", () => void saveEdits(), "save");
+  setUpButton("diff-close", "diffClose", "shortcutClose", () => void close(), "x");
 
   section.addEventListener("keydown", (event) => {
     const withModifier = hasShortcutKey(event);
@@ -504,6 +505,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
     const reload = document.createElement("button");
     reload.type = "button";
     reload.dataset.testid = "diff-discard-edits";
+    reload.className = "button-danger";
     reload.textContent = t("diffDiscardEdits");
     reload.addEventListener("click", async () => {
       if (!(await confirm(t("confirmDiffDiscardEdits", { path: file.diff.path }), { kind: "warning" }))) {

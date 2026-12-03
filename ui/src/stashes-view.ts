@@ -23,6 +23,7 @@ import {
 } from "./core";
 import { createDiffPreview } from "./diff-view";
 import { folderName, type Elements } from "./dom";
+import { labelWithIcon } from "./icons";
 import { cell } from "./listed-commit";
 import { note } from "./log-details";
 import { STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
@@ -86,12 +87,12 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
 
   element<HTMLElement>("stashes-against-label").textContent = t("stashesAgainst");
   againstSelect.replaceChildren(new Option(t("stashesAgainstLocal"), "local"), new Option(t("stashesAgainstParent"), "parent"));
-  newButton.textContent = t("stashOpen");
+  labelWithIcon(newButton, "archive", t("stashOpen"));
   unstashButton.textContent = t("stashesUnstash");
   dropButton.textContent = t("stashesDrop");
   clearButton.textContent = t("stashesClear");
-  refreshButton.textContent = t("stashesRefresh");
-  closeButton.textContent = t("stashesClose");
+  labelWithIcon(refreshButton, "refresh-cw", t("stashesRefresh"));
+  labelWithIcon(closeButton, "x", t("stashesClose"));
   element<HTMLElement>("stashes-files-title").textContent = t("stashesFiles");
   previewTitle.textContent = t("stashesPreview");
   newButton.addEventListener("click", () => {

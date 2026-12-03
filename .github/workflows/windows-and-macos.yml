@@ -22,7 +22,7 @@ on:
         description: >-
           How many times in a row each Windows job runs the smoke test. More than one is a
           measuring run, asked for by a run of ci.yml by hand: the jobs build the app and run only
-          the smoke test, with no core tests, typecheck or helper tests.
+          the smoke test, with no core tests, typecheck, design token check or helper tests.
         type: number
         default: 1
       smoke-filter:
@@ -142,8 +142,8 @@ jobs:
 
       # With cargo-nextest (.config/nextest.toml): tests from every test binary share one pool,
       # each in a process of its own. --no-fail-fast: a test that fails would otherwise stop the
-      # run, and hide what else fails. A measuring run skips the core tests, the typecheck and the
-      # helper tests, and the steps that prepare for them: it runs only the smoke test.
+      # run, and hide what else fails. A measuring run skips the core tests, the typecheck, the
+      # design token check and the helper tests, and the steps that prepare for them: it runs only the smoke test.
       - name: Core tests
         if: inputs.smoke-runs == 1
         run: cargo nextest run --workspace --no-fail-fast
@@ -161,6 +161,10 @@ jobs:
       - name: Typecheck the UI
         if: inputs.smoke-runs == 1
         run: npm run typecheck
+
+      - name: Check the design tokens
+        if: inputs.smoke-runs == 1
+        run: npm run test:design
 
       - name: Test the smoke test's helpers
         if: inputs.smoke-runs == 1

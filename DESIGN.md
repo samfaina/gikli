@@ -4,31 +4,40 @@ description: A desktop Git client that draws git as a transit network, on rounde
 colors:
   ground: "#e9ebee"
   panel: "#ffffff"
+  panel-hover: "#f4f5f7"
   field: "#eef0f2"
+  field-hover: "#e4e7ea"
+  field-press: "#d9dde1"
   rule: "#e3e6e9"
   row-rule: "#f2f3f5"
   ink: "#1d2328"
   ink-muted: "#58616a"
   ink-faint: "#5f6770"
   accent: "#2f6f5e"
+  accent-hover: "#285f51"
+  accent-press: "#214f43"
   on-accent: "#ffffff"
   accent-wash: "#e6f0ec"
   selection: "#e3efea"
+  row-current: "#f3f6f5"
+  danger: "#c4262e"
+  danger-hover: "#ad1f27"
+  on-danger: "#ffffff"
   lane-1: "#2f6f5e"
-  lane-2: "#b5541c"
-  lane-3: "#3767d0"
-  lane-4: "#c43a4c"
-  lane-5: "#8656bd"
-  lane-6: "#1d7686"
-  lane-7: "#86680a"
+  lane-2: "#a84d18"
+  lane-3: "#3262c8"
+  lane-4: "#bb3547"
+  lane-5: "#7f51b5"
+  lane-6: "#1b6f7e"
+  lane-7: "#7d6109"
   on-lane: "#ffffff"
   status-modified: "#1f5fbf"
   status-added: "#2a7a2a"
   status-deleted: "#9b3d6b"
-  status-renamed: "#00788a"
+  status-renamed: "#00717f"
   status-copied: "#7a4fb5"
-  status-untracked: "#b35c00"
-  status-ignored: "#6f7a2a"
+  status-untracked: "#a65400"
+  status-ignored: "#667021"
   status-conflicted: "#c4262e"
   info-bg: "#e6f0ec"
   info-ink: "#1f4d41"
@@ -36,22 +45,35 @@ colors:
   warning-ink: "#7d4e00"
   error-bg: "#fde8ea"
   error-ink: "#a1202d"
+  diff-removed: "#fbe9f1"
+  diff-removed-word: "#f1c4d9"
+  diff-added: "#e7f4e7"
+  diff-added-word: "#bfe3bf"
   ground-dark: "#141618"
   panel-dark: "#1d2023"
+  panel-hover-dark: "#24282c"
   field-dark: "#24282c"
+  field-hover-dark: "#2c3135"
+  field-press-dark: "#343a3f"
   rule-dark: "#2c3135"
   row-rule-dark: "#23272a"
   ink-dark: "#e2e6e9"
   ink-muted-dark: "#a3abb2"
-  ink-faint-dark: "#868f97"
+  ink-faint-dark: "#929ba3"
   accent-dark: "#5fb89f"
+  accent-hover-dark: "#72c4ad"
+  accent-press-dark: "#86cfba"
   on-accent-dark: "#0e1f1a"
   accent-wash-dark: "#1f3530"
   selection-dark: "#22332f"
+  row-current-dark: "#202528"
+  danger-dark: "#ff7b72"
+  danger-hover-dark: "#ff958e"
+  on-danger-dark: "#2a0d0b"
   lane-1-dark: "#5fb89f"
   lane-2-dark: "#f08f52"
   lane-3-dark: "#6f9bf0"
-  lane-4-dark: "#ef6b7b"
+  lane-4-dark: "#f27a89"
   lane-5-dark: "#b28ae6"
   lane-6-dark: "#4cc3d4"
   lane-7-dark: "#e0bd4a"
@@ -70,6 +92,10 @@ colors:
   warning-ink-dark: "#f2cc60"
   error-bg-dark: "#3a1c20"
   error-ink-dark: "#ff9aa2"
+  diff-removed-dark: "#3a2330"
+  diff-removed-word-dark: "#5e3049"
+  diff-added-dark: "#1f3320"
+  diff-added-word-dark: "#2e5430"
 typography:
   view-title:
     fontFamily: "Inter, system-ui, sans-serif"
@@ -132,31 +158,60 @@ spacing:
   "7": "20px"
   "8": "24px"
   "9": "32px"
+  indent: "16px"
 components:
+  button-default:
+    backgroundColor: "{colors.field}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.pill}"
+    padding: "0 12px"
+    height: "28px"
+  button-default-hover:
+    backgroundColor: "{colors.field-hover}"
+  button-default-active:
+    backgroundColor: "{colors.field-press}"
   button-primary:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.on-accent}"
     typography: "{typography.body-strong}"
     rounded: "{rounded.pill}"
-    padding: "0 14px"
+    padding: "0 12px"
     height: "28px"
-  button-default:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.ink}"
+  button-primary-hover:
+    backgroundColor: "{colors.accent-hover}"
+  button-primary-active:
+    backgroundColor: "{colors.accent-press}"
+  button-primary-large:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
+    rounded: "{rounded.pill}"
+    height: "34px"
+  button-danger:
+    backgroundColor: "{colors.field}"
+    textColor: "{colors.status-conflicted}"
     rounded: "{rounded.pill}"
     padding: "0 12px"
     height: "28px"
+  button-danger-confirm:
+    backgroundColor: "{colors.danger}"
+    textColor: "{colors.on-danger}"
+    rounded: "{rounded.pill}"
+    padding: "0 12px"
+    height: "28px"
+  button-danger-confirm-hover:
+    backgroundColor: "{colors.danger-hover}"
   button-ghost:
     textColor: "{colors.ink-muted}"
     rounded: "{rounded.pill}"
     padding: "0 8px"
     height: "28px"
-  button-danger:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.status-conflicted}"
-    rounded: "{rounded.pill}"
-    padding: "0 12px"
-    height: "28px"
+  button-ghost-hover:
+    backgroundColor: "{colors.field}"
+    textColor: "{colors.ink}"
+  button-ghost-active:
+    backgroundColor: "{colors.field-hover}"
+    textColor: "{colors.ink}"
   button-icon:
     textColor: "{colors.ink-muted}"
     rounded: "{rounded.pill}"
@@ -164,68 +219,116 @@ components:
   text-field:
     backgroundColor: "{colors.field}"
     textColor: "{colors.ink}"
+    typography: "{typography.body}"
     rounded: "{rounded.pill}"
     padding: "0 12px"
     height: "28px"
   text-area:
     backgroundColor: "{colors.field}"
     textColor: "{colors.ink}"
+    typography: "{typography.body}"
     rounded: "{rounded.lg}"
-    padding: "10px 12px"
-  panel:
-    backgroundColor: "{colors.panel}"
-    rounded: "{rounded.xl}"
-  project-tab-active:
-    backgroundColor: "{colors.panel}"
+    padding: "8px 12px"
+  select:
+    backgroundColor: "{colors.field}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.md}"
-    padding: "0 10px 0 12px"
-    height: "30px"
-  project-tab:
-    textColor: "{colors.ink-muted}"
-    rounded: "{rounded.md}"
-    padding: "0 10px 0 12px"
-    height: "30px"
-  nav-capsule:
-    backgroundColor: "{colors.panel}"
     rounded: "{rounded.pill}"
-    padding: "4px"
-    width: "40px"
-  nav-item-active:
+    padding: "0 32px 0 12px"
+    height: "28px"
+  checkbox:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.xs}"
+    size: "15px"
+  checkbox-checked:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
+    rounded: "{rounded.xs}"
+    size: "15px"
+  segmented:
+    backgroundColor: "{colors.field}"
+    rounded: "{rounded.pill}"
+    padding: "2px"
+  segmented-option:
+    textColor: "{colors.ink-muted}"
+    rounded: "{rounded.pill}"
+    padding: "0 12px"
+    height: "24px"
+  segmented-option-selected:
     backgroundColor: "{colors.accent-wash}"
     textColor: "{colors.accent}"
     rounded: "{rounded.pill}"
-    size: "32px"
-  line-bullet:
-    backgroundColor: "{colors.lane-1}"
-    textColor: "{colors.on-lane}"
-    typography: "{typography.bullet}"
-    rounded: "{rounded.pill}"
-    padding: "0 9px"
-    height: "20px"
+    height: "24px"
+  card:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.xl}"
+  form-section:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.xl}"
+    padding: "12px 16px"
   list-row:
     textColor: "{colors.ink}"
     typography: "{typography.body}"
-    padding: "0 14px"
     height: "28px"
+  list-row-hover:
+    backgroundColor: "{colors.panel-hover}"
   list-row-selected:
     backgroundColor: "{colors.selection}"
     textColor: "{colors.ink}"
-    height: "28px"
-  banner-warning:
-    backgroundColor: "{colors.warning-bg}"
-    textColor: "{colors.warning-ink}"
+  list-row-current:
+    backgroundColor: "{colors.row-current}"
+  group-header:
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.label}"
+  context-menu:
+    backgroundColor: "{colors.panel}"
     rounded: "{rounded.lg}"
-    padding: "8px 12px"
+    padding: "4px"
+  context-menu-item:
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    padding: "0 8px"
+    height: "28px"
+  context-menu-item-hover:
+    backgroundColor: "{colors.field}"
   tooltip:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.panel}"
     typography: "{typography.small}"
     rounded: "{rounded.sm}"
     padding: "4px 8px"
+  banner-info:
+    backgroundColor: "{colors.info-bg}"
+    textColor: "{colors.info-ink}"
+    rounded: "{rounded.lg}"
+    padding: "4px 4px 4px 12px"
+  banner-warning:
+    backgroundColor: "{colors.warning-bg}"
+    textColor: "{colors.warning-ink}"
+    rounded: "{rounded.lg}"
+    padding: "4px 4px 4px 12px"
+  banner-error:
+    backgroundColor: "{colors.error-bg}"
+    textColor: "{colors.error-ink}"
+    rounded: "{rounded.lg}"
+  progress:
+    backgroundColor: "{colors.field}"
+    textColor: "{colors.accent}"
+    rounded: "{rounded.pill}"
+    height: "4px"
+  line-bullet:
+    backgroundColor: "{colors.lane-1}"
+    textColor: "{colors.on-lane}"
+    typography: "{typography.bullet}"
+    rounded: "{rounded.pill}"
+    padding: "0 6px"
+    height: "20px"
+  line-bullet-neutral:
+    backgroundColor: "{colors.ink-muted}"
+    textColor: "{colors.panel}"
+    typography: "{typography.bullet}"
+    rounded: "{rounded.pill}"
+    height: "20px"
 ---
-
-<!-- DIRECTION: set with the maintainer in #199, before implementation. The tokens below are the starting values that #202 writes into `ui/src/tokens.css`; #202 measures their contrast, completes the inventory of tokens and components, and updates this file with what ships. -->
 
 # Design System: gikli
 
@@ -235,44 +338,47 @@ components:
 
 gikli draws git the way a transit diagram draws a city. Branches are coloured lines, commits are stations along them, and every ref is a line bullet in its line's colour, so a glance at the Log tells which work runs where and where lines meet. The same language carries the rest of the app: the current branch sits in the Status area as a bullet, and each Changelist in the Changes view is a short line whose files are its stations, with Unversioned Files drawn as a planned, dashed line.
 
-Around that one move the shell stays calm and familiar. A quiet grey ground (light) or near-black (dark) holds rounded cards separated by 8 px gaps; the Navigation bar is two capsules of icons; controls are pills; text is Inter at a compact desktop size. Colour does real jobs and nothing else: lanes, file status, selection, the accent on the one primary action. The look is gikli's own on every OS; only the title bar is native.
+Around that one move the shell stays calm and familiar. A quiet grey ground (light) or near-black (dark) holds rounded cards separated by 8 px gaps; controls are pills; text is Inter at a compact desktop size. Colour does real jobs and nothing else: lanes, file status, selection, the accent on the one primary action. The look is gikli's own on every OS; only the title bar is native.
 
-This direction replaces the current UI, which is unstyled browser controls stacked in one column (`docs/design/current/`). Nothing of its look carries over except the accent and the file status colours.
+**What is built and what is direction.** The tokens (`ui/src/tokens.css`), the base components (`ui/src/styles.css`), the Lucide icon set, the styled tooltip and the bundled Inter are built and are normative. The views still sit in today's one-column layout, now on cards. The window shell (Project tabs, Navigation bar, Status area, view header), modal dialogs, the Changelist line, the Status-area bullet and folding HEAD into its branch's bullet are the direction for later tickets; sections below mark them **Direction**.
 
 **Key Characteristics:**
-- Transit-diagram log graph: 3 px lines, ringed stations, merge commits as interchanges, refs as line bullets.
-- Rounded cards on a ground, 8 px apart; nothing floats without a card.
-- Pill controls, capsule navigation, centred main navigation group.
+- Transit-diagram log graph: lane-coloured lines, ringed stations, refs as line bullets.
+- Rounded cards on a ground, 8 px apart; a card never sits inside a card.
+- Pill controls on sunken `field` fills, no outlines at rest.
 - Light and dark carry the same weight and follow the system, with no setting.
-- Dense where people work (28 px rows), calm everywhere else.
+- Dense where people work (28 px rows and controls), calm everywhere else.
 
 ## Colors
 
 A restrained shell with a full palette of line colours: the ground and cards stay neutral so the lanes, status colours and the accent can carry meaning.
 
-Every token exists once for light and once for dark (the `-dark` keys in the frontmatter). The theme follows the operating system through `prefers-color-scheme`; there is no setting to choose it.
+Every colour exists once for light and once for dark (the `-dark` keys in the frontmatter): `ui/src/tokens.css` sets light on `:root` and dark under `@media (prefers-color-scheme: dark)`. Only colours and shadows change in dark. There is no setting to choose the theme. Every text pair the UI draws meets WCAG AA (4.5:1), measured by `npm run test:design`; several lane and status values were darkened (light) or lightened (dark) from the first draft to pass.
 
 ### Primary
-- **Junction Green** (accent, `#2f6f5e` light / `#5fb89f` dark): the primary action of each place (Commit, Push, Pull, the confirming button of a dialog), the active Navigation bar item, focus rings, the first lane of the graph and the active Changelist's line. Fixed by the brief; it does not change.
-- **Junction Wash** (accent-wash): the ground of the active Navigation bar item and of informational banners.
+- **Junction Green** (`accent`): the primary action of each place, the selected option of a segmented choice, focus rings, the selected-commit hairline, the progress bar, checked checkboxes, the first lane of the graph. Fixed by the brief; it does not change. `accent-hover` and `accent-press` are its two darker steps (lighter in dark); `on-accent` is the text on it.
+- **Junction Wash** (`accent-wash`): the ground of the selected segmented option and of info banners (as `info-bg`).
 
 ### Secondary: the lanes
-Seven line colours, used in order by the log graph, the Branches pane dots, ref bullets and the Changelist lines. Lane 1 is the accent. Light lanes are dark enough to carry white bullet text; dark lanes are bright enough to carry near-black bullet text (`on-lane`).
-- **Lane 2, Signal Orange**; **Lane 3, Line Blue**; **Lane 4, Route Red**; **Lane 5, Violet Line**; **Lane 6, Harbour Teal**; **Lane 7, Ochre Line**. Values in the frontmatter (`lane-2` to `lane-7`, and their `-dark` pairs).
+Seven line colours (`lane-1` to `lane-7`), used in order by the log graph and its ref bullets; lane 1 is the accent. Light lanes carry white bullet text and dark lanes near-black (`on-lane`), and every lane also passes AA as text on `panel`, `row-current` and `selection`, because a remote-tracking bullet writes its name in the lane colour.
+- **Lane 2, Signal Orange**; **Lane 3, Line Blue**; **Lane 4, Route Red**; **Lane 5, Violet Line**; **Lane 6, Harbour Teal**; **Lane 7, Ochre Line**.
 
-### Tertiary: file status and notifications
-- **File status** (`status-*`): modified, added, deleted, renamed, copied, untracked, ignored, conflicted. These keep today's values, which follow the JetBrains convention; status is always also written as a word or letter, never colour alone.
-- **Banners** (`info-*`, `warning-*`, `error-*`): background and text pairs for notification banners and inline messages.
+### Tertiary: status, danger, notifications, diff
+- **File status** (`status-*`): modified, added, deleted, renamed, copied, untracked, ignored, conflicted, following the JetBrains convention; always written beside a word or letter. Each passes AA on `panel`, `selection` and `row-current`.
+- **Danger** (`danger`, `danger-hover`, `on-danger`): only the filled confirming button of a destructive action. Danger text elsewhere is `status-conflicted`.
+- **Banners** (`info-*`, `warning-*`, `error-*`): background and ink pairs for notifications and inline messages.
+- **Diff** (`diff-removed`, `diff-removed-word`, `diff-added`, `diff-added-word`): tints of the deleted and added hues for changed lines and, stronger, changed words in CodeMirror.
 
 ### Neutral
-- **Ground** (`ground`): the window behind the cards: tab strip, Navigation bar, view header and Status area sit on it.
-- **Card** (`panel`): every working area.
-- **Field** (`field`): text fields, text areas, the search box, selects: a sunken fill instead of an outline.
-- **Rule** (`rule`, `row-rule`): hairlines inside cards and between rows.
-- **Ink** (`ink`, `ink-muted`, `ink-faint`): primary text; secondary text (authors, paths, ghost buttons); metadata (dates, hashes, counts). `ink-faint` is the lightest colour text may take.
+- **Ground** (`ground`): the window behind the cards.
+- **Card** (`panel`, with `panel-hover` for row hover): every working area.
+- **Field** (`field`, `field-hover`, `field-press`): text fields, text areas, selects, default buttons, segmented tracks, progress tracks; a sunken fill instead of an outline. `field-press` is also the scrollbar thumb.
+- **Rule** (`rule`, `row-rule`): hairlines inside cards, around form sections and between rows.
+- **Ink** (`ink`, `ink-muted`, `ink-faint`): primary text; secondary text (authors, group headers, ghost buttons); metadata, placeholders and disabled text (hashes, counts). `ink-faint` is the lightest colour text may take and the checkbox border.
+- **Selection and current** (`selection`, `row-current`): the selected row and text selection; the rows of the commits HEAD reaches in the Log.
 
 ### Named Rules
-**The Lane Rule.** A lane colour means a line: a branch, a ref or a Changelist. It never decorates a button, a heading or an empty state.
+**The Lane Rule.** A lane colour means a line: a branch, a ref or a Changelist. It never decorates a button, a heading or an empty state. A bullet outside the graph, where it has no lane, is neutral (`ink-muted`).
 
 **The One Filled Pill Rule.** In any card, at most one control is filled with the accent: the action the place exists for.
 
@@ -280,20 +386,22 @@ Seven line colours, used in order by the log graph, the Branches pane dots, ref 
 
 ## Typography
 
-**Interface:** Inter, bundled with the app (OFL), with `system-ui, sans-serif` as fallback. Provisional per the brief; to be revisited.
-**Code, diffs and hashes:** the system monospace (`ui-monospace`, Cascadia Mono, SF Mono, Menlo, Consolas, Liberation Mono).
+**Interface:** Inter (variable, 100 to 900), bundled as `ui/src/fonts/InterVariable.woff2` under the SIL OFL (`ui/public/licenses/Inter-OFL.txt`), with `system-ui, sans-serif` as fallback (`--font-sans`). Provisional per the brief.
+**Code, diffs and hashes:** the system monospace (`--font-mono`).
 
-**Character:** a compact desktop scale where rank comes from weight more than size; tabular figures everywhere so hashes, dates and counts line up in columns.
+**Character:** a compact desktop scale where rank comes from weight more than size; tabular figures everywhere so hashes, dates and counts line up.
+
+Each style is one `font` shorthand token (`--type-view-title`, `--type-title`, `--type-body`, `--type-body-strong`, `--type-small`, `--type-label`, `--type-bullet`, `--type-mono`), with `--weight-medium` (500), `--weight-strong` (600), `--tracking-view-title` and `--tracking-label` for the adjustments.
 
 ### Hierarchy
-- **View title** (700, 18/24 px, -0.01em): the title of each view in its header (Changes, Log, Stashes, Operation Log, Settings).
-- **Title** (600, 15/20 px): dialog titles and the commit subject in the details card.
-- **Body** (400, 13/20 px): everything else: rows, labels, buttons (500), messages.
-- **Body strong** (600, 13/20 px): card headings (Branches, Commit), file names, the subject of the selected commit.
-- **Small** (400, 12/16 px): the Status area, metadata, tooltips.
-- **Label** (600, 11/16 px, 0.06em, uppercase): group headings inside cards only (LOCAL, the remote name, CHANGED FILES).
+- **View title** (700, 18/24 px, -0.01em): the title of a view.
+- **Title** (600, 15/20 px): dialog and section titles, the commit subject in the details.
+- **Body** (400, 13/20 px): everything else: rows, fields, messages. Buttons and segmented options take `weight-medium`.
+- **Body strong** (600, 13/20 px): card and form headings, primary buttons, the user's own commits in the Log.
+- **Small** (400, 12/16 px): hints, notes, tooltips.
+- **Label** (600, 11/16 px, 0.06em, uppercase): group headers inside cards only.
 - **Bullet** (700, 11.5/16 px): text inside line bullets.
-- **Mono** (400, 12/18 px): hashes, diffs, merge editor, the Operation Log's commands.
+- **Mono** (400, 12/18 px): hashes, diffs, `pre`, `code`, `kbd`.
 
 ### Named Rules
 **The Four Sizes Rule.** Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets). A new size needs a new token and a line here.
@@ -302,119 +410,142 @@ Seven line colours, used in order by the log graph, the Branches pane dots, ref 
 
 ## Layout
 
-The window, from the top:
+**Built now:** the native title bar, a toolbar on the ground with ghost actions (Settings and Operation Log toggles at its end), notification banners, then the open Project's views stacked as cards, 8 px from the window edges and from each other. The window foot stays below what scrolls. Inside the Log card the Branches pane is 220 px and the side pane 360 px.
+
+**Direction** (the window, from the top, for later tickets):
 1. **Native title bar.**
 2. **Project tabs** (44 px strip on the ground), starting after the Navigation bar column; the + ends the row.
-3. **Navigation bar** (52 px column on the ground, about 48 px as the brief asks): the main capsule (Changes, Log, Stashes) is centred vertically in the column; the foot capsule (Operation Log, Settings) sits 36 px above the bottom edge. This centring is the maintainer's decision from the reference `docs/design/refs/nav-rail-ref.png`, recorded in the brief.
-4. **View header** (44 px, on the ground): the view title, then the view's actions beside it; the Repository selector, when shown, sits left of the title.
-5. **Banners** under the view header, when there are any.
-6. **The view's cards**, 8 px apart, with 8 px between the last card and the window's right edge.
+3. **Navigation bar** (52 px column on the ground): the main capsule (Changes, Log, Stashes) centred vertically; the foot capsule (Operation Log, Settings) 36 px above the bottom edge, from `docs/design/refs/nav-rail-ref.png` as recorded in the brief.
+4. **View header** (44 px, on the ground): the view title, then the view's actions; the Repository selector, when shown, left of the title.
+5. **Banners** under the view header.
+6. **The view's cards**, 8 px apart, 8 px from the right edge. Changes: Changelists card (flexible) and commit card (360 px). Log: Branches card (220 px), graph card (flexible), details card (340 px). Not resizable or collapsible; below about 900 px the side columns go below the main one.
 7. **Operation strip** above the Status area while a long operation runs.
 8. **Status area** (32 px, on the ground).
 
-Column widths: Changes has the Changelists card (flexible) and the commit card (360 px). Log has the Branches card (220 px), the graph card (flexible) and the details card (340 px). Columns are neither resizable nor collapsible. Below about 900 px of window width, the side columns of a view go below its main column. The window keeps today's minimum size.
-
-Spacing follows a 4 px base (tokens `1` to `9`: 2, 4, 6, 8, 12, 16, 20, 24, 32 px). Rows in lists, trees and the log are 28 px; controls are 28 px high; the commit card's main buttons are 34 px.
+Spacing follows a 4 px base (`--space-1` to `--space-9`: 2, 4, 6, 8, 12, 16, 20, 24, 32 px) and `--space-indent` (16 px) for each level of a tree or a nested file list. Sizes are tokens too: `--size-row` and `--size-control` (28 px), `--size-control-large` (34 px, the commit panel's buttons), `--size-icon` (16 px), `--size-checkbox` (15 px), `--size-bullet` (20 px), `--size-progress` (4 px), `--size-menu-min` (180 px, the narrowest context menu), `--size-tooltip-max` (360 px, the widest tooltip). The widths of today's columns and lists stay in `styles.css` until the layout tickets replace them.
 
 ### Named Rules
-**The Density Rule.** Lists are 28 px per row with no extra padding. Space goes between groups (a Changelist and the next), never inside rows.
+**The Density Rule.** Lists are 28 px per row with no extra padding. Space goes between groups, never inside rows.
 
 ## Elevation & Depth
 
-Depth is tonal first: cards are lighter (light) or lighter-than-ground (dark) than the ground they sit on. Shadows are minimal and structural.
+Depth is tonal first: cards are lighter than the ground (light) or a step above it (dark). Shadows are minimal and structural.
 
 ### Shadow Vocabulary
-- **Card** (light `0 1px 2px rgba(20,30,40,.06), 0 0 0 1px rgba(20,30,40,.05)`; dark `0 0 0 1px rgba(255,255,255,.04)`): every card, the active Project tab, the Navigation bar capsules, default buttons on the ground.
-- **Overlay** (light `0 8px 24px rgba(20,30,40,.16), 0 0 0 1px rgba(20,30,40,.06)`; dark `0 8px 24px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06)`): context menus, selects' lists, tooltips, dialogs.
-- **Scrim** (light `rgba(10,14,18,.40)`; dark `rgba(0,0,0,.55)`): behind modal dialogs.
+- **Card** (`--shadow-card`; light `0 1px 2px rgba(20,30,40,.06), 0 0 0 1px rgba(20,30,40,.05)`, dark `0 0 0 1px rgba(255,255,255,.04)`): every card. **Direction:** the active Project tab and the Navigation bar capsules.
+- **Overlay** (`--shadow-overlay`; light `0 8px 24px rgba(20,30,40,.16), 0 0 0 1px rgba(20,30,40,.06)`, dark `0 8px 24px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06)`): context menus. **Direction:** dialogs.
+- **Scrim** (`--scrim`; light `rgba(10,14,18,.40)`, dark `rgba(0,0,0,.55)`): defined for modal dialogs (**Direction**); nothing uses it yet.
 
 ### Named Rules
 **The Two Shadows Rule.** There are exactly two shadows, card and overlay. Hover never lifts anything.
 
+**The No Card In A Card Rule.** A section inside a card is outlined with a `rule` hairline (the form section), never raised as a second card.
+
 ## Shapes
 
-Rounded, from the GitButler reference, in a fixed scale (`rounded` tokens):
-- **Pill** (999 px): buttons, single-line fields, selects, the search box, line bullets, Navigation bar capsules and items.
-- **12 px**: cards.
-- **14 px**: dialogs.
-- **10 px**: text areas, banners, context menus.
-- **8 px**: Project tabs.
-- **6 px**: tooltips.
-- **4 px**: checkboxes.
+Rounded, in a fixed scale (`--radius-*`):
+- **Pill** (999 px): buttons, single-line fields, selects, segmented tracks and options, progress, line bullets.
+- **12 px** (`xl`): cards and outlined form sections.
+- **14 px** (`dialog`): reserved for dialogs (**Direction**).
+- **10 px** (`lg`): text areas, banners, context menus.
+- **8 px** (`md`): context-menu items. **Direction:** Project tabs.
+- **6 px** (`sm`): tooltips.
+- **4 px** (`xs`): checkboxes.
 
-Lines in the graph and in Changelists are 3 px with round caps; stations are circles of 5.5 px radius with a 3 px ring, filled with the card colour; a merge commit is an interchange, a 16 × 14 px capsule ring.
+Strokes are tokens: `--line-hairline` (1 px: rules, outlines, the selected-commit hairline), `--line-checkbox` (1.5 px), `--line-outline` (2 px: bullet outlines, graph lines and station rings), `--focus-ring` (2 px) with `--focus-offset` (2 px). **Direction:** graph and Changelist lines thicken to 3 px with round caps, stations to 5.5 px radius with a 3 px ring, merge commits become 16 × 14 px capsule interchanges.
 
 ## Components
 
-The base components (buttons, inputs, checkboxes, segmented choices, selects, list rows with file status, group headers, context menus, tooltips) are built in #202, which completes this inventory with each component's states and when to use it. Here is the direction each must follow.
+Every component below is built in `ui/src/styles.css` from the tokens, unless marked **Direction**.
 
 ### Buttons
-- **Shape:** pill (999 px), 28 px high; icons from Lucide at 16 px before the label.
-- **Primary:** accent fill, `on-accent` text, weight 600. One per card (The One Filled Pill Rule).
-- **Default:** card fill with the card shadow when on the ground; on a card, `field` fill.
-- **Ghost:** no fill, `ink-muted` text; the view header's actions (Refresh, Fetch, Pull…, Push…) and row actions (Rename…, Comment…).
-- **Danger:** default shape with `status-conflicted` text; filled red only in the confirming button of a destructive dialog.
-- **Icon:** 28 px circle, ghost colours, always with a tooltip.
-- **Hover / Focus / Press:** hover darkens the fill one step (or adds `field` to ghosts); focus shows a 2 px accent ring with 2 px offset; press darkens one more step. No movement.
+Pill (999 px), 28 px high, Body at `weight-medium`, an optional 16 px Lucide icon 6 px before the label. Colour changes on hover and press over 120 ms; nothing moves.
+- **Default** (`field` fill, `ink`): any action that is not the one the place exists for. Hover `field-hover`, press `field-press`.
+- **Primary** (`accent` fill, `on-accent`, weight 600): the one action a card exists for (The One Filled Pill Rule). Hover `accent-hover`, press `accent-press`. The commit panel's buttons stretch to 34 px.
+- **Danger** (default shape, `status-conflicted` text): an action that takes something away. Combined with primary it becomes the filled confirm (`danger` fill, `on-danger`, hover and press `danger-hover`), used only to confirm a destructive action. Combined with ghost it is a header or row action that deletes (Delete branches).
+- **Ghost** (no fill, `ink-muted`, 8 px sides): toolbar, view and row actions. Hover `field` with `ink`, press `field-hover`.
+- **Icon** (28 px circle, ghost colours, icon only): compact actions; the icon helper always gives it an `aria-label` and a `title`, so it always has a tooltip.
+- **Disabled:** `ink-faint` text; primary and confirm fall back to the `field` fill.
+- **Focus:** the global 2 px accent ring, 2 px offset.
 
 ### Inputs and fields
-- **Style:** `field` fill, no outline at rest, pill for single-line, 10 px for text areas.
-- **Focus:** 2 px accent ring.
-- **Error:** `error-ink` ring and a message below in `error-ink`.
-- **Checkboxes:** 15 px, 4 px radius, 1.5 px `ink-faint` border; checked fills with the accent.
+- **Text field and select:** `field` fill, no outline at rest, pill, 28 px, 12 px sides. A select is the same pill with Lucide's chevron-down (`--select-chevron`, drawn in `ink-muted` per theme) at the right. Use a select for a choice among many; use a segmented choice for two to four.
+- **Text area:** `field` fill, 10 px radius, 8 × 12 px padding, resizes vertically. For messages (commit, comments).
+- **Placeholder and disabled:** `ink-faint`.
+- **Focus:** 2 px accent ring with no offset. **Error:** `aria-invalid="true"` draws the 2 px ring in `error-ink`; the message goes below.
+- **Checkbox:** 15 px, 4 px radius, 1.5 px `ink-faint` border on `panel`. Checked and indeterminate fill with the accent and draw in `on-accent`: Lucide's check (`--check-mark`, as a mask) or a short pill bar. Disabled: `rule` border on `field`, `rule` fill when checked. A checkbox and its text sit 6 px apart. Use for independent on/off choices and for including files.
+
+### Segmented choice
+One choice among a few, shown at once: pills in a sunken `field` track with 2 px padding and gaps. Options are `ink-muted` at `weight-medium`, `ink` on hover; the selected one is `accent-wash` with `accent` text at 600. Each radio covers its whole pill, so it takes the clicks and the focus ring sits on the pill.
 
 ### Cards
-- **Corner:** 12 px. **Background:** `panel`. **Shadow:** card. **Padding:** 14 px sides; card headings 40 px high.
+Every working area: `panel`, 12 px corners, the card shadow, 8 px from the window edges and from the next card. Use a card for a view or a top-level pane, never for a section inside one.
 
-### Navigation
-- **Project tabs:** 30 px, 8 px radius, Inter 500. The active tab is a card (panel fill, card shadow); others are text on the ground. Each tab shows the folder name, a close button, and one marker at a time, by priority: a spinner while a long operation runs; a `warning-ink` dot for an Operation in progress or an unread notification; an accent dot for uncommitted changes. The tab's tooltip says which.
-- **Navigation bar:** two capsules (40 px wide, pill, card fill and shadow) holding 32 px circular items with 16 px Lucide icons. Active item: `accent-wash` fill and accent icon. Hover: `field` fill and `ink` icon. Each item has a tooltip to its right.
-- **Status area:** on the ground, small text; the current branch as a line bullet in its lane colour, then ahead/behind counts, then the Repository.
+### Form sections
+A form inside a card (the Changelist forms, Rollback, the commit panel): 1 px `rule` outline, 12 px corners, `panel` fill, 12 × 16 px padding, a Body strong heading, fields stacked 6 px apart. Outlined because a card never sits in a card.
+
+### List rows
+Every list, tree and the Log: rows at least 28 px. Hover `panel-hover`; selection `selection`. A selected commit row (Log, file history, push) also gets a 1 px accent hairline inside its edge, so selection is marked by more than a tint. In the Log, rows of commits HEAD reaches take `row-current`. A focused list shows the 2 px accent ring inset on its selected row. Tree levels indent by `space-indent`; directories open with Lucide's chevron-right (`--chevron-right`, as a mask), turned down while open.
+
+### Group headers
+A group heading inside a card (LOCAL, a remote's name, the parents of a commit): Label style, uppercase, `ink-muted`, 8 px above and 2 px below. Inside cards only.
+
+### Context menus
+Right-click actions: `panel` fill, 10 px radius, overlay shadow, 4 px padding, items as left-aligned 28 px rows with 8 px radius and `field` on hover or focus. They enter with the overlay motion.
+
+### Tooltips
+`ink` fill, `panel` text, Small type, 6 px radius, 4 × 8 px padding, up to `--size-tooltip-max` wide, `--space-3` below the element (above when there is no room). The `title` attribute is the tooltip text and stays the accessible description: `ui/src/tooltip.ts` shows the styled tooltip after 500 ms of hover or on keyboard focus, moves the `title` aside while the pointer is on the element so the system tooltip does not show too, and gives it back when the pointer leaves. Escape, a click or a scroll hides it. Give every icon-only control a `title`.
+
+### Banners
+A notification about the Project or an inline message: 10 px radius, the tone's background and ink. Notifications carry a 16 px Lucide icon in the ink (info for info, triangle-alert for warning), the message, their actions as ghost buttons in the banner's ink (hovering to `panel`), and a dismiss icon button. Info for news, warning for something that needs attention, error (`error-bg`, `error-ink`) for failures written in place. **Direction:** a circle-x icon on error banners (added to `icons.ts` when used), and banners under the view header inside their Project tab.
+
+### Progress
+A 4 px pill: `field` track, `accent` value. When git reports no progress the bar is indeterminate: a solid accent band, 40 % of the track, runs along it. Under reduced motion the band stays still in the middle. **Direction:** the Operation strip (text, this bar, Cancel as a ghost button) above the Status area.
 
 ### Line bullet (signature)
-A 20 px pill in a lane colour with `on-lane` text: local branches. Remote-tracking refs are the same pill outlined (2 px) in the lane colour with lane-coloured text. Tags are outlined in `ink-faint` with `ink` text. HEAD is not a separate label: the HEAD branch's bullet comes first and its station is filled.
+A 20 px pill with Bullet type and a 2 px border, up to 160 px with an ellipsis. In the Log each row sets its lane colour (`--label-lane`) and its bullets take it: a local branch is filled in the lane with `on-lane` text; a remote-tracking ref is outlined in the lane with lane-coloured text; a tag is outlined in `ink-faint` with `ink` text. In the commit details' list of branches, where there is no lane, bullets are neutral: local filled `ink-muted` with `panel` text, remote outlined `ink-muted`. HEAD is, for now, a separate bullet filled with `ink`. **Direction:** HEAD stops being a label; the HEAD branch's bullet comes first and its station is filled.
 
 ### Log graph (signature)
-Lanes take colours in order from `lane-1`. Lines are 3 px, round caps, curving between lanes with smooth bezier corners rather than diagonals. Commits are ringed stations; merge commits are interchanges; the commit at HEAD has a filled station. Rows are 28 px; columns after the graph are message, author, date and hash (mono, `ink-faint`). Only the look comes from Fork; collapsing branches is out of this work.
+**Built:** lanes take colours in order from `lane-1`; lines and station rings are 2 px with round caps, stations filled with `panel`; 28 px rows; the hash in Mono `ink-faint`, author and date in `ink-muted`; a cut history ends in a dashed stub. **Direction:** 3 px lines curving between lanes with smooth bezier corners, merge commits as interchanges, the HEAD commit's station filled. Only the look comes from Fork; collapsing branches is out of this work.
 
-### Changelist line (signature)
-In the Changes view each Changelist header carries its name as a line bullet; a 3 px line in that colour runs down from the first file's station to the last, and each file row has a station on it before its checkbox. The active Changelist takes `lane-1`; others take the next lanes in order. Unversioned Files is an outlined bullet in `status-untracked` with a dashed line (5 px dash, 4 px gap). The Conflicts group uses `status-conflicted`. Status is written at the right of each row in its status colour.
+### Changelist line (signature, Direction)
+In the Changes view each Changelist header carries its name as a line bullet; a 3 px line in that colour runs from the first file's station to the last, and each file row has a station before its checkbox. The active Changelist takes `lane-1`; others take the next lanes. Unversioned Files is an outlined bullet in `status-untracked` with a dashed line (5 px dash, 4 px gap). The Conflicts group uses `status-conflicted`. Status is written at the right of each row in its status colour.
 
-### Notification banners
-Compact, 10 px radius, a 16 px Lucide icon (info, triangle-alert, circle-x) in the banner's ink colour, the message, its actions as ghost buttons, and a dismiss button. They sit under the view header, inside the tab of their Project, until dismissed.
+The files a commit takes are ticked in these rows, as in JetBrains IDEs; the commit panel does not list them again and holds only amend, the message and the commit actions. Both the line and the ticked rows are built in #212.
 
-### Operation strip
-A card-coloured strip above the Status area: the operation's text, a 4 px accent progress bar (indeterminate when git reports no progress), and Cancel as a ghost button.
+### Navigation (Direction)
+- **Project tabs:** 30 px, 8 px radius, Inter 500. The active tab is a card (panel fill, card shadow); others are text on the ground. Each shows the folder name, a close button, and one marker by priority: a spinner while a long operation runs; a `warning-ink` dot for an Operation in progress or an unread notification; an accent dot for uncommitted changes. The tooltip says which.
+- **Navigation bar:** two capsules (40 px wide, pill, card fill and shadow) of 32 px circular items with 16 px Lucide icons. Active: `accent-wash` fill, accent icon. Hover: `field` fill, `ink` icon. Each item has a tooltip to its right.
+- **Status area:** on the ground, Small text; the current branch as a line bullet in its lane colour, then ahead/behind counts, then the Repository.
 
-### Dialogs
-Centred modal over the scrim, 14 px radius, overlay shadow, 20 px padding, title in the Title style (a Prompt's title names its Project), actions bottom-right with the primary last.
-
-### Context menus and tooltips
-Menus: card fill, 10 px radius, overlay shadow, 4 px padding, 28 px items with 8 px radius hover in `field`. Tooltips: `ink` fill with `panel` text, small type, 6 px radius, after a 500 ms delay.
+### Dialogs (Direction)
+Centred modal over the scrim, 14 px radius, overlay shadow, 20 px padding, title in the Title style (a Prompt's title names its Project), actions bottom-right with the primary last. Today the push dialog is a card in the page.
 
 ### Diff and merge (CodeMirror 6)
-Mono 12/18 px. Added lines take a light tint of `status-added`, removed lines of `status-deleted`, changed words a stronger tint of the same; conflict blocks are outlined in `status-conflicted`. Gutters in `ink-faint`. The exact tints are set with the Diff view, taking the Sublime Merge screenshots as loose inspiration.
+Mono 12/18 px; gutters with a `rule` hairline. Changed lines take `diff-removed` / `diff-added`, changed words `diff-removed-word` / `diff-added-word`. **Direction:** conflict blocks outlined in `status-conflicted`.
 
 ### Iconography
-Lucide only, inline SVG of the icons actually used (ISC notice shipped with the app), 16 px, stroke 2, `currentColor`, round caps and joins. No icon fonts and no other sets.
+Lucide only, inline SVG of the icons actually used (`ui/src/icons.ts`: archive, arrow-down-to-line, arrow-up-from-line, chevrons, cloud-download, folder-open, folder-plus, hard-drive-download, history, info, layers, plus, refresh-cw, save, scroll-text, settings, triangle-alert, x), 16 px, stroke 2, `currentColor`, round caps and joins, hidden from assistive technology. The ISC notice ships in `ui/public/licenses/Lucide-LICENSE.txt`. Add an icon by copying its paths into `icons.ts`.
 
 ### Motion
-Quiet and short. Colour changes on hover and press: 120 ms ease-out. Menus, tooltips and dialogs appear with opacity and a 4 px rise over 160 ms, `cubic-bezier(0.2, 0, 0, 1)`, and leave in 100 ms. Spinners turn once every 800 ms. Nothing moves on page changes between views. Under `prefers-reduced-motion: reduce`, nothing moves: overlays only fade, and spinners pulse their opacity instead of turning.
+Quiet and short. Colour changes on buttons, checkboxes and segmented options: `--duration-hover` (120 ms) `--ease-out`. Context menus and tooltips enter with opacity and a `--rise` (4 px) over `--duration-enter` (160 ms) with `--ease-enter` (`cubic-bezier(0.2, 0, 0, 1)`); menus and tooltips leave at once. Nothing moves between views. Under `prefers-reduced-motion: reduce` overlays appear without motion, transitions stop and the progress band holds still. The band runs once every `--duration-progress` (1.2 s). **Direction:** spinners turn every 800 ms and pulse instead under reduced motion.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** take every colour, radius, spacing and shadow from `ui/src/tokens.css`, the tokens file: custom properties for light on `:root` and for dark under `@media (prefers-color-scheme: dark)`, imported once. `ui/src/styles.css` stays the one stylesheet for components and holds no literal values.
+- **Do** take every colour, radius, spacing, shadow, type style and size from `ui/src/tokens.css`: light on `:root`, dark under `@media (prefers-color-scheme: dark)`. `ui/src/styles.css` is the one stylesheet for components and holds no literal values.
+- **Do** run `npm run test:design` (`ui/design-tokens.test.js`, part of `npm test`): it fails when a colour token lacks its dark value, when `styles.css` holds a literal colour, radius, spacing or shadow or defines a custom property, or when a text pair falls under WCAG AA (4.5:1; 3:1 for the focus ring and checkbox border) in either theme. Add each new text-on-background pair to it.
 - **Do** define each new token in both themes at once, and add it to this file in the same change.
 - **Do** keep lane colours for lines, refs and Changelists only (The Lane Rule).
-- **Do** give every control a visible 2 px accent focus ring and keep every action reachable by keyboard.
-- **Do** check that text meets WCAG AA in both themes, `ink-faint` on `ground` included.
-- **Do** keep the main Navigation bar group centred vertically and the foot group at the foot.
+- **Do** give every control a visible 2 px accent focus ring (inset in lists) and keep every action reachable by keyboard.
+- **Do** say a tooltip with the `title` attribute; the tooltip module styles it.
+- **Do** keep the main Navigation bar group centred vertically and the foot group at the foot, when it is built.
 
 ### Don't:
 - **Don't** add a theme setting; the system decides.
 - **Don't** change the accent (`#2f6f5e` light, `#5fb89f` dark).
-- **Don't** use icons outside Lucide or bundle the whole Lucide set.
-- **Don't** lift on hover, add gradients, or add a third shadow.
+- **Don't** use icons outside Lucide, icon fonts, or the whole Lucide set.
+- **Don't** put a card inside a card; outline the section instead.
+- **Don't** lift on hover, add decorative gradients (the indeterminate progress band is a solid accent fill), or add a third shadow.
 - **Don't** let colour alone carry status (The Word-Beside-Colour Rule).
 - **Don't** copy GitButler's code or assets; it is visual inspiration only (FSL).

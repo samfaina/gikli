@@ -7,7 +7,7 @@
 #
 # On a push, to main or of a tag, the smoke test runs against the latest git only: on Windows and
 # on Linux (latest git). The two minimum git jobs build the app and run the core tests, the
-# typecheck and the helper tests, but not the smoke test (issue #249). What git writes to its trace
+# typecheck, the design token check and the helper tests, but not the smoke test (issue #249). What git writes to its trace
 # and its error output changes between versions, and the core tests check that against the minimum
 # git; the smoke test drives the UI over the same gikli-core. macOS skips the smoke test anyway.
 #
@@ -23,8 +23,8 @@
 # which checks a fix for a flaky smoke case (issues #152, #155 and #248;
 # docs/agents/issue-tracker.md says how many runs to ask for): it starts only the Windows and Linux
 # jobs that smoke-jobs chooses, which build the app and run the smoke test the number of times
-# asked for, in a row, and say how many of those runs failed. They run no core tests, no typecheck
-# and no helper tests: the pull request gate has run them. macOS, which skips the smoke test, does
+# asked for, in a row, and say how many of those runs failed. They run no core tests, no typecheck,
+# no design token check and no helper tests: the pull request gate has run them. macOS, which skips the smoke test, does
 # not run. In any run by hand, smoke-filter can narrow the smoke test to the cases a fix is checked
 # with. The first job, "Choose the jobs", says which jobs the run starts.
 #
@@ -326,7 +326,7 @@ jobs:
       # With cargo-nextest (.config/nextest.toml), from the CI image: tests from every test binary
       # share one pool, each in a process of its own. --no-fail-fast: a test that fails would
       # otherwise stop the run, and hide what else fails. A measuring run skips the core tests, the
-      # typecheck and the helper tests: it runs only the smoke test.
+      # typecheck, the design token check and the helper tests: it runs only the smoke test.
       - name: Core tests
         if: needs.choose-jobs.outputs.measuring != 'true'
         run: |
@@ -339,6 +339,10 @@ jobs:
       - name: Typecheck the UI
         if: needs.choose-jobs.outputs.measuring != 'true'
         run: npm run typecheck
+
+      - name: Check the design tokens
+        if: needs.choose-jobs.outputs.measuring != 'true'
+        run: npm run test:design
 
       - name: Test the smoke test's helpers
         if: needs.choose-jobs.outputs.measuring != 'true'

@@ -97,6 +97,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
   result.setAttribute("role", "status");
   const submit = document.createElement("button");
   submit.type = "submit";
+  submit.className = "button-primary";
   submit.dataset.testid = "commit-submit";
   const submitAndPush = document.createElement("button");
   submitAndPush.type = "button";
@@ -665,6 +666,7 @@ function identityForm(
   message.dataset.testid = "commit-identity-message";
   const save = document.createElement("button");
   save.type = "button";
+  save.className = "button-primary";
   save.dataset.testid = "commit-identity-save";
   save.textContent = t("commitIdentitySave");
   view.append(explanation, name.label, email.label, everywhereLabel, message, save);

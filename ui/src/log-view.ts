@@ -37,6 +37,7 @@ import {
   type TextSearch,
 } from "./core";
 import { type Elements } from "./dom";
+import { labelWithIcon } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { t } from "./strings";
 
@@ -87,8 +88,8 @@ const ROW_HEIGHT = 26;
 const ROWS_BEYOND_VIEW = 30;
 /** The width of a lane of the graph in pixels. */
 const LANE_WIDTH = 14;
-/** The number of lane colors in the styles. */
-const LANE_COLORS = 8;
+/** The number of lane colors in the tokens: --lane-1 to --lane-7. */
+const LANE_COLORS = 7;
 /** How far an arrow of a cut edge stays from the edge of its row, in pixels. */
 const ARROW_GAP = 4;
 /** The length of the sides of an arrowhead, in pixels. */
@@ -208,7 +209,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   element<HTMLElement>("log-search-regex-label").textContent = t("logSearchRegex");
   element<HTMLElement>("log-search-match-case-label").textContent = t("logSearchMatchCase");
   element<HTMLElement>("log-branches-title").textContent = t("logBranchesTitle");
-  newBranchButton.textContent = t("logNewBranch");
+  labelWithIcon(newBranchButton, "plus", t("logNewBranch"));
   newBranchButton.title = t("logNewBranchTitle");
   newBranchButton.addEventListener("click", () => {
     if (repository !== null) {
@@ -245,10 +246,10 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   element<HTMLElement>("log-history-cut-text").textContent = t("logHistoryCut");
   fetchRestButton.textContent = t("logFetchRest");
   fetchRestButton.addEventListener("click", () => void fetchRest());
-  fetchButton.textContent = t("logFetchAll");
+  labelWithIcon(fetchButton, "cloud-download", t("logFetchAll"));
   fetchButton.addEventListener("click", () => void fetchChosen());
-  refreshButton.textContent = t("logRefresh");
-  closeButton.textContent = t("logClose");
+  labelWithIcon(refreshButton, "refresh-cw", t("logRefresh"));
+  labelWithIcon(closeButton, "x", t("logClose"));
   refreshButton.addEventListener("click", refresh);
   closeButton.addEventListener("click", close);
   longEdgesInput.addEventListener("change", () => void changeLongEdges());
@@ -438,7 +439,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
 
   /** Says on the fetch button what it fetches: the branch chosen in the filter, or every remote. */
   function labelFetchButton(): void {
-    fetchButton.textContent = chosen === null ? t("logFetchAll") : t("logFetchBranch", { branch: chosen.name });
+    labelWithIcon(fetchButton, "cloud-download", chosen === null ? t("logFetchAll") : t("logFetchBranch", { branch: chosen.name }));
   }
 
   /** Fetches the branch chosen in the filter, or every remote when none is, and reads the log again. */
@@ -872,6 +873,8 @@ function rowView(row: LogRow, index: number, columns: number, selected: boolean)
   view.dataset.hash = row.hash;
   view.setAttribute("aria-selected", String(selected));
   view.style.top = `${index * ROW_HEIGHT}px`;
+  // The refs of the commit are bullets in the color of its lane.
+  view.style.setProperty("--label-lane", `var(--${laneColor(row.graph.column).slice("log-".length)})`);
   const author = cell("log-author", row.committerDiffers ? `${row.author}*` : row.author);
   if (row.committerDiffers) {
     author.title = t("logCommitterDiffers");
@@ -1003,7 +1006,7 @@ function cutView(nodeColumn: number, middle: number): SVGElement {
 }
 
 function laneColor(column: number): string {
-  return `log-lane-${column % LANE_COLORS}`;
+  return `log-lane-${(column % LANE_COLORS) + 1}`;
 }
 
 /** Every branch `nodes` hold, in their directories or not. */
