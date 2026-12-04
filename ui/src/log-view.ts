@@ -36,7 +36,7 @@ import {
   type Repository,
   type TextSearch,
 } from "./core";
-import { type Elements } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { labelWithIcon } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { t } from "./strings";
@@ -45,9 +45,9 @@ import { t } from "./strings";
 export interface LogViewHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /** The log took the place of the changes view. */
+  /** The log opened, and is the view in view. */
   opened(): void;
-  /** The changes view is back. */
+  /** The log closed: the view it leaves takes another's place. */
   closed(): void;
   /** Opens the history of the file at `path` in `repository`. */
   showFileHistory(repository: Repository, path: string): void;
@@ -74,7 +74,7 @@ export interface LogView {
   open(repository: Repository): void;
   /** Reads the log of `repository` again, with its branches, when it is the one shown. */
   refreshIfShown(repository: Repository): void;
-  /** Goes back to the changes view. */
+  /** Closes the log. */
   close(): void;
 }
 
@@ -111,7 +111,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   const longEdgesInput = element<HTMLInputElement>("log-long-edges");
   const fetchButton = element<HTMLButtonElement>("log-fetch");
   const refreshButton = element<HTMLButtonElement>("log-refresh");
-  const closeButton = element<HTMLButtonElement>("log-close");
+  const repositoryName = element<HTMLElement>("log-repository");
   const searchInput = element<HTMLInputElement>("log-search");
   const searchHistory = element<HTMLSelectElement>("log-search-history");
   const regexInput = element<HTMLInputElement>("log-search-regex");
@@ -249,9 +249,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   labelWithIcon(fetchButton, "cloud-download", t("logFetchAll"));
   fetchButton.addEventListener("click", () => void fetchChosen());
   labelWithIcon(refreshButton, "refresh-cw", t("logRefresh"));
-  labelWithIcon(closeButton, "x", t("logClose"));
   refreshButton.addEventListener("click", refresh);
-  closeButton.addEventListener("click", close);
   longEdgesInput.addEventListener("change", () => void changeLongEdges());
   searchInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
@@ -291,7 +289,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     labelFetchButton();
     searchInput.value = "";
     goToInput.value = "";
-    title.textContent = t("logTitle", { root: toShow.root });
+    title.textContent = t("logTitle");
+    repositoryName.textContent = folderName(toShow.root);
+    repositoryName.title = toShow.root;
     historyCut.hidden = true;
     view.hidden = false;
     host.opened();

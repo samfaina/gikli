@@ -10,70 +10,99 @@
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
+    <!-- Switches the views: those of the Project in view, then at its foot the Operation Log and Settings, which are the app's. -->
+    <nav id="navigation-bar" class="navigation-bar" data-testid="navigation-bar">
+      <div id="navigation-project" class="navigation-group" hidden>
+        <button id="nav-changes" class="navigation-item" type="button" data-testid="nav-changes" data-view="changes"></button>
+        <button id="open-log" class="navigation-item" type="button" data-testid="open-log" data-view="log"></button>
+        <button id="open-stashes" class="navigation-item" type="button" data-testid="open-stashes" data-view="stashes"></button>
+      </div>
+      <div class="navigation-group navigation-foot">
+        <button id="toggle-operation-log" class="navigation-item" type="button" data-testid="toggle-operation-log" data-view="operation-log"></button>
+        <button id="toggle-settings" class="navigation-item" type="button" data-testid="toggle-settings" data-view="settings"></button>
+      </div>
+    </nav>
+    <!-- Where the Project tabs go: for now the Project in view, and the + that opens, clones or creates one. -->
+    <header class="project-strip">
+      <span id="project-name" class="project-name" data-testid="project-name" hidden></span>
+      <button id="add-project" type="button" data-testid="add-project" aria-haspopup="menu" aria-expanded="false" aria-controls="add-project-menu" disabled></button>
+      <div id="add-project-menu" class="context-menu" role="menu" data-testid="add-project-menu" tabindex="-1" hidden>
+        <button id="open-folder" type="button" role="menuitem" data-testid="open-folder"></button>
+        <button id="toggle-clone" type="button" role="menuitem" data-testid="toggle-clone"></button>
+        <button id="new-repository" type="button" role="menuitem" data-testid="new-repository"></button>
+      </div>
+    </header>
     <div class="window-body">
-      <header class="toolbar">
-        <button id="open-folder" class="button-ghost" type="button" data-testid="open-folder"></button>
-        <button id="new-repository" class="button-ghost" type="button" data-testid="new-repository"></button>
-        <button id="toggle-clone" class="button-ghost" type="button" data-testid="toggle-clone" aria-expanded="false" aria-controls="clone"></button>
-        <span id="git-status" class="git-status" data-testid="git-status"></span>
-        <button id="toggle-operation-log" class="toolbar-end button-ghost" type="button" data-testid="toggle-operation-log" aria-expanded="false" aria-controls="operation-log"></button>
-        <button id="toggle-settings" class="button-ghost" type="button" data-testid="toggle-settings" aria-expanded="false" aria-controls="settings"></button>
-      </header>
-      <form id="clone" class="settings" data-testid="clone" hidden>
-        <label id="clone-url-label" for="clone-url"></label>
-        <div class="settings-row">
-          <input id="clone-url" type="text" data-testid="clone-url" spellcheck="false" autocomplete="off" />
-        </div>
-        <fieldset class="settings-row url-forms">
-          <legend id="clone-url-form-label"></legend>
-          <span class="segmented">
-            <label><input id="clone-url-https" type="radio" name="clone-url-form" data-testid="clone-url-https" disabled /><span id="clone-url-https-label"></span></label>
-            <label><input id="clone-url-ssh" type="radio" name="clone-url-form" data-testid="clone-url-ssh" disabled /><span id="clone-url-ssh-label"></span></label>
-          </span>
-        </fieldset>
-        <label id="clone-folder-label" for="clone-folder"></label>
-        <div class="settings-row">
-          <input id="clone-folder" type="text" data-testid="clone-folder" spellcheck="false" autocomplete="off" />
-          <button id="browse-clone-folder" type="button" data-testid="browse-clone-folder"></button>
-        </div>
-        <p id="clone-folder-hint" class="hint"></p>
-        <div class="settings-row clone-actions">
-          <button id="start-clone" class="button-primary" type="submit" data-testid="start-clone" disabled></button>
-        </div>
-        <div id="clone-result" data-testid="clone-result" role="status"></div>
-      </form>
-      <section id="settings" class="settings" data-testid="settings" hidden>
-        <label id="git-path-label" for="git-path"></label>
-        <div class="settings-row">
-          <input id="git-path" type="text" data-testid="git-path" spellcheck="false" autocomplete="off" />
-          <button id="test-git" type="button" data-testid="test-git"></button>
-          <button id="save-git-path" class="button-primary" type="button" data-testid="save-git-path"></button>
-        </div>
-        <p id="git-path-hint" class="hint"></p>
-        <p id="git-test-result" class="git-test-result" data-testid="git-test-result" role="status"></p>
-        <label class="settings-check"><input id="use-credential-helper" type="checkbox" data-testid="use-credential-helper" /><span id="use-credential-helper-label"></span></label>
-        <p id="use-credential-helper-hint" class="hint"></p>
-        <label class="settings-check"><input id="clone-submodules-recursively" type="checkbox" data-testid="clone-submodules-recursively" /><span id="clone-submodules-recursively-label"></span></label>
-        <label class="settings-check"><input id="diff-local-side-editable" type="checkbox" data-testid="diff-local-side-editable" /><span id="diff-local-side-editable-label"></span></label>
-        <label class="settings-check"><input id="go-to-next-file-after-last-change" type="checkbox" data-testid="go-to-next-file-after-last-change" /><span id="go-to-next-file-after-last-change-label"></span></label>
-        <label class="settings-check"><input id="warn-on-unusual-commit-state" type="checkbox" data-testid="warn-on-unusual-commit-state" /><span id="warn-on-unusual-commit-state-label"></span></label>
-        <label class="settings-check"><input id="clear-commit-message-after-commit" type="checkbox" data-testid="clear-commit-message-after-commit" /><span id="clear-commit-message-after-commit-label"></span></label>
-        <label class="settings-check"><input id="show-push-dialog-for-commit-and-push" type="checkbox" data-testid="show-push-dialog-for-commit-and-push" /><span id="show-push-dialog-for-commit-and-push-label"></span></label>
-        <label class="settings-check"><input id="show-push-dialog-only-for-protected-branches" type="checkbox" data-testid="show-push-dialog-only-for-protected-branches" /><span id="show-push-dialog-only-for-protected-branches-label"></span></label>
-        <label class="settings-check"><input id="auto-update-if-push-rejected" type="checkbox" data-testid="auto-update-if-push-rejected" /><span id="auto-update-if-push-rejected-label"></span></label>
-        <label class="settings-check"><input id="add-cherry-picked-from-for-protected-branches" type="checkbox" data-testid="add-cherry-picked-from-for-protected-branches" /><span id="add-cherry-picked-from-for-protected-branches-label"></span></label>
-        <label class="settings-check"><input id="staging-mode" type="checkbox" data-testid="staging-mode" /><span id="staging-mode-label"></span></label>
-        <p id="staging-mode-hint" class="hint"></p>
+      <p id="git-warning" class="git-status warning" data-testid="git-warning" role="alert" hidden></p>
+      <section id="clone-view" class="window-view" aria-labelledby="clone-title" hidden>
+        <header class="view-header">
+          <h2 id="clone-title" class="view-title"></h2>
+        </header>
+        <form id="clone" class="settings" data-testid="clone" aria-labelledby="clone-title">
+          <label id="clone-url-label" for="clone-url"></label>
+          <div class="settings-row">
+            <input id="clone-url" type="text" data-testid="clone-url" spellcheck="false" autocomplete="off" />
+          </div>
+          <fieldset class="settings-row url-forms">
+            <legend id="clone-url-form-label"></legend>
+            <span class="segmented">
+              <label><input id="clone-url-https" type="radio" name="clone-url-form" data-testid="clone-url-https" disabled /><span id="clone-url-https-label"></span></label>
+              <label><input id="clone-url-ssh" type="radio" name="clone-url-form" data-testid="clone-url-ssh" disabled /><span id="clone-url-ssh-label"></span></label>
+            </span>
+          </fieldset>
+          <label id="clone-folder-label" for="clone-folder"></label>
+          <div class="settings-row">
+            <input id="clone-folder" type="text" data-testid="clone-folder" spellcheck="false" autocomplete="off" />
+            <button id="browse-clone-folder" type="button" data-testid="browse-clone-folder"></button>
+          </div>
+          <p id="clone-folder-hint" class="hint"></p>
+          <div class="settings-row clone-actions">
+            <button id="start-clone" class="button-primary" type="submit" data-testid="start-clone" disabled></button>
+            <button id="cancel-clone" class="button-ghost" type="button" data-testid="cancel-clone"></button>
+          </div>
+          <div id="clone-result" data-testid="clone-result" role="status"></div>
+        </form>
       </section>
       <section id="prompts" class="prompts" data-testid="prompts" hidden></section>
       <main id="welcome" class="project" data-testid="project"></main>
-      <section id="operation-log" class="operation-log" data-testid="operation-log" hidden>
-        <div class="operation-log-header">
-          <h2 id="operation-log-title"></h2>
-          <label><input id="operation-log-soft-wrap" type="checkbox" data-testid="operation-log-soft-wrap" /><span id="operation-log-soft-wrap-label"></span></label>
-          <button id="clear-operation-log" class="button-ghost" type="button" data-testid="clear-operation-log"></button>
+      <section id="operation-log" class="window-view operation-log-view" data-testid="operation-log" aria-labelledby="operation-log-title" hidden>
+        <header class="view-header">
+          <h2 id="operation-log-title" class="view-title"></h2>
+          <div class="view-actions">
+            <button id="clear-operation-log" class="button-ghost" type="button" data-testid="clear-operation-log"></button>
+            <label><input id="operation-log-soft-wrap" type="checkbox" data-testid="operation-log-soft-wrap" /><span id="operation-log-soft-wrap-label"></span></label>
+          </div>
+        </header>
+        <div id="operation-log-entries" class="operation-log operation-log-entries" data-testid="operation-log-entries" tabindex="0"></div>
+      </section>
+      <section id="settings" class="window-view" data-testid="settings" aria-labelledby="settings-title" hidden>
+        <header class="view-header">
+          <h2 id="settings-title" class="view-title"></h2>
+        </header>
+        <div class="settings">
+          <p id="git-status" class="git-status" data-testid="git-status"></p>
+          <label id="git-path-label" for="git-path"></label>
+          <div class="settings-row">
+            <input id="git-path" type="text" data-testid="git-path" spellcheck="false" autocomplete="off" />
+            <button id="test-git" type="button" data-testid="test-git"></button>
+            <button id="save-git-path" class="button-primary" type="button" data-testid="save-git-path"></button>
+          </div>
+          <p id="git-path-hint" class="hint"></p>
+          <p id="git-test-result" class="git-test-result" data-testid="git-test-result" role="status"></p>
+          <label class="settings-check"><input id="use-credential-helper" type="checkbox" data-testid="use-credential-helper" /><span id="use-credential-helper-label"></span></label>
+          <p id="use-credential-helper-hint" class="hint"></p>
+          <label class="settings-check"><input id="clone-submodules-recursively" type="checkbox" data-testid="clone-submodules-recursively" /><span id="clone-submodules-recursively-label"></span></label>
+          <label class="settings-check"><input id="diff-local-side-editable" type="checkbox" data-testid="diff-local-side-editable" /><span id="diff-local-side-editable-label"></span></label>
+          <label class="settings-check"><input id="go-to-next-file-after-last-change" type="checkbox" data-testid="go-to-next-file-after-last-change" /><span id="go-to-next-file-after-last-change-label"></span></label>
+          <label class="settings-check"><input id="warn-on-unusual-commit-state" type="checkbox" data-testid="warn-on-unusual-commit-state" /><span id="warn-on-unusual-commit-state-label"></span></label>
+          <label class="settings-check"><input id="clear-commit-message-after-commit" type="checkbox" data-testid="clear-commit-message-after-commit" /><span id="clear-commit-message-after-commit-label"></span></label>
+          <label class="settings-check"><input id="show-push-dialog-for-commit-and-push" type="checkbox" data-testid="show-push-dialog-for-commit-and-push" /><span id="show-push-dialog-for-commit-and-push-label"></span></label>
+          <label class="settings-check"><input id="show-push-dialog-only-for-protected-branches" type="checkbox" data-testid="show-push-dialog-only-for-protected-branches" /><span id="show-push-dialog-only-for-protected-branches-label"></span></label>
+          <label class="settings-check"><input id="auto-update-if-push-rejected" type="checkbox" data-testid="auto-update-if-push-rejected" /><span id="auto-update-if-push-rejected-label"></span></label>
+          <label class="settings-check"><input id="add-cherry-picked-from-for-protected-branches" type="checkbox" data-testid="add-cherry-picked-from-for-protected-branches" /><span id="add-cherry-picked-from-for-protected-branches-label"></span></label>
+          <label class="settings-check"><input id="staging-mode" type="checkbox" data-testid="staging-mode" /><span id="staging-mode-label"></span></label>
+          <p id="staging-mode-hint" class="hint"></p>
         </div>
-        <div id="operation-log-entries" class="operation-log-entries" data-testid="operation-log-entries" tabindex="0"></div>
       </section>
     </div>
     <footer class="window-foot">
@@ -83,171 +112,195 @@
     <template id="project-tab-body">
       <div class="project-tab-part">
         <section id="notifications" class="notifications" data-testid="notifications" aria-live="polite" hidden></section>
-        <main id="project" class="project" data-testid="project"></main>
-        <section id="diff" class="diff" data-testid="diff" hidden>
-          <div class="diff-toolbar">
-            <h2 id="diff-title" class="diff-title" data-testid="diff-title"></h2>
-            <button id="diff-previous-difference" class="button-ghost" type="button" data-testid="diff-previous-difference"></button>
-            <button id="diff-next-difference" class="button-ghost" type="button" data-testid="diff-next-difference"></button>
-            <button id="diff-previous-file" class="button-ghost" type="button" data-testid="diff-previous-file"></button>
-            <button id="diff-next-file" class="button-ghost" type="button" data-testid="diff-next-file"></button>
-            <button id="diff-save" type="button" data-testid="diff-save"></button>
-            <button id="diff-close" class="button-ghost" type="button" data-testid="diff-close"></button>
-          </div>
-          <div id="diff-message" class="diff-message" data-testid="diff-message" role="status"></div>
-          <div class="diff-sides">
-            <span id="diff-head-label" data-testid="diff-head-label"></span>
-            <span id="diff-local-label" data-testid="diff-local-label"></span>
-          </div>
-          <div id="diff-content" class="diff-content" data-testid="diff-content"></div>
-        </section>
-        <section id="log" class="log" data-testid="log" hidden>
-          <div class="log-toolbar">
-            <h2 id="log-title" class="log-title" data-testid="log-title"></h2>
-            <label><input id="log-long-edges" type="checkbox" data-testid="log-long-edges" /><span id="log-long-edges-label"></span></label>
-            <button id="log-fetch" class="button-ghost" type="button" data-testid="log-fetch"></button>
-            <button id="log-refresh" class="button-ghost" type="button" data-testid="log-refresh"></button>
-            <button id="log-close" class="button-ghost" type="button" data-testid="log-close"></button>
-          </div>
-          <div class="log-filters">
-            <input id="log-search" class="log-search" type="search" data-testid="log-search" />
-            <select id="log-search-history" class="log-search-history" data-testid="log-search-history"></select>
-            <label><input id="log-search-regex" type="checkbox" data-testid="log-search-regex" /><span id="log-search-regex-label"></span></label>
-            <label><input id="log-search-match-case" type="checkbox" data-testid="log-search-match-case" /><span id="log-search-match-case-label"></span></label>
-            <input id="log-go-to" class="log-go-to" type="text" list="log-go-to-suggestions" autocomplete="off" data-testid="log-go-to" />
-            <datalist id="log-go-to-suggestions"></datalist>
-          </div>
-          <div id="log-message" class="log-message" data-testid="log-message" role="status"></div>
-          <div id="log-history-cut" class="log-history-cut" data-testid="log-history-cut" hidden>
-            <span id="log-history-cut-text"></span>
-            <button id="log-fetch-rest" type="button" data-testid="log-fetch-rest"></button>
-          </div>
-          <div class="log-body">
-            <aside class="log-branches" data-testid="log-branches">
-              <div class="log-pane-header">
-                <h3 id="log-branches-title"></h3>
-                <button id="log-new-branch" class="button-ghost" type="button" data-testid="log-new-branch"></button>
-                <button id="log-rename-branch" class="button-ghost" type="button" data-testid="log-rename-branch"></button>
-                <button id="log-delete-branches" class="button-ghost button-danger" type="button" data-testid="log-delete-branches"></button>
-                <button id="log-go-to-branch" class="button-ghost" type="button" data-testid="log-go-to-branch"></button>
-              </div>
-              <div id="log-branches-list" class="log-branches-list" data-testid="log-branches-list"></div>
-            </aside>
-            <div id="log-list" class="log-list" data-testid="log-list" tabindex="0">
-              <div id="log-rows" class="log-rows" data-testid="log-rows"></div>
+        <!-- The Changes view, with what opens over it in its place: the diff, the push dialog and a file history. -->
+        <div id="changes-view" class="tab-view" data-view="changes">
+          <header id="changes-header" class="view-header">
+            <h2 id="changes-title" class="view-title"></h2>
+            <div id="changes-actions" class="view-actions"></div>
+          </header>
+          <main id="project" class="project" data-testid="project"></main>
+          <section id="diff" class="diff" data-testid="diff" hidden>
+            <div class="diff-toolbar">
+              <h2 id="diff-title" class="diff-title" data-testid="diff-title"></h2>
+              <button id="diff-previous-difference" class="button-ghost" type="button" data-testid="diff-previous-difference"></button>
+              <button id="diff-next-difference" class="button-ghost" type="button" data-testid="diff-next-difference"></button>
+              <button id="diff-previous-file" class="button-ghost" type="button" data-testid="diff-previous-file"></button>
+              <button id="diff-next-file" class="button-ghost" type="button" data-testid="diff-next-file"></button>
+              <button id="diff-save" type="button" data-testid="diff-save"></button>
+              <button id="diff-close" class="button-ghost" type="button" data-testid="diff-close"></button>
             </div>
-            <aside class="log-side">
-              <section class="log-changes" data-testid="log-changes">
+            <div id="diff-message" class="diff-message" data-testid="diff-message" role="status"></div>
+            <div class="diff-sides">
+              <span id="diff-head-label" data-testid="diff-head-label"></span>
+              <span id="diff-local-label" data-testid="diff-local-label"></span>
+            </div>
+            <div id="diff-content" class="diff-content" data-testid="diff-content"></div>
+          </section>
+          <section id="push-dialog" class="push-dialog" data-testid="push-dialog" hidden>
+            <div class="log-toolbar">
+              <h2 id="push-title" class="log-title"></h2>
+              <button id="push-close" class="button-ghost" type="button" data-testid="push-close"></button>
+            </div>
+            <ul class="push-tree" data-testid="push-tree">
+              <li>
+                <span id="push-repository" class="push-repository" data-testid="push-repository"></span>
+                <ul>
+                  <li>
+                    <span id="push-branch" class="push-branch" data-testid="push-branch"></span>
+                    <span class="push-arrow" aria-hidden="true">→</span>
+                    <span id="push-target" class="push-target" data-testid="push-target">
+                      <select id="push-remote" data-testid="push-remote"></select>
+                      <span aria-hidden="true">/</span>
+                      <input id="push-target-branch" type="text" spellcheck="false" data-testid="push-target-branch" />
+                      <span id="push-new-branch" class="push-new-branch" data-testid="push-new-branch" hidden></span>
+                    </span>
+                    <span id="push-define-remote" class="push-define-remote" data-testid="push-define-remote" hidden>
+                      <span id="push-define-text"></span>
+                      <label><span id="push-define-name-label"></span><input id="push-define-name" type="text" spellcheck="false" data-testid="push-define-name" /></label>
+                      <label><span id="push-define-url-label"></span><input id="push-define-url" class="push-define-url" type="text" spellcheck="false" data-testid="push-define-url" /></label>
+                      <button id="push-define" type="button" data-testid="push-define"></button>
+                    </span>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+            <div id="push-message" class="log-message" data-testid="push-message" role="status"></div>
+            <div class="file-history-body">
+              <div id="push-commits" class="file-history-list" data-testid="push-commits" role="listbox" tabindex="0"></div>
+              <aside class="file-history-side">
                 <div class="log-pane-header">
-                  <h3 id="log-changes-title"></h3>
-                  <button id="log-changes-grouping" class="button-ghost" type="button" data-testid="log-changes-grouping"></button>
+                  <h3 id="push-files-title"></h3>
                 </div>
-                <div id="log-changes-content" class="log-changes-content" data-testid="log-changes-content"></div>
-              </section>
-              <section id="log-details" class="log-details" data-testid="log-details"></section>
-            </aside>
-          </div>
-        </section>
-        <section id="file-history" class="file-history" data-testid="file-history" hidden>
-          <div class="log-toolbar">
-            <h2 id="file-history-title" class="log-title" data-testid="file-history-title"></h2>
-            <label><span id="file-history-branch-label"></span><select id="file-history-branch" data-testid="file-history-branch"></select></label>
-            <label><span id="file-history-limit-label"></span><input id="file-history-limit" class="file-history-limit" type="number" min="1" step="1" data-testid="file-history-limit" /></label>
-            <button id="file-history-refresh" class="button-ghost" type="button" data-testid="file-history-refresh"></button>
-            <button id="file-history-close" class="button-ghost" type="button" data-testid="file-history-close"></button>
-          </div>
-          <div id="file-history-message" class="log-message" data-testid="file-history-message" role="status"></div>
-          <div class="file-history-body">
-            <div id="file-history-list" class="file-history-list" data-testid="file-history-list" role="listbox" tabindex="0"></div>
-            <aside class="file-history-side">
-              <div class="log-pane-header">
-                <h3 id="file-history-preview-title"></h3>
-                <button id="file-history-get" type="button" data-testid="file-history-get" disabled></button>
+                <div id="push-files" class="log-changes-content push-files" data-testid="push-files"></div>
+                <div class="log-pane-header">
+                  <h3 id="push-preview-title"></h3>
+                </div>
+                <div id="push-preview" class="file-history-preview diff-content" data-testid="push-preview"></div>
+              </aside>
+            </div>
+            <div class="push-footer">
+              <label><input id="push-tags" type="checkbox" data-testid="push-tags" /><span id="push-tags-label"></span></label>
+              <select id="push-tags-choice" data-testid="push-tags-choice" disabled></select>
+              <span class="push-footer-gap"></span>
+              <button id="push-cancel" class="button-ghost" type="button" data-testid="push-cancel"></button>
+              <button id="push-start" class="button-primary" type="button" data-testid="push-start" disabled></button>
+            </div>
+          </section>
+          <section id="file-history" class="file-history" data-testid="file-history" hidden>
+            <div class="log-toolbar">
+              <h2 id="file-history-title" class="log-title" data-testid="file-history-title"></h2>
+              <label><span id="file-history-branch-label"></span><select id="file-history-branch" data-testid="file-history-branch"></select></label>
+              <label><span id="file-history-limit-label"></span><input id="file-history-limit" class="file-history-limit" type="number" min="1" step="1" data-testid="file-history-limit" /></label>
+              <button id="file-history-refresh" class="button-ghost" type="button" data-testid="file-history-refresh"></button>
+              <button id="file-history-close" class="button-ghost" type="button" data-testid="file-history-close"></button>
+            </div>
+            <div id="file-history-message" class="log-message" data-testid="file-history-message" role="status"></div>
+            <div class="file-history-body">
+              <div id="file-history-list" class="file-history-list" data-testid="file-history-list" role="listbox" tabindex="0"></div>
+              <aside class="file-history-side">
+                <div class="log-pane-header">
+                  <h3 id="file-history-preview-title"></h3>
+                  <button id="file-history-get" type="button" data-testid="file-history-get" disabled></button>
+                </div>
+                <div id="file-history-preview" class="file-history-preview diff-content" data-testid="file-history-preview"></div>
+                <div class="log-pane-header">
+                  <h3 id="file-history-files-title"></h3>
+                </div>
+                <div id="file-history-files" class="log-changes-content" data-testid="file-history-files"></div>
+              </aside>
+            </div>
+          </section>
+        </div>
+        <!-- The Log view, and a file history when one opens over it. -->
+        <div id="log-view" class="tab-view" data-view="log">
+          <section id="log" class="log" data-testid="log" aria-labelledby="log-title" hidden>
+            <header class="view-header">
+              <h2 id="log-title" class="view-title" data-testid="log-title"></h2>
+              <span id="log-repository" class="view-repository"></span>
+              <div class="view-actions">
+                <button id="log-fetch" class="button-ghost" type="button" data-testid="log-fetch"></button>
+                <button id="log-refresh" class="button-ghost" type="button" data-testid="log-refresh"></button>
+                <label><input id="log-long-edges" type="checkbox" data-testid="log-long-edges" /><span id="log-long-edges-label"></span></label>
               </div>
-              <div id="file-history-preview" class="file-history-preview diff-content" data-testid="file-history-preview"></div>
-              <div class="log-pane-header">
-                <h3 id="file-history-files-title"></h3>
+            </header>
+            <!-- The Branches pane first, beside the Navigation bar; then the commits, with the search above them. -->
+            <div class="log-layout">
+              <aside class="log-branches" data-testid="log-branches">
+                <div class="log-pane-header">
+                  <h3 id="log-branches-title"></h3>
+                  <button id="log-new-branch" class="button-ghost" type="button" data-testid="log-new-branch"></button>
+                  <button id="log-rename-branch" class="button-ghost" type="button" data-testid="log-rename-branch"></button>
+                  <button id="log-delete-branches" class="button-ghost button-danger" type="button" data-testid="log-delete-branches"></button>
+                  <button id="log-go-to-branch" class="button-ghost" type="button" data-testid="log-go-to-branch"></button>
+                </div>
+                <div id="log-branches-list" class="log-branches-list" data-testid="log-branches-list"></div>
+              </aside>
+              <div class="log-main">
+                <div class="log-filters">
+                  <input id="log-search" class="log-search" type="search" data-testid="log-search" />
+                  <select id="log-search-history" class="log-search-history" data-testid="log-search-history"></select>
+                  <label><input id="log-search-regex" type="checkbox" data-testid="log-search-regex" /><span id="log-search-regex-label"></span></label>
+                  <label><input id="log-search-match-case" type="checkbox" data-testid="log-search-match-case" /><span id="log-search-match-case-label"></span></label>
+                  <input id="log-go-to" class="log-go-to" type="text" list="log-go-to-suggestions" autocomplete="off" data-testid="log-go-to" />
+                  <datalist id="log-go-to-suggestions"></datalist>
+                </div>
+                <div id="log-message" class="log-message" data-testid="log-message" role="status"></div>
+                <div id="log-history-cut" class="log-history-cut" data-testid="log-history-cut" hidden>
+                  <span id="log-history-cut-text"></span>
+                  <button id="log-fetch-rest" type="button" data-testid="log-fetch-rest"></button>
+                </div>
+                <div class="log-body">
+                  <div id="log-list" class="log-list" data-testid="log-list" tabindex="0">
+                    <div id="log-rows" class="log-rows" data-testid="log-rows"></div>
+                  </div>
+                  <aside class="log-side">
+                    <section class="log-changes" data-testid="log-changes">
+                      <div class="log-pane-header">
+                        <h3 id="log-changes-title"></h3>
+                        <button id="log-changes-grouping" class="button-ghost" type="button" data-testid="log-changes-grouping"></button>
+                      </div>
+                      <div id="log-changes-content" class="log-changes-content" data-testid="log-changes-content"></div>
+                    </section>
+                    <section id="log-details" class="log-details" data-testid="log-details"></section>
+                  </aside>
+                </div>
               </div>
-              <div id="file-history-files" class="log-changes-content" data-testid="file-history-files"></div>
-            </aside>
-          </div>
-        </section>
-        <section id="stashes" class="file-history stashes" data-testid="stashes" hidden>
-          <div class="log-toolbar">
-            <h2 id="stashes-title" class="log-title" data-testid="stashes-title"></h2>
-            <label><span id="stashes-against-label"></span><select id="stashes-against" data-testid="stashes-against"></select></label>
-            <button id="stashes-new" class="button-ghost" type="button" data-testid="stashes-new"></button>
-            <button id="stashes-unstash" class="button-ghost" type="button" data-testid="stashes-unstash" disabled></button>
-            <button id="stashes-drop" class="button-ghost button-danger" type="button" data-testid="stashes-drop" disabled></button>
-            <button id="stashes-clear" class="button-ghost button-danger" type="button" data-testid="stashes-clear" disabled></button>
-            <button id="stashes-refresh" class="button-ghost" type="button" data-testid="stashes-refresh"></button>
-            <button id="stashes-close" class="button-ghost" type="button" data-testid="stashes-close"></button>
-          </div>
-          <div id="stashes-message" class="log-message" data-testid="stashes-message" role="status"></div>
-          <div class="file-history-body">
-            <div id="stashes-list" class="file-history-list" data-testid="stashes-list" role="listbox" tabindex="0"></div>
-            <aside class="file-history-side">
-              <div class="log-pane-header">
-                <h3 id="stashes-files-title"></h3>
+            </div>
+          </section>
+        </div>
+        <!-- The Stashes view. -->
+        <div id="stashes-view" class="tab-view" data-view="stashes">
+          <section id="stashes" class="stashes" data-testid="stashes" aria-labelledby="stashes-title" hidden>
+            <header class="view-header">
+              <h2 id="stashes-title" class="view-title" data-testid="stashes-title"></h2>
+              <span id="stashes-repository" class="view-repository"></span>
+              <div class="view-actions">
+                <button id="stashes-new" class="button-ghost" type="button" data-testid="stashes-new"></button>
+                <button id="stashes-unstash" class="button-ghost" type="button" data-testid="stashes-unstash" disabled></button>
+                <button id="stashes-drop" class="button-ghost button-danger" type="button" data-testid="stashes-drop" disabled></button>
+                <button id="stashes-clear" class="button-ghost button-danger" type="button" data-testid="stashes-clear" disabled></button>
+                <button id="stashes-refresh" class="button-ghost" type="button" data-testid="stashes-refresh"></button>
+                <label><span id="stashes-against-label"></span><select id="stashes-against" data-testid="stashes-against"></select></label>
               </div>
-              <div id="stashes-files" class="log-changes-content" data-testid="stashes-files"></div>
-              <div class="log-pane-header">
-                <h3 id="stashes-preview-title" data-testid="stashes-preview-title"></h3>
+            </header>
+            <div class="file-history stashes-card">
+              <div id="stashes-message" class="log-message" data-testid="stashes-message" role="status"></div>
+              <div class="file-history-body">
+                <div id="stashes-list" class="file-history-list" data-testid="stashes-list" role="listbox" tabindex="0"></div>
+                <aside class="file-history-side">
+                  <div class="log-pane-header">
+                    <h3 id="stashes-files-title"></h3>
+                  </div>
+                  <div id="stashes-files" class="log-changes-content" data-testid="stashes-files"></div>
+                  <div class="log-pane-header">
+                    <h3 id="stashes-preview-title" data-testid="stashes-preview-title"></h3>
+                  </div>
+                  <div id="stashes-preview" class="file-history-preview diff-content" data-testid="stashes-preview"></div>
+                </aside>
               </div>
-              <div id="stashes-preview" class="file-history-preview diff-content" data-testid="stashes-preview"></div>
-            </aside>
-          </div>
-        </section>
-        <section id="push-dialog" class="push-dialog" data-testid="push-dialog" hidden>
-          <div class="log-toolbar">
-            <h2 id="push-title" class="log-title"></h2>
-            <button id="push-close" class="button-ghost" type="button" data-testid="push-close"></button>
-          </div>
-          <ul class="push-tree" data-testid="push-tree">
-            <li>
-              <span id="push-repository" class="push-repository" data-testid="push-repository"></span>
-              <ul>
-                <li>
-                  <span id="push-branch" class="push-branch" data-testid="push-branch"></span>
-                  <span class="push-arrow" aria-hidden="true">→</span>
-                  <span id="push-target" class="push-target" data-testid="push-target">
-                    <select id="push-remote" data-testid="push-remote"></select>
-                    <span aria-hidden="true">/</span>
-                    <input id="push-target-branch" type="text" spellcheck="false" data-testid="push-target-branch" />
-                    <span id="push-new-branch" class="push-new-branch" data-testid="push-new-branch" hidden></span>
-                  </span>
-                  <span id="push-define-remote" class="push-define-remote" data-testid="push-define-remote" hidden>
-                    <span id="push-define-text"></span>
-                    <label><span id="push-define-name-label"></span><input id="push-define-name" type="text" spellcheck="false" data-testid="push-define-name" /></label>
-                    <label><span id="push-define-url-label"></span><input id="push-define-url" class="push-define-url" type="text" spellcheck="false" data-testid="push-define-url" /></label>
-                    <button id="push-define" type="button" data-testid="push-define"></button>
-                  </span>
-                </li>
-              </ul>
-            </li>
-          </ul>
-          <div id="push-message" class="log-message" data-testid="push-message" role="status"></div>
-          <div class="file-history-body">
-            <div id="push-commits" class="file-history-list" data-testid="push-commits" role="listbox" tabindex="0"></div>
-            <aside class="file-history-side">
-              <div class="log-pane-header">
-                <h3 id="push-files-title"></h3>
-              </div>
-              <div id="push-files" class="log-changes-content push-files" data-testid="push-files"></div>
-              <div class="log-pane-header">
-                <h3 id="push-preview-title"></h3>
-              </div>
-              <div id="push-preview" class="file-history-preview diff-content" data-testid="push-preview"></div>
-            </aside>
-          </div>
-          <div class="push-footer">
-            <label><input id="push-tags" type="checkbox" data-testid="push-tags" /><span id="push-tags-label"></span></label>
-            <select id="push-tags-choice" data-testid="push-tags-choice" disabled></select>
-            <span class="push-footer-gap"></span>
-            <button id="push-cancel" class="button-ghost" type="button" data-testid="push-cancel"></button>
-            <button id="push-start" class="button-primary" type="button" data-testid="push-start" disabled></button>
-          </div>
-        </section>
+            </div>
+          </section>
+        </div>
       </div>
     </template>
     <template id="project-tab-foot">

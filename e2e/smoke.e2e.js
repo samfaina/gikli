@@ -15,6 +15,7 @@ import { commitStaged, FIXTURE_IDENTITY, runGit, runGitPastIndexLock, sandboxGit
  * the watcher saw a file change, and WebDriver drops a click on a disabled button silently.
  */
 async function idleRefresh() {
+  await showChanges();
   const refresh = await $('[data-testid="refresh-changes"]');
   await refresh.waitForEnabled({ timeout: 30000 });
   return refresh;
@@ -58,7 +59,31 @@ async function chooseInBranchesPane(branch) {
   await untilLogRead();
 }
 
-/** The setting `testId`, once on screen, with the settings opened if they are not. */
+/** Shows the Changes view, from the Navigation bar when another view is in view. */
+async function showChanges() {
+  const item = await $('[data-testid="nav-changes"]');
+  if ((await item.getAttribute("aria-current")) !== "page") {
+    await item.click();
+    await browser.waitUntil(async () => (await item.getAttribute("aria-current")) === "page", {
+      timeout: 30000,
+      timeoutMsg: "the Changes view did not come",
+    });
+  }
+}
+
+/** Opens the clone form from the + above the views. */
+async function openCloneForm() {
+  await $('[data-testid="add-project"]').click();
+  await $('[data-testid="toggle-clone"]').click();
+}
+
+/** Turns the setting `testId` on or off in the Settings view, then goes back to the Changes view. */
+async function toggleSetting(testId) {
+  await (await showSetting(testId)).click();
+  await showChanges();
+}
+
+/** The setting `testId`, once on screen, with the Settings view opened if it is not. */
 async function showSetting(testId) {
   const setting = await $(`[data-testid="${testId}"]`);
   if (!(await setting.isDisplayed())) {
@@ -70,6 +95,7 @@ async function showSetting(testId) {
 
 /** Waits for the current window to show a Repository, and checks that its root is `folder`. */
 async function expectRepositoryRoot(folder) {
+  await showChanges();
   const root = await $('[data-testid="repository-root"]');
   await root.waitForDisplayed({ timeout: 30000 });
   assert.ok((await root.getText()).includes(folder), `expected ${folder} on screen`);
@@ -180,7 +206,7 @@ async function requestWindowClose() {
 async function cloneForNewWindow(name) {
   const clone = path.join(process.env.GIKLI_E2E_SANDBOX, name);
   const windowsBefore = await browser.getWindowHandles();
-  await $('[data-testid="toggle-clone"]').click();
+  await openCloneForm();
   await startClone(clone);
   await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000, reverse: true });
   return { clone, windowsBefore };
@@ -224,7 +250,59 @@ function changeReviewFiles() {
 describe("gikli", () => {
   it("opens the startup Project and shows its Repository root and the git version", async () => {
     await expectRepositoryRoot(process.env.GIKLI_E2E_REPOSITORY);
-    assert.match(await $('[data-testid="git-status"]').getText(), /^git \d+\.\d+\.\d+$/);
+    // The git in use shows in Settings, beside the path to git.
+    await $('[data-testid="toggle-settings"]').click();
+    const git = await $('[data-testid="git-status"]');
+    await git.waitForDisplayed({ timeout: 30000 });
+    assert.match(await git.getText(), /^git \d+\.\d+\.\d+$/);
+    await showChanges();
+  });
+
+  it("switches views from the Navigation bar, by click and by keyboard, and marks the view in view", async () => {
+    const item = (view) => $(`[data-testid="navigation-bar"] [data-view="${view}"]`);
+    const current = () =>
+      browser.execute(() => document.querySelector('[data-testid="navigation-bar"] [aria-current="page"]')?.dataset.view ?? null);
+    // Off the bar: while the pointer rests on an item, its tooltip holds its title.
+    await $('[data-testid="changes"]').moveTo();
+    const names = await browser.execute(() =>
+      [...document.querySelectorAll('[data-testid="navigation-bar"] [data-view]')].map((item) => [item.title, item.getAttribute("aria-label")]),
+    );
+    assert.deepEqual(names, ["Changes", "Log", "Stashes", "Operation Log", "Settings"].map((name) => [name, name]), "each item has a tooltip");
+    assert.equal(await current(), "changes");
+
+    await (await item("log")).click();
+    await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
+    assert.equal(await current(), "log");
+    assert.equal(await $('[data-testid="changes"]').isDisplayed(), false, "the Log takes the place of Changes");
+
+    // The bar is one stop of the Tab key, on the view in view; the arrow keys go from item to item, the focus shows, and Enter switches.
+    const stops = await browser.execute(() =>
+      [...document.querySelectorAll('[data-testid="navigation-bar"] [data-view]')].filter((item) => item.tabIndex === 0).map((item) => item.dataset.view),
+    );
+    assert.deepEqual(stops, ["log"]);
+    // As Tab brings it there: the Log, and the Stashes, take the focus to their list once they open.
+    const focusBar = () => browser.execute(() => document.querySelector('[data-testid="navigation-bar"] [tabindex="0"]').focus());
+    await focusBar();
+    await browser.keys(["ArrowDown"]);
+    assert.equal(await browser.execute(() => document.activeElement?.dataset.view), "stashes");
+    assert.notEqual(await browser.execute(() => getComputedStyle(document.activeElement).outlineStyle), "none", "the focus shows");
+    await browser.keys(["Enter"]);
+    await $('[data-testid="stashes"]').waitForDisplayed({ timeout: 30000 });
+    assert.equal(await current(), "stashes");
+    await focusBar();
+    await browser.keys(["End", "Enter"]);
+    await $('[data-testid="settings"]').waitForDisplayed({ timeout: 30000 });
+    assert.equal(await current(), "settings");
+    await focusBar();
+    await browser.keys(["ArrowUp", "Enter"]);
+    await $('[data-testid="operation-log"]').waitForDisplayed({ timeout: 30000 });
+    assert.equal(await current(), "operation-log");
+    assert.equal(await $('[data-testid="settings"]').isDisplayed(), false, "Settings and the Operation Log are views of their own");
+
+    await focusBar();
+    await browser.keys(["Home", "Enter"]);
+    await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+    assert.equal(await current(), "changes");
   });
 
   it("shows the Repository's changes and reads them again on refresh", async () => {
@@ -312,7 +390,7 @@ describe("gikli", () => {
   });
 
   it("offers the SSH form of a URL to clone", async () => {
-    await $('[data-testid="toggle-clone"]').click();
+    await openCloneForm();
     const url = await $('[data-testid="clone-url"]');
     await url.setValue("https://example.com/owner/repo.git");
     const ssh = await $('[data-testid="clone-url-ssh"]');
@@ -344,7 +422,7 @@ describe("gikli", () => {
 
     const block = path.join(sandbox, BLOCK_POST_CHECKOUT);
     fs.writeFileSync(block, "");
-    await $('[data-testid="toggle-clone"]').click();
+    await openCloneForm();
     await startClone(target);
 
     const hook = await $('[data-testid="operation"] [data-testid="operation-hook"]');
@@ -387,7 +465,7 @@ describe("gikli", () => {
     runGit(work, gitconfig, "push", "--quiet", remote, "main");
     const target = path.join(sandbox, "shallow clone");
     const windowsBefore = await browser.getWindowHandles();
-    await $('[data-testid="toggle-clone"]').click();
+    await openCloneForm();
     await startClone(target, remote);
     await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000, reverse: true });
     // gikli clones the whole history, which plain git cuts after the newest commit, as `git clone --depth 1` does.
@@ -522,14 +600,13 @@ describe("gikli", () => {
 
     // On Linux, WebKitGTK's WebDriver does not scroll a row into view before the double-click.
     it("opens the diff of a file whose row starts below the window", async () => {
-      await showSetting("use-credential-helper");
+      await showChanges();
       const row = `[data-testid="change"][data-path="${FIRST_FILE}"]`;
       await $(row).waitForDisplayed({ timeout: 30000 });
-      // The settings taller than the window push the Project below it, whatever the layout caps them at.
+      // A line above the changes taller than the window pushes them below it, whatever the layout caps it at.
       const belowWindow = await browser.execute((selector) => {
-        const settings = document.getElementById("settings");
-        settings.style.maxHeight = "none";
-        settings.style.height = "150vh";
+        const above = document.querySelector('[data-testid="project-folder"]');
+        above.style.height = "150vh";
         document.querySelector(".window-body").scrollTop = 0;
         return document.querySelector(selector).getBoundingClientRect().top - window.innerHeight;
       }, row);
@@ -541,9 +618,7 @@ describe("gikli", () => {
         await closeDiff();
       } finally {
         await browser.execute(() => {
-          const settings = document.getElementById("settings");
-          settings.style.removeProperty("max-height");
-          settings.style.removeProperty("height");
+          document.querySelector('[data-testid="project-folder"]').style.removeProperty("height");
         });
       }
     });
@@ -760,7 +835,7 @@ describe("gikli", () => {
       await $(`[data-testid="change"][data-path="${file}"]`).waitForDisplayed({ timeout: 30000, reverse: true });
       assert.equal(runGit(repository, gitconfig, "log", "-1", "--format=%s"), "Add the feature\n");
       assert.equal(await message.getValue(), "Add the feature");
-      await setting.click();
+      await toggleSetting("clear-commit-message-after-commit");
     });
 
     it("amends the last commit from the panel, starting from its message", async () => {
@@ -833,7 +908,7 @@ describe("gikli", () => {
       // Not getText: WebKitWebDriver answers "" for an element with overflow: hidden, as a cell of the log is.
       assert.equal(await row.getProperty("textContent"), "Amended from the panel");
 
-      await $('[data-testid="log-close"]').click();
+      await $('[data-testid="nav-changes"]').click();
       await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
     });
 
@@ -946,7 +1021,7 @@ describe("gikli", () => {
       await $('[data-testid="log-all-branches"]').click();
       await expectFirst(headSubject);
 
-      await $('[data-testid="log-close"]').click();
+      await $('[data-testid="nav-changes"]').click();
       await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
       runGit(repository, gitconfig, "branch", "--delete", "--force", "feature/smoke", "smoke-new");
     });
@@ -1106,9 +1181,10 @@ describe("gikli", () => {
      * it. Neither a click that fails nor an operation that does not end stops that cleanup.
      */
     async function closeLogAndWaitForOperations() {
-      const close = $('[data-testid="log-close"]');
-      if (await close.isDisplayed()) {
-        await close.click().catch((error) => console.warn(`closing the log failed: ${error.message}`));
+      if (await $('[data-testid="log"]').isDisplayed()) {
+        await $('[data-testid="nav-changes"]')
+          .click()
+          .catch((error) => console.warn(`closing the log failed: ${error.message}`));
       }
       await $('[data-testid="operations"]')
         .waitForDisplayed({ timeout: 30000, reverse: true })
@@ -1180,7 +1256,7 @@ describe("gikli", () => {
         // Not getText: WebKitWebDriver answers "" for an element with overflow: hidden, as a cell of the log is.
         assert.equal(await onCurrentBranch.$(".log-subject").getProperty("textContent"), subject);
 
-        await $('[data-testid="log-close"]').click();
+        await $('[data-testid="nav-changes"]').click();
         await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
       } finally {
         // The next cases start from main, whatever this one left.
@@ -1533,7 +1609,7 @@ describe("gikli", () => {
       assert.equal(hasBranch("smoke/renamed"), true);
       await inPane("smoke/renamed").waitForDisplayed({ timeout: 30000 });
 
-      await $('[data-testid="log-close"]').click();
+      await $('[data-testid="nav-changes"]').click();
       await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
       runGit(repository, gitconfig, "branch", "--delete", "--force", "smoke/renamed");
     });
@@ -1560,7 +1636,7 @@ describe("gikli", () => {
         await $(`[data-testid="${item}"]`).click();
       };
 
-      await setting.click();
+      await toggleSetting("staging-mode");
       await expectRow("unstaged-changes", kept);
       await browser.waitUntil(async () => !(await $('[data-testid="new-changelist"]').isDisplayed()), {
         timeout: 30000,
@@ -1622,7 +1698,7 @@ describe("gikli", () => {
       assert.ok(!inCommit.includes(kept), "the commit leaves out what was not staged");
 
       await idleRefresh();
-      await setting.click();
+      await toggleSetting("staging-mode");
       await expectChangeIn("Moved", kept);
     });
 
@@ -1698,7 +1774,7 @@ describe("gikli", () => {
           await view.waitForDisplayed({ timeout: 30000, reverse: true });
           await notification.$('[data-testid="dismiss-notification"]').click();
           await notification.waitForDisplayed({ timeout: 30000, reverse: true });
-          await $('[data-testid="log-close"]').click();
+          await $('[data-testid="nav-changes"]').click();
           await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
         } finally {
           if (runGit(repository, gitconfig, "branch", "--list", branch).trim() !== "") {
@@ -1712,42 +1788,26 @@ describe("gikli", () => {
         // one to another as a rename.
         const file = FIRST_FILE;
         const commit = newestCommit("--", file);
-        // The settings the cases before left open leave the log so little room that the commit's row
-        // is the last one it shows, and on Linux the list's horizontal scrollbar overlays the bottom
-        // of it and takes the click on the row's center: WebKitWebDriver answers "not interactable".
-        const settings = $('[data-testid="settings"]');
-        const settingsShown = await settings.isDisplayed();
-        if (settingsShown) {
-          await $('[data-testid="toggle-settings"]').click();
-          await settings.waitForDisplayed({ timeout: 30000, reverse: true });
-        }
-        try {
-          await $('[data-testid="open-log"]').click();
-          const logRow = $(`[data-testid="log-row"][data-hash="${commit.hash}"]`);
-          await logRow.waitForDisplayed({ timeout: 30000 });
-          await logRow.click();
-          const showHistory = $(`[data-testid="log-changes-content"] .change:has(> .change-path[title="${file}"]) [data-testid="show-file-history"]`);
-          await showHistory.waitForDisplayed({ timeout: 30000 });
-          await showHistory.click();
-          const view = $('[data-testid="file-history"]');
-          await view.waitForDisplayed({ timeout: 30000 });
-          const row = $('[data-testid="file-history-row"]');
-          await row.waitForDisplayed({ timeout: 30000 });
-          await expectCommitRow(row, commit);
-          const afterSubject = row.$(".log-subject + .file-history-path");
-          assert.ok(await afterSubject.isExisting(), "the path comes right after the subject");
-          assert.equal(await afterSubject.getProperty("textContent"), file);
+        await $('[data-testid="open-log"]').click();
+        const logRow = $(`[data-testid="log-row"][data-hash="${commit.hash}"]`);
+        await logRow.waitForDisplayed({ timeout: 30000 });
+        await logRow.click();
+        const showHistory = $(`[data-testid="log-changes-content"] .change:has(> .change-path[title="${file}"]) [data-testid="show-file-history"]`);
+        await showHistory.waitForDisplayed({ timeout: 30000 });
+        await showHistory.click();
+        const view = $('[data-testid="file-history"]');
+        await view.waitForDisplayed({ timeout: 30000 });
+        const row = $('[data-testid="file-history-row"]');
+        await row.waitForDisplayed({ timeout: 30000 });
+        await expectCommitRow(row, commit);
+        const afterSubject = row.$(".log-subject + .file-history-path");
+        assert.ok(await afterSubject.isExisting(), "the path comes right after the subject");
+        assert.equal(await afterSubject.getProperty("textContent"), file);
 
-          await $('[data-testid="file-history-close"]').click();
-          await view.waitForDisplayed({ timeout: 30000, reverse: true });
-          await $('[data-testid="log-close"]').click();
-          await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
-        } finally {
-          if (settingsShown) {
-            await $('[data-testid="toggle-settings"]').click();
-            await settings.waitForDisplayed({ timeout: 30000 });
-          }
-        }
+        await $('[data-testid="file-history-close"]').click();
+        await view.waitForDisplayed({ timeout: 30000, reverse: true });
+        await $('[data-testid="nav-changes"]').click();
+        await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
       });
     });
 
@@ -1788,7 +1848,7 @@ describe("gikli", () => {
         assert.match(fs.readFileSync(inRepository(file), "utf8"), /^stashed\r?\n$/, "the pop brought the file back");
         assert.equal(runGit(repository, gitconfig, "stash", "list"), "", "the pop dropped the stash");
 
-        await $('[data-testid="stashes-close"]').click();
+        await $('[data-testid="nav-changes"]').click();
         await view.waitForDisplayed({ timeout: 30000, reverse: true });
         await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
       } finally {

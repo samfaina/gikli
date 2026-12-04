@@ -140,6 +140,17 @@
   --size-progress: 4px;
   --size-menu-min: 180px;
   --size-tooltip-max: 360px;
+
+  /* Sizes of the window shell. */
+  --size-navigation-bar: 52px;
+  --size-navigation-capsule: 40px;
+  --size-navigation-item: 32px;
+  --size-navigation-foot: 36px;
+  --size-strip: 44px;
+  --size-tab: 30px;
+  --size-view-header: 44px;
+  /* The least height of a screen that takes the room of its view: the diff, the Stashes, a file history. */
+  --size-pane-min: 240px;
   --line-hairline: 1px;
   --line-checkbox: 1.5px;
   --line-outline: 2px;
