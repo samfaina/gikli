@@ -340,7 +340,7 @@ gikli draws git the way a transit diagram draws a city. Branches are coloured li
 
 Around that one move the shell stays calm and familiar. A quiet grey ground (light) or near-black (dark) holds rounded cards separated by 8 px gaps; controls are pills; text is Inter at a compact desktop size. Colour does real jobs and nothing else: lanes, file status, selection, the accent on the one primary action. The look is gikli's own on every OS; only the title bar is native.
 
-**What is built and what is direction.** The tokens (`ui/src/tokens.css`), the base components (`ui/src/styles.css`), the Lucide icon set, the styled tooltip and the bundled Inter are built and are normative. The views still sit in today's one-column layout, now on cards. The window shell (Project tabs, Navigation bar, Status area, view header), modal dialogs, the Changelist line, the Status-area bullet and folding HEAD into its branch's bullet are the direction for later tickets; sections below mark them **Direction**.
+**What is built and what is direction.** The tokens (`ui/src/tokens.css`), the base components (`ui/src/styles.css`), the Lucide icon set, the styled tooltip, the bundled Inter, the Navigation bar and the view header are built and are normative. The views sit on cards under their headers. The Project tabs, the Status area's new look, modal dialogs, the Changelist line, the Status-area bullet and folding HEAD into its branch's bullet are the direction for later tickets; sections below mark them **Direction**.
 
 **Key Characteristics:**
 - Transit-diagram log graph: lane-coloured lines, ringed stations, refs as line bullets.
@@ -410,19 +410,19 @@ Each style is one `font` shorthand token (`--type-view-title`, `--type-title`, `
 
 ## Layout
 
-**Built now:** the native title bar, a toolbar on the ground with ghost actions (Settings and Operation Log toggles at its end), notification banners, then the open Project's views stacked as cards, 8 px from the window edges and from each other. The window foot stays below what scrolls. Inside the Log card the Branches pane is 220 px and the side pane 360 px.
+**Built now:** the native title bar; the Navigation bar down the left side of the window; at its right, the strip where the Project tabs go (44 px), which for now holds the Project in view, drawn as its active tab will be, and the + that opens, clones or creates a Project from a menu; a warning banner when git cannot be used, over every view but Settings, which says it in place; notification banners; then the view in view, its header on the ground and its cards 8 px from the window edges and from each other. The window foot stays below what scrolls. Settings, the Operation Log and the clone form are views of their own. The Log is a Branches card (220 px) beside the Navigation bar and a card with the search, the graph and the side pane (360 px). A Project of several Repositories still stacks them in Changes, each with its own actions, Log and Stashes included, until the Repository selector.
 
 **Direction** (the window, from the top, for later tickets):
 1. **Native title bar.**
 2. **Project tabs** (44 px strip on the ground), starting after the Navigation bar column; the + ends the row.
-3. **Navigation bar** (52 px column on the ground): the main capsule (Changes, Log, Stashes) centred vertically; the foot capsule (Operation Log, Settings) 36 px above the bottom edge, from `docs/design/refs/nav-rail-ref.png` as recorded in the brief.
-4. **View header** (44 px, on the ground): the view title, then the view's actions; the Repository selector, when shown, left of the title.
+3. **Navigation bar** (built; 52 px column on the ground): the main capsule (Changes, Log, Stashes) centred vertically; the foot capsule (Operation Log, Settings) 36 px above the bottom edge, from `docs/design/refs/nav-rail-ref.png` as recorded in the brief.
+4. **View header** (built; 44 px, on the ground): the view title, then the view's actions; the Repository selector, when shown, left of the title.
 5. **Banners** under the view header.
 6. **The view's cards**, 8 px apart, 8 px from the right edge. Changes: Changelists card (flexible) and commit card (360 px). Log: Branches card (220 px), graph card (flexible), details card (340 px). Not resizable or collapsible; below about 900 px the side columns go below the main one.
 7. **Operation strip** above the Status area while a long operation runs.
 8. **Status area** (32 px, on the ground).
 
-Spacing follows a 4 px base (`--space-1` to `--space-9`: 2, 4, 6, 8, 12, 16, 20, 24, 32 px) and `--space-indent` (16 px) for each level of a tree or a nested file list. Sizes are tokens too: `--size-row` and `--size-control` (28 px), `--size-control-large` (34 px, the commit panel's buttons), `--size-icon` (16 px), `--size-checkbox` (15 px), `--size-bullet` (20 px), `--size-progress` (4 px), `--size-menu-min` (180 px, the narrowest context menu), `--size-tooltip-max` (360 px, the widest tooltip). The widths of today's columns and lists stay in `styles.css` until the layout tickets replace them.
+Spacing follows a 4 px base (`--space-1` to `--space-9`: 2, 4, 6, 8, 12, 16, 20, 24, 32 px) and `--space-indent` (16 px) for each level of a tree or a nested file list. Sizes are tokens too: `--size-row` and `--size-control` (28 px), `--size-control-large` (34 px, the commit panel's buttons), `--size-icon` (16 px), `--size-checkbox` (15 px), `--size-bullet` (20 px), `--size-progress` (4 px), `--size-menu-min` (180 px, the narrowest context menu), `--size-tooltip-max` (360 px, the widest tooltip). The window shell has its own: `--size-navigation-bar` (52 px, the column), `--size-navigation-capsule` (40 px), `--size-navigation-item` (32 px), `--size-navigation-foot` (36 px, under the foot capsule), `--size-strip` (44 px, where the Project tabs go), `--size-tab` (30 px), `--size-view-header` (44 px) and `--size-pane-min` (240 px, the least height of a screen that takes the room of its view: the diff, the Operation Log, the Stashes, a file history, the push dialog). The widths of today's columns and lists stay in `styles.css` until the layout tickets replace them.
 
 ### Named Rules
 **The Density Rule.** Lists are 28 px per row with no extra padding. Space goes between groups, never inside rows.
@@ -432,7 +432,7 @@ Spacing follows a 4 px base (`--space-1` to `--space-9`: 2, 4, 6, 8, 12, 16, 20,
 Depth is tonal first: cards are lighter than the ground (light) or a step above it (dark). Shadows are minimal and structural.
 
 ### Shadow Vocabulary
-- **Card** (`--shadow-card`; light `0 1px 2px rgba(20,30,40,.06), 0 0 0 1px rgba(20,30,40,.05)`, dark `0 0 0 1px rgba(255,255,255,.04)`): every card. **Direction:** the active Project tab and the Navigation bar capsules.
+- **Card** (`--shadow-card`; light `0 1px 2px rgba(20,30,40,.06), 0 0 0 1px rgba(20,30,40,.05)`, dark `0 0 0 1px rgba(255,255,255,.04)`): every card, the Navigation bar capsules and the Project in the strip. **Direction:** the active Project tab.
 - **Overlay** (`--shadow-overlay`; light `0 8px 24px rgba(20,30,40,.16), 0 0 0 1px rgba(20,30,40,.06)`, dark `0 8px 24px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06)`): context menus. **Direction:** dialogs.
 - **Scrim** (`--scrim`; light `rgba(10,14,18,.40)`, dark `rgba(0,0,0,.55)`): defined for modal dialogs (**Direction**); nothing uses it yet.
 
@@ -448,7 +448,7 @@ Rounded, in a fixed scale (`--radius-*`):
 - **12 px** (`xl`): cards and outlined form sections.
 - **14 px** (`dialog`): reserved for dialogs (**Direction**).
 - **10 px** (`lg`): text areas, banners, context menus.
-- **8 px** (`md`): context-menu items. **Direction:** Project tabs.
+- **8 px** (`md`): context-menu items, the Project in the strip. **Direction:** Project tabs.
 - **6 px** (`sm`): tooltips.
 - **4 px** (`xs`): checkboxes.
 
@@ -494,7 +494,7 @@ A group heading inside a card (LOCAL, a remote's name, the parents of a commit):
 Right-click actions: `panel` fill, 10 px radius, overlay shadow, 4 px padding, items as left-aligned 28 px rows with 8 px radius and `field` on hover or focus. They enter with the overlay motion.
 
 ### Tooltips
-`ink` fill, `panel` text, Small type, 6 px radius, 4 × 8 px padding, up to `--size-tooltip-max` wide, `--space-3` below the element (above when there is no room). The `title` attribute is the tooltip text and stays the accessible description: `ui/src/tooltip.ts` shows the styled tooltip after 500 ms of hover or on keyboard focus, moves the `title` aside while the pointer is on the element so the system tooltip does not show too, and gives it back when the pointer leaves. Escape, a click or a scroll hides it. Give every icon-only control a `title`.
+`ink` fill, `panel` text, Small type, 6 px radius, 4 × 8 px padding, up to `--size-tooltip-max` wide, `--space-3` below the element (above when there is no room; at its right for an element with `data-tooltip-side="right"`, as the items of the Navigation bar). The `title` attribute is the tooltip text and stays the accessible description: `ui/src/tooltip.ts` shows the styled tooltip after 500 ms of hover or on keyboard focus, moves the `title` aside while the pointer is on the element so the system tooltip does not show too, and gives it back when the pointer leaves. Escape, a click or a scroll hides it. Give every icon-only control a `title`.
 
 ### Banners
 A notification about the Project or an inline message: 10 px radius, the tone's background and ink. Notifications carry a 16 px Lucide icon in the ink (info for info, triangle-alert for warning), the message, their actions as ghost buttons in the banner's ink (hovering to `panel`), and a dismiss icon button. Info for news, warning for something that needs attention, error (`error-bg`, `error-ink`) for failures written in place. **Direction:** a circle-x icon on error banners (added to `icons.ts` when used), and banners under the view header inside their Project tab.
@@ -513,10 +513,12 @@ In the Changes view each Changelist header carries its name as a line bullet; a 
 
 The files a commit takes are ticked in these rows, as in JetBrains IDEs; the commit panel does not list them again and holds only amend, the message and the commit actions. Both the line and the ticked rows are built in #212.
 
-### Navigation (Direction)
-- **Project tabs:** 30 px, 8 px radius, Inter 500. The active tab is a card (panel fill, card shadow); others are text on the ground. Each shows the folder name, a close button, and one marker by priority: a spinner while a long operation runs; a `warning-ink` dot for an Operation in progress or an unread notification; an accent dot for uncommitted changes. The tooltip says which.
-- **Navigation bar:** two capsules (40 px wide, pill, card fill and shadow) of 32 px circular items with 16 px Lucide icons. Active: `accent-wash` fill, accent icon. Hover: `field` fill, `ink` icon. Each item has a tooltip to its right.
-- **Status area:** on the ground, Small text; the current branch as a line bullet in its lane colour, then ahead/behind counts, then the Repository.
+### Navigation
+- **Navigation bar** (built): two capsules (40 px wide, pill, `panel` fill, card shadow, 4 px padding and gaps) of 32 px circular items with 16 px Lucide icons in `ink-muted`. The main capsule holds Changes (file-diff), Log (git-graph) and Stashes (layers), and shows only while the window shows a Project; the foot capsule holds Operation Log (scroll-text) and Settings (settings). The view in view: `accent-wash` fill, accent icon, `aria-current="page"`. Hover: `field` fill, `ink` icon; press `field-hover`. Each item has an `aria-label` and a tooltip to its right. The bar is one stop of the Tab key, on the view in view; the arrow keys, Home and End move between its items, with the global focus ring. It only switches views: leaving the Log or the Stashes for another view of the Project closes them, while Settings and the Operation Log take the place of the Project's views and leave them as they were.
+- **View header** (built): on the ground, at least 44 px, 24 px in from the left (the cards' margin, then their padding) so the title lines up with the text in the cards under it. The title in the View title style, an `h2` so the titles of the panes under it stay `h3`; for the Log and the Stashes of a Project of several Repositories, the folder name of the Repository they show in `ink-muted`, with its path in the tooltip; then the view's actions as ghost buttons, Refresh last, with its options (a checkbox, a select) after them. A screen that opens over a view in its place (the diff, the push dialog, a file history) hides the view and its header until it closes, and stays with its view when the user switches away and back.
+- **The strip** (built, until the Project tabs): the Project in view, drawn as its active tab will be (30 px, 8 px radius, `panel` fill, card shadow, Body at `weight-medium`, the folder name with its path in the tooltip), then the + as an icon button that opens a context menu under it: Open Folder…, Clone… and New Repository…. The arrow keys go through the menu, and Escape closes it back on the +.
+- **Project tabs** (Direction): 30 px, 8 px radius, Inter 500. The active tab is a card (panel fill, card shadow); others are text on the ground. Each shows the folder name, a close button, and one marker by priority: a spinner while a long operation runs; a `warning-ink` dot for an Operation in progress or an unread notification; an accent dot for uncommitted changes. The tooltip says which.
+- **Status area** (Direction): on the ground, Small text; the current branch as a line bullet in its lane colour, then ahead/behind counts, then the Repository.
 
 ### Dialogs (Direction)
 Centred modal over the scrim, 14 px radius, overlay shadow, 20 px padding, title in the Title style (a Prompt's title names its Project), actions bottom-right with the primary last. Today the push dialog is a card in the page.
@@ -525,7 +527,7 @@ Centred modal over the scrim, 14 px radius, overlay shadow, 20 px padding, title
 Mono 12/18 px; gutters with a `rule` hairline. Changed lines take `diff-removed` / `diff-added`, changed words `diff-removed-word` / `diff-added-word`. **Direction:** conflict blocks outlined in `status-conflicted`.
 
 ### Iconography
-Lucide only, inline SVG of the icons actually used (`ui/src/icons.ts`: archive, arrow-down-to-line, arrow-up-from-line, chevrons, cloud-download, folder-open, folder-plus, hard-drive-download, history, info, layers, plus, refresh-cw, save, scroll-text, settings, triangle-alert, x), 16 px, stroke 2, `currentColor`, round caps and joins, hidden from assistive technology. The ISC notice ships in `ui/public/licenses/Lucide-LICENSE.txt`. Add an icon by copying its paths into `icons.ts`.
+Lucide only, inline SVG of the icons actually used (`ui/src/icons.ts`: archive, arrow-down-to-line, arrow-up-from-line, chevrons, cloud-download, file-diff, folder-open, folder-plus, git-graph, hard-drive-download, history, info, layers, plus, refresh-cw, save, scroll-text, settings, triangle-alert, x), 16 px, stroke 2, `currentColor`, round caps and joins, hidden from assistive technology. The ISC notice ships in `ui/public/licenses/Lucide-LICENSE.txt`. Add an icon by copying its paths into `icons.ts`.
 
 ### Motion
 Quiet and short. Colour changes on buttons, checkboxes and segmented options: `--duration-hover` (120 ms) `--ease-out`. Context menus and tooltips enter with opacity and a `--rise` (4 px) over `--duration-enter` (160 ms) with `--ease-enter` (`cubic-bezier(0.2, 0, 0, 1)`); menus and tooltips leave at once. Nothing moves between views. Under `prefers-reduced-motion: reduce` overlays appear without motion, transitions stop and the progress band holds still. The band runs once every `--duration-progress` (1.2 s). **Direction:** spinners turn every 800 ms and pulse instead under reduced motion.
@@ -539,7 +541,7 @@ Quiet and short. Colour changes on buttons, checkboxes and segmented options: `-
 - **Do** keep lane colours for lines, refs and Changelists only (The Lane Rule).
 - **Do** give every control a visible 2 px accent focus ring (inset in lists) and keep every action reachable by keyboard.
 - **Do** say a tooltip with the `title` attribute; the tooltip module styles it.
-- **Do** keep the main Navigation bar group centred vertically and the foot group at the foot, when it is built.
+- **Do** keep the main Navigation bar group centred vertically and the foot group at the foot.
 
 ### Don't:
 - **Don't** add a theme setting; the system decides.

@@ -33,9 +33,9 @@ import { t } from "./strings";
 export interface StashesViewHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /** The stashes tab took the place of the view the user opened it from. */
+  /** The stashes opened, and are the view in view. */
   opened(): void;
-  /** The view the user opened it from is back. */
+  /** The stashes closed, as with Escape: the view they leave takes another's place. */
   closed(): void;
   /** Opens the stash dialog on `repository`. */
   newStash(repository: Repository): void;
@@ -48,7 +48,7 @@ export interface StashesView {
   open(repository: Repository): void;
   /** Reads the stashes of `repository` again, when the tab shows them. */
   refreshIfShown(repository: Repository): void;
-  /** Goes back to the view the user opened it from. */
+  /** Closes the stashes. */
   close(): void;
 }
 
@@ -68,7 +68,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   const dropButton = element<HTMLButtonElement>("stashes-drop");
   const clearButton = element<HTMLButtonElement>("stashes-clear");
   const refreshButton = element<HTMLButtonElement>("stashes-refresh");
-  const closeButton = element<HTMLButtonElement>("stashes-close");
+  const repositoryName = element<HTMLElement>("stashes-repository");
   const message = element<HTMLElement>("stashes-message");
   const list = element<HTMLElement>("stashes-list");
   const files = element<HTMLElement>("stashes-files");
@@ -92,7 +92,6 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   dropButton.textContent = t("stashesDrop");
   clearButton.textContent = t("stashesClear");
   labelWithIcon(refreshButton, "refresh-cw", t("stashesRefresh"));
-  labelWithIcon(closeButton, "x", t("stashesClose"));
   element<HTMLElement>("stashes-files-title").textContent = t("stashesFiles");
   previewTitle.textContent = t("stashesPreview");
   newButton.addEventListener("click", () => {
@@ -104,7 +103,6 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   dropButton.addEventListener("click", () => void drop());
   clearButton.addEventListener("click", () => void clear());
   refreshButton.addEventListener("click", () => void read());
-  closeButton.addEventListener("click", close);
   againstSelect.addEventListener("change", () => void changeAgainst());
   list.addEventListener("keydown", onKey);
   view.addEventListener("keydown", (event) => {
@@ -120,8 +118,9 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
       selectedPath = null;
     }
     repository = toShow;
-    title.textContent = t("stashesTitle", { name: folderName(toShow.root) });
-    title.title = toShow.root;
+    title.textContent = t("stashesTitle");
+    repositoryName.textContent = folderName(toShow.root);
+    repositoryName.title = toShow.root;
     if (view.hidden) {
       view.hidden = false;
       host.opened();

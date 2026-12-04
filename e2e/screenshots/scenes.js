@@ -107,25 +107,39 @@ async function closeBranchSelector(page) {
   }
 }
 
-/** Opens or closes the settings, with the button that toggles them. */
-async function toggleSettings(page, open) {
-  if ((await testId(page, "settings").isVisible()) !== open) {
-    await testId(page, "toggle-settings").click();
-  }
-  await testId(page, "settings").waitFor({ state: open ? "visible" : "hidden" });
+/** Opens the + of the strip above the views, and chooses `item` in its menu: open-folder, toggle-clone or new-repository. */
+async function chooseToAddProject(page, item) {
+  await testId(page, "add-project").click();
+  await testId(page, item).click();
 }
 
-/** Opens the log, and waits for it to be read. */
+/** Goes to the Changes view from the Navigation bar, and waits for the changes. */
+async function showChanges(page) {
+  await testId(page, "nav-changes").click();
+  await testId(page, "changes").first().waitFor();
+}
+
+/** Opens the Settings view from the Navigation bar, or with `open` false goes back to the Changes view. */
+async function toggleSettings(page, open) {
+  if (open) {
+    await testId(page, "toggle-settings").click();
+    await testId(page, "settings").waitFor();
+  } else {
+    await showChanges(page);
+    await testId(page, "settings").waitFor({ state: "hidden" });
+  }
+}
+
+/** Opens the log from the Navigation bar, and waits for it to be read. */
 async function openLog(page) {
-  await testId(page, "open-log").first().click();
+  await testId(page, "open-log").click();
   await untilLogRead(page);
 }
 
-/** Closes the log, and waits for the changes. */
+/** Leaves the log for the Changes view. */
 async function closeLog(page) {
-  await testId(page, "log-close").click();
+  await showChanges(page);
   await testId(page, "log").waitFor({ state: "hidden" });
-  await testId(page, "changes").first().waitFor();
 }
 
 /** Chooses the branch `name` in the log's branches pane, and waits for the log to be read again. */
@@ -183,7 +197,7 @@ export const LAUNCHES = [
       {
         shot: "09-clone-form-empty",
         run: async ({ page }) => {
-          await testId(page, "toggle-clone").click();
+          await chooseToAddProject(page, "toggle-clone");
           await testId(page, "clone-url").focus();
         },
       },
@@ -264,13 +278,13 @@ export const LAUNCHES = [
       {
         shot: "10-clone-form",
         run: async ({ page }) => {
-          await testId(page, "toggle-clone").click();
+          await chooseToAddProject(page, "toggle-clone");
           await testId(page, "clone-url").fill("https://github.com/acme/acme-web.git");
           await page.waitForFunction(() => !document.querySelector('[data-testid="clone-url-https"]')?.disabled);
         },
         after: async ({ page }) => {
           await testId(page, "clone-url").fill("");
-          await testId(page, "toggle-clone").click();
+          await testId(page, "cancel-clone").click();
           await testId(page, "clone").waitFor({ state: "hidden" });
         },
       },
@@ -290,7 +304,7 @@ export const LAUNCHES = [
           await testId(page, "log-entry").first().waitFor();
         },
         after: async ({ page }) => {
-          await testId(page, "toggle-operation-log").click();
+          await showChanges(page);
           await testId(page, "operation-log").waitFor({ state: "hidden" });
         },
       },
@@ -500,7 +514,7 @@ export const LAUNCHES = [
       {
         shot: "51-stashes",
         run: async ({ page }) => {
-          await testId(page, "open-stashes").first().click();
+          await testId(page, "open-stashes").click();
           await testId(page, "stashes-row").first().click();
           await page.locator(`[data-testid="stashes-file"][data-path="${STYLES}"]`).click();
           await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
@@ -515,7 +529,7 @@ export const LAUNCHES = [
         after: async ({ page }) => {
           await testId(page, "unstash-dialog-cancel").click();
           await testId(page, "unstash-dialog").waitFor({ state: "hidden" });
-          await testId(page, "stashes-close").click();
+          await showChanges(page);
           await testId(page, "stashes").waitFor({ state: "hidden" });
         },
       },
@@ -767,7 +781,7 @@ export const LAUNCHES = [
       {
         shot: "85-clone-running",
         run: async ({ page, samples }) => {
-          await testId(page, "toggle-clone").click();
+          await chooseToAddProject(page, "toggle-clone");
           await testId(page, "clone-url").fill(samples.remote);
           await testId(page, "clone-folder").fill(path.join(samples.clones, "acme-web"));
           fs.writeFileSync(path.join(samples.sandbox, BLOCK_POST_CHECKOUT), "");

@@ -28,8 +28,6 @@ html {
 
 /* The window foot stays below what scrolls, so it never covers any of it. */
 body {
-  display: flex;
-  flex-direction: column;
   height: 100vh;
   margin: 0;
   overflow: hidden;
@@ -374,7 +372,8 @@ input[type="checkbox"]:disabled:checked {
 .prompts,
 .project,
 .diff,
-.log,
+.log-branches,
+.log-main,
 .file-history,
 .push-dialog,
 .operation-log {
@@ -589,12 +588,28 @@ progress:indeterminate::-webkit-progress-bar {
 
 /* ------------------------------------------------------------------ Window */
 
+/*
+ * The window: the Navigation bar down its left side; at the right of it, the strip where the Project tabs go, the views, and
+ * the foot under them.
+ */
+body {
+  display: grid;
+  grid-template-rows: var(--size-strip) minmax(0, 1fr) auto;
+  grid-template-columns: var(--size-navigation-bar) minmax(0, 1fr);
+}
+
 .window-body {
   display: flex;
-  flex: 1 1 auto;
+  grid-row: 2;
+  grid-column: 2;
   flex-direction: column;
   min-height: 0;
   overflow: auto;
+}
+
+.window-foot {
+  grid-row: 3;
+  grid-column: 2;
 }
 
 /* As in a page that scrolls, nothing is squeezed to fit; the views that fill the room grow into it. */
@@ -608,40 +623,169 @@ progress:indeterminate::-webkit-progress-bar {
   display: contents;
 }
 
-.toolbar {
+/* A view: its header on the ground, then its cards. The views that fill the window grow into the room it has. */
+.tab-view,
+.window-view {
   display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+/* What a view says when it has nothing to show, as the Log of a Project with no Repository. */
+.view-empty {
+  margin: 0 var(--space-4);
+  padding: var(--space-6);
+  color: var(--ink-muted);
+}
+
+/* ------------------------------------------------------------------ Navigation bar */
+
+/*
+ * A column of icons on the ground: the views of the Project in a capsule centred down the window, and the Operation Log and
+ * Settings in a capsule at its foot.
+ */
+.navigation-bar {
+  display: grid;
+  grid-row: 1 / -1;
+  grid-column: 1;
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  justify-items: center;
+  min-height: 0;
+}
+
+.navigation-group {
+  display: flex;
+  flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-4) var(--space-4);
+  width: var(--size-navigation-capsule);
+  padding: var(--space-2) 0;
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
+}
+
+#navigation-project {
+  grid-row: 2;
+}
+
+.navigation-foot {
+  grid-row: 3;
+  align-self: end;
+  margin-bottom: var(--size-navigation-foot);
+}
+
+/* An item: a circle with the icon of its view, and a tooltip that names it. The view in view is marked in the accent. */
+.navigation-item {
+  width: var(--size-navigation-item);
+  min-height: var(--size-navigation-item);
+  padding: 0;
+  background: transparent;
+  color: var(--ink-muted);
+}
+
+.navigation-item:hover:not(:disabled) {
+  background: var(--field);
+  color: var(--ink);
+}
+
+.navigation-item:active:not(:disabled) {
+  background: var(--field-hover);
+  color: var(--ink);
+}
+
+.navigation-item[aria-current="page"],
+.navigation-item[aria-current="page"]:hover:not(:disabled) {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------------ Project strip */
+
+/* Where the Project tabs go: for now the Project in view, as the tab it will be, and the + that opens, clones or creates one. */
+.project-strip {
+  display: flex;
+  grid-row: 1;
+  grid-column: 2;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 var(--space-4);
+}
+
+.project-name {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--size-tab);
+  padding: 0 var(--space-5);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
+  font: var(--type-body);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ View header */
+
+/* The header of a view, on the ground: its title, the Repository it shows where that is not the only one, then its actions. */
+.view-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--size-view-header);
+  /* The title lines up with the text in the cards under it: their margin, then their padding. */
+  padding: 0 var(--space-4) var(--space-2) calc(var(--space-4) + var(--space-6));
+}
+
+.view-title {
+  margin: 0;
+  font: var(--type-view-title);
+  letter-spacing: var(--tracking-view-title);
+}
+
+.view-repository {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.view-actions > label {
+  margin-left: var(--space-4);
 }
 
 .git-status {
-  margin-left: var(--space-4);
+  margin: 0 0 var(--space-5);
   color: var(--ink-muted);
-  font: var(--type-small);
 }
 
+/* When git is missing or too old, the line is a warning banner, in Settings and over every view. */
 .git-status.warning {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-5);
 }
 
-.toolbar-end {
-  margin-left: auto;
+#git-warning {
+  margin: 0 var(--space-4) var(--space-4);
 }
 
 /* ------------------------------------------------------------------ Settings and clone */
 
 .settings {
   padding: var(--space-6);
-}
-
-/* The settings scroll on their own, so that while they are open the Project stays in view below them. */
-#settings {
-  max-height: 40vh;
-  overflow-y: auto;
 }
 
 .settings label {
@@ -869,16 +1013,16 @@ progress:indeterminate::-webkit-progress-bar {
   margin: var(--space-5) 0 var(--space-3);
 }
 
+/* In a Project of several Repositories, each heads its changes with its own actions, under the title of the view. */
 .changes-header h2 {
   margin: 0 var(--space-4) 0 0;
-  font: var(--type-view-title);
-  letter-spacing: var(--tracking-view-title);
+  font: var(--type-title);
 }
 
 .view-options {
   display: flex;
   gap: var(--space-6);
-  margin: var(--space-3) 0;
+  margin-left: var(--space-4);
 }
 
 .change-group {
@@ -1117,7 +1261,7 @@ progress:indeterminate::-webkit-progress-bar {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  min-height: 240px;
+  min-height: var(--size-pane-min);
   overflow: hidden;
 }
 
@@ -1252,30 +1396,10 @@ progress:indeterminate::-webkit-progress-bar {
 
 /* ------------------------------------------------------------------ Operation log */
 
-/* The read-only log of git commands and their output. */
-.operation-log {
-  overflow: hidden;
-}
-
-.operation-log-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-  padding: var(--space-3) var(--space-5) var(--space-3) var(--space-6);
-  border-bottom: var(--line-hairline) solid var(--rule);
-}
-
-.operation-log-header h2 {
-  margin: 0;
-  font: var(--type-title);
-}
-
-.operation-log-header label {
-  margin-left: auto;
-}
-
+/* The read-only log of git commands and their output: a card that takes the room under the view header, and scrolls. */
 .operation-log-entries {
-  max-height: 40vh;
+  flex: 1 1 0;
+  min-height: var(--size-pane-min);
   padding: var(--space-3) var(--space-6);
   overflow: auto;
   font: var(--type-mono);
@@ -1629,17 +1753,34 @@ details[open] > .branch-directory-name::before {
 
 /* ------------------------------------------------------------------ Log */
 
-/* The log takes the room the changes view leaves in the window. */
-.log {
+/* The log takes the room the window leaves under its header. */
+.log,
+.stashes {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  min-height: 240px;
+  min-height: var(--size-pane-min);
   overflow: hidden;
 }
 
-.log[hidden] {
+.log[hidden],
+.stashes[hidden] {
   display: none;
+}
+
+/* The Branches pane beside the Navigation bar, then the commits with the search above them, each a card. */
+.log-layout {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.log-main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
 }
 
 /* The header of a view: its title, then its actions. */
@@ -1693,14 +1834,14 @@ details[open] > .branch-directory-name::before {
   min-height: 0;
 }
 
-/* The branches pane, before the commit list. */
+/* The branches pane, before the commits: a card of its own, beside the Navigation bar. */
 .log-branches {
   display: flex;
   flex: 0 0 220px;
   flex-direction: column;
   min-width: 0;
+  margin-right: 0;
   padding: var(--space-4) var(--space-4);
-  border-right: var(--line-hairline) solid var(--rule);
 }
 
 .log-branches-list {
@@ -2017,7 +2158,7 @@ details[open] > .branch-directory-name::before {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  min-height: 240px;
+  min-height: var(--size-pane-min);
   overflow: hidden;
 }
 
@@ -2119,7 +2260,7 @@ details[open] > .branch-directory-name::before {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  min-height: 240px;
+  min-height: var(--size-pane-min);
   overflow: hidden;
 }
 

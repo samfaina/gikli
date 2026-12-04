@@ -1,5 +1,6 @@
-// The window: its toolbar, the clone form, the settings, the operation log and the prompts, and the Project it shows, in a Project
-// tab of its own. The events from the core come here, and each goes to what it is about.
+// The window: its Navigation bar, the strip above its views with the + that opens a Project, the clone form, the Settings and
+// Operation Log views, the prompts, and the Project it shows, in a Project tab of its own. The events from the core come here,
+// and each goes to what it is about.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -48,7 +49,8 @@ import {
   type PromptKind,
 } from "./core";
 import { element, folderName, line } from "./dom";
-import { labelWithIcon } from "./icons";
+import { iconButton, labelWithIcon } from "./icons";
+import { createNavigationBar, type View } from "./navigation-bar";
 import { installTooltips } from "./tooltip";
 import { describeError, errorView } from "./failures";
 import { createOperationsView } from "./operations-view";
@@ -58,6 +60,11 @@ import { t, type StringKey } from "./strings";
 const openButton = element<HTMLButtonElement>("open-folder");
 const newRepositoryButton = element<HTMLButtonElement>("new-repository");
 const cloneButton = element<HTMLButtonElement>("toggle-clone");
+const cancelCloneButton = element<HTMLButtonElement>("cancel-clone");
+const addProjectButton = element<HTMLButtonElement>("add-project");
+const addProjectMenu = element<HTMLElement>("add-project-menu");
+const projectName = element<HTMLElement>("project-name");
+const cloneView = element<HTMLElement>("clone-view");
 const clonePanel = element<HTMLFormElement>("clone");
 const cloneUrlInput = element<HTMLInputElement>("clone-url");
 const cloneUrlHttpsInput = element<HTMLInputElement>("clone-url-https");
@@ -67,14 +74,13 @@ const browseCloneFolderButton = element<HTMLButtonElement>("browse-clone-folder"
 const startCloneButton = element<HTMLButtonElement>("start-clone");
 const cloneResult = element<HTMLElement>("clone-result");
 const gitStatus = element<HTMLElement>("git-status");
+const gitWarning = element<HTMLElement>("git-warning");
 const welcomeView = element<HTMLElement>("welcome");
-const settingsButton = element<HTMLButtonElement>("toggle-settings");
 const settingsPanel = element<HTMLElement>("settings");
 const gitPathInput = element<HTMLInputElement>("git-path");
 const testGitButton = element<HTMLButtonElement>("test-git");
 const saveGitPathButton = element<HTMLButtonElement>("save-git-path");
 const gitTestResult = element<HTMLElement>("git-test-result");
-const operationLogButton = element<HTMLButtonElement>("toggle-operation-log");
 const operationLogPanel = element<HTMLElement>("operation-log");
 const operationLogEntries = element<HTMLElement>("operation-log-entries");
 const softWrapInput = element<HTMLInputElement>("operation-log-soft-wrap");
@@ -94,13 +100,11 @@ const stagingModeInput = element<HTMLInputElement>("staging-mode");
 
 installTooltips();
 document.title = t("appTitle");
+iconButton(addProjectButton, "plus", t("addProject"));
 labelWithIcon(openButton, "folder-open", t("openFolder"));
-openButton.disabled = true;
-labelWithIcon(newRepositoryButton, "folder-plus", t("newRepository"));
-newRepositoryButton.disabled = true;
 labelWithIcon(cloneButton, "hard-drive-download", t("cloneRepository"));
-cloneButton.disabled = true;
-clonePanel.setAttribute("aria-label", t("cloneTitle"));
+labelWithIcon(newRepositoryButton, "folder-plus", t("newRepository"));
+element<HTMLElement>("clone-title").textContent = t("cloneTitle");
 element<HTMLElement>("clone-url-label").textContent = t("cloneUrlLabel");
 element<HTMLElement>("clone-url-form-label").textContent = t("cloneUrlFormLabel");
 element<HTMLElement>("clone-url-https-label").textContent = t("cloneUrlFormHttps");
@@ -109,16 +113,16 @@ element<HTMLElement>("clone-folder-label").textContent = t("cloneFolderLabel");
 element<HTMLElement>("clone-folder-hint").textContent = t("cloneFolderHint");
 browseCloneFolderButton.textContent = t("cloneFolderBrowse");
 startCloneButton.textContent = t("cloneStart");
+cancelCloneButton.textContent = t("cloneCancel");
 gitStatus.textContent = t("checkingGit");
 showMessage(t("noProject"));
-labelWithIcon(settingsButton, "settings", t("settings"));
+element<HTMLElement>("settings-title").textContent = t("settings");
 element<HTMLElement>("git-path-label").textContent = t("gitPathLabel");
 element<HTMLElement>("git-path-hint").textContent = t("gitPathHint");
 gitPathInput.placeholder = t("gitPathPlaceholder");
 testGitButton.textContent = t("testGit");
 saveGitPathButton.textContent = t("saveGitPath");
-labelWithIcon(operationLogButton, "scroll-text", t("operationLog"));
-element<HTMLElement>("operation-log-title").textContent = t("operationLogTitle");
+element<HTMLElement>("operation-log-title").textContent = t("operationLog");
 element<HTMLElement>("operation-log-soft-wrap-label").textContent = t("softWrap");
 clearOperationLogButton.textContent = t("clearOperationLog");
 promptsView.setAttribute("aria-label", t("promptsTitle"));
@@ -149,11 +153,56 @@ const waitingNotifications = new Map<number, Notification>();
 /** The notifications removed since this window started listening, so a late read does not bring them back. */
 const removedNotifications = new Set<number>();
 
+const navigationBar = createNavigationBar((view) => void showView(view));
+
+/** The window's own view in place of the Project's, or null while the Project's views, or the start message, show. */
+let windowView: "operation-log" | "settings" | "clone" | null = null;
+
+/** Tells the latest view the user asked for from one an earlier request was still loading. */
+let viewRequest = 0;
+
+/**
+ * Shows `view`: one of the Project's, or the Operation Log, Settings or the clone form, which take the place of the Project's
+ * views. Settings show once they are read, so what they show is what is saved.
+ */
+async function showView(view: View | "clone"): Promise<void> {
+  const request = ++viewRequest;
+  if (view === "settings" && windowView !== "settings") {
+    try {
+      await loadSettings();
+    } catch (error) {
+      report(error);
+    }
+    if (request !== viewRequest) {
+      return;
+    }
+  }
+  windowView = view === "operation-log" || view === "settings" || view === "clone" ? view : null;
+  settingsPanel.hidden = windowView !== "settings";
+  cloneView.hidden = windowView !== "clone";
+  // Settings say what is wrong with git themselves.
+  gitWarning.hidden = windowView === "settings" || !gitStatus.classList.contains("warning");
+  operationLogPanel.hidden = windowView !== "operation-log";
+  welcomeView.hidden = windowView !== null;
+  if (windowView === "operation-log") {
+    operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
+  }
+  tab?.showView(windowView === null ? (view as ProjectTab["view"]) : null);
+  markView();
+}
+
+/** Marks in the Navigation bar the view in view. */
+function markView(): void {
+  // The clone form has no item of its own in the bar.
+  navigationBar.mark(windowView === "clone" ? null : (windowView ?? tab?.view ?? null));
+}
+
 // What the user edited in a diff is saved when the window closes. When it cannot be, the window
-// stays, with the reason on screen.
+// stays, with the reason on screen, which the diff in Changes shows.
 void getCurrentWindow().onCloseRequested(async (event) => {
   if (tab !== null && !(await tab.saveEdits())) {
     event.preventDefault();
+    void showView("changes");
   }
 });
 
@@ -190,15 +239,6 @@ saveOnChange(stagingModeInput, async (checked) => {
   return saved.stagingMode;
 });
 
-operationLogButton.addEventListener("click", () => {
-  const opening = operationLogPanel.hidden;
-  operationLogPanel.hidden = !opening;
-  operationLogButton.setAttribute("aria-expanded", String(opening));
-  if (opening) {
-    operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
-  }
-});
-
 softWrapInput.addEventListener("change", async () => {
   softWrapInput.disabled = true;
   try {
@@ -214,28 +254,24 @@ softWrapInput.addEventListener("change", async () => {
 
 clearOperationLogButton.addEventListener("click", () => void clearOperationLog());
 
-settingsButton.addEventListener("click", async () => {
-  const opening = settingsPanel.hidden;
-  if (opening) {
-    const current = await settings();
-    gitPathInput.value = current.gitPath ?? "";
-    useCredentialHelperInput.checked = current.useCredentialHelper;
-    cloneSubmodulesInput.checked = current.cloneSubmodulesRecursively;
-    diffLocalSideEditableInput.checked = current.diffLocalSideEditable;
-    goToNextFileInput.checked = current.goToNextFileAfterLastChange;
-    warnOnUnusualCommitStateInput.checked = current.warnOnUnusualCommitState;
-    clearCommitMessageInput.checked = current.clearCommitMessageAfterCommit;
-    showPushDialogInput.checked = current.showPushDialogForCommitAndPush;
-    showPushDialogOnlyProtectedInput.checked = current.showPushDialogOnlyForProtectedBranches;
-    showPushDialogOnlyProtectedInput.disabled = !current.showPushDialogForCommitAndPush;
-    autoUpdateIfPushRejectedInput.checked = current.autoUpdateIfPushRejected;
-    addCherryPickedFromInput.checked = current.addCherryPickedFromForProtectedBranches;
-    stagingModeInput.checked = current.stagingMode;
-    gitTestResult.textContent = "";
-  }
-  settingsPanel.hidden = !opening;
-  settingsButton.setAttribute("aria-expanded", String(opening));
-});
+/** Shows in the Settings view the settings as they are saved now. */
+async function loadSettings(): Promise<void> {
+  const current = await settings();
+  gitPathInput.value = current.gitPath ?? "";
+  useCredentialHelperInput.checked = current.useCredentialHelper;
+  cloneSubmodulesInput.checked = current.cloneSubmodulesRecursively;
+  diffLocalSideEditableInput.checked = current.diffLocalSideEditable;
+  goToNextFileInput.checked = current.goToNextFileAfterLastChange;
+  warnOnUnusualCommitStateInput.checked = current.warnOnUnusualCommitState;
+  clearCommitMessageInput.checked = current.clearCommitMessageAfterCommit;
+  showPushDialogInput.checked = current.showPushDialogForCommitAndPush;
+  showPushDialogOnlyProtectedInput.checked = current.showPushDialogOnlyForProtectedBranches;
+  showPushDialogOnlyProtectedInput.disabled = !current.showPushDialogForCommitAndPush;
+  autoUpdateIfPushRejectedInput.checked = current.autoUpdateIfPushRejected;
+  addCherryPickedFromInput.checked = current.addCherryPickedFromForProtectedBranches;
+  stagingModeInput.checked = current.stagingMode;
+  gitTestResult.textContent = "";
+}
 
 testGitButton.addEventListener("click", async () => {
   const path = gitPathInput.value.trim();
@@ -301,14 +337,73 @@ newRepositoryButton.addEventListener("click", async () => {
   }
 });
 
-cloneButton.addEventListener("click", () => {
-  const opening = clonePanel.hidden;
-  clonePanel.hidden = !opening;
-  cloneButton.setAttribute("aria-expanded", String(opening));
-  if (opening) {
-    cloneUrlInput.focus();
+cloneButton.addEventListener("click", async () => {
+  await showView("clone");
+  cloneUrlInput.focus();
+});
+
+cancelCloneButton.addEventListener("click", async () => {
+  await closeClone();
+  addProjectButton.focus();
+});
+
+/** Leaves the clone form for the view it took the place of. */
+async function closeClone(): Promise<void> {
+  if (windowView === "clone") {
+    await showView(tab?.view ?? "changes");
+  }
+}
+
+// The + offers Open Folder…, Clone… and New Repository… in a menu under it, which the arrow keys go through.
+addProjectButton.addEventListener("click", () => {
+  if (addProjectMenu.hidden) {
+    openAddProjectMenu();
+  } else {
+    closeAddProjectMenu();
   }
 });
+// So that clicking an item does not take the focus from it, which would close the menu first.
+addProjectMenu.addEventListener("mousedown", (event) => event.preventDefault());
+addProjectMenu.addEventListener("click", (event) => {
+  if (event.target instanceof Element && event.target.closest("button") !== null) {
+    closeAddProjectMenu();
+  }
+});
+addProjectMenu.addEventListener("focusout", (event) => {
+  if (!(event.relatedTarget instanceof Node && (addProjectMenu.contains(event.relatedTarget) || event.relatedTarget === addProjectButton))) {
+    closeAddProjectMenu();
+  }
+});
+addProjectMenu.addEventListener("keydown", (event) => {
+  const items = [...addProjectMenu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+  const from = items.indexOf(document.activeElement as HTMLButtonElement);
+  if (event.key === "Escape") {
+    closeAddProjectMenu();
+    addProjectButton.focus();
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    // From the menu itself, ArrowDown goes to the first item and ArrowUp to the last.
+    const to = from === -1 ? (event.key === "ArrowDown" ? 0 : items.length - 1) : (from + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+    items[to]?.focus();
+  }
+});
+
+/** Opens the menu of the + under it, with the focus on its first item. */
+function openAddProjectMenu(): void {
+  addProjectMenu.hidden = false;
+  addProjectButton.setAttribute("aria-expanded", "true");
+  const under = addProjectButton.getBoundingClientRect();
+  const gap = parseFloat(getComputedStyle(addProjectMenu).getPropertyValue("--space-2"));
+  addProjectMenu.style.left = `${Math.min(under.left, window.innerWidth - addProjectMenu.offsetWidth)}px`;
+  addProjectMenu.style.top = `${under.bottom + gap}px`;
+  addProjectMenu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+}
+
+/** Closes the menu of the +. */
+function closeAddProjectMenu(): void {
+  addProjectMenu.hidden = true;
+  addProjectButton.setAttribute("aria-expanded", "false");
+}
 
 cloneUrlInput.addEventListener("input", () => void updateCloneUrlChoice());
 cloneFolderInput.addEventListener("input", updateStartClone);
@@ -331,8 +426,7 @@ clonePanel.addEventListener("submit", async (event) => {
   try {
     const project = await cloneRepository(cloneUrlInput.value.trim(), cloneFolderInput.value.trim());
     clonePanel.reset();
-    clonePanel.hidden = true;
-    cloneButton.setAttribute("aria-expanded", "false");
+    await closeClone();
     await updateCloneUrlChoice();
     await showInItsWindow(project);
   } catch (error) {
@@ -466,9 +560,7 @@ async function start(): Promise<void> {
   showGit(await checkGit());
   // Even without a usable git, a folder under \\wsl$ opens with the git of its distribution;
   // any other folder reports why it cannot open.
-  openButton.disabled = false;
-  newRepositoryButton.disabled = false;
-  cloneButton.disabled = false;
+  addProjectButton.disabled = false;
   const folder = await startupFolder();
   if (folder !== null) {
     await openFolder(folder);
@@ -479,6 +571,9 @@ async function start(): Promise<void> {
 function showGit(git: GitCheck): void {
   gitStatus.classList.toggle("warning", git.status !== "ready");
   gitStatus.textContent = describeGit(git);
+  // A git gikli cannot use is said over every view, not only in Settings.
+  gitWarning.textContent = gitStatus.textContent;
+  gitWarning.hidden = git.status === "ready" || windowView === "settings";
 }
 
 /** The git gikli found or tested: its version, or what is wrong with it. */
@@ -545,8 +640,15 @@ function showProject(project: Project): void {
       welcomeView.replaceWith(body);
       welcomeOperationsView.replaceWith(foot);
     },
+    viewChanged: markView,
   });
   document.title = t("windowTitle", { name: folderName(project.folder) });
+  projectName.textContent = folderName(project.folder);
+  projectName.title = project.folder;
+  projectName.hidden = false;
+  navigationBar.showProjectViews(true);
+  // The Project the user opened comes into view, even from Settings.
+  void showView("changes");
 }
 
 /** How many operation log entries a window shows, as many as the core keeps. */

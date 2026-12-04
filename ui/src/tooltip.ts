@@ -97,6 +97,12 @@ function show(element: HTMLElement): void {
   const gap = parseFloat(getComputedStyle(shown).getPropertyValue("--space-3"));
   const anchor = element.getBoundingClientRect();
   const size = shown.getBoundingClientRect();
+  // An element at the left edge of the window, as an item of the Navigation bar, has its tooltip at its right.
+  if (element.dataset.tooltipSide === "right") {
+    shown.style.top = `${Math.min(Math.max(gap, anchor.top + anchor.height / 2 - size.height / 2), window.innerHeight - size.height - gap)}px`;
+    shown.style.left = `${anchor.right + gap}px`;
+    return;
+  }
   const below = anchor.bottom + gap + size.height <= window.innerHeight;
   const top = below ? anchor.bottom + gap : Math.max(gap, anchor.top - gap - size.height);
   const left = Math.min(Math.max(gap, anchor.left + anchor.width / 2 - size.width / 2), window.innerWidth - size.width - gap);
