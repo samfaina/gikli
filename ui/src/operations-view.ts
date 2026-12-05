@@ -11,6 +11,10 @@ export interface OperationsView {
   handle(event: CoreEvent): void;
   /** Adds `running`, read from the core, to the operations events brought, except the ones that finished meanwhile. */
   merge(running: RunningOperation[]): void;
+  /** The long operations running in the Repositories `shows` says yes to. A clone runs in none. */
+  runningIn(shows: (root: string) => boolean): RunningOperation[];
+  /** Cancels the long operation `id`, as its Cancel does. Rejects with a Failure when the core cannot. */
+  cancel(id: number): Promise<void>;
 }
 
 /** The running operations in `view`. A cancel that fails goes to `report`. */
@@ -50,24 +54,36 @@ export function createOperationsView(view: HTMLElement, report: (error: unknown)
       item.append(waiting);
     }
     if (cancellable) {
-      const cancel = document.createElement("button");
-      cancel.type = "button";
-      cancel.className = "button-ghost";
-      cancel.dataset.testid = "cancel-operation";
-      cancel.textContent = t("operationCancel");
-      cancel.disabled = cancelling.has(id);
-      cancel.addEventListener("click", () => {
-        cancelling.add(id);
-        show();
-        void cancelOperation(id).catch(report);
-      });
-      item.append(cancel);
+      const cancelButton = document.createElement("button");
+      cancelButton.type = "button";
+      cancelButton.className = "button-ghost";
+      cancelButton.dataset.testid = "cancel-operation";
+      cancelButton.textContent = t("operationCancel");
+      cancelButton.disabled = cancelling.has(id);
+      cancelButton.addEventListener("click", () => void cancel(id).catch(report));
+      item.append(cancelButton);
     }
     return item;
   }
 
+  /** Cancels the operation `id`, with its Cancel disabled meanwhile. A cancel that fails gives the user its Cancel back. */
+  async function cancel(id: number): Promise<void> {
+    cancelling.add(id);
+    show();
+    try {
+      await cancelOperation(id);
+    } catch (error) {
+      cancelling.delete(id);
+      show();
+      throw error;
+    }
+  }
+
   show();
   return {
+    runningIn: (shows) =>
+      [...running.values()].filter(({ operation }) => operation.kind !== "clone" && shows(operation.repository.root)),
+    cancel,
     handle(event) {
       switch (event.event) {
         case "operationStarted":
@@ -115,7 +131,8 @@ export function createOperationsView(view: HTMLElement, report: (error: unknown)
   };
 }
 
-function describeOperation(operation: LongOperation): string {
+/** What `operation` does, in a few words, naming the Repository it runs in. */
+export function describeOperation(operation: LongOperation): string {
   switch (operation.kind) {
     case "clone":
       return t("operationClone", { url: operation.url });
