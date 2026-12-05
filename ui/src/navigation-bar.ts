@@ -3,6 +3,13 @@
 // are the app's. It only switches views: what each view shows is up to the view.
 //
 // It is one stop of the Tab key, on the view in view, and the arrow keys move between its items, as in a toolbar.
+//
+// An item the arrow keys bring the focus to is marked `data-keyboard-focus`, which draws the focus ring and brings its
+// tooltip as :focus-visible does. WebKit (the webview on Linux and macOS) does not match :focus-visible on a focus moved by
+// script after the last focus came from a click, even when a key moved it; without the mark, clicking an item and then
+// pressing an arrow key would hide the focus and the item's name. The mark stays while the window is away, so the ring
+// is back with it, and through Enter or Space; it goes with a pointer click or when the focus leaves the bar for another part
+// of the window.
 
 import { element } from "./dom";
 import { icon, type IconName } from "./icons";
@@ -42,9 +49,10 @@ export function createNavigationBar(chosen: (view: View) => void): NavigationBar
     item.title = t(label);
     item.dataset.tooltipSide = "right";
     item.replaceChildren(icon(name));
-    item.addEventListener("click", () => {
-      // A clicked item keeps the focus, so it takes the stop of the Tab key with it.
-      focusItem(item);
+    item.addEventListener("click", (event) => {
+      // A clicked item keeps the focus, so it takes the stop of the Tab key with it. Enter and Space click with a detail of
+      // 0: the keyboard chose the item, so it keeps the mark.
+      focusItem(item, event.detail === 0);
       chosen(item.dataset.view as View);
     });
   }
@@ -67,7 +75,17 @@ export function createNavigationBar(chosen: (view: View) => void): NavigationBar
               : null;
     if (to !== null) {
       event.preventDefault();
-      focusItem(shown[to]!);
+      focusItem(shown[to]!, true);
+    }
+  });
+
+  bar.addEventListener("pointerdown", clearKeyboardFocus);
+  bar.addEventListener("focusout", (event) => {
+    // A focus that leaves the window keeps the mark; one that goes elsewhere in it takes it away, to another element or,
+    // with no element to go to, to the window itself.
+    const to = event.relatedTarget;
+    if (to instanceof Node ? !bar.contains(to) : document.hasFocus()) {
+      clearKeyboardFocus();
     }
   });
 
@@ -85,12 +103,23 @@ export function createNavigationBar(chosen: (view: View) => void): NavigationBar
     }
   }
 
-  /** Moves the focus, and the stop of the Tab key, to `item`. */
-  function focusItem(item: HTMLButtonElement): void {
+  /** Moves the focus, and the stop of the Tab key, to `item`, marked as focused by the keyboard when `byKeyboard`. */
+  function focusItem(item: HTMLButtonElement, byKeyboard: boolean): void {
+    clearKeyboardFocus();
     for (const other of items) {
       other.tabIndex = other === item ? 0 : -1;
     }
+    // Before the focus moves, so the tooltip sees the mark when the focus comes.
+    if (byKeyboard) {
+      item.dataset.keyboardFocus = "";
+    }
     item.focus();
+  }
+
+  function clearKeyboardFocus(): void {
+    for (const item of items) {
+      delete item.dataset.keyboardFocus;
+    }
   }
 
   function mark(view: View | null): void {
@@ -109,6 +138,10 @@ export function createNavigationBar(chosen: (view: View) => void): NavigationBar
 
   function showProjectViews(shown: boolean): void {
     projectGroup.hidden = !shown;
+    // A hidden item may not lose its focus, nor its mark, as it goes.
+    if (!shown) {
+      clearKeyboardFocus();
+    }
     setTabStop();
   }
 

@@ -39,7 +39,8 @@ export function installTooltips(): void {
   });
   document.addEventListener("focusin", (event) => {
     const target = titled(event.target);
-    if (target !== null && target === event.target && target.matches(":focus-visible")) {
+    // `data-keyboard-focus` marks a focus the keyboard moved where WebKit does not count it as :focus-visible (see navigation-bar.ts).
+    if (target !== null && target === event.target && target.matches(":focus-visible, [data-keyboard-focus]")) {
       release();
       schedule(target, false);
     }

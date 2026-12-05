@@ -375,6 +375,17 @@ describe("gikli", () => {
     await browser.keys(["ArrowDown"]);
     assert.equal(await browser.execute(() => document.activeElement?.dataset.view), "stashes");
     assert.notEqual(await browser.execute(() => getComputedStyle(document.activeElement).outlineStyle), "none", "the focus shows");
+    // Through the mark, which WebKit needs after a click and every engine gets.
+    const marked = () => browser.execute(() => document.activeElement?.dataset.keyboardFocus !== undefined);
+    assert.equal(await marked(), true, "the item the arrow keys focused is marked");
+    // So does the item's name, in its tooltip, as on any keyboard focus.
+    await browser.waitUntil(
+      () => browser.execute(() => {
+        const tooltip = document.getElementById("tooltip");
+        return tooltip !== null && !tooltip.hidden && tooltip.textContent === "Stashes";
+      }),
+      { timeout: 30000, timeoutMsg: "the tooltip of the focused item shows" },
+    );
     await browser.keys(["Enter"]);
     await $('[data-testid="stashes"]').waitForDisplayed({ timeout: 30000 });
     assert.equal(await current(), "stashes");
@@ -392,6 +403,10 @@ describe("gikli", () => {
     await browser.keys(["Home", "Enter"]);
     await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
     assert.equal(await current(), "changes");
+    // Changes leaves the focus on its item, and Enter, a click from the keyboard, leaves the mark and the ring.
+    assert.equal(await browser.execute(() => document.activeElement?.dataset.view), "changes");
+    assert.equal(await marked(), true, "Enter keeps the mark");
+    assert.notEqual(await browser.execute(() => getComputedStyle(document.activeElement).outlineStyle), "none", "the focus still shows");
   });
 
   it("shows the Repository's changes and reads them again on refresh", async () => {
