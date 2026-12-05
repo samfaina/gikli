@@ -117,7 +117,8 @@
       </section>
     </div>
     <footer id="window-foot" class="window-foot">
-      <div id="operations" class="operations" data-testid="operations" role="status" hidden></div>
+      <!-- The clones running, and any long operation no open tab shows: each other one shows in its tab. -->
+      <div id="window-operations" class="operations" data-testid="window-operations" role="status" hidden></div>
     </footer>
     <!-- The question on closing a Project tab while an operation runs in its Project. -->
     <dialog id="close-tab-dialog" class="modal" data-testid="close-tab-dialog" aria-labelledby="close-tab-title" aria-describedby="close-tab-explanation close-tab-operations">
@@ -134,6 +135,7 @@
     <!-- The views of one open Project: each Project tab has a copy of its own. -->
     <template id="project-tab-body">
       <div class="project-tab-part">
+        <!-- The notifications about the Project, which go under the header of the view in view. -->
         <section id="notifications" class="notifications" data-testid="notifications" aria-live="polite" hidden></section>
         <!-- The Changes view, with what opens over it in its place: the diff, the push dialog and a file history. -->
         <div id="changes-view" class="tab-view" data-view="changes">
@@ -505,6 +507,8 @@
           </div>
           <div id="branch-selector-groups" class="branch-selector-groups" data-testid="branch-selector-groups"></div>
         </section>
+        <!-- The long operations running in the Repositories of the Project, above its status area. -->
+        <div id="operations" class="operations" data-testid="operations" role="status" hidden></div>
         <div id="status-area" class="status-area" data-testid="status-area" role="status" hidden></div>
       </div>
     </template>

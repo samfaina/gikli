@@ -1,7 +1,8 @@
 // The window: its Navigation bar, the strip of Project tabs above its views with the + that opens a Project and the shortcuts
 // that go through the tabs, the welcome screen while no tab is open, the clone form, the Settings and Operation Log views, the
-// running operations, the prompts, and every open Project, each in a Project tab of its own. The events from the core come here,
-// and each goes to what it is about.
+// running clones, the prompts, and every open Project, each in a Project tab of its own, whose tab marks what happens in it. The
+// events from the core come here, and each goes to what it is about: a notification to the tab of its Project, a long operation
+// to the tab that shows its Repository.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -58,7 +59,7 @@ import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
 import { installTooltips } from "./tooltip";
 import { describeError, errorView } from "./failures";
-import { createOperationsView } from "./operations-view";
+import { createRunningOperations, describeOperation } from "./operations-view";
 import { createProjectTab, type ProjectTab } from "./project-tab";
 import { t, type StringKey } from "./strings";
 
@@ -161,6 +162,10 @@ interface OpenTab {
   /** Its tab in the strip, with the button that chooses it and the one that closes it. */
   readonly strip: HTMLElement;
   readonly choose: HTMLButtonElement;
+  /** What its tab marks about its Project, in the button that chooses it. */
+  readonly marker: HTMLElement;
+  /** The notifications about its Project that came while it was out of view, by id, until it comes into view. */
+  readonly unread: Set<number>;
   /** Whether it is closing, its edits being saved: opening its Project again meanwhile keeps it. */
   closing: boolean;
   /** The close under way, which says whether the tab closed, or null while none is. */
@@ -176,8 +181,16 @@ let active: OpenTab | null = null;
 /** Whether the folder given at startup has opened: until then the welcome screen waits, so it does not show before the first tab. */
 let started = false;
 
-/** The long operations running, in a strip above the status area, whichever tab is in view. */
-const operations = createOperationsView(element<HTMLElement>("operations"), report);
+/**
+ * The long operations running. Each shows in the strip of the tabs that show its Repository; a clone, and an operation no open tab
+ * shows, in the window's own strip above the status area, whichever tab is in view.
+ */
+const operations = createRunningOperations(report);
+operations.showIn(
+  element<HTMLElement>("window-operations"),
+  (operation) => operation.kind === "clone" || !openTabs.some((open) => open.tab.shows(operation.repository.root)),
+  (operation) => describeOperation(operation, operation.kind === "clone" ? null : operation.repository.root),
+);
 
 /** The notifications raised, by id: each shows in the tab of its Project, and one that opens later takes the ones about it. */
 const raisedNotifications = new Map<number, Notification>();
@@ -223,6 +236,11 @@ async function showView(view: View | "clone"): Promise<void> {
     operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
   }
   active?.tab.showView(windowView === null ? (view as ProjectView) : null);
+  // What came about the Project in view shows in its views now.
+  if (active !== null && windowView === null && active.unread.size > 0) {
+    active.unread.clear();
+    markTab(active);
+  }
   markView();
 }
 
@@ -579,10 +597,18 @@ function handleCoreEvent(event: CoreEvent): void {
     case "operationLogCleared":
       clearLogEntries(event.payload.before);
       break;
-    case "notificationRaised":
+    case "notificationRaised": {
       raisedNotifications.set(event.payload.id, event.payload);
-      tabOf(event.payload.project)?.tab.handle(event);
+      const open = tabOf(event.payload.project);
+      open?.tab.handle(event);
+      // Its tab marks it until the user brings the Project's views into view: Settings, the Operation Log or the clone form may
+      // hide them in the tab in view too.
+      if (open !== undefined && (open !== active || windowView !== null)) {
+        open.unread.add(event.payload.id);
+        markTab(open);
+      }
       break;
+    }
     case "notificationChanged":
       if (raisedNotifications.has(event.payload.id)) {
         raisedNotifications.set(event.payload.id, event.payload);
@@ -592,21 +618,28 @@ function handleCoreEvent(event: CoreEvent): void {
     case "notificationRemoved":
       removedNotifications.add(event.payload.id);
       raisedNotifications.delete(event.payload.id);
-      openTabs.forEach((open) => open.tab.handle(event));
+      openTabs.forEach((open) => {
+        open.tab.handle(event);
+        if (open.unread.delete(event.payload.id)) {
+          markTab(open);
+        }
+      });
       break;
     case "operationProgress":
     case "operationHook":
       operations.handle(event);
       break;
-    // The question on closing a tab follows the operations it is about.
+    // The question on closing a tab follows the operations it is about, and the tabs that show their Repositories turn.
     case "operationStarted":
       operations.handle(event);
       closeQuestion.refresh();
+      openTabs.forEach(markTab);
       break;
     case "operationFinished":
       operations.handle(event);
       openTabs.forEach((open) => open.tab.handle(event));
       closeQuestion.refresh();
+      openTabs.forEach(markTab);
       break;
     // Each tab ignores the Repositories it does not show.
     case "filesChanged":
@@ -649,6 +682,7 @@ async function start(): Promise<void> {
     }
   }
   operations.merge(running);
+  openTabs.forEach(markTab);
   showGit(await checkGit());
   // Even without a usable git, a folder under \\wsl$ opens with the git of its distribution;
   // any other folder reports why it cannot open.
@@ -745,7 +779,14 @@ function createTab(id: number, project: Project): OpenTab {
   choose.setAttribute("aria-selected", "false");
   choose.setAttribute("aria-keyshortcuts", "Delete");
   choose.tabIndex = -1;
-  choose.textContent = name;
+  const label = document.createElement("span");
+  label.className = "project-tab-name";
+  label.textContent = name;
+  const marker = document.createElement("span");
+  marker.className = "project-tab-marker";
+  marker.dataset.testid = "project-tab-marker";
+  marker.hidden = true;
+  choose.append(label, marker);
   choose.title = project.folder;
   const close = document.createElement("button");
   close.type = "button";
@@ -770,9 +811,20 @@ function createTab(id: number, project: Project): OpenTab {
       }
     },
     shownElsewhere: (root) => openTabs.some((other) => other.id !== id && other.tab.shows(root)),
+    operations,
+    // Until the tab is among the open ones, as while it is created, it is marked once it is.
+    stateChanged: () => {
+      const created = openTabs.find((other) => other.id === id);
+      if (created !== undefined) {
+        markTab(created);
+      }
+    },
   });
-  const open: OpenTab = { id, tab, strip, choose, closing: false, pendingClose: null };
+  const open: OpenTab = { id, tab, strip, choose, marker, unread: new Set(), closing: false, pendingClose: null };
   openTabs.push(open);
+  markTab(open);
+  // A long operation in a Repository the tab shows leaves the window's strip for the tab's.
+  operations.refresh();
   choose.addEventListener("click", () => chooseTab(open));
   close.addEventListener("click", () => void closeTab(open));
   // The middle button closes a tab, as in other tabbed apps; pressing it does not start the browser's autoscroll.
@@ -788,6 +840,36 @@ function createTab(id: number, project: Project): OpenTab {
     }
   });
   return open;
+}
+
+/** What a tab marks about its Project, the first that holds by priority, and the text its tooltip adds for it. */
+const MARKERS = [
+  { marker: "running", text: "projectTabRunning", holds: (open: OpenTab) => operations.runningIn((root) => open.tab.shows(root)).length > 0 },
+  { marker: "operationInProgress", text: "projectTabOperationInProgress", holds: (open: OpenTab) => open.tab.state.operationInProgress },
+  { marker: "notification", text: "projectTabNotification", holds: (open: OpenTab) => open.unread.size > 0 },
+  { marker: "changes", text: "projectTabChanges", holds: (open: OpenTab) => open.tab.state.changes },
+] as const satisfies readonly { marker: string; text: StringKey; holds: (open: OpenTab) => boolean }[];
+
+/**
+ * Marks on the tab of `open` what happens in its Project: a spinner while a long operation runs there; else a dot for an Operation
+ * in progress or a notification that came while the tab was out of view; else a ring for uncommitted changes. Its tooltip says which.
+ */
+function markTab(open: OpenTab): void {
+  const shown = MARKERS.find(({ holds }) => holds(open));
+  // The tooltip follows the marker alone: a title set again while the pointer rests on the tab would bring the system's own.
+  if (open.marker.dataset.marker === shown?.marker) {
+    return;
+  }
+  const folder = open.tab.folder;
+  open.choose.title = shown === undefined ? folder : t(shown.text, { folder });
+  open.marker.hidden = shown === undefined;
+  if (shown === undefined) {
+    delete open.marker.dataset.marker;
+    open.marker.replaceChildren();
+    return;
+  }
+  open.marker.dataset.marker = shown.marker;
+  open.marker.replaceChildren(...(shown.marker === "running" ? [icon("loader-circle")] : []));
 }
 
 /** Brings `open` into view, on `view`, or on the view the user left it on, even from Settings. */
@@ -856,6 +938,8 @@ async function closeNow(open: OpenTab, inView: boolean): Promise<boolean> {
   open.tab.body.remove();
   open.tab.foot.remove();
   tabClosed(open.id).catch(report);
+  // A long operation that ran in its Repositories, as one that still ends after its cancel, shows in the window's strip.
+  operations.refresh();
   if (active !== open) {
     return true;
   }
@@ -898,7 +982,7 @@ async function stopOperations(open: OpenTab, inView: boolean): Promise<boolean> 
     if (inView && active !== open) {
       chooseTab(open);
     }
-    if (!(await closeQuestion.ask(folderName(open.tab.folder), running)) || !open.closing) {
+    if (!(await closeQuestion.ask(folderName(open.tab.folder), running, (operation) => open.tab.describeOperation(operation))) || !open.closing) {
       return false;
     }
     // What runs now: the question followed it, so an operation that cannot be cancelled and started as the user answered

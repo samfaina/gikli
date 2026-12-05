@@ -1,12 +1,14 @@
-// The long operations running, each with its progress, the hook it waits on and the way to cancel it, in a strip above the status
-// area: always in view and never in the way. The window has one, whichever Project tab is in view.
+// The long operations running, each with its progress, the hook it waits on and the way to cancel it. Each shows in a strip
+// above the Status area of the Project tab whose Project holds its Repository, always in view there and never in the way; a
+// clone, and an operation no open tab shows, show in the window's own strip.
 
 import { cancelOperation, type CoreEvent, type LongOperation, type RunningOperation } from "./core";
+import { folderName } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { describeOperationAction, describeOperationKind } from "./operation-in-progress";
-import { t } from "./strings";
+import { t, type StringKey } from "./strings";
 
-export interface OperationsView {
+export interface RunningOperations {
   /** Applies an event from the core about a long operation; it ignores any other. */
   handle(event: CoreEvent): void;
   /** Adds `running`, read from the core, to the operations events brought, except the ones that finished meanwhile. */
@@ -15,27 +17,47 @@ export interface OperationsView {
   runningIn(shows: (root: string) => boolean): RunningOperation[];
   /** Cancels the long operation `id`, as its Cancel does. Rejects with a Failure when the core cannot. */
   cancel(id: number): Promise<void>;
+  /**
+   * Shows in the strip `view`, from now on, the long operations `shows` says yes to, each in the words `describe` gives it.
+   * Returns what stops it, as when the tab of the strip closes.
+   */
+  showIn(view: HTMLElement, shows: (operation: LongOperation) => boolean, describe: (operation: LongOperation) => string): () => void;
+  /** Shows each strip again, as after a tab opened or closed, which changes which strip an operation belongs to. */
+  refresh(): void;
 }
 
-/** The running operations in `view`. A cancel that fails goes to `report`. */
-export function createOperationsView(view: HTMLElement, report: (error: unknown) => void): OperationsView {
+/** One strip of operations, with which operations it shows and how it says what each does. */
+interface Strip {
+  view: HTMLElement;
+  shows: (operation: LongOperation) => boolean;
+  describe: (operation: LongOperation) => string;
+}
+
+/** The long operations running, which the strips given to `showIn` show. A cancel that fails goes to `report`. */
+export function createRunningOperations(report: (error: unknown) => void): RunningOperations {
   /** The long operations running, by id, with the last progress each reported. */
   const running = new Map<number, RunningOperation>();
-  /** The long operations finished since the view started listening, so a late read does not show them again. */
+  /** The long operations finished since the window started listening, so a late read does not show them again. */
   const finished = new Set<number>();
-  /** The long operations the view asked to cancel and that have not finished yet. */
+  /** The long operations the user asked to cancel and that have not finished yet. */
   const cancelling = new Set<number>();
+  const strips = new Set<Strip>();
 
   function show(): void {
-    view.hidden = running.size === 0;
-    view.replaceChildren(...[...running.values()].map(operationView));
+    strips.forEach(draw);
   }
 
-  function operationView({ id, operation, progress, hook, cancellable }: RunningOperation): HTMLElement {
+  function draw({ view, shows, describe }: Strip): void {
+    const mine = [...running.values()].filter(({ operation }) => shows(operation));
+    view.hidden = mine.length === 0;
+    view.replaceChildren(...mine.map((operation) => operationView(operation, describe)));
+  }
+
+  function operationView({ id, operation, progress, hook, cancellable }: RunningOperation, describe: Strip["describe"]): HTMLElement {
     const item = document.createElement("div");
     item.className = "operation";
     item.dataset.testid = "operation";
-    const name = describeOperation(operation);
+    const name = describe(operation);
     const text = document.createElement("span");
     text.textContent =
       progress === null
@@ -79,11 +101,19 @@ export function createOperationsView(view: HTMLElement, report: (error: unknown)
     }
   }
 
-  show();
   return {
     runningIn: (shows) =>
       [...running.values()].filter(({ operation }) => operation.kind !== "clone" && shows(operation.repository.root)),
     cancel,
+    showIn(view, shows, describe) {
+      const strip = { view, shows, describe };
+      strips.add(strip);
+      draw(strip);
+      return () => {
+        strips.delete(strip);
+      };
+    },
+    refresh: show,
     handle(event) {
       switch (event.event) {
         case "operationStarted":
@@ -131,52 +161,69 @@ export function createOperationsView(view: HTMLElement, report: (error: unknown)
   };
 }
 
-/** What `operation` does, in a few words, naming the Repository it runs in. */
-export function describeOperation(operation: LongOperation): string {
+/**
+ * How the tab of the Project at `folder`, which holds `repositories` Repositories, names the Repository at `root`: not at all
+ * when it is the Project's only one, as the tab names the Project; else by its path in the Project's folder.
+ */
+export function repositoryInProject(folder: string, repositories: number, root: string): string | null {
+  if (repositories <= 1) {
+    return null;
+  }
+  const base = folder.replace(/[\\/]+$/, "");
+  const inside = root.startsWith(base) && /^[\\/]./.test(root.slice(base.length)) ? root.slice(base.length + 1) : "";
+  return inside === "" ? folderName(root) : inside;
+}
+
+/**
+ * What `operation` does, in a few words, naming `repository` as the Repository it runs in, or naming none when `repository` is
+ * null, as where the tab names the Project and it holds that one Repository.
+ */
+export function describeOperation(operation: LongOperation, repository: string | null): string {
+  const said = (alone: StringKey, within: StringKey, values: Record<string, string> = {}): string =>
+    repository === null ? t(alone, values) : t(within, { ...values, repository });
   switch (operation.kind) {
     case "clone":
       return t("operationClone", { url: operation.url });
     case "addFiles":
-      return t("operationAddFiles", { root: operation.repository.root });
+      return said("operationAddFiles", "operationAddFilesIn");
     case "unstageFiles":
-      return t("operationUnstageFiles", { root: operation.repository.root });
+      return said("operationUnstageFiles", "operationUnstageFilesIn");
     case "rollbackFiles":
-      return t("operationRollbackFiles", { root: operation.repository.root });
+      return said("operationRollbackFiles", "operationRollbackFilesIn");
     case "commitFiles":
-      return t("operationCommitFiles", { root: operation.repository.root });
+      return said("operationCommitFiles", "operationCommitFilesIn");
     case "fetchRestOfHistory":
-      return t("operationFetchRestOfHistory", { root: operation.repository.root, remote: operation.remote });
+      return said("operationFetchRestOfHistory", "operationFetchRestOfHistoryIn", { remote: operation.remote });
     case "fetchAll":
-      return t("operationFetchAll", { root: operation.repository.root });
+      return said("operationFetchAll", "operationFetchAllIn");
     case "fetchBranch":
-      return t("operationFetchBranch", { root: operation.repository.root, remote: operation.remote, branch: operation.branch });
+      return said("operationFetchBranch", "operationFetchBranchIn", { remote: operation.remote, branch: operation.branch });
     case "fetchRemote":
-      return t("operationFetchRemote", { root: operation.repository.root, remote: operation.remote });
+      return said("operationFetchRemote", "operationFetchRemoteIn", { remote: operation.remote });
     case "push":
-      return t("operationPush", { root: operation.repository.root, remote: operation.remote, branch: operation.branch });
+      return said("operationPush", "operationPushIn", { remote: operation.remote, branch: operation.branch });
     case "pull":
-      return t("operationPull", { root: operation.repository.root, remote: operation.remote, branch: operation.branch });
+      return said("operationPull", "operationPullIn", { remote: operation.remote, branch: operation.branch });
     case "merge":
-      return t("operationMerge", { root: operation.repository.root, branch: operation.branch });
+      return said("operationMerge", "operationMergeIn", { branch: operation.branch });
     case "cherryPick":
       return operation.commits === 1
-        ? t("operationCherryPickOne", { root: operation.repository.root })
-        : t("operationCherryPick", { root: operation.repository.root, count: String(operation.commits) });
+        ? said("operationCherryPickOne", "operationCherryPickOneIn")
+        : said("operationCherryPick", "operationCherryPickIn", { count: String(operation.commits) });
     case "revert":
-      return t("operationRevert", { root: operation.repository.root, hash: operation.commit.slice(0, SHORT_HASH_LENGTH) });
+      return said("operationRevert", "operationRevertIn", { hash: operation.commit.slice(0, SHORT_HASH_LENGTH) });
     case "checkOut":
-      return t("operationCheckOut", { root: operation.repository.root, target: operation.target });
+      return said("operationCheckOut", "operationCheckOutIn", { target: operation.target });
     case "deleteRemoteBranch":
-      return t("operationDeleteRemoteBranch", { root: operation.repository.root, remote: operation.remote, branch: operation.branch });
+      return said("operationDeleteRemoteBranch", "operationDeleteRemoteBranchIn", { remote: operation.remote, branch: operation.branch });
     case "takeOperationAction":
-      return t("operationTakeAction", {
+      return said("operationTakeAction", "operationTakeActionIn", {
         action: describeOperationAction(operation.action),
         operation: describeOperationKind(operation.operation),
-        root: operation.repository.root,
       });
     case "resolveConflicts":
-      return t("operationResolveConflicts", { root: operation.repository.root });
+      return said("operationResolveConflicts", "operationResolveConflictsIn");
     case "applyStash":
-      return t("operationApplyStash", { root: operation.repository.root });
+      return said("operationApplyStash", "operationApplyStashIn");
   }
 }

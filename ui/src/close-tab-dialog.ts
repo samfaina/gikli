@@ -4,17 +4,17 @@
 // keeps the tab, and gives the focus back where it was. It follows the operations while it is open: once none runs, nothing is
 // left to ask, and the tab closes as the user asked.
 
-import type { RunningOperation } from "./core";
+import type { LongOperation, RunningOperation } from "./core";
 import { element } from "./dom";
-import { describeOperation } from "./operations-view";
 import { t } from "./strings";
 
 export interface CloseTabDialog {
   /**
-   * Asks whether to cancel what `running` gives, the long operations in the Project named `name`, and close its tab. Resolves
-   * to true to close it, and to false to keep it. One question shows at a time: asking while one is open waits for its answer.
+   * Asks whether to cancel what `running` gives, the long operations in the Project named `name`, each in the words `describe`
+   * gives it, and close its tab. Resolves to true to close it, and to false to keep it. One question shows at a time: asking
+   * while one is open waits for its answer.
    */
-  ask(name: string, running: () => RunningOperation[]): Promise<boolean>;
+  ask(name: string, running: () => RunningOperation[], describe: (operation: LongOperation) => string): Promise<boolean>;
   /** Shows again what the open question is about, as after an operation started or finished. */
   refresh(): void;
   /** Whether the question is open, which holds every other action of the window. */
@@ -34,7 +34,12 @@ export function createCloseTabDialog(): CloseTabDialog {
   cancelButton.addEventListener("click", () => dialog.close(CLOSE));
 
   /** What the open question is about, and what takes its answer once the dialog closes, by a button or by Escape. */
-  let asked: { name: string; running: () => RunningOperation[]; answer: (close: boolean) => void } | null = null;
+  let asked: {
+    name: string;
+    running: () => RunningOperation[];
+    describe: (operation: LongOperation) => string;
+    answer: (close: boolean) => void;
+  } | null = null;
   /** The questions asked, each after the one before it is answered. */
   let queue: Promise<unknown> = Promise.resolve();
   /** What had the focus before the question, which takes it back. */
@@ -55,7 +60,7 @@ export function createCloseTabDialog(): CloseTabDialog {
     if (asked === null) {
       return false;
     }
-    const { name } = asked;
+    const { name, describe } = asked;
     const running = asked.running();
     if (running.length === 0) {
       return false;
@@ -80,7 +85,7 @@ export function createCloseTabDialog(): CloseTabDialog {
       ...running.map(({ operation, cancellable: canCancel }) => {
         const item = document.createElement("li");
         item.dataset.testid = "close-tab-operation";
-        const described = describeOperation(operation);
+        const described = describe(operation);
         // Among others that can be cancelled, the ones that cannot say so.
         item.textContent = canCancel || !someCancellable ? described : t("closeTabNotCancellableItem", { operation: described });
         return item;
@@ -94,9 +99,9 @@ export function createCloseTabDialog(): CloseTabDialog {
   }
 
   /** Asks now, the dialog being closed: see {@link CloseTabDialog.ask}. */
-  function askNow(name: string, running: () => RunningOperation[]): Promise<boolean> {
+  function askNow(name: string, running: () => RunningOperation[], describe: (operation: LongOperation) => string): Promise<boolean> {
     return new Promise((resolve) => {
-      asked = { name, running, answer: resolve };
+      asked = { name, running, describe, answer: resolve };
       if (!show()) {
         asked = null;
         resolve(true);
@@ -111,8 +116,8 @@ export function createCloseTabDialog(): CloseTabDialog {
   }
 
   return {
-    ask(name, running) {
-      const turn = queue.then(() => askNow(name, running));
+    ask(name, running, describe) {
+      const turn = queue.then(() => askNow(name, running, describe));
       queue = turn;
       return turn;
     },

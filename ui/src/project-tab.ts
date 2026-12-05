@@ -1,6 +1,7 @@
 // The views of one open Project, with everything they hold: its changes, its log, its diff and their edits, its stashes, its
-// dialogs, its status area and its notifications. Each Project tab has state and markup of its own, so the window holds several
-// side by side and shows one at a time; the window gives each the events from the core that are about it.
+// dialogs, its status area, its notifications under the header of the view in view, and the long operations running in its
+// Repositories above its status area. Each Project tab has state and markup of its own, so the window holds several side by side
+// and shows one at a time; the window gives each the events from the core that are about it.
 
 import { confirm } from "@tauri-apps/plugin-dialog";
 
@@ -33,7 +34,9 @@ import {
   watchChanges,
   type Capability,
   type Change,
+  type ChangeSet,
   type CoreEvent,
+  type LongOperation,
   type Notification,
   type NotificationAction,
   type Project,
@@ -66,6 +69,7 @@ import { createLogView } from "./log-view";
 import { type ProjectView } from "./navigation-bar";
 import { createNewBranchDialog } from "./new-branch-dialog";
 import { type OperationsHost } from "./operation-in-progress";
+import { describeOperation, repositoryInProject, type RunningOperations } from "./operations-view";
 import { createPullDialog } from "./pull-dialog";
 import { createPushDialog } from "./push-dialog";
 import { createRejectedPushDialog } from "./rejected-push-dialog";
@@ -110,11 +114,23 @@ export interface ProjectTab {
   report(error: unknown, retry?: () => void): void;
   /** Whether it shows the Repository at `root`. */
   shows(root: string): boolean;
+  /** What a long operation in one of its Repositories does, naming the Repository only where the Project holds several. */
+  describeOperation(operation: LongOperation): string;
+  /** What its tab marks: whether its Repositories have uncommitted changes, and whether one has an Operation in progress. */
+  readonly state: ProjectState;
   /**
    * Lets go of what it holds, as its tab closes: its file history, the reads of its Log and its Stashes, and the watchers of its
    * Repositories that no other tab shows. Its edits are saved first, with `saveEdits`.
    */
   close(): void;
+}
+
+/** What the tab of a Project marks about it, as far as its last reads tell. */
+export interface ProjectState {
+  /** Whether a Repository of the Project has uncommitted changes, ignored files aside. */
+  changes: boolean;
+  /** Whether a Repository of the Project has an Operation in progress. */
+  operationInProgress: boolean;
 }
 
 /** What a Project tab starts with, which the window held for it until it was created. */
@@ -130,6 +146,10 @@ export interface ProjectTabStart {
   viewChanged(view: ProjectView): void;
   /** Whether another tab shows the Repository at `root`: the core watches a Repository once, for every tab that shows it. */
   shownElsewhere(root: string): boolean;
+  /** The long operations running, whose strip above its status area shows those in its Repositories. */
+  operations: RunningOperations;
+  /** Its {@link ProjectTab.state} may have changed, as after a read of its changes or of its status area. */
+  stateChanged(): void;
 }
 
 /** How many Project tabs were created in this page, so the ids of each are its own. */
@@ -157,6 +177,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   element<HTMLElement>("changes-title").textContent = t("changesTitle");
   const notificationsView = element<HTMLElement>("notifications");
   notificationsView.setAttribute("aria-label", t("notificationsTitle"));
+  const operationsStrip = element<HTMLElement>("operations");
+  operationsStrip.setAttribute("aria-label", t("operationsTitle"));
 
   /** Each view, in an element of its own that also holds what opens over it in its place, as the diff over Changes. */
   const views: Record<ProjectView, HTMLElement> = {
@@ -202,11 +224,14 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     if (screen.parentElement !== over) {
       over.append(screen);
     }
-    const hidden = [...over.children].filter((shown): shown is HTMLElement => shown instanceof HTMLElement && shown !== screen && !shown.hidden);
+    const hidden = [...over.children].filter(
+      (shown): shown is HTMLElement => shown instanceof HTMLElement && shown !== screen && shown !== notificationsView && !shown.hidden,
+    );
     for (const shown of hidden) {
       shown.hidden = true;
     }
     covered.set(screen, hidden);
+    placeNotifications();
   }
 
   /** Shows again what `screen` hid when it opened. */
@@ -215,6 +240,23 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       hidden.hidden = false;
     }
     covered.delete(screen);
+    placeNotifications();
+  }
+
+  /**
+   * Puts the notifications under the header of the view in view, or at its top when a screen opened over it hides its header,
+   * as the diff does.
+   */
+  function placeNotifications(): void {
+    const container = views[view];
+    const header = [...container.querySelectorAll<HTMLElement>(".view-header")].find((found) => shownWithin(found, container));
+    if (header !== undefined) {
+      if (header.nextElementSibling !== notificationsView) {
+        header.after(notificationsView);
+      }
+    } else if (container.firstElementChild !== notificationsView) {
+      container.prepend(notificationsView);
+    }
   }
 
   /** Shows the view in view, and hides the others. */
@@ -225,6 +267,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const none = repositoryInView() === null;
     noRepository.log.hidden = !none;
     noRepository.stashes.hidden = !none;
+    placeNotifications();
   }
 
   /** Whether `section` is open: on screen, or under a screen opened over it. */
@@ -278,6 +321,23 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   /** The Repositories shown, by root, each with the function that reads its changes again. */
   const shownRepositories = new Map<string, { repository: Repository; refresh: () => void }>();
 
+  /** The roots of the Repositories of the Project, as it was last shown. */
+  let roots = new Set(project.repositories.map((repository) => repository.root));
+
+  /** Whether each Repository of the Project has uncommitted changes, by root, as its last read of its changes found. */
+  const uncommitted = new Map<string, boolean>();
+
+  /** Whether each Repository of the Project has an Operation in progress, by root, as its last read found. */
+  const inProgress = new Map<string, boolean>();
+
+  /** Notes what the last read of the Repository at `root` found in `found`, and tells the window when that changes. */
+  function note(found: Map<string, boolean>, root: string, value: boolean): void {
+    if (roots.has(root) && found.get(root) !== value) {
+      found.set(root, value);
+      start.stateChanged();
+    }
+  }
+
   /** The notifications raised about this Project, by id. */
   const shownNotifications = new Map<number, Notification>(start.notifications.map((notification) => [notification.id, notification]));
 
@@ -292,7 +352,11 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   /** What shows the operations half done in the Repositories of this Project, and takes the actions on them. */
   const operationsHost: OperationsHost = {
-    read: (repository) => operationInProgress(folder, repository),
+    read: async (repository) => {
+      const operation = await operationInProgress(folder, repository);
+      note(inProgress, repository.root, operation !== null);
+      return operation;
+    },
     take: async (repository, action) => {
       try {
         await takeOperationAction(folder, repository, action);
@@ -483,6 +547,19 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   show(project);
   showNotifications();
   layout();
+  const stopShowingOperations = start.operations.showIn(
+    operationsStrip,
+    (operation) => operation.kind !== "clone" && shownRepositories.has(operation.repository.root),
+    describeRunning,
+  );
+
+  /** What `operation` does, naming its Repository only where the Project holds several. */
+  function describeRunning(operation: LongOperation): string {
+    return describeOperation(
+      operation,
+      operation.kind === "clone" ? null : repositoryInProject(folder, shownRepositories.size, operation.repository.root),
+    );
+  }
 
   return {
     folder,
@@ -503,6 +580,13 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     refreshDiff: () => void diffView.refresh(),
     report,
     shows: (root) => shownRepositories.has(root),
+    describeOperation: describeRunning,
+    get state() {
+      return {
+        changes: [...uncommitted.values()].some(Boolean),
+        operationInProgress: [...inProgress.values()].some(Boolean),
+      };
+    },
     close,
   };
 
@@ -530,6 +614,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     fileHistoryView.close();
     logView.close();
     stashesView.close();
+    stopShowingOperations();
     for (const { repository } of shownRepositories.values()) {
       if (!start.shownElsewhere(repository.root)) {
         void unwatchChanges(repository);
@@ -598,6 +683,14 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       viewedRoot = null;
     }
     shownRepositories.clear();
+    roots = shownRoots;
+    for (const found of [uncommitted, inProgress]) {
+      for (const root of found.keys()) {
+        if (!roots.has(root)) {
+          found.delete(root);
+        }
+      }
+    }
     statusArea.show(project.repositories);
     // A Project with one Repository has its actions in the header of Changes; in one of several each Repository keeps its own.
     changesActions.replaceChildren();
@@ -623,6 +716,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     );
     // The options of the view end its header, after its actions.
     changesActions.append(options);
+    // The strip of the long operations shows those of the Repositories shown now, each named as their count asks, and the tab
+    // marks what happens in them: only now does the tab show them all again.
+    start.operations.refresh();
+    start.stateChanged();
   }
 
   /**
@@ -894,6 +991,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           readAgain = false;
           try {
             const changeSet = await readChanges(repository);
+            note(uncommitted, repository.root, hasUncommittedChanges(changeSet));
             const found = JSON.stringify(changeSet);
             if (found !== drawnChanges) {
               // The row the user was on stays theirs when the rows are drawn again.
@@ -999,6 +1097,21 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     view.append(icon(TONE_ICONS[tone]), message, actions);
     return view;
   }
+}
+
+/** Whether `changes` holds anything to commit or to resolve: the files git ignores do not count. */
+function hasUncommittedChanges(changes: ChangeSet): boolean {
+  return changes.conflicts.changes.length > 0 || changes.changes.some((change) => change.status !== "ignored");
+}
+
+/** Whether `found`, inside `container`, shows when `container` does: neither it nor what holds it up to `container` is hidden. */
+function shownWithin(found: HTMLElement, container: HTMLElement): boolean {
+  for (let at: HTMLElement | null = found; at !== null && at !== container; at = at.parentElement) {
+    if (at.hidden) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** How much a notification asks of the user: news, or something left to do before work goes on as usual. */

@@ -665,6 +665,104 @@ describe("gikli", () => {
     }
   });
 
+  it("shows a long operation and a notification only in the tab of their Project, and marks each tab", async () => {
+    const sandbox = process.env.GIKLI_E2E_SANDBOX;
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    const branch = "smoke/marked";
+    const gone = "smoke/gone";
+    /** The marker of the tab of the Project at `folder`, or null while it shows none. */
+    const markerOf = (folder) =>
+      browser.execute(
+        (shown) => document.querySelector(`[data-testid="project-tab"][data-folder="${CSS.escape(shown)}"] [data-testid="project-tab-marker"]`)?.dataset.marker ?? null,
+        folder,
+      );
+    const untilMarker = (folder, expected) =>
+      browser.waitUntil(async () => (await markerOf(folder)) === expected, {
+        timeout: 30000,
+        timeoutMsg: `the tab of ${folder} did not show the marker ${expected}`,
+      });
+    await expectRepositoryRoot(startup);
+    await openCloneForm();
+    const marked = await cloneIntoNewTab("marked clone");
+    await expectRepositoryRoot(marked);
+    runGit(marked, sandboxGitconfig(sandbox), "branch", branch);
+    runGit(marked, sandboxGitconfig(sandbox), "branch", gone);
+    // The startup Project holds a file git does not track yet; the fresh clone holds nothing to commit.
+    await untilMarker(startup, "changes");
+    await untilMarker(marked, null);
+    const block = path.join(sandbox, BLOCK_POST_CHECKOUT);
+    fs.writeFileSync(block, "");
+    try {
+      await $('[data-testid="status-branch"]').click();
+      await $('[data-testid="branch-selector"]').waitForDisplayed({ timeout: 30000 });
+      await $('[data-testid="branch-selector-search"]').setValue(branch);
+      const found = $(`[data-testid="branch-group-local"] [data-testid="branch"][data-name="${branch}"]`);
+      await found.waitForDisplayed({ timeout: 30000 });
+      await found.click();
+
+      // The operation shows in the strip of its Project's tab, above its Status area, and the tab turns a spinner.
+      await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(
+        await browser.execute(() => {
+          const strip = [...document.querySelectorAll('[data-testid="operations"]')].find((shown) => shown.checkVisibility());
+          return strip?.nextElementSibling?.dataset.testid ?? null;
+        }),
+        "status-area",
+      );
+      assert.equal(await $('[data-testid="window-operations"]').isDisplayed(), false, "the window's own strip stays for clones");
+      assert.match(await $('[data-testid="operations"]').getText(), /Checking out smoke\/marked/);
+      await untilMarker(marked, "running");
+
+      await chooseTab(startup);
+
+      assert.equal((await $$('[data-testid="operation"]')).length, 0, "the operation does not show in another Project's tab");
+      assert.equal(await markerOf(marked), "running", "the tab still turns while it is out of view");
+
+      await chooseTab(marked);
+      await $('[data-testid="operations"] [data-testid="cancel-operation"]').click();
+
+      await browser.waitUntil(async () => (await $$('[data-testid="operation"]')).length === 0, {
+        timeout: 30000,
+        timeoutMsg: "the operation was not cancelled",
+      });
+      await untilMarker(marked, null);
+      await chooseTab(startup);
+      // A branch the core takes away, as when another window of gikli does, while the tab of its Project is out of view.
+      await browser.execute(
+        (project, names) => window.__TAURI_INTERNALS__.invoke("delete_branches", { project, repository: { root: project }, names }),
+        marked,
+        [gone],
+      );
+
+      await untilMarker(marked, "notification");
+      assert.equal((await $$('[data-testid="notification"]')).length, 0, "the notification is not this Project's");
+
+      await chooseTab(marked);
+
+      const notification = $('[data-testid="notification"][data-kind="branchesDeleted"]');
+      await notification.waitForDisplayed({ timeout: 30000 });
+      assert.equal(
+        await browser.execute(() => {
+          const shown = [...document.querySelectorAll('[data-testid="notifications"]')].find((banners) => banners.checkVisibility());
+          return shown?.previousElementSibling?.classList.contains("view-header") ?? false;
+        }),
+        true,
+        "the banners go under the view header",
+      );
+      // Read once its tab is in view.
+      await browser.waitUntil(async () => (await markerOf(marked)) !== "notification", {
+        timeout: 30000,
+        timeoutMsg: "the notification stayed unread in view",
+      });
+      await notification.$('[data-testid="dismiss-notification"]').click();
+      await notification.waitForExist({ timeout: 30000, reverse: true });
+    } finally {
+      fs.rmSync(block, { force: true });
+    }
+    await closeTab(marked);
+    await expectTabInView(startup);
+  });
+
   it("shows in the log where the history of a shallow Repository is cut, and fetches the rest", async () => {
     const sandbox = process.env.GIKLI_E2E_SANDBOX;
     const gitconfig = sandboxGitconfig(sandbox);
