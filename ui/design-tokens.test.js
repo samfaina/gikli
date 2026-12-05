@@ -121,10 +121,16 @@ for (const theme of ["light", "dark"]) {
     assert.deepEqual(failing, [], "pairs under 4.5:1");
   });
 
-  test(`the focus ring and the checkbox border stand out from what they sit on in ${theme}`, () => {
+  test(`the focus ring, the checkbox border and the markers of the Project tabs stand out from what they sit on in ${theme}`, () => {
     const tokens = themes()[theme];
     const failing = [];
-    for (const [mark, backgrounds] of Object.entries({ "--accent": ["--ground", "--panel", "--field"], "--ink-faint": ["--panel", "--field"] })) {
+    const marks = {
+      "--accent": ["--ground", "--panel", "--field"],
+      "--ink-faint": ["--panel", "--field"],
+      // The dot of a tab whose Project has an Operation in progress or an unread notification, on a tab in view or not.
+      "--warning-ink": ["--ground", "--panel"],
+    };
+    for (const [mark, backgrounds] of Object.entries(marks)) {
       for (const background of backgrounds) {
         const ratio = contrast(tokens.get(mark), tokens.get(background));
         if (ratio < 3) {

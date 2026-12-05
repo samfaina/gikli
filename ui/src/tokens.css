@@ -152,6 +152,8 @@
   --size-tab-max: 200px;
   --size-tab-close: 24px;
   --size-icon-small: 14px;
+  /* The dot a Project tab marks what happens in its Project with. */
+  --size-marker: 8px;
   --size-welcome: 600px;
   --size-welcome-action-min: 160px;
   /* The widest a modal dialog gets. */
@@ -170,6 +172,8 @@
   --duration-enter: 160ms;
   /* One run of the band of a progress bar with no progress to show. */
   --duration-progress: 1.2s;
+  /* One turn of a spinner, or one pulse of it under reduced motion. */
+  --duration-spinner: 800ms;
   --ease-out: ease-out;
   --ease-enter: cubic-bezier(0.2, 0, 0, 1);
   --rise: 4px;

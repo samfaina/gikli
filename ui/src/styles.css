@@ -688,7 +688,10 @@ body {
   overflow: auto;
 }
 
-/* The foot: the dialogs of the tab in view, then the running operations, which are the window's, then the tab's status area. */
+/*
+ * The foot: the window's strip of the clones and of the operations no open tab shows, then the dialogs of the tab in view, then
+ * the strip of the long operations in its Repositories and its status area.
+ */
 .window-foot {
   display: flex;
   grid-row: 3;
@@ -696,7 +699,9 @@ body {
   flex-direction: column;
 }
 
-.window-foot .status-area {
+/* The strip of the long operations of the tab in view stays right above its status area. */
+.window-foot .status-area,
+.window-foot .project-tab-part > .operations {
   order: 1;
 }
 
@@ -908,20 +913,83 @@ body {
 .project-tab-choose,
 .project-tab-choose:hover:not(:disabled),
 .project-tab-choose:active:not(:disabled) {
-  display: block;
+  display: flex;
   flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-3);
   min-width: 0;
   min-height: var(--size-tab);
   /* The name lines up with the view title under it. */
   padding: 0 var(--space-2) 0 var(--space-6);
-  overflow: hidden;
   border-radius: var(--radius-md);
   background: transparent;
   color: inherit;
-  line-height: var(--size-tab);
   text-align: left;
+}
+
+.project-tab-name {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/*
+ * What happens in the tab's Project, after its name: a spinner while a long operation runs; a warning dot for an Operation in
+ * progress or a notification that came while the tab was out of view; an accent dot for uncommitted changes. The tooltip of the
+ * tab says which.
+ */
+.project-tab-marker:not([hidden]) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+}
+
+.project-tab-marker[data-marker="changes"]::before,
+.project-tab-marker[data-marker="operationInProgress"]::before,
+.project-tab-marker[data-marker="notification"]::before {
+  width: var(--size-marker);
+  height: var(--size-marker);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  content: "";
+}
+
+.project-tab-marker[data-marker="operationInProgress"]::before,
+.project-tab-marker[data-marker="notification"]::before {
+  background: var(--warning-ink);
+}
+
+.project-tab-marker[data-marker="running"] {
+  color: var(--accent);
+}
+
+.project-tab-marker .icon {
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+  animation: spinner-turn var(--duration-spinner) linear infinite;
+}
+
+@keyframes spinner-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes spinner-pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* A spinner that does not turn still says that something runs. After the rule that turns it, so that it wins. */
+@media (prefers-reduced-motion: reduce) {
+  .project-tab-marker .icon {
+    animation: spinner-pulse calc(2 * var(--duration-spinner)) ease-in-out infinite;
+  }
 }
 
 /* Smaller than other icon buttons, to fit in the tab, and still the 24 px target WCAG asks for. */
@@ -1152,11 +1220,12 @@ body {
   white-space: pre-wrap;
 }
 
-/* Long-lived notifications about the Project, each a banner with its actions. */
+/* Long-lived notifications about the Project, each a banner with its actions, under the header of the view in view. */
 .notifications {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   margin: 0 var(--space-4) var(--space-4);
 }
 
@@ -1685,10 +1754,15 @@ body {
   gap: var(--space-5);
 }
 
+/* What the operation does takes the room, so the bar, the hook and Cancel follow it at the right. */
 .operation span {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.operation [data-testid="operation-hook"] {
+  flex: none;
 }
 
 .operation progress {
