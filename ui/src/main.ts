@@ -163,6 +163,8 @@ interface OpenTab {
   readonly choose: HTMLButtonElement;
   /** Whether it is closing, its edits being saved: opening its Project again meanwhile keeps it. */
   closing: boolean;
+  /** The close under way, which says whether the tab closed, or null while none is. */
+  pendingClose: Promise<boolean> | null;
 }
 
 /** The open Project tabs, in the order of the strip. */
@@ -769,7 +771,7 @@ function createTab(id: number, project: Project): OpenTab {
     },
     shownElsewhere: (root) => openTabs.some((other) => other.id !== id && other.tab.shows(root)),
   });
-  const open: OpenTab = { id, tab, strip, choose, closing: false };
+  const open: OpenTab = { id, tab, strip, choose, closing: false, pendingClose: null };
   openTabs.push(open);
   choose.addEventListener("click", () => chooseTab(open));
   close.addEventListener("click", () => void closeTab(open));
@@ -814,11 +816,23 @@ function chooseTab(open: OpenTab, view: View | "clone" = open.tab.view): void {
  * view, with the reason in its diff; when the user keeps the operations running, it stays too. With `inView`, as when the window
  * closes, the tab comes into view before the question, so the user sees what it is about. Says whether the tab closed.
  */
-async function closeTab(open: OpenTab, inView = false): Promise<boolean> {
-  // Already closing, as on a second click while the edits are saved or the question is open: the first close decides.
-  if (open.closing) {
-    return false;
+function closeTab(open: OpenTab, inView = false): Promise<boolean> {
+  // Already closing, as on a second click while the edits are saved or the question is open, or when the window closes
+  // meanwhile: the first close decides, and each learns what it decided.
+  if (open.pendingClose === null) {
+    // Closed already, as when the window closes and the user had closed the tab just before.
+    if (!openTabs.includes(open)) {
+      return Promise.resolve(true);
+    }
+    open.pendingClose = closeNow(open, inView).finally(() => {
+      open.pendingClose = null;
+    });
   }
+  return open.pendingClose;
+}
+
+/** Closes `open`, no other close of it being under way: see {@link closeTab}. */
+async function closeNow(open: OpenTab, inView: boolean): Promise<boolean> {
   open.closing = true;
   if (!(await open.tab.saveEdits())) {
     open.closing = false;
