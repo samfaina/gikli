@@ -65,6 +65,13 @@ downloads the Microsoft Edge WebDriver that matches the installed WebView2 Runti
 needs `webkit2gtk-driver` (WebKitWebDriver). tauri-driver does not support macOS, so there the
 smoke test does not run.
 
+`npm run test:e2e:linux` runs the smoke test as CI's Linux (latest git) job does, in the CI image,
+with Docker. On Windows it runs in WSL, which needs Docker inside WSL. It takes the working tree as
+it is, uncommitted changes too, and `npm run test:e2e:linux -- --help` lists its options: a filter
+of the cases, a number of runs in a row, and the minimum git. The pull request gate runs the smoke
+test on Windows only, so this is the way to see a change on WebKitGTK before `main` runs it. The
+first run builds everything (about 5 minutes); later runs rebuild only what changed.
+
 CI builds the app and runs these checks in two tiers
 ([ADR-0008](docs/adr/0008-ci-in-two-tiers-linux-jobs-in-an-image.md)). A pull request against
 `main` runs two jobs (`.github/workflows/pr.yml`), on Windows: one with the runner's preinstalled
