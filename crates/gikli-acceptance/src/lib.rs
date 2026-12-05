@@ -537,7 +537,9 @@ impl Sandbox {
             .filter(|process| {
                 // The program it was started for is its parent.
                 process.name() != CONSOLE_HOST
-                    || process.parent().is_some_and(|parent| pids.contains(&parent))
+                    || process
+                        .parent()
+                        .is_some_and(|parent| pids.contains(&parent))
             })
             .map(|process| process.name().to_string_lossy().into_owned())
             .collect();
@@ -1361,74 +1363,6 @@ impl Drop for WslRepository {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[cfg(windows)]
-    const GIT: &str = "git.exe";
-    #[cfg(unix)]
-    const GIT: &str = "git";
-
-    /// How many runs of a program that ends at once are looked after. On Windows, the console
-    /// host of a program ends a few milliseconds after it, so one look rarely falls in between.
-    const RUNS: usize = 50;
-
-    /// A plain git run in the sandbox as gikli runs one: on Windows with no console window, so
-    /// with a console host of its own.
-    fn git_as_gikli_runs_it(sandbox: &Sandbox) -> Command {
-        let mut git = plain_git();
-        git.current_dir(sandbox.root())
-            .envs(sandbox.git_environment())
-            .stdout(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            git.creation_flags(CREATE_NO_WINDOW);
-        }
-        git
-    }
-
-    #[test]
-    fn a_program_that_ended_is_not_reported_as_still_running() {
-        let sandbox = Sandbox::new();
-        for _ in 0..RUNS {
-            let status = git_as_gikli_runs_it(&sandbox)
-                .arg("--version")
-                .status()
-                .expect("run git");
-            assert!(status.success());
-
-            assert_eq!(sandbox.processes_still_running(), Vec::<String>::new());
-        }
-    }
-
-    #[test]
-    fn a_program_left_running_is_reported_with_its_console_host() {
-        let sandbox = Sandbox::new();
-        // It reads what to hash until its input closes.
-        let mut left = git_as_gikli_runs_it(&sandbox)
-            .args(["hash-object", "--stdin"])
-            .stdin(Stdio::piped())
-            .spawn()
-            .expect("start git");
-        wait_until("git to run", || {
-            sandbox.processes_still_running().iter().any(|name| name == GIT)
-        });
-
-        let mut running = sandbox.processes_still_running();
-
-        drop(left.stdin.take());
-        let _ = left.wait();
-        running.dedup();
-        #[cfg(windows)]
-        assert_eq!(running, [CONSOLE_HOST, GIT]);
-        #[cfg(unix)]
-        assert_eq!(running, [GIT]);
-    }
-}
-
 /// Runs `command` inside the default WSL distribution, in `folder` if given, and returns its
 /// standard output. Panics if it fails.
 fn wsl_output(wsl: &Path, folder: Option<&str>, command: &[&str]) -> String {
@@ -1448,4 +1382,83 @@ fn wsl_output(wsl: &Path, folder: Option<&str>, command: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8(output.stdout).expect("WSL output is UTF-8")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    const GIT: &str = "git.exe";
+    #[cfg(unix)]
+    const GIT: &str = "git";
+
+    /// What a program left running in the sandbox is reported as, once each.
+    #[cfg(windows)]
+    const LEFT_RUNNING: [&str; 2] = [CONSOLE_HOST, GIT];
+    #[cfg(unix)]
+    const LEFT_RUNNING: [&str; 1] = [GIT];
+
+    /// How many runs of a program that ends at once are looked after. On Windows, the console
+    /// host of a program ends a few milliseconds after it, so one look rarely falls in between.
+    const RUNS: usize = 50;
+
+    /// A plain git in the sandbox with a console of its own, as gikli starts git on Windows:
+    /// with no console window, which still gives it a console host.
+    fn git_with_a_console_of_its_own(sandbox: &Sandbox) -> Command {
+        let mut git = plain_git();
+        git.current_dir(sandbox.root())
+            .envs(sandbox.git_environment())
+            .stdout(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            git.creation_flags(CREATE_NO_WINDOW);
+        }
+        git
+    }
+
+    /// The names of the processes still running for `sandbox`, each once.
+    fn names_running(sandbox: &Sandbox) -> Vec<String> {
+        let mut running = sandbox.processes_still_running();
+        running.dedup();
+        running
+    }
+
+    #[test]
+    fn a_program_that_ended_is_not_reported_as_still_running() {
+        let sandbox = Sandbox::new();
+        for _ in 0..RUNS {
+            let status = git_with_a_console_of_its_own(&sandbox)
+                .arg("--version")
+                .status()
+                .expect("run git");
+            assert!(status.success());
+
+            assert_eq!(sandbox.processes_still_running(), Vec::<String>::new());
+        }
+    }
+
+    #[test]
+    fn a_program_left_running_is_reported_with_its_console_host() {
+        let sandbox = Sandbox::new();
+        // It reads what to hash until its input closes.
+        let mut left_running = git_with_a_console_of_its_own(&sandbox)
+            .args(["hash-object", "--stdin"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("start git");
+        // Its console host can show a moment after it does.
+        wait_until("git and its console host to run", || {
+            names_running(&sandbox) == LEFT_RUNNING
+        });
+
+        // Now that they run, they stay listed as long as git runs.
+        let running = names_running(&sandbox);
+
+        drop(left_running.stdin.take());
+        let _ = left_running.wait();
+        assert_eq!(running, LEFT_RUNNING);
+    }
 }
