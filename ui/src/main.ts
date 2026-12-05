@@ -852,7 +852,7 @@ const MARKERS = [
 
 /**
  * Marks on the tab of `open` what happens in its Project: a spinner while a long operation runs there; else a dot for an Operation
- * in progress or a notification that came while the tab was out of view; else a dot for uncommitted changes. Its tooltip says which.
+ * in progress or a notification that came while the tab was out of view; else a ring for uncommitted changes. Its tooltip says which.
  */
 function markTab(open: OpenTab): void {
   const shown = MARKERS.find(({ holds }) => holds(open));

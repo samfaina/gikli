@@ -936,8 +936,8 @@ body {
 
 /*
  * What happens in the tab's Project, after its name: a spinner while a long operation runs; a warning dot for an Operation in
- * progress or a notification that came while the tab was out of view; an accent dot for uncommitted changes. The tooltip of the
- * tab says which.
+ * progress or a notification that came while the tab was out of view; an accent ring for uncommitted changes, so that its shape,
+ * not only its colour, tells it from the dot. The tooltip of the tab says which.
  */
 .project-tab-marker:not([hidden]) {
   display: flex;
@@ -951,11 +951,15 @@ body {
 .project-tab-marker[data-marker="changes"]::before,
 .project-tab-marker[data-marker="operationInProgress"]::before,
 .project-tab-marker[data-marker="notification"]::before {
+  box-sizing: border-box;
   width: var(--size-marker);
   height: var(--size-marker);
   border-radius: var(--radius-pill);
-  background: var(--accent);
   content: "";
+}
+
+.project-tab-marker[data-marker="changes"]::before {
+  border: var(--line-outline) solid var(--accent);
 }
 
 .project-tab-marker[data-marker="operationInProgress"]::before,

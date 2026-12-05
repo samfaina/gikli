@@ -152,7 +152,7 @@
   --size-tab-max: 200px;
   --size-tab-close: 24px;
   --size-icon-small: 14px;
-  /* The dot a Project tab marks what happens in its Project with. */
+  /* The dot, or ring, a Project tab marks what happens in its Project with. */
   --size-marker: 8px;
   --size-welcome: 600px;
   --size-welcome-action-min: 160px;
