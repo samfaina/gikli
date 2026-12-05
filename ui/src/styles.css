@@ -813,8 +813,8 @@ body {
     color var(--duration-hover) var(--ease-out);
 }
 
+/* Only the text darkens: a fill would show the tab under the pointer lighter than the one in view in dark. */
 .project-tab:hover {
-  background: var(--field);
   color: var(--ink);
 }
 
@@ -843,7 +843,7 @@ body {
   white-space: nowrap;
 }
 
-/* Smaller than other icon buttons, to fit in the tab. */
+/* Smaller than other icon buttons, to fit in the tab, and still the 24 px target WCAG asks for. */
 .project-tab-close.button-icon {
   width: var(--size-tab-close);
   height: var(--size-tab-close);
@@ -853,6 +853,15 @@ body {
 .project-tab-close .icon {
   width: var(--size-icon-small);
   height: var(--size-icon-small);
+}
+
+/* On a tab not in view, the close button sits on the ground, where `field` hardly shows in light and is lighter than the tab in view in dark. */
+.project-tab:not(:has([aria-selected="true"])) .project-tab-close:hover:not(:disabled) {
+  background: var(--panel);
+}
+
+.project-tab:not(:has([aria-selected="true"])) .project-tab-close:active:not(:disabled) {
+  background: var(--panel-hover);
 }
 
 /* Shown on the tab in view and on the one under the pointer, so the others stay names. */

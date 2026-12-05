@@ -507,6 +507,26 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   };
 
   function close(): void {
+    // Each dialog and popup closes as if the user closed it: the core hears of the conflicts dialog, and pending reads and timers
+    // stop. A dialog whose action is running stays until it ends, as when the user closes it.
+    for (const dialog of [
+      branchSelector,
+      unmergedCommitsView,
+      localCommitsDialog,
+      newBranchDialog,
+      blockedCheckoutDialog,
+      blockedMergeDialog,
+      pullDialog,
+      renameBranchDialog,
+      deleteBranchesDialog,
+      conflictsDialog,
+      unstashDialog,
+      stashDialog,
+      rejectedPushDialog,
+      pushDialog,
+    ]) {
+      dialog.close();
+    }
     fileHistoryView.close();
     logView.close();
     stashesView.close();

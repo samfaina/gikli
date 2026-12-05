@@ -90,6 +90,58 @@ async function openCloneForm() {
   await $('[data-testid="toggle-clone"]').click();
 }
 
+/**
+ * Answers the next folder dialog with `folder`, as if the user chose it, and returns a function that puts the real dialog back
+ * and checks that the dialog was asked for. WebDriver cannot reach a native dialog, and Tauri defines `invoke` so that a page
+ * cannot replace it; but a command goes to the core by `fetch`, which the page can replace. This leans on how Tauri 2 sends a
+ * command (its scripts/ipc-protocol.js): a POST to the `ipc` protocol, answered with the result as JSON and `Tauri-Response: ok`.
+ */
+async function answerFolderDialog(folder) {
+  await browser.execute((answer) => {
+    // A case that failed before it put the real dialog back left its stand-in.
+    const realFetch = window.__e2eRealFetch ?? window.fetch;
+    window.__e2eRealFetch = realFetch;
+    window.__e2eFolderDialogAsked = false;
+    window.fetch = (input, init) => {
+      if (String(input).endsWith(`/${encodeURIComponent("plugin:dialog|open")}`)) {
+        window.__e2eFolderDialogAsked = true;
+        window.fetch = realFetch;
+        return Promise.resolve(new Response(JSON.stringify(answer), { headers: { "Content-Type": "application/json", "Tauri-Response": "ok" } }));
+      }
+      return realFetch(input, init);
+    };
+  }, folder);
+  return async () => {
+    const asked = await browser.execute(() => {
+      window.fetch = window.__e2eRealFetch;
+      return window.__e2eFolderDialogAsked;
+    });
+    assert.ok(asked, "the folder dialog was asked for, and answered in its place");
+  };
+}
+
+/** Chooses `item` in the menu of the + above the views, with `folder` as the answer of the folder dialog it asks. */
+async function addProjectFromMenu(item, folder) {
+  const restore = await answerFolderDialog(folder);
+  await $('[data-testid="add-project"]').click();
+  await $(`[data-testid="${item}"]`).click();
+  return restore;
+}
+
+/** Clicks `action` on the welcome screen, with `folder` as the answer of the folder dialog it asks. */
+async function addProjectFromWelcome(action, folder) {
+  const restore = await answerFolderDialog(folder);
+  await $(`[data-testid="${action}"]`).click();
+  return restore;
+}
+
+/** Asks the window to close, as its close button does. When nothing keeps it open, the WebDriver session ends with it. */
+async function requestWindowClose() {
+  await browser.execute(() => {
+    void window.__TAURI_INTERNALS__.invoke("plugin:window|close", { label: window.__TAURI_INTERNALS__.metadata.currentWindow.label });
+  });
+}
+
 /** Turns the setting `testId` on or off in the Settings view, then goes back to the Changes view. */
 async function toggleSetting(testId) {
   await (await showSetting(testId)).click();
@@ -475,6 +527,19 @@ describe("gikli", () => {
       await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
       assert.equal(await $('[data-testid="open-log"]').getAttribute("aria-current"), "page", "the clone is on the Log again");
       assert.equal(await $('[data-testid="log-row"]').getAttribute("aria-selected"), "true", "the commit is still selected");
+    });
+
+    it("brings the tab of a Project already open forward when it is opened again, and opens no other", async () => {
+      await chooseTab(startup);
+      const windowsBefore = await browser.getWindowHandles();
+
+      const restore = await addProjectFromMenu("open-folder", clone);
+
+      await expectTabInView(clone);
+      await restore();
+      assert.deepEqual(await openTabs(), [startup, clone], "no tab opened");
+      assert.deepEqual(await browser.getWindowHandles(), windowsBefore, "no window opened");
+      assert.equal(await browser.getTitle(), "clone – gikli");
     });
 
     it("closes a tab with its ×, and the tab beside it comes into view", async () => {
@@ -1942,17 +2007,49 @@ describe("gikli", () => {
       await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
     });
 
-    it("shows the welcome screen once the last tab closes, and clones from it into a new tab", async () => {
-      await closeTab(process.env.GIKLI_E2E_REPOSITORY);
-
+    /** Closes the tab of the Project at `folder`, the last one open, and waits for the welcome screen. */
+    async function closeLastTab(folder) {
+      await closeTab(folder);
       await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
+    }
+
+    it("shows the welcome screen once the last tab closes", async () => {
+      await closeLastTab(process.env.GIKLI_E2E_REPOSITORY);
+
       assert.deepEqual(await openTabs(), []);
       assert.equal(await $('[data-testid="nav-changes"]').isDisplayed(), false, "no Project, so no views of one");
       assert.equal(await browser.getTitle(), "gikli");
       for (const action of ["welcome-open-folder", "welcome-clone", "welcome-new-repository"]) {
         assert.equal(await $(`[data-testid="${action}"]`).isDisplayed(), true, `the welcome screen offers ${action}`);
       }
+    });
 
+    it("opens a folder from the welcome screen in a new tab", async () => {
+      const startup = process.env.GIKLI_E2E_REPOSITORY;
+
+      const restore = await addProjectFromWelcome("welcome-open-folder", startup);
+
+      await expectTabInView(startup);
+      await restore();
+      await expectRepositoryRoot(startup);
+      assert.equal(await $('[data-testid="welcome"]').isDisplayed(), false, "the tab takes the place of the welcome screen");
+      await closeLastTab(startup);
+    });
+
+    it("creates a Repository from the welcome screen and opens it in a new tab", async () => {
+      const folder = path.join(process.env.GIKLI_E2E_SANDBOX, "welcome repository");
+      fs.mkdirSync(folder);
+
+      const restore = await addProjectFromWelcome("welcome-new-repository", folder);
+
+      await expectTabInView(folder);
+      await restore();
+      await expectRepositoryRoot(folder);
+      assert.ok(fs.existsSync(path.join(folder, ".git")), "the Repository was created in the folder");
+      await closeLastTab(folder);
+    });
+
+    it("clones from the welcome screen into a new tab", async () => {
       await $('[data-testid="welcome-clone"]').click();
       await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000 });
       const clone = await cloneIntoNewTab("welcome clone");
@@ -1972,6 +2069,25 @@ describe("gikli", () => {
       await expectSaveRefused();
       await expectDiffStaysOn(REMOTE_FILE);
       await expectTabInView(clone);
+    });
+
+    // The last case of all, as a window that closed would end the WebDriver session. For that reason, that the window closes once
+    // every edit is saved cannot be checked here; the cases above check the save itself. The window stops at the first tab, in the
+    // order of the strip, whose edits cannot be saved: the welcome clone, opened before the kept clone, which still holds its own.
+    it("keeps the window open, in the tab whose edits cannot be saved, with the reason, when the window closes", async () => {
+      const unsaved = path.join(process.env.GIKLI_E2E_SANDBOX, "welcome clone");
+      await chooseTab(unsaved);
+      const file = await editRemoteFile(unsaved);
+      fs.writeFileSync(file, "changed elsewhere\n");
+      await chooseTab(path.join(process.env.GIKLI_E2E_SANDBOX, "kept clone"));
+      const windowsBefore = await browser.getWindowHandles();
+
+      await requestWindowClose();
+
+      await expectTabInView(unsaved);
+      await expectSaveRefused();
+      await expectDiffStaysOn(REMOTE_FILE);
+      assert.deepEqual(await browser.getWindowHandles(), windowsBefore, "the window stays open");
     });
   });
 });
