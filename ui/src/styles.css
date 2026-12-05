@@ -48,8 +48,10 @@ kbd {
   font: var(--type-mono);
 }
 
-/* Every control shows where the keyboard is. */
-:focus-visible {
+/* Every control shows where the keyboard is: also an item of the Navigation bar the arrow keys focused, which WebKit does
+   not count as :focus-visible after a click (see navigation-bar.ts). */
+:focus-visible,
+.navigation-item[data-keyboard-focus]:focus {
   outline: var(--focus-ring) solid var(--accent);
   outline-offset: var(--focus-offset);
 }
