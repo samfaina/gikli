@@ -26,4 +26,4 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/
 
 ## Linux smoke test
 
-The PR gate runs the smoke test on Windows only, so a WebKitGTK difference first fails on `main`. Before opening or updating a PR that changes `ui/` or `e2e/`, run `npm run test:e2e:linux` (in WSL with Docker on Windows; `-- --help` lists its options) until it is green, and give its result in the PR's Testing section. If it cannot run, say so there.
+The PR gate runs on Windows only, so a change that fails only on Linux first fails on `main`: a WebKitGTK difference in the UI, or one in the core, as `std::path::absolute` keeping `..` on Unix (#289). The smoke test drives the core through the app, so it catches both. Before opening or updating a PR that changes `crates/`, `src-tauri/`, `ui/` or `e2e/`, run `npm run test:e2e:linux` (in WSL with Docker on Windows; `-- --help` lists its options) until it is green, and give its result in the PR's Testing section. If it cannot run, say so there.
