@@ -1052,7 +1052,8 @@ function tabShortcut(event: KeyboardEvent): OpenTab | "close" | null {
   if (active === null || event.altKey) {
     return null;
   }
-  if (event.key === "Tab" && event.ctrlKey && !event.metaKey) {
+  // By the key's place too: WebKitGTK names Shift+Tab, which GTK turns into ISO_Left_Tab, "Unidentified", with the code "Tab".
+  if ((event.key === "Tab" || event.code === "Tab") && event.ctrlKey && !event.metaKey) {
     const from = openTabs.indexOf(active);
     return openTabs[(from + (event.shiftKey ? openTabs.length - 1 : 1)) % openTabs.length] ?? null;
   }
