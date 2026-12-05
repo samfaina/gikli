@@ -327,6 +327,13 @@ fn clone_url_forms(gikli: State<'_, Gikli>, url: String) -> Option<CloneUrlForms
     gikli.clone_url_forms(&url)
 }
 
+/// The folder a clone into `folder` goes into, as its long operation names it; `folder` itself
+/// when it has no such form.
+#[tauri::command]
+fn clone_destination(folder: PathBuf) -> PathBuf {
+    gikli_core::clone_destination(&folder).unwrap_or(folder)
+}
+
 #[tauri::command(async)]
 fn clone_repository(
     gikli: State<'_, Gikli>,
@@ -1269,6 +1276,7 @@ fn main() {
             remove_repository,
             create_repository,
             clone_url_forms,
+            clone_destination,
             clone_repository,
             running_operations,
             cancel_operation,

@@ -618,9 +618,11 @@ describe("gikli", () => {
       const target = path.join(sandbox, "cancelled clone");
       const block = path.join(sandbox, BLOCK_POST_CHECKOUT);
       fs.writeFileSync(block, "");
+      await expectTabInView(startup);
       await openCloneForm();
 
-      await startClone(target);
+      // Given as a user may write it, not as the core resolves it: the tab still knows the clone as its own.
+      await startClone(`${sandbox}/elsewhere/../cancelled clone`);
 
       await expectTabInView(target);
       assert.deepEqual(await openTabs(), [startup, target]);

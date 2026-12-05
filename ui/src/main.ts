@@ -14,6 +14,7 @@ import {
   cancelPrompt,
   checkGit,
   clearOperationLog,
+  cloneDestination,
   cloneRepository,
   cloneUrlForms,
   createRepository,
@@ -546,14 +547,24 @@ clonePanel.addEventListener("submit", (event) => {
 async function clone(url: string, folder: string): Promise<void> {
   cloning = true;
   updateStartClone();
-  const tab = createCloneTab(folder, { operations, place: placeTab, close: () => void closeTab(open) });
+  // The tab knows its clone by the folder its long operation names, which the core resolves.
+  let destination: string;
+  try {
+    destination = await cloneDestination(folder);
+  } catch (error) {
+    cloning = false;
+    updateStartClone();
+    report(error);
+    return;
+  }
+  const tab = createCloneTab(destination, { operations, place: placeTab, close: () => void closeTab(open) });
   const open = addTab(null, tab);
   // The tab takes the place of the clone form, and the focus.
   chooseTab(open, "changes");
   open.choose.focus();
   let project: Project;
   try {
-    project = await cloneRepository(url, folder);
+    project = await cloneRepository(url, destination);
   } catch (error) {
     endClone(tab);
     // A tab that closed meanwhile, as when the user cancelled the clone to close it, has nothing left to show.
@@ -589,12 +600,6 @@ function endClone(tab: CloneTab): void {
   }
   closeQuestion.refresh();
   openTabs.forEach((open) => markTab(open));
-}
-
-/** Whether `given`, a folder as the user gave it, is `folder`, as the core gives it, whatever separators each takes. */
-function sameFolder(given: string, folder: string): boolean {
-  const plain = (path: string): string => path.replace(/[\\/]+/g, "/").replace(/\/$/, "");
-  return plain(given) === plain(folder);
 }
 
 /**
@@ -760,7 +765,7 @@ function handleCoreEvent(event: CoreEvent): void {
       if (event.payload.operation.kind === "clone") {
         const { folder } = event.payload.operation;
         cloneTabs()
-          .find((tab) => tab.operation === null && sameFolder(tab.folder, folder))
+          .find((tab) => tab.operation === null && tab.folder === folder)
           ?.claim(event.payload.id);
         operations.refresh();
       }
