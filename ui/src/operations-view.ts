@@ -1,6 +1,6 @@
 // The long operations running, each with its progress, the hook it waits on and the way to cancel it. Each shows in a strip
 // above the Status area of the Project tab whose Project holds its Repository, always in view there and never in the way; a
-// clone, and an operation no open tab shows, show in the window's own strip.
+// clone shows in the tab it opened, and an operation no open tab shows, in the window's own strip.
 
 import { cancelOperation, type CoreEvent, type LongOperation, type RunningOperation } from "./core";
 import { folderName } from "./dom";
@@ -15,13 +15,20 @@ export interface RunningOperations {
   merge(running: RunningOperation[]): void;
   /** The long operations running in the Repositories `shows` says yes to. A clone runs in none. */
   runningIn(shows: (root: string) => boolean): RunningOperation[];
+  /** The long operation `id`, while it runs. */
+  get(id: number): RunningOperation | undefined;
+  /**
+   * Takes the long operation `id` as finished, as when the command that ran it returned before the event that says so came:
+   * the event comes on its own way. Each strip shows it no more.
+   */
+  ended(id: number): void;
   /** Cancels the long operation `id`, as its Cancel does. Rejects with a Failure when the core cannot. */
   cancel(id: number): Promise<void>;
   /**
    * Shows in the strip `view`, from now on, the long operations `shows` says yes to, each in the words `describe` gives it.
    * Returns what stops it, as when the tab of the strip closes.
    */
-  showIn(view: HTMLElement, shows: (operation: LongOperation) => boolean, describe: (operation: LongOperation) => string): () => void;
+  showIn(view: HTMLElement, shows: (running: RunningOperation) => boolean, describe: (operation: LongOperation) => string): () => void;
   /** Shows each strip again, as after a tab opened or closed, which changes which strip an operation belongs to. */
   refresh(): void;
 }
@@ -29,7 +36,7 @@ export interface RunningOperations {
 /** One strip of operations, with which operations it shows and how it says what each does. */
 interface Strip {
   view: HTMLElement;
-  shows: (operation: LongOperation) => boolean;
+  shows: (running: RunningOperation) => boolean;
   describe: (operation: LongOperation) => string;
 }
 
@@ -48,7 +55,7 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
   }
 
   function draw({ view, shows, describe }: Strip): void {
-    const mine = [...running.values()].filter(({ operation }) => shows(operation));
+    const mine = [...running.values()].filter(shows);
     view.hidden = mine.length === 0;
     view.replaceChildren(...mine.map((operation) => operationView(operation, describe)));
   }
@@ -88,6 +95,14 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
     return item;
   }
 
+  /** Takes the operation `id` as finished, and shows each strip without it. */
+  function end(id: number): void {
+    finished.add(id);
+    cancelling.delete(id);
+    running.delete(id);
+    show();
+  }
+
   /** Cancels the operation `id`, with its Cancel disabled meanwhile. A cancel that fails gives the user its Cancel back. */
   async function cancel(id: number): Promise<void> {
     cancelling.add(id);
@@ -104,6 +119,8 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
   return {
     runningIn: (shows) =>
       [...running.values()].filter(({ operation }) => operation.kind !== "clone" && shows(operation.repository.root)),
+    get: (id) => running.get(id),
+    ended: end,
     cancel,
     showIn(view, shows, describe) {
       const strip = { view, shows, describe };
@@ -143,10 +160,7 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
           break;
         }
         case "operationFinished":
-          finished.add(event.payload.id);
-          cancelling.delete(event.payload.id);
-          running.delete(event.payload.id);
-          show();
+          end(event.payload.id);
           break;
       }
     },

@@ -82,6 +82,8 @@ import { createUnstashDialog } from "./unstash-dialog";
 import { t, type StringKey } from "./strings";
 
 export interface ProjectTab {
+  /** What the tab shows: a Project, where the tab of a clone shows the clone on its way to becoming one. */
+  readonly kind: "project";
   /** The folder of the Project it shows. */
   readonly folder: string;
   /** Its views that go in the body of the window, in one element that lays them out as if the window held them. */
@@ -549,7 +551,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   layout();
   const stopShowingOperations = start.operations.showIn(
     operationsStrip,
-    (operation) => operation.kind !== "clone" && shownRepositories.has(operation.repository.root),
+    ({ operation }) => operation.kind !== "clone" && shownRepositories.has(operation.repository.root),
     describeRunning,
   );
 
@@ -562,6 +564,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   }
 
   return {
+    kind: "project",
     folder,
     body,
     foot,

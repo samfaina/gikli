@@ -1,8 +1,9 @@
 // The window: its Navigation bar, the strip of Project tabs above its views with the + that opens a Project and the shortcuts
 // that go through the tabs, the welcome screen while no tab is open, the clone form, the Settings and Operation Log views, the
-// running clones, the prompts, and every open Project, each in a Project tab of its own, whose tab marks what happens in it. The
-// events from the core come here, and each goes to what it is about: a notification to the tab of its Project, a long operation
-// to the tab that shows its Repository.
+// prompts, and every open Project, each in a Project tab of its own, whose tab marks what happens in it. A clone opens its tab
+// as it starts, and the tab becomes the cloned Project once it ends. The events from the core come here, and each goes to what it
+// is about: a notification to the tab of its Project, a long operation to the tab that shows its Repository or, for a clone, to
+// its tab.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -53,6 +54,7 @@ import {
   type RunningOperation,
   type TabForProject,
 } from "./core";
+import { createCloneTab, type CloneTab } from "./clone-tab";
 import { createCloseTabDialog } from "./close-tab-dialog";
 import { element, folderName, hasShortcutKey, isMac, line } from "./dom";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
@@ -60,7 +62,7 @@ import { createNavigationBar, type ProjectView, type View } from "./navigation-b
 import { installTooltips } from "./tooltip";
 import { describeError, errorView } from "./failures";
 import { createRunningOperations, describeOperation } from "./operations-view";
-import { createProjectTab, type ProjectTab } from "./project-tab";
+import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
 import { t, type StringKey } from "./strings";
 
 const openButton = element<HTMLButtonElement>("open-folder");
@@ -81,7 +83,6 @@ const cloneUrlSshInput = element<HTMLInputElement>("clone-url-ssh");
 const cloneFolderInput = element<HTMLInputElement>("clone-folder");
 const browseCloneFolderButton = element<HTMLButtonElement>("browse-clone-folder");
 const startCloneButton = element<HTMLButtonElement>("start-clone");
-const cloneResult = element<HTMLElement>("clone-result");
 const gitStatus = element<HTMLElement>("git-status");
 const gitWarning = element<HTMLElement>("git-warning");
 const welcomeView = element<HTMLElement>("welcome");
@@ -154,14 +155,19 @@ element<HTMLElement>("add-cherry-picked-from-for-protected-branches-label").text
 element<HTMLElement>("staging-mode-label").textContent = t("stagingMode");
 element<HTMLElement>("staging-mode-hint").textContent = t("stagingModeHint");
 
-/** An open Project tab: the views of its Project, and the tab that shows its name in the strip. */
+/**
+ * An open Project tab: the views of its Project, and the tab that shows its name in the strip. The tab of a clone shows the clone
+ * in their place until the clone ends, and then the cloned Project.
+ */
 interface OpenTab {
-  /** Its id, which the core gave it. */
-  readonly id: number;
-  readonly tab: ProjectTab;
-  /** Its tab in the strip, with the button that chooses it and the one that closes it. */
+  /** Its id, which the core gave it, or null while it shows a clone: the core gives a tab its id once there is a Project. */
+  id: number | null;
+  tab: ProjectTab | CloneTab;
+  /** Its tab in the strip, with the button that chooses it, the name in it, and the button that closes it. */
   readonly strip: HTMLElement;
   readonly choose: HTMLButtonElement;
+  readonly name: HTMLElement;
+  readonly close: HTMLButtonElement;
   /** What its tab marks about its Project, in the button that chooses it. */
   readonly marker: HTMLElement;
   /** The notifications about its Project that came while it was out of view, by id, until it comes into view. */
@@ -181,14 +187,32 @@ let active: OpenTab | null = null;
 /** Whether the folder given at startup has opened: until then the welcome screen waits, so it does not show before the first tab. */
 let started = false;
 
+/** The views of the Project `open` shows, or null when it shows none, as while no tab is open or while it shows a clone. */
+function projectOf(open: OpenTab | null | undefined): ProjectTab | null {
+  return open?.tab.kind === "project" ? open.tab : null;
+}
+
+/** The views of each open Project, in the order of the strip. */
+function projectTabs(): ProjectTab[] {
+  return openTabs.flatMap((open) => (open.tab.kind === "project" ? [open.tab] : []));
+}
+
+/** The tabs of the clones open, in the order of the strip. */
+function cloneTabs(): CloneTab[] {
+  return openTabs.flatMap((open) => (open.tab.kind === "clone" ? [open.tab] : []));
+}
+
 /**
- * The long operations running. Each shows in the strip of the tabs that show its Repository; a clone, and an operation no open tab
- * shows, in the window's own strip above the status area, whichever tab is in view.
+ * The long operations running. Each shows in the strip of the tabs that show its Repository, and a clone in its tab; an operation
+ * no open tab shows, as a clone whose tab closed, in the window's own strip above the status area, whichever tab is in view.
  */
 const operations = createRunningOperations(report);
 operations.showIn(
   element<HTMLElement>("window-operations"),
-  (operation) => operation.kind === "clone" || !openTabs.some((open) => open.tab.shows(operation.repository.root)),
+  ({ id, operation }) =>
+    operation.kind === "clone"
+      ? !cloneTabs().some((tab) => tab.operation === id)
+      : !projectTabs().some((tab) => tab.shows(operation.repository.root)),
   (operation) => describeOperation(operation, operation.kind === "clone" ? null : operation.repository.root),
 );
 
@@ -247,7 +271,7 @@ async function showView(view: View | "clone"): Promise<void> {
 /** Marks in the Navigation bar the view in view. */
 function markView(): void {
   // The clone form has no item of its own in the bar.
-  navigationBar.mark(windowView === "clone" ? null : (windowView ?? active?.tab.view ?? null));
+  navigationBar.mark(windowView === "clone" ? null : (windowView ?? projectOf(active)?.view ?? null));
 }
 
 // Closing the window closes each tab in turn, as closing the tab does, and stops at the first tab that stays: one whose diff edits
@@ -269,12 +293,12 @@ saveOnChange(useCredentialHelperInput, async (checked) => (await setUseCredentia
 saveOnChange(cloneSubmodulesInput, async (checked) => (await setCloneSubmodulesRecursively(checked)).cloneSubmodulesRecursively);
 saveOnChange(diffLocalSideEditableInput, async (checked) => {
   const saved = await setDiffLocalSideEditable(checked);
-  openTabs.forEach((open) => open.tab.refreshDiff());
+  projectTabs().forEach((tab) => tab.refreshDiff());
   return saved.diffLocalSideEditable;
 });
 saveOnChange(goToNextFileInput, async (checked) => {
   const saved = await setGoToNextFileAfterLastChange(checked);
-  openTabs.forEach((open) => open.tab.refreshDiff());
+  projectTabs().forEach((tab) => tab.refreshDiff());
   return saved.goToNextFileAfterLastChange;
 });
 saveOnChange(warnOnUnusualCommitStateInput, async (checked) => (await setWarnOnUnusualCommitState(checked)).warnOnUnusualCommitState);
@@ -294,7 +318,7 @@ saveOnChange(
 );
 saveOnChange(stagingModeInput, async (checked) => {
   const saved = await setStagingMode(checked);
-  openTabs.forEach((open) => open.tab.refreshChanges());
+  projectTabs().forEach((tab) => tab.refreshChanges());
   return saved.stagingMode;
 });
 
@@ -393,13 +417,13 @@ async function newRepositoryFromDialog(): Promise<void> {
   welcomeNewRepositoryButton.disabled = true;
   try {
     const repository = await createRepository(folder);
-    const shown = active;
+    const shown = projectOf(active);
     if (shown === null) {
       await openFolder(repository.root);
       return;
     }
     try {
-      shown.tab.show(await addRepository(shown.tab.folder, repository));
+      shown.show(await addRepository(shown.folder, repository));
     } catch (error) {
       if (!isFailure(error) || error.kind !== "repositoryOutsideProject") {
         throw error;
@@ -442,7 +466,7 @@ cancelCloneButton.addEventListener("click", async () => {
 /** Leaves the clone form for the view it took the place of. */
 async function closeClone(): Promise<void> {
   if (windowView === "clone") {
-    await showView(active?.tab.view ?? "changes");
+    await showView(projectOf(active)?.view ?? "changes");
   }
 }
 
@@ -510,24 +534,124 @@ browseCloneFolderButton.addEventListener("click", async () => {
   }
 });
 
-clonePanel.addEventListener("submit", async (event) => {
+clonePanel.addEventListener("submit", (event) => {
   event.preventDefault();
+  void clone(cloneUrlInput.value.trim(), cloneFolderInput.value.trim());
+});
+
+/**
+ * Clones `url` into `folder` in a tab that opens at once, in view and named after the folder, which shows the clone's progress
+ * while it runs and becomes the cloned Project once it ends. A clone that fails or is cancelled leaves its tab with why.
+ */
+async function clone(url: string, folder: string): Promise<void> {
   cloning = true;
   updateStartClone();
-  cloneResult.replaceChildren();
+  const tab = createCloneTab(folder, { operations, place: placeTab, close: () => void closeTab(open) });
+  const open = addTab(null, tab);
+  // The tab takes the place of the clone form, and the focus.
+  chooseTab(open, "changes");
+  open.choose.focus();
+  let project: Project;
   try {
-    const project = await cloneRepository(cloneUrlInput.value.trim(), cloneFolderInput.value.trim());
-    clonePanel.reset();
-    await closeClone();
-    await updateCloneUrlChoice();
-    await showInItsTab(project);
+    project = await cloneRepository(url, folder);
   } catch (error) {
-    cloneResult.replaceChildren(errorView(error));
+    endClone(tab);
+    // A tab that closed meanwhile, as when the user cancelled the clone to close it, has nothing left to show.
+    if (openTabs.includes(open) && open.tab === tab) {
+      // The focus goes to its Close button when it was on the tab, or on what the failure took away, as its Cancel.
+      const focused = document.activeElement;
+      const onTab = focused === document.body || focused === open.choose || tab.body.contains(focused);
+      tab.fail(error, active === open && windowView === null && onTab);
+      markTab(open);
+    }
+    return;
   } finally {
     cloning = false;
     updateStartClone();
   }
-});
+  endClone(tab);
+  // Unless the user started to fill the form again meanwhile.
+  if (cloneUrlInput.value.trim() === url && cloneFolderInput.value.trim() === folder) {
+    clonePanel.reset();
+    await updateCloneUrlChoice();
+  }
+  // The clone is there whatever happens now: what goes wrong in showing it is no failure of the clone.
+  await becomeProject(open, tab, project).catch(report);
+}
+
+/**
+ * Takes the clone of `tab` as ended, as its command returned: its long operation runs no more, though the event that says so
+ * comes on its own way, maybe later.
+ */
+function endClone(tab: CloneTab): void {
+  if (tab.operation !== null) {
+    operations.ended(tab.operation);
+  }
+  closeQuestion.refresh();
+  openTabs.forEach((open) => markTab(open));
+}
+
+/** Whether `given`, a folder as the user gave it, is `folder`, as the core gives it, whatever separators each takes. */
+function sameFolder(given: string, folder: string): boolean {
+  const plain = (path: string): string => path.replace(/[\\/]+/g, "/").replace(/\/$/, "");
+  return plain(given) === plain(folder);
+}
+
+/**
+ * Makes `open`, the tab of `clone`, which ended, the tab of `project`, the cloned Project, in its place in the strip. When another
+ * tab already shows the Project, as when the user opened its folder meanwhile, that one takes its place. A tab that closed
+ * meanwhile stays closed: the clone is in its folder, for the user to open.
+ */
+async function becomeProject(open: OpenTab, clone: CloneTab, project: Project): Promise<void> {
+  if (!openTabs.includes(open) || open.tab !== clone) {
+    return;
+  }
+  const shown = await tabForProject(project.folder);
+  if (!openTabs.includes(open) || open.tab !== clone) {
+    if (shown.kind === "new") {
+      tabClosed(shown.tab).catch(report);
+    }
+    return;
+  }
+  const hadFocus = open.strip.contains(document.activeElement) || clone.body.contains(document.activeElement);
+  const inView = active === open;
+  const other = openTabs.find((each) => each.id === shown.tab);
+  if (other !== undefined) {
+    removeTab(open);
+    // As when the user opens the Project again: a close of its tab under way stops.
+    other.closing = false;
+    projectOf(other)?.show(project);
+    if (inView) {
+      chooseTab(other);
+      if (hadFocus) {
+        other.choose.focus();
+      }
+    }
+    return;
+  }
+  const start = projectStart(shown.tab, project);
+  // The views of the Project first, so that the clone's stay if they cannot be made.
+  const tab = createProjectTab(project, start);
+  clone.close();
+  clone.body.remove();
+  clone.foot.remove();
+  open.id = shown.tab;
+  open.tab = tab;
+  nameTab(open);
+  // What came about the Project while it cloned, as a hook its cancel stopped, is news unless the tab shows it now.
+  if (!inView || windowView !== null) {
+    start.notifications.forEach((notification) => open.unread.add(notification.id));
+  }
+  // Its tooltip names the Project's folder now, whatever it marks.
+  markTab(open, true);
+  operations.refresh();
+  if (inView) {
+    chooseTab(open, windowView ?? "changes");
+  }
+  if (hadFocus) {
+    open.choose.focus();
+  }
+}
 
 // Whatever went wrong in starting, the welcome screen shows when no tab opened, with the reason.
 void start()
@@ -555,7 +679,7 @@ function saveOnChange(input: HTMLInputElement, save: (checked: boolean) => Promi
   });
 }
 
-/** Whether the window is cloning, which it does one at a time. */
+/** Whether the window is cloning, which it does one at a time: the clone that starts is the one its tab waits for. */
 let cloning = false;
 
 /** The forms of the URL in the URL field, once the core has given them. */
@@ -600,7 +724,7 @@ function handleCoreEvent(event: CoreEvent): void {
     case "notificationRaised": {
       raisedNotifications.set(event.payload.id, event.payload);
       const open = tabOf(event.payload.project);
-      open?.tab.handle(event);
+      projectOf(open)?.handle(event);
       // Its tab marks it until the user brings the Project's views into view: Settings, the Operation Log or the clone form may
       // hide them in the tab in view too.
       if (open !== undefined && (open !== active || windowView !== null)) {
@@ -613,13 +737,13 @@ function handleCoreEvent(event: CoreEvent): void {
       if (raisedNotifications.has(event.payload.id)) {
         raisedNotifications.set(event.payload.id, event.payload);
       }
-      tabOf(event.payload.project)?.tab.handle(event);
+      projectOf(tabOf(event.payload.project))?.handle(event);
       break;
     case "notificationRemoved":
       removedNotifications.add(event.payload.id);
       raisedNotifications.delete(event.payload.id);
       openTabs.forEach((open) => {
-        open.tab.handle(event);
+        projectOf(open)?.handle(event);
         if (open.unread.delete(event.payload.id)) {
           markTab(open);
         }
@@ -632,24 +756,33 @@ function handleCoreEvent(event: CoreEvent): void {
     // The question on closing a tab follows the operations it is about, and the tabs that show their Repositories turn.
     case "operationStarted":
       operations.handle(event);
+      // A clone the window started shows in its tab, which waits for it.
+      if (event.payload.operation.kind === "clone") {
+        const { folder } = event.payload.operation;
+        cloneTabs()
+          .find((tab) => tab.operation === null && sameFolder(tab.folder, folder))
+          ?.claim(event.payload.id);
+        operations.refresh();
+      }
       closeQuestion.refresh();
-      openTabs.forEach(markTab);
+      openTabs.forEach((open) => markTab(open));
       break;
     case "operationFinished":
       operations.handle(event);
-      openTabs.forEach((open) => open.tab.handle(event));
+      projectTabs().forEach((tab) => tab.handle(event));
       closeQuestion.refresh();
-      openTabs.forEach(markTab);
+      openTabs.forEach((open) => markTab(open));
       break;
     // Each tab ignores the Repositories it does not show.
     case "filesChanged":
-      openTabs.forEach((open) => open.tab.handle(event));
+      projectTabs().forEach((tab) => tab.handle(event));
       break;
     // One dialog of conflicts is enough: in the tab in view if it shows the Repository, else in the first that does.
     case "conflictsLeft": {
       const root = event.payload.repository.root;
-      const showing = active?.tab.shows(root) ? active : openTabs.find((open) => open.tab.shows(root));
-      showing?.tab.handle(event);
+      const inView = projectOf(active);
+      const showing = inView?.shows(root) ? inView : projectTabs().find((tab) => tab.shows(root));
+      showing?.handle(event);
       break;
     }
     case "promptRaised":
@@ -682,7 +815,7 @@ async function start(): Promise<void> {
     }
   }
   operations.merge(running);
-  openTabs.forEach(markTab);
+  openTabs.forEach((open) => markTab(open));
   showGit(await checkGit());
   // Even without a usable git, a folder under \\wsl$ opens with the git of its distribution;
   // any other folder reports why it cannot open.
@@ -748,28 +881,55 @@ async function showInItsTab(project: Project): Promise<void> {
   const open = openTabs.find((other) => other.id === shown.tab);
   if (open === undefined) {
     // The Project the user opened comes into view, even from Settings.
-    chooseTab(createTab(shown.tab, project), "changes");
+    chooseTab(addTab(shown.tab, createProjectTab(project, projectStart(shown.tab, project))), "changes");
     return;
   }
   open.closing = false;
-  open.tab.show(project);
+  projectOf(open)?.show(project);
   chooseTab(open);
 }
 
 /** The open tab that shows the Project at `folder`, if any. */
 function tabOf(folder: string): OpenTab | undefined {
-  return openTabs.find((open) => open.tab.folder === folder);
+  return openTabs.find((open) => projectOf(open)?.folder === folder);
 }
 
-/** Creates the tab `id` for `project` at the end of the strip, out of view, with the notifications raised about its Project. */
-function createTab(id: number, project: Project): OpenTab {
+/** Puts the views of a tab in the page, out of view: `body` where the views of the window's body go, and `foot` at its foot. */
+function placeTab(body: HTMLElement, foot: HTMLElement): void {
+  body.hidden = true;
+  foot.hidden = true;
+  windowBody.append(body);
+  windowFoot.append(foot);
+}
+
+/** What the views of `project` start with in the tab `id`: the notifications raised about it, and what they need of the window. */
+function projectStart(id: number, project: Project): ProjectTabStart {
+  return {
+    notifications: [...raisedNotifications.values()].filter((notification) => notification.project === project.folder),
+    place: placeTab,
+    viewChanged: () => {
+      if (active !== null && active.id === id) {
+        markView();
+      }
+    },
+    shownElsewhere: (root) => openTabs.some((other) => other.id !== id && projectOf(other)?.shows(root) === true),
+    operations,
+    // Until the tab is among the open ones, as while it is created, it is marked once it is.
+    stateChanged: () => {
+      const created = openTabs.find((other) => other.id === id);
+      if (created !== undefined) {
+        markTab(created);
+      }
+    },
+  };
+}
+
+/** Adds the tab `id` that shows `tab`, the views of a Project or a clone, at the end of the strip, out of view. */
+function addTab(id: number | null, tab: ProjectTab | CloneTab): OpenTab {
   welcomeMessages.replaceChildren();
-  const mine = [...raisedNotifications.values()].filter((notification) => notification.project === project.folder);
-  const name = folderName(project.folder);
   const strip = document.createElement("div");
   strip.className = "project-tab";
   strip.dataset.testid = "project-tab";
-  strip.dataset.folder = project.folder;
   strip.setAttribute("role", "presentation");
   const choose = document.createElement("button");
   choose.type = "button";
@@ -779,48 +939,23 @@ function createTab(id: number, project: Project): OpenTab {
   choose.setAttribute("aria-selected", "false");
   choose.setAttribute("aria-keyshortcuts", "Delete");
   choose.tabIndex = -1;
-  const label = document.createElement("span");
-  label.className = "project-tab-name";
-  label.textContent = name;
+  const name = document.createElement("span");
+  name.className = "project-tab-name";
   const marker = document.createElement("span");
   marker.className = "project-tab-marker";
   marker.dataset.testid = "project-tab-marker";
   marker.hidden = true;
-  choose.append(label, marker);
-  choose.title = project.folder;
+  choose.append(name, marker);
   const close = document.createElement("button");
   close.type = "button";
   close.className = "project-tab-close";
   close.dataset.testid = "project-tab-close";
   // The tab is one stop of the Tab key; Delete closes it from the keyboard.
   close.tabIndex = -1;
-  iconButton(close, "x", t("closeProjectTab", { name }));
   strip.append(choose, close);
   tabStrip.append(strip);
-  const tab = createProjectTab(project, {
-    notifications: mine,
-    place: (body, foot) => {
-      body.hidden = true;
-      foot.hidden = true;
-      windowBody.append(body);
-      windowFoot.append(foot);
-    },
-    viewChanged: () => {
-      if (active === open) {
-        markView();
-      }
-    },
-    shownElsewhere: (root) => openTabs.some((other) => other.id !== id && other.tab.shows(root)),
-    operations,
-    // Until the tab is among the open ones, as while it is created, it is marked once it is.
-    stateChanged: () => {
-      const created = openTabs.find((other) => other.id === id);
-      if (created !== undefined) {
-        markTab(created);
-      }
-    },
-  });
-  const open: OpenTab = { id, tab, strip, choose, marker, unread: new Set(), closing: false, pendingClose: null };
+  const open: OpenTab = { id, tab, strip, choose, name, close, marker, unread: new Set(), closing: false, pendingClose: null };
+  nameTab(open);
   openTabs.push(open);
   markTab(open);
   // A long operation in a Repository the tab shows leaves the window's strip for the tab's.
@@ -842,22 +977,52 @@ function createTab(id: number, project: Project): OpenTab {
   return open;
 }
 
+/** Names the tab of `open` after the folder of what it shows, with the whole path in its tooltip. */
+function nameTab(open: OpenTab): void {
+  const name = folderName(open.tab.folder);
+  open.strip.dataset.folder = open.tab.folder;
+  open.name.textContent = name;
+  open.choose.title = open.tab.folder;
+  iconButton(open.close, "x", t("closeProjectTab", { name }));
+}
+
+/**
+ * The long operations running in what `open` shows: its clone, or those in the Repositories of its Project. With `alone`, only
+ * those no other open tab shows.
+ */
+function runningIn(open: OpenTab, alone = false): RunningOperation[] {
+  const tab = open.tab;
+  if (tab.kind === "clone") {
+    return tab.running === undefined ? [] : [tab.running];
+  }
+  return operations.runningIn(
+    (root) => tab.shows(root) && !(alone && openTabs.some((other) => other !== open && projectOf(other)?.shows(root) === true)),
+  );
+}
+
 /** What a tab marks about its Project, the first that holds by priority, and the text its tooltip adds for it. */
 const MARKERS = [
-  { marker: "running", text: "projectTabRunning", holds: (open: OpenTab) => operations.runningIn((root) => open.tab.shows(root)).length > 0 },
-  { marker: "operationInProgress", text: "projectTabOperationInProgress", holds: (open: OpenTab) => open.tab.state.operationInProgress },
+  { marker: "running", text: "projectTabRunning", holds: (open: OpenTab) => runningIn(open).length > 0 },
+  { marker: "cloneFailed", text: "projectTabCloneFailed", holds: (open: OpenTab) => open.tab.kind === "clone" && open.tab.failed },
+  {
+    marker: "operationInProgress",
+    text: "projectTabOperationInProgress",
+    holds: (open: OpenTab) => projectOf(open)?.state.operationInProgress === true,
+  },
   { marker: "notification", text: "projectTabNotification", holds: (open: OpenTab) => open.unread.size > 0 },
-  { marker: "changes", text: "projectTabChanges", holds: (open: OpenTab) => open.tab.state.changes },
+  { marker: "changes", text: "projectTabChanges", holds: (open: OpenTab) => projectOf(open)?.state.changes === true },
 ] as const satisfies readonly { marker: string; text: StringKey; holds: (open: OpenTab) => boolean }[];
 
 /**
- * Marks on the tab of `open` what happens in its Project: a spinner while a long operation runs there; else a dot for an Operation
- * in progress or a notification that came while the tab was out of view; else a ring for uncommitted changes. Its tooltip says which.
+ * Marks on the tab of `open` what happens in its Project: a spinner while a long operation runs there, or its clone; else a dot for
+ * a clone that failed, an Operation in progress or a notification that came while the tab was out of view; else a ring for
+ * uncommitted changes. Its tooltip says which.
  */
-function markTab(open: OpenTab): void {
+function markTab(open: OpenTab, again = false): void {
   const shown = MARKERS.find(({ holds }) => holds(open));
-  // The tooltip follows the marker alone: a title set again while the pointer rests on the tab would bring the system's own.
-  if (open.marker.dataset.marker === shown?.marker) {
+  // The tooltip follows the marker alone: a title set again while the pointer rests on the tab would bring the system's own. With
+  // `again`, as when the tab names another folder, it is set anyway.
+  if (!again && open.marker.dataset.marker === shown?.marker) {
     return;
   }
   const folder = open.tab.folder;
@@ -873,7 +1038,7 @@ function markTab(open: OpenTab): void {
 }
 
 /** Brings `open` into view, on `view`, or on the view the user left it on, even from Settings. */
-function chooseTab(open: OpenTab, view: View | "clone" = open.tab.view): void {
+function chooseTab(open: OpenTab, view: View | "clone" = projectOf(open)?.view ?? "changes"): void {
   active = open;
   for (const other of openTabs) {
     const shown = other === open;
@@ -888,7 +1053,8 @@ function chooseTab(open: OpenTab, view: View | "clone" = open.tab.view): void {
   }
   open.strip.scrollIntoView({ block: "nearest", inline: "nearest" });
   document.title = t("windowTitle", { name: folderName(open.tab.folder) });
-  navigationBar.showProjectViews(true);
+  // A clone has no views of a Project yet.
+  navigationBar.showProjectViews(open.tab.kind === "project");
   void showView(view);
 }
 
@@ -916,7 +1082,7 @@ function closeTab(open: OpenTab, inView = false): Promise<boolean> {
 /** Closes `open`, no other close of it being under way: see {@link closeTab}. */
 async function closeNow(open: OpenTab, inView: boolean): Promise<boolean> {
   open.closing = true;
-  if (!(await open.tab.saveEdits())) {
+  if (open.tab.kind === "project" && !(await open.tab.saveEdits())) {
     open.closing = false;
     chooseTab(open, "changes");
     return false;
@@ -926,32 +1092,43 @@ async function closeNow(open: OpenTab, inView: boolean): Promise<boolean> {
     open.closing = false;
     return false;
   }
-  const index = openTabs.indexOf(open);
-  // Closed meanwhile by an earlier close, as when its Project opened again and the user closed it once more.
-  if (index === -1) {
-    return true;
+  // Unless closed meanwhile by an earlier close, as when its Project opened again and the user closed it once more.
+  if (openTabs.includes(open)) {
+    removeTab(open);
   }
-  const hadFocus = open.strip.contains(document.activeElement);
+  return true;
+}
+
+/**
+ * Takes `open` out of the window, as it closes: the tab next to it comes into view, or the welcome screen after the last one,
+ * and takes the focus when the tab had it.
+ */
+function removeTab(open: OpenTab): void {
+  const index = openTabs.indexOf(open);
+  // As from the Close button of a clone that failed.
+  const hadFocus = open.strip.contains(document.activeElement) || open.tab.body.contains(document.activeElement);
   openTabs.splice(index, 1);
   open.tab.close();
   open.strip.remove();
   open.tab.body.remove();
   open.tab.foot.remove();
-  tabClosed(open.id).catch(report);
+  if (open.id !== null) {
+    tabClosed(open.id).catch(report);
+  }
   // A long operation that ran in its Repositories, as one that still ends after its cancel, shows in the window's strip.
   operations.refresh();
   if (active !== open) {
-    return true;
+    return;
   }
   active = null;
   const next = openTabs[index] ?? openTabs[index - 1];
   if (next !== undefined) {
     // Settings, the Operation Log or the clone form, if one shows, stay.
-    chooseTab(next, windowView ?? next.tab.view);
+    chooseTab(next, windowView ?? projectOf(next)?.view ?? "changes");
     if (hadFocus) {
       next.choose.focus();
     }
-    return true;
+    return;
   }
   document.title = t("appTitle");
   navigationBar.showProjectViews(false);
@@ -959,7 +1136,6 @@ async function closeNow(open: OpenTab, inView: boolean): Promise<boolean> {
   if (hadFocus) {
     addProjectButton.focus();
   }
-  return true;
 }
 
 /**
@@ -971,10 +1147,11 @@ async function stopOperations(open: OpenTab, inView: boolean): Promise<boolean> 
   /** The operations already cancelled, which may still run a moment before they finish. */
   const cancelled = new Set<number>();
   // An operation in a Repository another open tab shows stays in sight there, so closing this tab leaves it be.
-  const running = (): RunningOperation[] =>
-    operations
-      .runningIn((root) => open.tab.shows(root) && !openTabs.some((other) => other !== open && other.tab.shows(root)))
-      .filter((operation) => !cancelled.has(operation.id));
+  const running = (): RunningOperation[] => runningIn(open, true).filter((operation) => !cancelled.has(operation.id));
+  // A clone that has just started is asked about once its operation is here, which takes a moment.
+  if (open.tab.kind === "clone") {
+    await open.tab.started;
+  }
   for (;;) {
     if (running().length === 0) {
       return true;

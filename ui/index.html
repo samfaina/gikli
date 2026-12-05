@@ -60,7 +60,6 @@
             <button id="start-clone" class="button-primary" type="submit" data-testid="start-clone" disabled></button>
             <button id="cancel-clone" class="button-ghost" type="button" data-testid="cancel-clone"></button>
           </div>
-          <div id="clone-result" data-testid="clone-result" role="status"></div>
         </form>
       </section>
       <section id="prompts" class="prompts" data-testid="prompts" hidden></section>
@@ -117,7 +116,7 @@
       </section>
     </div>
     <footer id="window-foot" class="window-foot">
-      <!-- The clones running, and any long operation no open tab shows: each other one shows in its tab. -->
+      <!-- Any long operation no open tab shows, as a clone whose tab closed: each other one shows in its tab. -->
       <div id="window-operations" class="operations" data-testid="window-operations" role="status" hidden></div>
     </footer>
     <!-- The question on closing a Project tab while an operation runs in its Project. -->
@@ -510,6 +509,32 @@
         <!-- The long operations running in the Repositories of the Project, above its status area. -->
         <div id="operations" class="operations" data-testid="operations" role="status" hidden></div>
         <div id="status-area" class="status-area" data-testid="status-area" role="status" hidden></div>
+      </div>
+    </template>
+    <!-- The tab of a clone until the clone ends and the tab becomes the cloned Project: what it clones, from where and into
+         which folder, then its progress and Cancel while it runs, or why it failed. -->
+    <template id="clone-tab-body">
+      <div class="project-tab-part">
+        <section id="clone-tab" class="tab-view clone-tab" data-testid="clone-tab" aria-labelledby="clone-tab-title">
+          <div class="clone-tab-content">
+            <!-- What the window reports while the tab is in view, apart from the clone. -->
+            <div id="clone-tab-messages" class="clone-tab-messages" data-testid="clone-tab-messages"></div>
+            <h2 id="clone-tab-title" class="view-title" data-testid="clone-tab-title"></h2>
+            <div class="clone-tab-card">
+              <dl class="clone-tab-details">
+                <dt id="clone-tab-folder-label"></dt>
+                <dd id="clone-tab-folder" data-testid="clone-tab-folder"></dd>
+                <dt id="clone-tab-url-label"></dt>
+                <dd id="clone-tab-url" data-testid="clone-tab-url"></dd>
+              </dl>
+              <div id="clone-tab-operations" class="clone-tab-operations" data-testid="clone-tab-operations" role="status"></div>
+              <div id="clone-result" class="clone-tab-result" data-testid="clone-result" role="alert" hidden></div>
+              <div id="clone-tab-actions" class="clone-tab-actions" hidden>
+                <button id="clone-tab-close" type="button" data-testid="clone-tab-close"></button>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </template>
   </body>
