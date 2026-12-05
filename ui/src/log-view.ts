@@ -72,7 +72,7 @@ export interface LogViewHost {
 export interface LogView {
   /** Shows the log of `repository` from its newest commit. */
   open(repository: Repository): void;
-  /** Reads the log of `repository` again, with its branches, when it is the one shown. */
+  /** Reads the log of `repository` again, with its branches, when it is the one shown and on screen. */
   refreshIfShown(repository: Repository): void;
   /** Closes the log. */
   close(): void;
@@ -275,9 +275,10 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   list.addEventListener("keydown", onKey);
   rowsView.addEventListener("click", onClick);
   rowsView.addEventListener("contextmenu", onContextMenu);
-  window.addEventListener("resize", scheduleDraw);
 
   function open(toShow: Repository): void {
+    // The graph is drawn again as the window resizes, while the log is open; a closed one, as in a closed tab, is left alone.
+    window.addEventListener("resize", scheduleDraw);
     repository = toShow;
     selected = null;
     selection = new Set();
@@ -329,7 +330,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   }
 
   function refreshIfShown(toRefresh: Repository): void {
-    if (repository?.root === toRefresh.root && !view.hidden) {
+    // Out of view, as under another view or another Project tab, it is read again once it comes back.
+    if (repository?.root === toRefresh.root && view.getClientRects().length > 0) {
       refresh();
     }
   }
@@ -574,6 +576,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     if (repository === null) {
       return;
     }
+    window.removeEventListener("resize", scheduleDraw);
     repository = null;
     latestRead += 1;
     endReadOf(next);

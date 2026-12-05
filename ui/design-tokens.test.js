@@ -80,8 +80,8 @@ function contrast(first, second) {
 
 /** Text tokens and the backgrounds each is drawn on. AA asks 4.5:1 of text. */
 const TEXT_ON = {
-  "--ink": ["--ground", "--panel", "--field", "--field-press", "--selection", "--row-current", "--accent-wash", "--warning-bg"],
-  "--ink-muted": ["--ground", "--panel", "--field", "--field-hover", "--selection", "--row-current"],
+  "--ink": ["--ground", "--panel", "--panel-hover", "--field", "--field-press", "--selection", "--row-current", "--accent-wash", "--warning-bg"],
+  "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--selection", "--row-current"],
   "--ink-faint": ["--ground", "--panel", "--field", "--selection", "--row-current"],
   "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
   "--on-accent": ["--accent", "--accent-hover", "--accent-press"],

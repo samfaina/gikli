@@ -9,8 +9,12 @@ The folder the user opens in gikli, shown in a Project tab of its own. It holds 
 _Avoid_: Workspace, solution
 
 **Project tab**:
-The tab of the window that shows one open Project. Switching Projects means switching tabs.
+The tab of the window that shows one open Project. Switching Projects means switching tabs. It keeps its view and selection while gikli runs, and closing it saves its diff edits first.
 _Avoid_: Repository tab, workspace
+
+**Welcome screen**:
+What the window shows while no Project tab is open: the ways to open a Project, as the + at the end of the tabs offers them.
+_Avoid_: Start page, empty state
 
 **Repository selector**:
 The list in the Project tab of a Project with several Repositories that chooses which one the views show, and offers the Repositories gikli found in its folder that are not added yet.

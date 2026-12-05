@@ -16,17 +16,15 @@ use gikli_core::{
     CurrentBranch, Failure, FailureAction, FileDiff, FileHistory, Gikli, GitCheck, HostEnvironment,
     LocalBranch, LocalCommits, LogCursor, LogFilter, LogPage, MoveTarget, NewBranchBase,
     Notification, NotificationAction, NotificationOutcome, OperationAction, OperationInProgress,
-    OperationLogEntry, OverLocalChanges, PreparedRevert, Project, ProjectWindow, Prompt,
-    PullOptions, PullPlan, PullSource, PushAfterCommit, PushPlan, PushTags, PushTarget, RefLabel,
-    Repository, RevisionFileDiff, RollbackPlan, RunningOperation, Settings, StagingSide,
-    StashDiffBase, StashFileDiff, StashOptions, Stashes, TextSearch, UnstashOptions, UnstashPlan,
-    Unstashed, UpdateMethod, answer_askpass_request,
+    OperationLogEntry, OverLocalChanges, PreparedRevert, Project, ProjectTab, Prompt, PullOptions,
+    PullPlan, PullSource, PushAfterCommit, PushPlan, PushTags, PushTarget, RefLabel, Repository,
+    RevisionFileDiff, RollbackPlan, RunningOperation, Settings, StagingSide, StashDiffBase,
+    StashFileDiff, StashOptions, Stashes, TextSearch, UnstashOptions, UnstashPlan, Unstashed,
+    UpdateMethod, answer_askpass_request,
 };
-use tauri::{
-    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent,
-};
+use tauri::{Emitter, Manager, State};
 
-/// The folder the first window opens as a Project at startup: the one given on the command line
+/// The folder the window opens as a Project in its first tab at startup: the one given on the command line
 /// (`gikli <folder>`), or else the one in `GIKLI_PROJECT_FOLDER`. The variable exists for
 /// launchers that cannot pass arguments, such as WebDriver with WebView2 on Windows.
 struct StartupFolder(Option<PathBuf>);
@@ -342,40 +340,17 @@ fn create_repository(gikli: State<'_, Gikli>, folder: PathBuf) -> Result<Reposit
     gikli.create_repository(&folder)
 }
 
-/// Shows the Project at `folder` in its own window: the calling window when it shows no other
-/// Project, the window that already shows it, brought to the front, or a new window. Async, as
-/// creating a window from a synchronous command deadlocks on Windows.
-#[tauri::command(async)]
-fn window_for_project(
-    app: AppHandle,
-    window: Window,
-    gikli: State<'_, Gikli>,
-    folder: PathBuf,
-) -> tauri::Result<ProjectWindow> {
-    let shown = gikli.window_for_project(window.label(), &folder);
-    match &shown {
-        ProjectWindow::Here => {}
-        ProjectWindow::Open { window } => {
-            if let Some(open) = app.get_webview_window(window) {
-                open.unminimize()?;
-                open.set_focus()?;
-            }
-        }
-        ProjectWindow::New { window } => {
-            let created = WebviewWindowBuilder::new(&app, window, WebviewUrl::default())
-                .title("gikli")
-                .inner_size(960.0, 640.0)
-                .min_inner_size(480.0, 320.0)
-                // Tauri's own handler would stop the HTML drag and drop that moves changes.
-                .disable_drag_drop_handler()
-                .build();
-            if let Err(error) = created {
-                gikli.window_closed(window);
-                return Err(error);
-            }
-        }
-    }
-    Ok(shown)
+/// The Project tab that shows the Project at `folder`: the one that already shows it, for the UI
+/// to bring forward, or a new one for the UI to create.
+#[tauri::command]
+fn tab_for_project(gikli: State<'_, Gikli>, folder: PathBuf) -> ProjectTab {
+    gikli.tab_for_project(&folder)
+}
+
+/// Forgets the Project tab `tab`, which the UI closed.
+#[tauri::command]
+fn tab_closed(gikli: State<'_, Gikli>, tab: u64) {
+    gikli.tab_closed(tab);
 }
 
 #[tauri::command(async)]
@@ -1165,19 +1140,10 @@ fn unwatch_changes(gikli: State<'_, Gikli>, repository: Repository) {
     gikli.unwatch_changes(&repository);
 }
 
-/// The folder the calling window opens as a Project when it starts: the one it was created for,
-/// or for the first window the one given at startup.
+/// The folder the window opens as a Project in its first tab when it starts, if one was given.
 #[tauri::command]
-fn startup_folder(
-    window: Window,
-    gikli: State<'_, Gikli>,
-    startup: State<'_, StartupFolder>,
-) -> Option<PathBuf> {
-    gikli.project_in_window(window.label()).or_else(|| {
-        (window.label() == "main")
-            .then(|| startup.0.clone())
-            .flatten()
-    })
+fn startup_folder(startup: State<'_, StartupFolder>) -> Option<PathBuf> {
+    startup.0.clone()
 }
 
 fn main() {
@@ -1209,11 +1175,6 @@ fn main() {
             });
             app.manage(gikli);
             Ok(())
-        })
-        .on_window_event(|window, event| {
-            if let WindowEvent::Destroyed = event {
-                window.state::<Gikli>().window_closed(window.label());
-            }
         })
         .invoke_handler(tauri::generate_handler![
             check_git,
@@ -1251,7 +1212,8 @@ fn main() {
             clone_repository,
             running_operations,
             cancel_operation,
-            window_for_project,
+            tab_for_project,
+            tab_closed,
             read_changes,
             set_active_changelist,
             create_changelist,

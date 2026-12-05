@@ -46,7 +46,7 @@ export interface StashesViewHost {
 export interface StashesView {
   /** Shows the stashes of `repository`. */
   open(repository: Repository): void;
-  /** Reads the stashes of `repository` again, when the tab shows them. */
+  /** Reads the stashes of `repository` again, when the view shows them and is on screen. */
   refreshIfShown(repository: Repository): void;
   /** Closes the stashes. */
   close(): void;
@@ -133,7 +133,8 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   }
 
   function refreshIfShown(changed: Repository): void {
-    if (repository?.root === changed.root && !view.hidden) {
+    // Out of view, as under another view or another Project tab, they are read again once they come back.
+    if (repository?.root === changed.root && view.getClientRects().length > 0) {
       void read();
     }
   }

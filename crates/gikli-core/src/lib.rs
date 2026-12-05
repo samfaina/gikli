@@ -46,12 +46,12 @@ mod shallow;
 mod stash;
 mod status;
 mod sync;
+mod tabs;
 mod trace;
 mod undo_commit;
 mod url_passwords;
 mod version;
 mod watch;
-mod window;
 mod wsl;
 
 use std::collections::{BTreeMap, HashMap};
@@ -108,8 +108,8 @@ pub use status::{
     ConflictKind, StagingArea, StagingSide, SubmoduleState,
 };
 pub use sync::{CurrentBranch, IncomingOutgoing, LocalBranch, Upstream};
+pub use tabs::ProjectTab;
 pub use version::GitVersion;
-pub use window::ProjectWindow;
 
 use changelists::{ChangelistStore, Changelists};
 use events::EventBus;
@@ -121,9 +121,9 @@ use operations::LongOperations;
 use project::{ProjectRegistry, RememberedProject};
 use prompts::PromptBridge;
 use search_history::SearchHistory;
+use tabs::ProjectTabs;
 use url_passwords::hide_url_passwords;
 use watch::ChangesWatcher;
-use window::ProjectWindows;
 use wsl::WslShare;
 
 /// The application interface of gikli's core.
@@ -142,7 +142,7 @@ pub struct Gikli {
     /// do not follow it.
     hidden_changes: HiddenChanges,
     /// The Project each open window shows.
-    windows: Mutex<ProjectWindows>,
+    tabs: Mutex<ProjectTabs>,
     /// The result of looking for git, once gikli has looked.
     git: Mutex<Option<GitCheck>>,
     /// The git of each WSL distribution that holds a folder gikli opened, once gikli has looked.
@@ -912,7 +912,7 @@ impl Gikli {
             projects_file,
             changelists: Mutex::default(),
             hidden_changes: HiddenChanges::default(),
-            windows: Mutex::default(),
+            tabs: Mutex::default(),
             git: Mutex::default(),
             wsl_git: Mutex::default(),
             watchers: Mutex::default(),
@@ -1516,23 +1516,15 @@ impl Gikli {
         Ok(project)
     }
 
-    /// Where the Project at `folder`, as [`Project::folder`] gives it, shows when the window
-    /// labelled `window` asks to open it: in that window when it shows no Project yet, in the
-    /// window that already shows it, or else in a new window.
-    pub fn window_for_project(&self, window: &str, folder: &Path) -> ProjectWindow {
-        lock(&self.windows).window_for(window, folder)
+    /// Which Project tab shows the Project at `folder`, as [`Project::folder`] gives it: the tab
+    /// that already shows it, or else a new tab.
+    pub fn tab_for_project(&self, folder: &Path) -> ProjectTab {
+        lock(&self.tabs).tab_for(folder)
     }
 
-    /// The folder of the Project the window labelled `window` shows, if any. A new window asks
-    /// this to know which Project to open.
-    pub fn project_in_window(&self, window: &str) -> Option<PathBuf> {
-        lock(&self.windows).project_in(window)
-    }
-
-    /// Forgets the window labelled `window`, which closed, so its Project opens in a new window
-    /// next time.
-    pub fn window_closed(&self, window: &str) {
-        lock(&self.windows).closed(window);
+    /// Forgets the Project tab `tab`, which closed, so its Project opens in a new tab next time.
+    pub fn tab_closed(&self, tab: u64) {
+        lock(&self.tabs).closed(tab);
     }
 
     /// Creates a new Repository in `folder` with `git init`, creating the folder when it does not

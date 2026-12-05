@@ -136,8 +136,8 @@ async function openLog(page) {
   await untilLogRead(page);
 }
 
-/** Leaves the log for the Changes view. */
-async function closeLog(page) {
+/** Leaves the log for the Changes view. The log stays as it is, for when a step comes back to it. */
+async function leaveLog(page) {
   await showChanges(page);
   await testId(page, "log").waitFor({ state: "hidden" });
 }
@@ -192,6 +192,7 @@ export const LAUNCHES = [
         shot: "00-no-project",
         run: async ({ page }) => {
           await page.waitForFunction(() => /^git \d/.test(document.querySelector('[data-testid="git-status"]')?.textContent ?? ""));
+          await testId(page, "welcome").waitFor();
         },
       },
       {
@@ -493,7 +494,7 @@ export const LAUNCHES = [
           await testId(page, "file-history-close").click();
           await testId(page, "file-history").waitFor({ state: "hidden" });
           if (await testId(page, "log").isVisible()) {
-            await closeLog(page);
+            await leaveLog(page);
           }
         },
       },
@@ -706,7 +707,7 @@ export const LAUNCHES = [
           await openLog(page);
           await untilCount(page, byTestId("log-row"), 3);
         },
-        after: ({ page }) => closeLog(page),
+        after: ({ page }) => leaveLog(page),
       },
       {
         shot: "75-rebase-stopped",

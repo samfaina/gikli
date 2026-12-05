@@ -1,33 +1,26 @@
 // The long operations running, each with its progress, the hook it waits on and the way to cancel it, in a strip above the status
-// area: always in view and never in the way.
+// area: always in view and never in the way. The window has one, whichever Project tab is in view.
 
 import { cancelOperation, type CoreEvent, type LongOperation, type RunningOperation } from "./core";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { describeOperationAction, describeOperationKind } from "./operation-in-progress";
 import { t } from "./strings";
 
-/** What a view of running operations knows: which run, which finished, and which it asked to cancel. */
-export interface OperationsState {
-  /** The long operations running, by id, with the last progress each reported. */
-  running: Map<number, RunningOperation>;
-  /** The long operations finished since the view started listening, so a late read does not show them again. */
-  finished: Set<number>;
-  /** The long operations the view asked to cancel and that have not finished yet. */
-  cancelling: Set<number>;
-}
-
 export interface OperationsView {
   /** Applies an event from the core about a long operation; it ignores any other. */
   handle(event: CoreEvent): void;
   /** Adds `running`, read from the core, to the operations events brought, except the ones that finished meanwhile. */
   merge(running: RunningOperation[]): void;
-  /** Gives up what it knows, for another view to show from then on; it shows nothing more. */
-  handOver(): OperationsState;
 }
 
-/** The running operations in `view`, starting from `state` when another view handed it over. A cancel that fails goes to `report`. */
-export function createOperationsView(view: HTMLElement, report: (error: unknown) => void, state?: OperationsState): OperationsView {
-  let { running, finished, cancelling } = state ?? { running: new Map(), finished: new Set(), cancelling: new Set() };
+/** The running operations in `view`. A cancel that fails goes to `report`. */
+export function createOperationsView(view: HTMLElement, report: (error: unknown) => void): OperationsView {
+  /** The long operations running, by id, with the last progress each reported. */
+  const running = new Map<number, RunningOperation>();
+  /** The long operations finished since the view started listening, so a late read does not show them again. */
+  const finished = new Set<number>();
+  /** The long operations the view asked to cancel and that have not finished yet. */
+  const cancelling = new Set<number>();
 
   function show(): void {
     view.hidden = running.size === 0;
@@ -118,14 +111,6 @@ export function createOperationsView(view: HTMLElement, report: (error: unknown)
         }
       }
       show();
-    },
-    handOver() {
-      const given = { running, finished, cancelling };
-      running = new Map();
-      finished = new Set();
-      cancelling = new Set();
-      show();
-      return given;
     },
   };
 }

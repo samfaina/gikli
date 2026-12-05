@@ -22,9 +22,9 @@
         <button id="toggle-settings" class="navigation-item" type="button" data-testid="toggle-settings" data-view="settings"></button>
       </div>
     </nav>
-    <!-- Where the Project tabs go: for now the Project in view, and the + that opens, clones or creates one. -->
+    <!-- The Project tabs, one for each open Project, and the + that opens, clones or creates one. -->
     <header class="project-strip">
-      <span id="project-name" class="project-name" data-testid="project-name" hidden></span>
+      <div id="project-tabs" class="project-tabs" role="tablist" data-testid="project-tabs"></div>
       <button id="add-project" type="button" data-testid="add-project" aria-haspopup="menu" aria-expanded="false" aria-controls="add-project-menu" disabled></button>
       <div id="add-project-menu" class="context-menu" role="menu" data-testid="add-project-menu" tabindex="-1" hidden>
         <button id="open-folder" type="button" role="menuitem" data-testid="open-folder"></button>
@@ -32,7 +32,7 @@
         <button id="new-repository" type="button" role="menuitem" data-testid="new-repository"></button>
       </div>
     </header>
-    <div class="window-body">
+    <div id="window-body" class="window-body">
       <p id="git-warning" class="git-status warning" data-testid="git-warning" role="alert" hidden></p>
       <section id="clone-view" class="window-view" aria-labelledby="clone-title" hidden>
         <header class="view-header">
@@ -64,7 +64,18 @@
         </form>
       </section>
       <section id="prompts" class="prompts" data-testid="prompts" hidden></section>
-      <main id="welcome" class="project" data-testid="project"></main>
+      <!-- While no Project tab is open: the three ways to open one, as the + offers them. -->
+      <main id="welcome" class="welcome" data-testid="welcome" aria-labelledby="welcome-title" hidden>
+        <div class="welcome-content">
+          <div id="welcome-messages" class="welcome-messages" data-testid="welcome-messages"></div>
+          <h2 id="welcome-title" class="view-title"></h2>
+          <div class="welcome-actions">
+            <button id="welcome-open-folder" class="welcome-action" type="button" data-testid="welcome-open-folder"></button>
+            <button id="welcome-clone" class="welcome-action" type="button" data-testid="welcome-clone"></button>
+            <button id="welcome-new-repository" class="welcome-action" type="button" data-testid="welcome-new-repository"></button>
+          </div>
+        </div>
+      </main>
       <section id="operation-log" class="window-view operation-log-view" data-testid="operation-log" aria-labelledby="operation-log-title" hidden>
         <header class="view-header">
           <h2 id="operation-log-title" class="view-title"></h2>
@@ -105,10 +116,10 @@
         </div>
       </section>
     </div>
-    <footer class="window-foot">
+    <footer id="window-foot" class="window-foot">
       <div id="operations" class="operations" data-testid="operations" role="status" hidden></div>
     </footer>
-    <!-- The views of one open Project: each Project the window shows has a copy of its own. -->
+    <!-- The views of one open Project: each Project tab has a copy of its own. -->
     <template id="project-tab-body">
       <div class="project-tab-part">
         <section id="notifications" class="notifications" data-testid="notifications" aria-live="polite" hidden></section>
@@ -482,7 +493,6 @@
           </div>
           <div id="branch-selector-groups" class="branch-selector-groups" data-testid="branch-selector-groups"></div>
         </section>
-        <div id="operations" class="operations" data-testid="operations" role="status" hidden></div>
         <div id="status-area" class="status-area" data-testid="status-area" role="status" hidden></div>
       </div>
     </template>
