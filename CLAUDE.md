@@ -23,3 +23,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/
 - Use design tokens for every color, radius, spacing and shadow. No literal values outside the tokens file (its location is in `DESIGN.md`).
 - When a task adds or changes a token or component, update `DESIGN.md` in the same change.
 - Tickets that change `ui/` are implemented with `/implement-ui`, which runs `ui-visual-review` before code-review. If one is implemented another way, run `ui-visual-review` before code-review anyway.
+
+## Linux smoke test
+
+The PR gate runs the smoke test on Windows only, so a WebKitGTK difference first fails on `main`. Before opening or updating a PR that changes `ui/` or `e2e/`, run `npm run test:e2e:linux` (in WSL with Docker on Windows; `-- --help` lists its options) until it is green, and give its result in the PR's Testing section. If it cannot run, say so there.
