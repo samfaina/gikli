@@ -626,7 +626,8 @@ describe("gikli", () => {
 
       await expectTabInView(target);
       assert.deepEqual(await openTabs(), [startup, target]);
-      assert.equal(await projectTab(target).$('[data-testid="project-tab-choose"]').getText(), "cancelled clone");
+      // Not getText: WebKitWebDriver answers "" for an element with overflow: hidden, as the name of a tab is.
+      assert.equal(await projectTab(target).$('[data-testid="project-tab-choose"]').getProperty("textContent"), "cancelled clone");
       const hook = await $('[data-testid="clone-tab"] [data-testid="operation"] [data-testid="operation-hook"]');
       await hook.waitForDisplayed({ timeout: 30000 });
       assert.equal(await $('[data-testid="window-operations"]').isDisplayed(), false, "the clone shows in its tab");

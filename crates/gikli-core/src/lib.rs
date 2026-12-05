@@ -55,7 +55,7 @@ mod watch;
 mod wsl;
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -4827,8 +4827,21 @@ fn is_repository_root(runner: &GitRunner, folder: &Path) -> Result<bool, Failure
 
 /// The folder a clone into `folder` goes into, as its long operation names it: `folder` in its
 /// absolute form, with `.` and `..` resolved, whether or not it exists yet.
+///
+/// A `..` takes away the name before it, as Windows resolves it, on every platform:
+/// `std::path::absolute` keeps it on Unix, where the folder would then have two names.
 pub fn clone_destination(folder: &Path) -> std::io::Result<PathBuf> {
-    std::path::absolute(folder)
+    let mut destination = PathBuf::new();
+    for component in std::path::absolute(folder)?.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                destination.pop();
+            }
+            other => destination.push(other),
+        }
+    }
+    Ok(destination)
 }
 
 /// The absolute form of `folder`, which must exist.

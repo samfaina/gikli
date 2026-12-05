@@ -100,6 +100,22 @@ fn with_the_setting_off_a_clone_leaves_its_submodules_out_and_the_setting_stays_
     );
 }
 
+#[test]
+fn the_folder_of_a_clone_is_named_without_dots_however_the_user_wrote_it() {
+    let sandbox = Sandbox::new();
+    let folder = sandbox.root().join("clone");
+    let written = sandbox
+        .root()
+        .join("elsewhere")
+        .join("..")
+        .join(".")
+        .join("clone");
+
+    let destination = gikli_core::clone_destination(&written).expect("a destination");
+
+    assert_eq!(destination, folder);
+}
+
 /// The forms gikli offers for `url`, as (HTTPS, SSH), when it offers them.
 fn forms_of(gikli: &Gikli, url: &str) -> Option<(String, String)> {
     gikli
