@@ -1,6 +1,7 @@
-// The window: its Navigation bar, the strip of Project tabs above its views with the + that opens a Project, the welcome screen
-// while no tab is open, the clone form, the Settings and Operation Log views, the running operations, the prompts, and every open
-// Project, each in a Project tab of its own. The events from the core come here, and each goes to what it is about.
+// The window: its Navigation bar, the strip of Project tabs above its views with the + that opens a Project and the shortcuts
+// that go through the tabs, the welcome screen while no tab is open, the clone form, the Settings and Operation Log views, the
+// running operations, the prompts, and every open Project, each in a Project tab of its own. The events from the core come here,
+// and each goes to what it is about.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -48,9 +49,11 @@ import {
   type Project,
   type Prompt,
   type PromptKind,
+  type RunningOperation,
   type TabForProject,
 } from "./core";
-import { element, folderName, line } from "./dom";
+import { createCloseTabDialog } from "./close-tab-dialog";
+import { element, folderName, hasShortcutKey, isMac, line } from "./dom";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
 import { installTooltips } from "./tooltip";
@@ -182,6 +185,9 @@ const removedNotifications = new Set<number>();
 
 const navigationBar = createNavigationBar((view) => void showView(view));
 
+/** The question on closing a tab while long operations run in its Project. */
+const closeQuestion = createCloseTabDialog();
+
 /** The window's own view in place of the Project's, or null while the Project's views, or the start message, show. */
 let windowView: "operation-log" | "settings" | "clone" | null = null;
 
@@ -224,13 +230,16 @@ function markView(): void {
   navigationBar.mark(windowView === "clone" ? null : (windowView ?? active?.tab.view ?? null));
 }
 
-// What the user edited in a diff of any tab is saved when the window closes. When it cannot be, the
-// window stays, with the reason on screen in that tab, which the diff in Changes shows.
+// Closing the window closes each tab in turn, as closing the tab does, and stops at the first tab that stays: one whose diff edits
+// cannot be saved, with the reason on screen, or one where the user keeps a long operation running. That tab comes into view.
 void getCurrentWindow().onCloseRequested(async (event) => {
+  if (closeQuestion.isOpen()) {
+    event.preventDefault();
+    return;
+  }
   for (const open of [...openTabs]) {
-    if (!(await open.tab.saveEdits())) {
+    if (!(await closeTab(open, true))) {
       event.preventDefault();
-      chooseTab(open, "changes");
       return;
     }
   }
@@ -583,14 +592,19 @@ function handleCoreEvent(event: CoreEvent): void {
       raisedNotifications.delete(event.payload.id);
       openTabs.forEach((open) => open.tab.handle(event));
       break;
-    case "operationStarted":
     case "operationProgress":
     case "operationHook":
       operations.handle(event);
       break;
+    // The question on closing a tab follows the operations it is about.
+    case "operationStarted":
+      operations.handle(event);
+      closeQuestion.refresh();
+      break;
     case "operationFinished":
       operations.handle(event);
       openTabs.forEach((open) => open.tab.handle(event));
+      closeQuestion.refresh();
       break;
     // Each tab ignores the Repositories it does not show.
     case "filesChanged":
@@ -795,20 +809,31 @@ function chooseTab(open: OpenTab, view: View | "clone" = open.tab.view): void {
 }
 
 /**
- * Closes `open` once its diff edits are saved; the tab next to it comes into view, or the welcome screen after the last one. When
- * the edits cannot be saved the tab stays, in view, with the reason in its diff.
+ * Closes `open` once its diff edits are saved and, when long operations run in its Project, once the user chose to cancel them;
+ * the tab next to it comes into view, or the welcome screen after the last one. When the edits cannot be saved the tab stays, in
+ * view, with the reason in its diff; when the user keeps the operations running, it stays too. With `inView`, as when the window
+ * closes, the tab comes into view before the question, so the user sees what it is about. Says whether the tab closed.
  */
-async function closeTab(open: OpenTab): Promise<void> {
+async function closeTab(open: OpenTab, inView = false): Promise<boolean> {
+  // Already closing, as on a second click while the edits are saved or the question is open: the first close decides.
+  if (open.closing) {
+    return false;
+  }
   open.closing = true;
   if (!(await open.tab.saveEdits())) {
     open.closing = false;
     chooseTab(open, "changes");
-    return;
+    return false;
+  }
+  // Its Project opened again meanwhile, which keeps the tab.
+  if (!open.closing || !(await stopOperations(open, inView)) || !open.closing) {
+    open.closing = false;
+    return false;
   }
   const index = openTabs.indexOf(open);
-  // Closed meanwhile, as by a second click while the edits were saved, or its Project opened again.
-  if (index === -1 || !open.closing) {
-    return;
+  // Closed meanwhile by an earlier close, as when its Project opened again and the user closed it once more.
+  if (index === -1) {
+    return true;
   }
   const hadFocus = open.strip.contains(document.activeElement);
   openTabs.splice(index, 1);
@@ -818,7 +843,7 @@ async function closeTab(open: OpenTab): Promise<void> {
   open.tab.foot.remove();
   tabClosed(open.id).catch(report);
   if (active !== open) {
-    return;
+    return true;
   }
   active = null;
   const next = openTabs[index] ?? openTabs[index - 1];
@@ -828,13 +853,53 @@ async function closeTab(open: OpenTab): Promise<void> {
     if (hadFocus) {
       next.choose.focus();
     }
-    return;
+    return true;
   }
   document.title = t("appTitle");
   navigationBar.showProjectViews(false);
   void showView(windowView ?? "changes");
   if (hadFocus) {
     addProjectButton.focus();
+  }
+  return true;
+}
+
+/**
+ * Asks, while long operations run in the Project of `open`, whether to cancel them and close the tab, and cancels them when the
+ * user says so. Says whether the tab can close: when nothing runs there, or once what ran there is cancelled. An operation that
+ * started while the user answered is asked about in turn.
+ */
+async function stopOperations(open: OpenTab, inView: boolean): Promise<boolean> {
+  /** The operations already cancelled, which may still run a moment before they finish. */
+  const cancelled = new Set<number>();
+  // An operation in a Repository another open tab shows stays in sight there, so closing this tab leaves it be.
+  const running = (): RunningOperation[] =>
+    operations
+      .runningIn((root) => open.tab.shows(root) && !openTabs.some((other) => other !== open && other.tab.shows(root)))
+      .filter((operation) => !cancelled.has(operation.id));
+  for (;;) {
+    if (running().length === 0) {
+      return true;
+    }
+    if (inView && active !== open) {
+      chooseTab(open);
+    }
+    if (!(await closeQuestion.ask(folderName(open.tab.folder), running)) || !open.closing) {
+      return false;
+    }
+    // What runs now: the question followed it, so an operation that cannot be cancelled and started as the user answered
+    // brings the question back.
+    const answered = running();
+    if (answered.some((operation) => !operation.cancellable)) {
+      continue;
+    }
+    answered.forEach((operation) => cancelled.add(operation.id));
+    try {
+      await Promise.all(answered.map((operation) => operations.cancel(operation.id)));
+    } catch (error) {
+      report(error);
+      return false;
+    }
   }
 }
 
@@ -879,6 +944,67 @@ tabStrip.addEventListener("keydown", (event) => {
     next.choose.focus();
   }
 });
+
+/**
+ * The tab a shortcut of the tabs goes to, or null when `event` is none of them. As in a browser: Ctrl+Tab and Ctrl+Shift+Tab go to
+ * the next and the previous tab, around the ends, on a Mac too; Ctrl+1 to Ctrl+8 to the tab at that place, if there is one, and
+ * Ctrl+9 to the last, with Cmd on a Mac; and Ctrl+W, Cmd+W on a Mac, closes the tab in view, which `"close"` stands for.
+ */
+function tabShortcut(event: KeyboardEvent): OpenTab | "close" | null {
+  if (active === null || event.altKey) {
+    return null;
+  }
+  if (event.key === "Tab" && event.ctrlKey && !event.metaKey) {
+    const from = openTabs.indexOf(active);
+    return openTabs[(from + (event.shiftKey ? openTabs.length - 1 : 1)) % openTabs.length] ?? null;
+  }
+  // The other key of shortcuts, Ctrl or Cmd, stays out of them, as does Shift.
+  if (!hasShortcutKey(event) || event.shiftKey || (isMac() ? event.ctrlKey : event.metaKey)) {
+    return null;
+  }
+  // By the letter, so that Ctrl+Z on AZERTY, whose Z sits where W does on QWERTY, stays undo; by the key's place on layouts
+  // whose letters are not Latin, as browsers do.
+  if (event.key.toLowerCase() === "w" || (!/^[a-z]$/i.test(event.key) && event.code === "KeyW")) {
+    return "close";
+  }
+  // By the key's place, so that the shortcuts work on layouts where the digits take Shift.
+  const place = /^Digit([1-9])$/.exec(event.code)?.[1];
+  if (place === undefined) {
+    return null;
+  }
+  return place === "9" ? openTabs[openTabs.length - 1]! : (openTabs[Number(place) - 1] ?? null);
+}
+
+// The shortcuts of the tabs work wherever the focus is, so the window takes them before the views do; the question on closing a
+// tab holds them while it is open. A held Ctrl+W closes one tab, not one for each repeat.
+window.addEventListener(
+  "keydown",
+  (event) => {
+    const shortcut = tabShortcut(event);
+    if (shortcut === null) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (closeQuestion.isOpen()) {
+      return;
+    }
+    if (shortcut === "close") {
+      if (!event.repeat && active !== null) {
+        void closeTab(active);
+      }
+      return;
+    }
+    if (shortcut !== active) {
+      const inStrip = tabStrip.contains(document.activeElement);
+      chooseTab(shortcut);
+      if (inStrip) {
+        shortcut.choose.focus();
+      }
+    }
+  },
+  true,
+);
 
 /** How many operation log entries a window shows, as many as the core keeps. */
 const SHOWN_LOG_ENTRIES = 1000;

@@ -496,6 +496,83 @@ input[type="checkbox"]:disabled:checked {
   }
 }
 
+/* ------------------------------------------------------------------ Modal dialog */
+
+/*
+ * A question that holds the window until it is answered: a card in the middle of the window over the scrim. The dialog element
+ * covers the window and draws the scrim itself, as its ::backdrop does not take the tokens in every webview.
+ */
+.modal {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: var(--space-6);
+  border: 0;
+  background: var(--scrim);
+  color: var(--ink);
+}
+
+/* The scrim fades in as the card enters, so the whole overlay comes as one. */
+.modal[open] {
+  display: grid;
+  place-items: center;
+  animation: scrim-enter var(--duration-enter) var(--ease-enter);
+}
+
+@keyframes scrim-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+.modal::backdrop {
+  background: transparent;
+}
+
+.modal-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--size-dialog);
+  max-height: 100%;
+  overflow: auto;
+  padding: var(--space-7);
+  border-radius: var(--radius-dialog);
+  background: var(--panel);
+  box-shadow: var(--shadow-overlay);
+  overflow-wrap: anywhere;
+  animation: overlay-enter var(--duration-enter) var(--ease-enter);
+}
+
+.modal-title {
+  margin: 0;
+  font: var(--type-title);
+}
+
+.modal-dialog p {
+  margin: 0;
+}
+
+.modal-list {
+  margin: 0;
+  padding-left: var(--space-6);
+  color: var(--ink-muted);
+}
+
+/* The actions at the bottom right, the primary one last. */
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
 /* ------------------------------------------------------------------ Banner */
 
 /* A notification or an inline message: compact, rounded, with an icon in its ink. */
@@ -570,7 +647,9 @@ progress:indeterminate::-webkit-progress-bar {
 
 @media (prefers-reduced-motion: reduce) {
   .context-menu,
-  .tooltip {
+  .tooltip,
+  .modal[open],
+  .modal-dialog {
     animation: none;
   }
 

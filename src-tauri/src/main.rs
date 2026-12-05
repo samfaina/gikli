@@ -22,6 +22,7 @@ use gikli_core::{
     StashFileDiff, StashOptions, Stashes, TextSearch, UnstashOptions, UnstashPlan, Unstashed,
     UpdateMethod, answer_askpass_request,
 };
+use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
 use tauri::{Emitter, Manager, State};
 
 /// The folder the window opens as a Project in its first tab at startup: the one given on the command line
@@ -1146,12 +1147,71 @@ fn startup_folder(startup: State<'_, StartupFolder>) -> Option<PathBuf> {
     startup.0.clone()
 }
 
+/// The app menu on macOS: Tauri's default one without Close Window. Its Cmd+W would close the window, and every Project tab
+/// with it, before the UI could close the tab in view, which Cmd+W does there as in a browser. Built on every platform, so
+/// that every build checks it, and set on macOS alone, the one that shows an app menu by default.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<Menu<R>> {
+    Menu::with_items(
+        app,
+        &[
+            &Submenu::with_items(
+                app,
+                app.package_info().name.clone(),
+                true,
+                &[
+                    &PredefinedMenuItem::about(app, None, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::services(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::hide(app, None)?,
+                    &PredefinedMenuItem::hide_others(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::quit(app, None)?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
+                "Edit",
+                true,
+                &[
+                    &PredefinedMenuItem::undo(app, None)?,
+                    &PredefinedMenuItem::redo(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::cut(app, None)?,
+                    &PredefinedMenuItem::copy(app, None)?,
+                    &PredefinedMenuItem::paste(app, None)?,
+                    &PredefinedMenuItem::select_all(app, None)?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
+                "View",
+                true,
+                &[&PredefinedMenuItem::fullscreen(app, None)?],
+            )?,
+            &Submenu::with_items(
+                app,
+                "Window",
+                true,
+                &[
+                    &PredefinedMenuItem::minimize(app, None)?,
+                    &PredefinedMenuItem::maximize(app, None)?,
+                ],
+            )?,
+        ],
+    )
+}
+
 fn main() {
     // git and ssh start this same program to ask the user something.
     if let Some(code) = answer_askpass_request() {
         std::process::exit(code);
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_menu);
+    builder
         .plugin(tauri_plugin_dialog::init())
         .manage(StartupFolder::from_process())
         .setup(|app| {

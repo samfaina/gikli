@@ -119,6 +119,18 @@
     <footer id="window-foot" class="window-foot">
       <div id="operations" class="operations" data-testid="operations" role="status" hidden></div>
     </footer>
+    <!-- The question on closing a Project tab while an operation runs in its Project. -->
+    <dialog id="close-tab-dialog" class="modal" data-testid="close-tab-dialog" aria-labelledby="close-tab-title" aria-describedby="close-tab-explanation close-tab-operations">
+      <div class="modal-dialog">
+        <h2 id="close-tab-title" class="modal-title" data-testid="close-tab-title"></h2>
+        <p id="close-tab-explanation" data-testid="close-tab-explanation"></p>
+        <ul id="close-tab-operations" class="modal-list" data-testid="close-tab-operations"></ul>
+        <div class="modal-actions">
+          <button id="close-tab-keep" type="button" data-testid="close-tab-keep"></button>
+          <button id="close-tab-cancel-operations" class="button-primary button-danger" type="button" data-testid="close-tab-cancel-operations"></button>
+        </div>
+      </div>
+    </dialog>
     <!-- The views of one open Project: each Project tab has a copy of its own. -->
     <template id="project-tab-body">
       <div class="project-tab-part">

@@ -542,6 +542,28 @@ describe("gikli", () => {
       assert.equal(await browser.getTitle(), "clone – gikli");
     });
 
+    it("moves between the tabs with Ctrl+Tab and Ctrl+Shift+Tab, around the ends, and to a place with Ctrl+1 to Ctrl+9", async () => {
+      await chooseTab(clone);
+
+      await browser.keys([Key.Ctrl, Key.Tab]);
+      await expectTabInView(startup);
+      await browser.keys([Key.Ctrl, Key.Shift, Key.Tab]);
+      await expectTabInView(clone);
+      await browser.keys([Key.Ctrl, Key.Tab]);
+      await expectTabInView(startup);
+
+      await browser.keys([Key.Ctrl, "2"]);
+      await expectTabInView(clone);
+      await browser.keys([Key.Ctrl, "1"]);
+      await expectTabInView(startup);
+      await browser.keys([Key.Ctrl, "9"]);
+      await expectTabInView(clone);
+      await browser.keys([Key.Ctrl, "3"]);
+      await browser.pause(500);
+      await expectTabInView(clone);
+      assert.deepEqual(await openTabs(), [startup, clone], "no tab opened or closed");
+    });
+
     it("closes a tab with its ×, and the tab beside it comes into view", async () => {
       await closeTab(clone);
 
@@ -581,6 +603,51 @@ describe("gikli", () => {
       await notification.waitForDisplayed({ timeout: 30000 });
       assert.match(await notification.getText(), /post-checkout/);
     });
+  });
+
+  it("asks before closing a tab while an operation runs in its Project, and keeps the tab or cancels the operation and closes it", async () => {
+    const sandbox = process.env.GIKLI_E2E_SANDBOX;
+    const branch = "smoke/busy";
+    await openCloneForm();
+    const busy = await cloneIntoNewTab("busy clone");
+    await expectRepositoryRoot(busy);
+    runGit(busy, sandboxGitconfig(sandbox), "branch", branch);
+    // After the clone, whose own checkout must not wait.
+    const block = path.join(sandbox, BLOCK_POST_CHECKOUT);
+    fs.writeFileSync(block, "");
+    try {
+      await $('[data-testid="status-branch"]').click();
+      await $('[data-testid="branch-selector"]').waitForDisplayed({ timeout: 30000 });
+      await $('[data-testid="branch-selector-search"]').setValue(branch);
+      const found = $(`[data-testid="branch-group-local"] [data-testid="branch"][data-name="${branch}"]`);
+      await found.waitForDisplayed({ timeout: 30000 });
+      await found.click();
+      await $('[data-testid="operation"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
+      const dialog = $('[data-testid="close-tab-dialog"]');
+
+      await clickCloseTab(busy);
+
+      await dialog.waitForDisplayed({ timeout: 30000 });
+      assert.equal(await $('[data-testid="close-tab-title"]').getText(), "Close busy clone?");
+      assert.match(await $('[data-testid="close-tab-operations"]').getText(), /Checking out smoke\/busy/);
+      await $('[data-testid="close-tab-keep"]').click();
+      await dialog.waitForDisplayed({ timeout: 30000, reverse: true });
+      await expectTabInView(busy);
+      assert.equal((await $$('[data-testid="operation"]')).length, 1, "the operation still runs");
+
+      await browser.keys([Key.Ctrl, "w"]);
+
+      await dialog.waitForDisplayed({ timeout: 30000 });
+      await $('[data-testid="close-tab-cancel-operations"]').click();
+      await projectTab(busy).waitForExist({ timeout: 30000, reverse: true });
+      await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
+      await browser.waitUntil(async () => (await $$('[data-testid="operation"]')).length === 0, {
+        timeout: 30000,
+        timeoutMsg: "the operation was not cancelled",
+      });
+    } finally {
+      fs.rmSync(block, { force: true });
+    }
   });
 
   it("shows in the log where the history of a shallow Repository is cut, and fetches the rest", async () => {
