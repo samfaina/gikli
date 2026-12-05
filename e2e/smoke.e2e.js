@@ -292,13 +292,35 @@ async function expectSaveRefused() {
   await $('[data-testid="diff-discard-edits"]').waitForDisplayed({ timeout: 30000 });
 }
 
-/** Clones the smoke test's remote into `name` in the sandbox from the open clone form, and returns the clone once its tab is in view. */
+/** Clones the smoke test's remote into `name` in the sandbox from the open clone form, and returns the clone once its tab shows it. */
 async function cloneIntoNewTab(name) {
   const clone = path.join(process.env.GIKLI_E2E_SANDBOX, name);
   await startClone(clone);
-  await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000, reverse: true });
-  await expectTabInView(clone);
+  await untilCloned(clone);
   return clone;
+}
+
+/** Waits for the clone into `target` to open its tab, in view, and for the tab to become the cloned Project. */
+async function untilCloned(target) {
+  await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000, reverse: true });
+  await expectTabInView(target);
+  await $('[data-testid="clone-tab"]').waitForDisplayed({ timeout: 30000, reverse: true });
+}
+
+/** The marker of the tab of the Project at `folder`, or null while it shows none. */
+function markerOf(folder) {
+  return browser.execute(
+    (shown) => document.querySelector(`[data-testid="project-tab"][data-folder="${CSS.escape(shown)}"] [data-testid="project-tab-marker"]`)?.dataset.marker ?? null,
+    folder,
+  );
+}
+
+/** Waits for the tab of the Project at `folder` to show the marker `expected`, or none when it is null. */
+function untilMarker(folder, expected) {
+  return browser.waitUntil(async () => (await markerOf(folder)) === expected, {
+    timeout: 30000,
+    timeoutMsg: `the tab of ${folder} did not show the marker ${expected}`,
+  });
 }
 
 /** The file every clone of the smoke test's remote holds. */
@@ -588,36 +610,102 @@ describe("gikli", () => {
     });
   });
 
-  it("cancels a clone from the view of running operations while its post-checkout hook blocks", async () => {
+  // The cases build on each other: the clone that the first one starts runs until the last one cancels it.
+  describe("with a clone that runs", () => {
+    it("opens the tab of a clone as soon as it starts, with its progress, and the user works in other tabs meanwhile", async () => {
+      const sandbox = process.env.GIKLI_E2E_SANDBOX;
+      const startup = process.env.GIKLI_E2E_REPOSITORY;
+      const target = path.join(sandbox, "cancelled clone");
+      const block = path.join(sandbox, BLOCK_POST_CHECKOUT);
+      fs.writeFileSync(block, "");
+      await expectTabInView(startup);
+      await openCloneForm();
+
+      // Given as a user may write it, not as the core resolves it: the tab still knows the clone as its own.
+      await startClone(`${sandbox}/elsewhere/../cancelled clone`);
+
+      await expectTabInView(target);
+      assert.deepEqual(await openTabs(), [startup, target]);
+      assert.equal(await projectTab(target).$('[data-testid="project-tab-choose"]').getText(), "cancelled clone");
+      const hook = await $('[data-testid="clone-tab"] [data-testid="operation"] [data-testid="operation-hook"]');
+      await hook.waitForDisplayed({ timeout: 30000 });
+      assert.equal(await $('[data-testid="window-operations"]').isDisplayed(), false, "the clone shows in its tab");
+      await untilMarker(target, "running");
+
+      await chooseTab(startup);
+
+      await expectRepositoryRoot(startup);
+      assert.equal(await $('[data-testid="operation"]').isExisting(), false, "the clone shows only in its tab");
+      assert.equal(await markerOf(target), "running", "the tab still turns while it is out of view");
+      await chooseTab(target);
+      await hook.waitForDisplayed({ timeout: 30000 });
+    });
+
+    it("asks before closing the tab of a clone that runs, and keeps it", async () => {
+      const target = path.join(process.env.GIKLI_E2E_SANDBOX, "cancelled clone");
+      const dialog = $('[data-testid="close-tab-dialog"]');
+
+      await browser.keys([Key.Ctrl, "w"]);
+
+      await dialog.waitForDisplayed({ timeout: 30000 });
+      assert.equal(await $('[data-testid="close-tab-title"]').getText(), "Close cancelled clone?");
+      assert.match(await $('[data-testid="close-tab-operations"]').getText(), /Cloning/);
+      await $('[data-testid="close-tab-keep"]').click();
+      await dialog.waitForDisplayed({ timeout: 30000, reverse: true });
+      await expectTabInView(target);
+    });
+
+    it("cancels a clone from the view of running operations while its post-checkout hook blocks", async () => {
+      const sandbox = process.env.GIKLI_E2E_SANDBOX;
+      const startup = process.env.GIKLI_E2E_REPOSITORY;
+      const target = path.join(sandbox, "cancelled clone");
+      const block = path.join(sandbox, BLOCK_POST_CHECKOUT);
+
+      const hook = await $('[data-testid="operation"] [data-testid="operation-hook"]');
+      await hook.waitForDisplayed({ timeout: 30000 });
+      assert.match(await hook.getText(), /post-checkout/);
+      const cancel = await $('[data-testid="operation"] [data-testid="cancel-operation"]');
+      await cancel.waitForDisplayed({ timeout: 30000 });
+      await cancel.click();
+
+      // Queried afresh: the view is rebuilt on every event, and any rebuild would make a held element look gone.
+      await browser.waitUntil(async () => (await $$('[data-testid="operation"]')).length === 0, {
+        timeout: 30000,
+        timeoutMsg: "the operation stayed in the view",
+      });
+      // gikli shows the hook as git starts it, so the cancel can end the hook before it took the
+      // marker away, and the next checkout, such as one from the branch selector, would block.
+      fs.rmSync(block, { force: true });
+      await inNewTab(target, async () => {
+        await expectRepositoryRoot(target);
+        assert.deepEqual(await openTabs(), [startup, target], "the tab of the clone became the clone, in its place");
+        const notification = await $('[data-testid="notification"][data-kind="hookNotFinished"]');
+        await notification.waitForDisplayed({ timeout: 30000 });
+        assert.match(await notification.getText(), /post-checkout/);
+      });
+    });
+  });
+
+  it("leaves the tab of a clone that failed with the error, and closing it leaves nothing behind", async () => {
     const sandbox = process.env.GIKLI_E2E_SANDBOX;
-    const target = path.join(sandbox, "cancelled clone");
-
-    const block = path.join(sandbox, BLOCK_POST_CHECKOUT);
-    fs.writeFileSync(block, "");
+    const target = path.join(sandbox, "failed clone");
+    await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
     await openCloneForm();
-    await startClone(target);
 
-    const hook = await $('[data-testid="operation"] [data-testid="operation-hook"]');
-    await hook.waitForDisplayed({ timeout: 30000 });
-    assert.match(await hook.getText(), /post-checkout/);
-    const cancel = await $('[data-testid="operation"] [data-testid="cancel-operation"]');
-    await cancel.waitForDisplayed({ timeout: 30000 });
-    await cancel.click();
+    await startClone(target, path.join(sandbox, "no remote.git"));
 
-    // Queried afresh: the view is rebuilt on every event, and any rebuild would make a held element look gone.
-    await browser.waitUntil(async () => (await $$('[data-testid="operation"]')).length === 0, {
-      timeout: 30000,
-      timeoutMsg: "the operation stayed in the view",
-    });
-    // gikli shows the hook as git starts it, so the cancel can end the hook before it took the
-    // marker away, and the next checkout, such as one from the branch selector, would block.
-    fs.rmSync(block, { force: true });
-    await inNewTab(target, async () => {
-      await expectRepositoryRoot(target);
-      const notification = await $('[data-testid="notification"][data-kind="hookNotFinished"]');
-      await notification.waitForDisplayed({ timeout: 30000 });
-      assert.match(await notification.getText(), /post-checkout/);
-    });
+    await expectTabInView(target);
+    const result = $('[data-testid="clone-tab"] [data-testid="clone-result"]');
+    await result.waitForDisplayed({ timeout: 30000 });
+    assert.notEqual(await result.getText(), "", "the tab says why the clone failed");
+    assert.equal(await $('[data-testid="clone-tab"] [data-testid="operation"]').isExisting(), false, "nothing runs any more");
+    await untilMarker(target, "cloneFailed");
+
+    await closeTab(target);
+
+    await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
+    assert.deepEqual(await openTabs(), [process.env.GIKLI_E2E_REPOSITORY]);
+    assert.equal(fs.existsSync(target), false, "the clone left no folder behind");
   });
 
   it("asks before closing a tab while an operation runs in its Project, and keeps the tab or cancels the operation and closes it", async () => {
@@ -670,17 +758,6 @@ describe("gikli", () => {
     const startup = process.env.GIKLI_E2E_REPOSITORY;
     const branch = "smoke/marked";
     const gone = "smoke/gone";
-    /** The marker of the tab of the Project at `folder`, or null while it shows none. */
-    const markerOf = (folder) =>
-      browser.execute(
-        (shown) => document.querySelector(`[data-testid="project-tab"][data-folder="${CSS.escape(shown)}"] [data-testid="project-tab-marker"]`)?.dataset.marker ?? null,
-        folder,
-      );
-    const untilMarker = (folder, expected) =>
-      browser.waitUntil(async () => (await markerOf(folder)) === expected, {
-        timeout: 30000,
-        timeoutMsg: `the tab of ${folder} did not show the marker ${expected}`,
-      });
     await expectRepositoryRoot(startup);
     await openCloneForm();
     const marked = await cloneIntoNewTab("marked clone");
@@ -709,7 +786,7 @@ describe("gikli", () => {
         }),
         "status-area",
       );
-      assert.equal(await $('[data-testid="window-operations"]').isDisplayed(), false, "the window's own strip stays for clones");
+      assert.equal(await $('[data-testid="window-operations"]').isDisplayed(), false, "the window's own strip stays for operations no tab shows");
       assert.match(await $('[data-testid="operations"]').getText(), /Checking out smoke\/marked/);
       await untilMarker(marked, "running");
 
@@ -781,7 +858,7 @@ describe("gikli", () => {
     const target = path.join(sandbox, "shallow clone");
     await openCloneForm();
     await startClone(target, remote);
-    await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000, reverse: true });
+    await untilCloned(target);
     // gikli clones the whole history, which plain git cuts after the newest commit, as `git clone --depth 1` does.
     runGit(target, gitconfig, "fetch", "--quiet", "--depth", "1", "origin");
 

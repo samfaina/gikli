@@ -909,6 +909,14 @@ export function cloneUrlForms(url: string): Promise<CloneUrlForms | null> {
 }
 
 /**
+ * The folder a clone into `folder` goes into, as the clone's long operation names it: `folder` in its absolute form, with `.`
+ * and `..` resolved.
+ */
+export function cloneDestination(folder: string): Promise<string> {
+  return invoke("clone_destination", { folder });
+}
+
+/**
  * Clones the repository at `url` into `folder` and opens it as a Project. Its progress arrives as
  * `operationStarted`, `operationProgress`, `operationHook` and `operationFinished` events. Rejects with a
  * {@link Failure}.

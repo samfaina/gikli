@@ -689,7 +689,7 @@ body {
 }
 
 /*
- * The foot: the window's strip of the clones and of the operations no open tab shows, then the dialogs of the tab in view, then
+ * The foot: the window's strip of the operations no open tab shows, then the dialogs of the tab in view, then
  * the strip of the long operations in its Repositories and its status area.
  */
 .window-foot {
@@ -786,6 +786,72 @@ body {
 .welcome-action-hint {
   color: var(--ink-muted);
   font: var(--type-small);
+}
+
+/* ------------------------------------------------------------------ Clone tab */
+
+/*
+ * The tab of a clone until it becomes the cloned Project: its title and a card in the middle of the tab, as on the welcome
+ * screen. The card says where the clone goes and from where, then shows its progress and Cancel, or why it did not finish.
+ */
+.clone-tab {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8) var(--space-4);
+}
+
+.clone-tab[hidden] {
+  display: none;
+}
+
+.clone-tab-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: min(100%, var(--size-welcome));
+}
+
+.clone-tab-messages:empty {
+  display: none;
+}
+
+.clone-tab-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border-radius: var(--radius-xl);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
+}
+
+.clone-tab-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+
+.clone-tab-details dt {
+  color: var(--ink-muted);
+}
+
+.clone-tab-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.clone-tab-details [hidden],
+.clone-tab-operations[hidden],
+.clone-tab-result[hidden],
+.clone-tab-actions[hidden] {
+  display: none;
+}
+
+.clone-tab-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-4);
 }
 
 /* What a view says when it has nothing to show, as the Log of a Project with no Repository. */
@@ -949,6 +1015,7 @@ body {
 }
 
 .project-tab-marker[data-marker="changes"]::before,
+.project-tab-marker[data-marker="cloneFailed"]::before,
 .project-tab-marker[data-marker="operationInProgress"]::before,
 .project-tab-marker[data-marker="notification"]::before {
   box-sizing: border-box;
@@ -962,6 +1029,7 @@ body {
   border: var(--line-outline) solid var(--accent);
 }
 
+.project-tab-marker[data-marker="cloneFailed"]::before,
 .project-tab-marker[data-marker="operationInProgress"]::before,
 .project-tab-marker[data-marker="notification"]::before {
   background: var(--warning-ink);

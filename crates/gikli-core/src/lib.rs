@@ -1587,7 +1587,7 @@ impl Gikli {
     /// it.
     pub fn clone_repository(&self, url: &str, folder: &Path) -> Result<Project, Failure> {
         let runner = self.runner(folder)?;
-        let target = std::path::absolute(folder).map_err(|_| Failure::FolderNotFound {
+        let target = clone_destination(folder).map_err(|_| Failure::FolderNotFound {
             folder: folder.to_path_buf(),
         })?;
         // Only git gets the URL as the user gave it.
@@ -4823,6 +4823,12 @@ fn is_repository_root(runner: &GitRunner, folder: &Path) -> Result<bool, Failure
     }
     let toplevel = runner.toplevel(folder).map_err(git_failed_to_start)?;
     Ok(toplevel.is_ok_and(|root| canonicalize(&root).unwrap_or(root) == folder))
+}
+
+/// The folder a clone into `folder` goes into, as its long operation names it: `folder` in its
+/// absolute form, with `.` and `..` resolved, whether or not it exists yet.
+pub fn clone_destination(folder: &Path) -> std::io::Result<PathBuf> {
+    std::path::absolute(folder)
 }
 
 /// The absolute form of `folder`, which must exist.
