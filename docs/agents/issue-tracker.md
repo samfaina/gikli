@@ -61,6 +61,8 @@ GIKLI_E2E_FILTER='<filter>' npm run test:e2e
 
 In PowerShell: `$env:GIKLI_E2E_FILTER = '<filter>'; npm run test:e2e`, then `Remove-Item Env:GIKLI_E2E_FILTER`.
 
+For a case seen on Linux, try the filter and the fix in the Linux CI image, from Windows too (through WSL), before you ask for a measuring run: `npm run test:e2e:linux -- --filter '<filter>' --runs 3`.
+
 The filter for #240's amend case, "amends the last commit from the panel, starting from its message":
 
 ```text
