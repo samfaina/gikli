@@ -7,6 +7,7 @@
 //! folder, local bare repositories that act as remotes, and an isolated git configuration so the
 //! developer's own settings never leak into a test.
 
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Write;
@@ -15,7 +16,9 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use gikli_core::{Gikli, HostEnvironment};
-use sysinfo::{ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::{
+    Pid, Process, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind,
+};
 use tempfile::TempDir;
 
 mod driving;
@@ -28,6 +31,9 @@ pub use driving::{
 pub use http_remote::HttpRemote;
 
 use http_remote::Refusal;
+
+/// The process of the console of a program on Windows.
+const CONSOLE_HOST: &str = "conhost.exe";
 
 /// Makes git take every repository for someone else's.
 const OWNED_BY_SOMEONE_ELSE: &str = "GIT_TEST_ASSUME_DIFFERENT_OWNER";
@@ -497,6 +503,10 @@ impl Sandbox {
     /// that name it in their arguments or their variables, which is all gikli and plain git start
     /// here and whatever those start in turn. Only what happens to be running after a run that
     /// ended by itself may be missing from the variables a process shows.
+    ///
+    /// A console host, which Windows starts for a program with a console of its own, as gikli
+    /// starts git, is listed only with that program. It ends by itself a few milliseconds after
+    /// the program, and any other program sharing its console names the sandbox as well.
     pub fn processes_still_running(&self) -> Vec<String> {
         let refresh = ProcessRefreshKind::nothing()
             .with_cwd(UpdateKind::Always)
@@ -511,7 +521,7 @@ impl Sandbox {
             .to_string_lossy()
             .into_owned();
         let names = |text: &OsStr| text.to_string_lossy().contains(&sandbox);
-        let mut running: Vec<String> = system
+        let running: Vec<&Process> = system
             .processes()
             .values()
             .filter(|process| process.status() != ProcessStatus::Zombie)
@@ -520,10 +530,21 @@ impl Sandbox {
                     || process.cmd().iter().any(|argument| names(argument))
                     || process.environ().iter().any(|variable| names(variable))
             })
+            .collect();
+        let pids: HashSet<Pid> = running.iter().map(|process| process.pid()).collect();
+        let mut listed: Vec<String> = running
+            .into_iter()
+            .filter(|process| {
+                // The program it was started for is its parent.
+                process.name() != CONSOLE_HOST
+                    || process
+                        .parent()
+                        .is_some_and(|parent| pids.contains(&parent))
+            })
             .map(|process| process.name().to_string_lossy().into_owned())
             .collect();
-        running.sort();
-        running
+        listed.sort();
+        listed
     }
 
     /// An environment whose PATH holds no git at all.
@@ -1361,4 +1382,83 @@ fn wsl_output(wsl: &Path, folder: Option<&str>, command: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8(output.stdout).expect("WSL output is UTF-8")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    const GIT: &str = "git.exe";
+    #[cfg(unix)]
+    const GIT: &str = "git";
+
+    /// What a program left running in the sandbox is reported as, once each.
+    #[cfg(windows)]
+    const LEFT_RUNNING: [&str; 2] = [CONSOLE_HOST, GIT];
+    #[cfg(unix)]
+    const LEFT_RUNNING: [&str; 1] = [GIT];
+
+    /// How many runs of a program that ends at once are looked after. On Windows, the console
+    /// host of a program ends a few milliseconds after it, so one look rarely falls in between.
+    const RUNS: usize = 50;
+
+    /// A plain git in the sandbox with a console of its own, as gikli starts git on Windows:
+    /// with no console window, which still gives it a console host.
+    fn git_with_a_console_of_its_own(sandbox: &Sandbox) -> Command {
+        let mut git = plain_git();
+        git.current_dir(sandbox.root())
+            .envs(sandbox.git_environment())
+            .stdout(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            git.creation_flags(CREATE_NO_WINDOW);
+        }
+        git
+    }
+
+    /// The names of the processes still running for `sandbox`, each once.
+    fn names_running(sandbox: &Sandbox) -> Vec<String> {
+        let mut running = sandbox.processes_still_running();
+        running.dedup();
+        running
+    }
+
+    #[test]
+    fn a_program_that_ended_is_not_reported_as_still_running() {
+        let sandbox = Sandbox::new();
+        for _ in 0..RUNS {
+            let status = git_with_a_console_of_its_own(&sandbox)
+                .arg("--version")
+                .status()
+                .expect("run git");
+            assert!(status.success());
+
+            assert_eq!(sandbox.processes_still_running(), Vec::<String>::new());
+        }
+    }
+
+    #[test]
+    fn a_program_left_running_is_reported_with_its_console_host() {
+        let sandbox = Sandbox::new();
+        // It reads what to hash until its input closes.
+        let mut left_running = git_with_a_console_of_its_own(&sandbox)
+            .args(["hash-object", "--stdin"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("start git");
+        // Its console host can show a moment after it does.
+        wait_until("git and its console host to run", || {
+            names_running(&sandbox) == LEFT_RUNNING
+        });
+
+        // Now that they run, they stay listed as long as git runs.
+        let running = names_running(&sandbox);
+
+        drop(left_running.stdin.take());
+        let _ = left_running.wait();
+        assert_eq!(running, LEFT_RUNNING);
+    }
 }
