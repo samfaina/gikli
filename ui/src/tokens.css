@@ -148,6 +148,12 @@
   --size-navigation-foot: 36px;
   --size-strip: 44px;
   --size-tab: 30px;
+  --size-tab-min: 96px;
+  --size-tab-max: 200px;
+  --size-tab-close: 20px;
+  --size-icon-small: 14px;
+  --size-welcome: 600px;
+  --size-welcome-action-min: 160px;
   --size-view-header: 44px;
   /* The least height of a screen that takes the room of its view: the diff, the Stashes, a file history. */
   --size-pane-min: 240px;

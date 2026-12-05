@@ -1,6 +1,6 @@
 // The views of one open Project, with everything they hold: its changes, its log, its diff and their edits, its stashes, its
-// dialogs, its status area, its notifications and its running operations. Each copy has state and markup of its own, so a window
-// can hold several side by side; the window gives each the events from the core that are about it.
+// dialogs, its status area and its notifications. Each Project tab has state and markup of its own, so the window holds several
+// side by side and shows one at a time; the window gives each the events from the core that are about it.
 
 import { confirm } from "@tauri-apps/plugin-dialog";
 
@@ -66,7 +66,6 @@ import { createLogView } from "./log-view";
 import { type ProjectView } from "./navigation-bar";
 import { createNewBranchDialog } from "./new-branch-dialog";
 import { type OperationsHost } from "./operation-in-progress";
-import { createOperationsView, type OperationsState } from "./operations-view";
 import { createPullDialog } from "./pull-dialog";
 import { createPushDialog } from "./push-dialog";
 import { createRejectedPushDialog } from "./rejected-push-dialog";
@@ -83,20 +82,22 @@ export interface ProjectTab {
   readonly folder: string;
   /** Its views that go in the body of the window, in one element that lays them out as if the window held them. */
   readonly body: HTMLElement;
-  /** Its views that go at the foot of the window: its dialogs, its running operations and its status area, likewise. */
+  /** Its views that go at the foot of the window: its dialogs and its status area, likewise. */
   readonly foot: HTMLElement;
   /** Which of its views it shows, or would show again once the window shows its views. */
   readonly view: ProjectView;
   /**
-   * Shows its view `view`: Changes, or the Log or the Stashes of its Repository in view. Leaving the Log or the Stashes for
-   * another of its views closes them. With null its views give way to one of the window's, as Settings, and stay as they are.
+   * Shows its view `view`: Changes, or the Log or the Stashes of its Repository in view. Each view stays as the user left it,
+   * selection included, while another shows. With null its views give way to one of the window's, as Settings, and stay as
+   * they are.
    */
   showView(view: ProjectView | null): void;
   /** Shows its Project again as `project` has it now, as after a Repository was added to it, ignored or removed. */
   show(project: Project): void;
   /**
-   * Applies an event from the core that the window gave it: a notification about its Project, a long operation, files that changed
-   * or conflicts left in a Repository. It ignores the ones about another Project's Repositories and notifications.
+   * Applies an event from the core that the window gave it: a notification about its Project, a long operation that finished,
+   * files that changed or conflicts left in a Repository. It ignores the ones about another Project's Repositories and
+   * notifications.
    */
   handle(event: CoreEvent): void;
   /** Saves what the user edited in its diff, and says whether it could. When it could not, its diff shows why. */
@@ -107,21 +108,28 @@ export interface ProjectTab {
   refreshDiff(): void;
   /** Shows an error above its views. `retry`, if given, runs once the user has done what an explained failure offers. */
   report(error: unknown, retry?: () => void): void;
+  /** Whether it shows the Repository at `root`. */
+  shows(root: string): boolean;
+  /**
+   * Lets go of what it holds, as its tab closes: its file history, the reads of its Log and its Stashes, and the watchers of its
+   * Repositories that no other tab shows. Its edits are saved first, with `saveEdits`.
+   */
+  close(): void;
 }
 
 /** What a Project tab starts with, which the window held for it until it was created. */
 export interface ProjectTabStart {
   /** The notifications raised about its Project. */
   notifications: Notification[];
-  /** The long operations running, which it shows from then on. */
-  operations: OperationsState;
   /**
    * Puts its views in the page: `body` where the views of the window's body go, and `foot` where those at its foot go. It is called
    * before anything is drawn in them, so that a screen reader announces what their live regions show from the start.
    */
   place(body: HTMLElement, foot: HTMLElement): void;
-  /** It shows another of its views, as when the Log closed with Escape, so the Navigation bar marks it. */
+  /** It shows another of its views, as when the Log closed with Escape, so the Navigation bar marks it while its tab is in view. */
   viewChanged(view: ProjectView): void;
+  /** Whether another tab shows the Repository at `root`: the core watches a Repository once, for every tab that shows it. */
+  shownElsewhere(root: string): boolean;
 }
 
 /** How many Project tabs were created in this page, so the ids of each are its own. */
@@ -224,27 +232,11 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     return !section.hidden || [...covered.values()].some((hidden) => hidden.includes(section));
   }
 
-  /** Makes `next` the view in view: the one it leaves, if the Log or the Stashes, closes. */
+  /** Makes `next` the view in view. The one it leaves stays as it is, for when the user comes back to it. */
   function setView(next: ProjectView): void {
-    const leaving = view;
     view = next;
-    if (leaving !== next) {
-      leave(leaving);
-    }
     layout();
     start.viewChanged(next);
-  }
-
-  /** Closes `left`, a view the user went away from, when it is the Log or the Stashes, with what opened over it. */
-  function leave(left: ProjectView): void {
-    if (left === "log") {
-      if (views.log.contains(fileHistorySection)) {
-        fileHistoryView.close();
-      }
-      logView.close();
-    } else if (left === "stashes") {
-      stashesView.close();
-    }
   }
 
   /** The Repository the Log and the Stashes show, if the Project has one. */
@@ -255,20 +247,32 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   /** Shows `next`, opening the Log or the Stashes on the Repository in view, or with null hides the views for one of the window's. */
   function showView(next: ProjectView | null): void {
+    const back = !viewsShown || view !== next;
     viewsShown = next !== null;
     if (next === null) {
       layout();
       return;
     }
-    // The Log or the Stashes open when they are not, as once a Repository joins a Project that had none.
+    // The Log or the Stashes open when they are not, as once a Repository joins a Project that had none. Back in view, they are
+    // read again with what the user chose in them kept, as git may have moved on meanwhile, as after a commit or outside gikli.
     const repository = repositoryInView();
-    if (next === "log" && repository !== null && !isOpen(logSection)) {
-      logView.open(repository);
-    } else if (next === "stashes" && repository !== null && !isOpen(stashesSection)) {
-      stashesView.open(repository);
+    const opened = next === "log" ? isOpen(logSection) : next === "stashes" ? isOpen(stashesSection) : false;
+    if (repository !== null && !opened) {
+      if (next === "log") {
+        logView.open(repository);
+      } else if (next === "stashes") {
+        stashesView.open(repository);
+      }
     }
     // Opening the view already made it the one in view, unless the Project has no Repository to show.
     setView(next);
+    if (repository !== null && opened && back) {
+      if (next === "log") {
+        logView.refreshIfShown(repository);
+      } else {
+        stashesView.refreshIfShown(repository);
+      }
+    }
   }
 
   /** The Repositories shown, by root, each with the function that reads its changes again. */
@@ -276,8 +280,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   /** The notifications raised about this Project, by id. */
   const shownNotifications = new Map<number, Notification>(start.notifications.map((notification) => [notification.id, notification]));
-
-  const operationsView = createOperationsView(element<HTMLElement>("operations"), report, start.operations);
 
   const diffView = createDiffView(element, {
     errorView,
@@ -500,7 +502,21 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     },
     refreshDiff: () => void diffView.refresh(),
     report,
+    shows: (root) => shownRepositories.has(root),
+    close,
   };
+
+  function close(): void {
+    fileHistoryView.close();
+    logView.close();
+    stashesView.close();
+    for (const { repository } of shownRepositories.values()) {
+      if (!start.shownElsewhere(repository.root)) {
+        void unwatchChanges(repository);
+      }
+    }
+    shownRepositories.clear();
+  }
 
   function handle(event: CoreEvent): void {
     switch (event.event) {
@@ -521,13 +537,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           showNotifications();
         }
         break;
-      case "operationStarted":
-      case "operationProgress":
-      case "operationHook":
-        operationsView.handle(event);
-        break;
       case "operationFinished":
-        operationsView.handle(event);
         // A fetch, a commit or a clone can move a branch or its upstream.
         statusArea.refresh();
         break;
@@ -553,12 +563,19 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   /** Shows `project`: the Repositories gikli offers to add, the ones that broke, the ignored ones, and the changes of the others. */
   function show(project: Project): void {
-    // A Repository that leaves the view, removed or ignored, is no longer watched.
+    // A Repository that leaves the view, removed or ignored, is no longer watched, unless another tab shows it.
     const shownRoots = new Set(project.repositories.map((repository) => repository.root));
     for (const { repository } of shownRepositories.values()) {
-      if (!shownRoots.has(repository.root)) {
+      if (!shownRoots.has(repository.root) && !start.shownElsewhere(repository.root)) {
         void unwatchChanges(repository);
       }
+    }
+    // The Log and the Stashes of a Repository that left close, so neither shows what is no longer the Project's.
+    const viewed = repositoryInView();
+    if (viewed !== null && !shownRoots.has(viewed.root)) {
+      logView.close();
+      stashesView.close();
+      viewedRoot = null;
     }
     shownRepositories.clear();
     statusArea.show(project.repositories);

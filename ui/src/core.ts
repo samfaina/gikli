@@ -97,11 +97,8 @@ export interface Project {
   ignoredRepositories: Repository[];
 }
 
-/** Where a Project shows: in the window that asked, in the window that already shows it, or in a new window. */
-export type ProjectWindow =
-  | { kind: "here" }
-  | { kind: "open"; window: string }
-  | { kind: "new"; window: string };
+/** Which Project tab shows a Project: the one that already shows it, to bring forward, or a new one, to create. */
+export type TabForProject = { kind: "open"; tab: number } | { kind: "new"; tab: number };
 
 export type ChangeStatus =
   | "modified"
@@ -950,12 +947,14 @@ export function createRepository(folder: string): Promise<Repository> {
   return invoke("create_repository", { folder });
 }
 
-/**
- * Shows the Project at `folder` (a {@link Project.folder}) in its own window: this window when it
- * shows no other Project, the window that already shows it, brought forward, or a new window.
- */
-export function windowForProject(folder: string): Promise<ProjectWindow> {
-  return invoke("window_for_project", { folder });
+/** Which Project tab shows the Project at `folder` (a {@link Project.folder}): the one that already shows it, or a new one. */
+export function tabForProject(folder: string): Promise<TabForProject> {
+  return invoke("tab_for_project", { folder });
+}
+
+/** Tells the core the Project tab `tab` closed, so its Project opens in a new tab next time. */
+export function tabClosed(tab: number): Promise<void> {
+  return invoke("tab_closed", { tab });
 }
 
 /** Reads the uncommitted changes of `repository`, sorted into its Changelists; calling it again refreshes them. Rejects with a {@link Failure}. */
@@ -2019,7 +2018,7 @@ export function unwatchChanges(repository: Repository): Promise<void> {
   return invoke("unwatch_changes", { repository });
 }
 
-/** The folder this window opens at startup: the Project it was created for, or for the first window the folder passed on the command line. */
+/** The folder the window opens as a Project in its first tab at startup: the one passed on the command line, if any. */
 export function startupFolder(): Promise<string | null> {
   return invoke("startup_folder");
 }

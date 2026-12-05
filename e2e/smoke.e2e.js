@@ -11,6 +11,19 @@ import { BLOCK_POST_CHECKOUT } from "./post-checkout.js";
 import { commitStaged, FIXTURE_IDENTITY, runGit, runGitPastIndexLock, sandboxGitconfig } from "./sandbox-git.js";
 
 /**
+ * `selector`, narrowed to what is on screen as the user sees it: the window's own views, and the Project tab in view. Every open
+ * tab keeps its views in the page, hidden while another tab is in view, so the same selector would otherwise find the first tab's.
+ */
+function inTabInView(selector) {
+  return typeof selector === "string" ? `${selector}:not(.project-tab-part[hidden] *)` : selector;
+}
+
+/** WebdriverIO's `$`, looking in the Project tab in view. */
+const $ = (selector) => browser.$(inTabInView(selector));
+/** WebdriverIO's `$$`, looking in the Project tab in view. */
+const $$ = (selector) => browser.$$(inTabInView(selector));
+
+/**
  * The Refresh button, once no read of the changes is under way. It is disabled during one, as when
  * the watcher saw a file change, and WebDriver drops a click on a disabled button silently.
  */
@@ -108,18 +121,55 @@ async function startClone(target, remote = process.env.GIKLI_E2E_REMOTE) {
   await $('[data-testid="start-clone"]').click();
 }
 
-/** Runs `check` in the window that opened since `windowsBefore`, then returns to the current window for the cases after it. */
-async function inNewWindow(windowsBefore, check) {
-  const current = await browser.getWindowHandle();
-  const opened = await browser.waitUntil(
-    async () => (await browser.getWindowHandles()).find((handle) => !windowsBefore.includes(handle)),
-    { timeout: 30000, timeoutMsg: "no new window opened" },
-  );
+/** The Project tab of the Project at `folder`, in the strip above the views. */
+function projectTab(folder) {
+  // A path in a CSS string: a backslash escapes what follows it, so it is written twice.
+  return $(`[data-testid="project-tab"][data-folder="${folder.replaceAll("\\", "\\\\")}"]`);
+}
+
+/** The folders of the open Project tabs, in the order of the strip. */
+function openTabs() {
+  return browser.execute(() => [...document.querySelectorAll('[data-testid="project-tab"]')].map((tab) => tab.dataset.folder));
+}
+
+/** Waits for the tab of the Project at `folder` to be the one in view. */
+async function expectTabInView(folder) {
+  const choose = projectTab(folder).$('[data-testid="project-tab-choose"]');
+  await browser.waitUntil(async () => (await choose.isExisting()) && (await choose.getAttribute("aria-selected")) === "true", {
+    timeout: 30000,
+    timeoutMsg: `the tab of ${folder} did not come into view`,
+  });
+}
+
+/** Brings the tab of the Project at `folder` into view by clicking it. */
+async function chooseTab(folder) {
+  await projectTab(folder).$('[data-testid="project-tab-choose"]').click();
+  await expectTabInView(folder);
+}
+
+/** Clicks the × of the tab of the Project at `folder`, which shows on the tab in view: it comes into view first. */
+async function clickCloseTab(folder) {
+  await chooseTab(folder);
+  await projectTab(folder).$('[data-testid="project-tab-close"]').click();
+}
+
+/** Closes the tab of the Project at `folder`, which holds no unsaved edits, and waits for it to go away. */
+async function closeTab(folder) {
+  await clickCloseTab(folder);
+  await projectTab(folder).waitForExist({ timeout: 30000, reverse: true });
+}
+
+/**
+ * Runs `check` in the tab of the Project at `folder`, a clone the case started, once it opens in view. Then closes it, so the
+ * startup Project is in view again for the cases after it.
+ */
+async function inNewTab(folder, check) {
+  await expectTabInView(folder);
   try {
-    await browser.switchToWindow(opened);
     await check();
   } finally {
-    await browser.switchToWindow(current);
+    await closeTab(folder);
+    await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
   }
 }
 
@@ -127,7 +177,7 @@ async function inNewWindow(windowsBefore, check) {
 async function openDiff(file) {
   const row = `[data-testid="change"][data-path="${file}"]`;
   await $(row).waitForDisplayed({ timeout: 30000 });
-  await doubleClickUntilDisplayed(browser, row, '[data-testid="diff"]');
+  await doubleClickUntilDisplayed(browser, inTabInView(row), inTabInView('[data-testid="diff"]'));
   await expectDiffOf(file);
   await $(".cm-merge-b .cm-content").waitForDisplayed({ timeout: 30000 });
 }
@@ -190,32 +240,19 @@ async function expectSaveRefused() {
   await $('[data-testid="diff-discard-edits"]').waitForDisplayed({ timeout: 30000 });
 }
 
-/**
- * Asks the current window to close with the command `getCurrentWindow().close()` sends, so the close
- * goes through the Rust side to `onCloseRequested`. It does not wait for the answer, which may never
- * come from a window that is going away.
- */
-async function requestWindowClose() {
-  await browser.execute(() => {
-    const { invoke, metadata } = window.__TAURI_INTERNALS__;
-    void invoke("plugin:window|close", { label: metadata.currentWindow.label });
-  });
-}
-
-/** Clones the smoke test's remote into `name` in the sandbox, and returns the clone with the windows open before it. */
-async function cloneForNewWindow(name) {
+/** Clones the smoke test's remote into `name` in the sandbox from the open clone form, and returns the clone once its tab is in view. */
+async function cloneIntoNewTab(name) {
   const clone = path.join(process.env.GIKLI_E2E_SANDBOX, name);
-  const windowsBefore = await browser.getWindowHandles();
-  await openCloneForm();
   await startClone(clone);
   await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000, reverse: true });
-  return { clone, windowsBefore };
+  await expectTabInView(clone);
+  return clone;
 }
 
 /** The file every clone of the smoke test's remote holds. */
 const REMOTE_FILE = process.env.GIKLI_E2E_REMOTE_FILE;
 
-/** Changes {@link REMOTE_FILE} in the window of `clone`, opens its diff and types an edit in it. */
+/** Changes {@link REMOTE_FILE} in the tab of `clone`, opens its diff and types an edit in it. */
 async function editRemoteFile(clone) {
   await expectRepositoryRoot(clone);
   const file = path.join(clone, REMOTE_FILE);
@@ -330,7 +367,7 @@ describe("gikli", () => {
 
   it("opens the diff of a changed file on a double-click, and saves the local side", async () => {
     const untracked = process.env.GIKLI_E2E_UNTRACKED_FILE;
-    const diff = await doubleClickUntilDisplayed(browser, `[data-testid="change"][data-path="${untracked}"]`, '[data-testid="diff"]');
+    const diff = await doubleClickUntilDisplayed(browser, inTabInView(`[data-testid="change"][data-path="${untracked}"]`), inTabInView('[data-testid="diff"]'));
 
     assert.equal(await $('[data-testid="diff-title"]').getText(), untracked);
     const local = await $(".cm-merge-b .cm-content");
@@ -401,24 +438,57 @@ describe("gikli", () => {
     assert.equal(await url.getValue(), "git@example.com:owner/repo.git");
   });
 
-  it("clones a repository from a URL and opens the clone as a Project in a window of its own", async () => {
-    const target = path.join(process.env.GIKLI_E2E_SANDBOX, "clone");
-    const windowsBefore = await browser.getWindowHandles();
+  describe("with a second Project in a tab of its own", () => {
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    const clone = path.join(process.env.GIKLI_E2E_SANDBOX, "clone");
 
-    await startClone(target);
+    it("clones a repository from a URL and opens the clone in a new tab of the same window", async () => {
+      const windowsBefore = await browser.getWindowHandles();
+      await openCloneForm();
 
-    await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000, reverse: true });
-    await inNewWindow(windowsBefore, () => expectRepositoryRoot(target));
-  });
+      await cloneIntoNewTab("clone");
 
-  it("keeps showing the startup Project in the main window after a clone", async () => {
-    await expectRepositoryRoot(process.env.GIKLI_E2E_REPOSITORY);
+      await expectRepositoryRoot(clone);
+      assert.deepEqual(await openTabs(), [startup, clone], "the startup Project keeps the first tab");
+      assert.deepEqual(await browser.getWindowHandles(), windowsBefore, "no window opened");
+      assert.equal(await browser.getTitle(), "clone – gikli");
+    });
+
+    it("keeps the view and the selection of each tab when the user switches away and back", async () => {
+      await $('[data-testid="open-log"]').click();
+      const row = $('[data-testid="log-row"]');
+      await row.waitForDisplayed({ timeout: 30000 });
+      await row.click();
+      await browser.waitUntil(async () => (await row.getAttribute("aria-selected")) === "true", {
+        timeout: 30000,
+        timeoutMsg: "the commit was not selected",
+      });
+
+      await chooseTab(startup);
+
+      await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await $('[data-testid="nav-changes"]').getAttribute("aria-current"), "page", "the startup Project is on Changes");
+      assert.ok((await $('[data-testid="repository-root"]').getText()).includes(startup), `expected ${startup} on screen`);
+
+      await chooseTab(clone);
+
+      await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await $('[data-testid="open-log"]').getAttribute("aria-current"), "page", "the clone is on the Log again");
+      assert.equal(await $('[data-testid="log-row"]').getAttribute("aria-selected"), "true", "the commit is still selected");
+    });
+
+    it("closes a tab with its ×, and the tab beside it comes into view", async () => {
+      await closeTab(clone);
+
+      await expectTabInView(startup);
+      assert.deepEqual(await openTabs(), [startup]);
+      await expectRepositoryRoot(startup);
+    });
   });
 
   it("cancels a clone from the view of running operations while its post-checkout hook blocks", async () => {
     const sandbox = process.env.GIKLI_E2E_SANDBOX;
     const target = path.join(sandbox, "cancelled clone");
-    const windowsBefore = await browser.getWindowHandles();
 
     const block = path.join(sandbox, BLOCK_POST_CHECKOUT);
     fs.writeFileSync(block, "");
@@ -440,7 +510,7 @@ describe("gikli", () => {
     // gikli shows the hook as git starts it, so the cancel can end the hook before it took the
     // marker away, and the next checkout, such as one from the branch selector, would block.
     fs.rmSync(block, { force: true });
-    await inNewWindow(windowsBefore, async () => {
+    await inNewTab(target, async () => {
       await expectRepositoryRoot(target);
       const notification = await $('[data-testid="notification"][data-kind="hookNotFinished"]');
       await notification.waitForDisplayed({ timeout: 30000 });
@@ -464,14 +534,13 @@ describe("gikli", () => {
     }
     runGit(work, gitconfig, "push", "--quiet", remote, "main");
     const target = path.join(sandbox, "shallow clone");
-    const windowsBefore = await browser.getWindowHandles();
     await openCloneForm();
     await startClone(target, remote);
     await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000, reverse: true });
     // gikli clones the whole history, which plain git cuts after the newest commit, as `git clone --depth 1` does.
     runGit(target, gitconfig, "fetch", "--quiet", "--depth", "1", "origin");
 
-    await inNewWindow(windowsBefore, async () => {
+    await inNewTab(target, async () => {
       await expectRepositoryRoot(target);
       await $('[data-testid="open-log"]').click();
       const notice = $('[data-testid="log-history-cut"]');
@@ -1176,15 +1245,15 @@ describe("gikli", () => {
     }
 
     /**
-     * Closes the log when a case about commits leaves it open, then waits for the cherry-pick or the
+     * Goes back to Changes when a case about commits leaves the log in view, then waits for the cherry-pick or the
      * revert the case started, if one still runs, so that the cleanup of git that follows does not race
      * it. Neither a click that fails nor an operation that does not end stops that cleanup.
      */
-    async function closeLogAndWaitForOperations() {
+    async function leaveLogAndWaitForOperations() {
       if (await $('[data-testid="log"]').isDisplayed()) {
         await $('[data-testid="nav-changes"]')
           .click()
-          .catch((error) => console.warn(`closing the log failed: ${error.message}`));
+          .catch((error) => console.warn(`leaving the log failed: ${error.message}`));
       }
       await $('[data-testid="operations"]')
         .waitForDisplayed({ timeout: 30000, reverse: true })
@@ -1260,7 +1329,7 @@ describe("gikli", () => {
         await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
       } finally {
         // The next cases start from main, whatever this one left.
-        await closeLogAndWaitForOperations();
+        await leaveLogAndWaitForOperations();
         await endOperationAndReturnToMain("smoke/cherry-pick", "smoke/cherry-pick-onto");
         await stageAgain(staged);
       }
@@ -1325,7 +1394,7 @@ describe("gikli", () => {
         assert.equal(git("status", "--porcelain", "--", file), "", "the working tree has nothing left of the revert");
       } finally {
         // The next cases start from main, whatever this one left.
-        await closeLogAndWaitForOperations();
+        await leaveLogAndWaitForOperations();
         await endOperationAndReturnToMain("smoke/revert");
         await stageAgain(staged);
       }
@@ -1647,7 +1716,7 @@ describe("gikli", () => {
       await expectRow("staged-changes", kept);
       assert.equal(await $(row("staged-changes", kept)).getAttribute("data-side"), "staged");
 
-      await doubleClickUntilDisplayed(browser, row("staged-changes", kept), '[data-testid="diff"]');
+      await doubleClickUntilDisplayed(browser, inTabInView(row("staged-changes", kept)), inTabInView('[data-testid="diff"]'));
       await expectDiffOf(kept);
       await $(".cm-merge-b .cm-content").waitForDisplayed({ timeout: 30000 });
       assert.equal(await $('[data-testid="diff-local-label"]').getText(), "Index (read-only)");
@@ -1860,36 +1929,49 @@ describe("gikli", () => {
     });
   });
 
-  // In a window of a clone: closing the main window would end the WebDriver session.
-  describe("on closing a window with unsaved edits", () => {
-    it("saves them, and the window goes away", async () => {
-      const { clone, windowsBefore } = await cloneForNewWindow("closed clone");
-      let file;
+  // The last cases: they close the startup Project's tab.
+  describe("on closing tabs", () => {
+    it("saves the unsaved edits of a tab, and the tab goes away", async () => {
+      await openCloneForm();
+      const clone = await cloneIntoNewTab("closed clone");
+      const file = await editRemoteFile(clone);
 
-      await inNewWindow(windowsBefore, async () => {
-        file = await editRemoteFile(clone);
-        await requestWindowClose();
-      });
+      await closeTab(clone);
 
-      await browser.waitUntil(async () => (await browser.getWindowHandles()).length === windowsBefore.length, {
-        timeout: 30000,
-        timeoutMsg: "the window stayed open",
-      });
       assert.match(fs.readFileSync(file, "utf8"), /^xchanged/);
+      await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
     });
 
-    it("keeps the window open with the reason when the save fails", async () => {
-      const { clone, windowsBefore } = await cloneForNewWindow("kept clone");
+    it("shows the welcome screen once the last tab closes, and clones from it into a new tab", async () => {
+      await closeTab(process.env.GIKLI_E2E_REPOSITORY);
 
-      await inNewWindow(windowsBefore, async () => {
-        const file = await editRemoteFile(clone);
-        fs.writeFileSync(file, "changed elsewhere\n");
+      await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
+      assert.deepEqual(await openTabs(), []);
+      assert.equal(await $('[data-testid="nav-changes"]').isDisplayed(), false, "no Project, so no views of one");
+      assert.equal(await browser.getTitle(), "gikli");
+      for (const action of ["welcome-open-folder", "welcome-clone", "welcome-new-repository"]) {
+        assert.equal(await $(`[data-testid="${action}"]`).isDisplayed(), true, `the welcome screen offers ${action}`);
+      }
 
-        await requestWindowClose();
+      await $('[data-testid="welcome-clone"]').click();
+      await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000 });
+      const clone = await cloneIntoNewTab("welcome clone");
 
-        await expectSaveRefused();
-        await expectDiffStaysOn(REMOTE_FILE);
-      });
+      await expectRepositoryRoot(clone);
+      assert.equal(await $('[data-testid="welcome"]').isDisplayed(), false, "the tab takes the place of the welcome screen");
+    });
+
+    it("keeps a tab open, in view, with the reason when its edits cannot be saved", async () => {
+      await openCloneForm();
+      const clone = await cloneIntoNewTab("kept clone");
+      const file = await editRemoteFile(clone);
+      fs.writeFileSync(file, "changed elsewhere\n");
+
+      await clickCloseTab(clone);
+
+      await expectSaveRefused();
+      await expectDiffStaysOn(REMOTE_FILE);
+      await expectTabInView(clone);
     });
   });
 });

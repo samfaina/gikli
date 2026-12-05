@@ -607,9 +607,16 @@ body {
   overflow: auto;
 }
 
+/* The foot: the dialogs of the tab in view, then the running operations, which are the window's, then the tab's status area. */
 .window-foot {
+  display: flex;
   grid-row: 3;
   grid-column: 2;
+  flex-direction: column;
+}
+
+.window-foot .status-area {
+  order: 1;
 }
 
 /* As in a page that scrolls, nothing is squeezed to fit; the views that fill the room grow into it. */
@@ -629,6 +636,70 @@ body {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
+}
+
+/* ------------------------------------------------------------------ Welcome screen */
+
+/* While no Project tab is open: the three ways to open one, as cards on the ground in the middle of the window. */
+.welcome {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8) var(--space-4);
+}
+
+.welcome-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: min(100%, var(--size-welcome));
+}
+
+.welcome-messages:empty {
+  display: none;
+}
+
+.welcome-actions {
+  display: grid;
+  /* Side by side, until the window is too narrow for three; then they stack. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-welcome-action-min)), 1fr));
+  gap: var(--space-4);
+}
+
+/* A card that is a button: its icon, its name, and a line on what it does. Hover tints it; nothing lifts. */
+.welcome-action {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border-radius: var(--radius-xl);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
+  text-align: left;
+}
+
+.welcome-action:hover:not(:disabled) {
+  background: var(--panel-hover);
+}
+
+.welcome-action:active:not(:disabled) {
+  background: var(--field);
+}
+
+.welcome-action .icon {
+  margin-bottom: var(--space-2);
+  color: var(--accent);
+}
+
+.welcome-action-name {
+  font: var(--type-body-strong);
+}
+
+.welcome-action-hint {
+  color: var(--ink-muted);
+  font: var(--type-small);
 }
 
 /* What a view says when it has nothing to show, as the Log of a Project with no Repository. */
@@ -702,7 +773,7 @@ body {
 
 /* ------------------------------------------------------------------ Project strip */
 
-/* Where the Project tabs go: for now the Project in view, as the tab it will be, and the + that opens, clones or creates one. */
+/* The Project tabs, then the + that opens, clones or creates a Project. */
 .project-strip {
   display: flex;
   grid-row: 1;
@@ -710,23 +781,83 @@ body {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  padding: 0 var(--space-4);
+  /* With the tablist's own padding, the tab in view lines up with the cards under it. */
+  padding: 0 var(--space-2);
 }
 
-.project-name {
-  display: inline-flex;
+/* One tab for each open Project, in the order they opened. They narrow when there are many, and scroll past the room there is. */
+.project-tabs {
+  display: flex;
   align-items: center;
+  gap: var(--space-2);
   min-width: 0;
+  /* Room for the card shadow and the focus ring of a tab, which the scrolling would cut. */
+  padding: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* A tab: the folder name of its Project, then its close button. The tab in view is a card; the others are text on the ground. */
+.project-tab {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: var(--size-tab-min);
+  max-width: var(--size-tab-max);
   height: var(--size-tab);
-  padding: 0 var(--space-5);
-  overflow: hidden;
+  padding-right: var(--space-2);
   border-radius: var(--radius-md);
+  color: var(--ink-muted);
+  transition:
+    background-color var(--duration-hover) var(--ease-out),
+    color var(--duration-hover) var(--ease-out);
+}
+
+.project-tab:hover {
+  background: var(--field);
+  color: var(--ink);
+}
+
+.project-tab:has([aria-selected="true"]) {
   background: var(--panel);
   box-shadow: var(--shadow-card);
-  font: var(--type-body);
-  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.project-tab-choose,
+.project-tab-choose:hover:not(:disabled),
+.project-tab-choose:active:not(:disabled) {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--size-tab);
+  /* The name lines up with the view title under it. */
+  padding: 0 var(--space-2) 0 var(--space-6);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  line-height: var(--size-tab);
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Smaller than other icon buttons, to fit in the tab. */
+.project-tab-close.button-icon {
+  width: var(--size-tab-close);
+  height: var(--size-tab-close);
+  min-height: var(--size-tab-close);
+}
+
+.project-tab-close .icon {
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+}
+
+/* Shown on the tab in view and on the one under the pointer, so the others stay names. */
+.project-tab:not(:hover, :has([aria-selected="true"])) .project-tab-close {
+  visibility: hidden;
 }
 
 /* ------------------------------------------------------------------ View header */
