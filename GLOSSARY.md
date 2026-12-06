@@ -25,7 +25,7 @@ One git repository inside a Project, identified by its root folder.
 _Avoid_: Root, repo (in UI text)
 
 **Navigation bar**:
-The column of icons at the left of the window that switches between the views: those of the Repository in view, and the Operation Log and Settings.
+The column of icons at the left of the window that switches between the views: those of the Repository in view, and the Operation Log and Settings, which belong to gikli and to no Project.
 _Avoid_: Sidebar, app menu, left menu
 
 **Recent Projects**:
@@ -85,7 +85,7 @@ The commits of the local branch that its upstream does not have yet: what a push
 _Avoid_: Ahead (git's word for it), unpushed
 
 **Status area**:
-The strip at the foot of every window that always shows what HEAD of the Repository in view is on, with the incoming and outgoing commits of the current branch and the Operation in progress there.
+The strip at the foot of the window, while a Project's views show, that shows what HEAD of the Repository in view is on, with the incoming and outgoing commits of the current branch and the Operation in progress there.
 _Avoid_: Status bar, footer
 
 **Cut history**:
