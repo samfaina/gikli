@@ -1,13 +1,13 @@
 // The views of one open Project, with everything they hold: its changes, its log, its diff and their edits, its stashes, its
 // dialogs, its status area, its notifications under the header of the view in view, and the long operations running in its
-// Repositories above its status area. Each Project tab has state and markup of its own, so the window holds several side by side
+// Repositories above its status area. In a Project of several Repositories they show one at a time, the one the Repository
+// selector left of the view title chose. Each Project tab has state and markup of its own, so the window holds several side by side
 // and shows one at a time; the window gives each the events from the core that are about it.
 
 import { confirm } from "@tauri-apps/plugin-dialog";
 
 import {
   actOnNotification,
-  addRepository,
   capabilities,
   cherryPick,
   createChangelist,
@@ -15,10 +15,8 @@ import {
   dismissNotification,
   fetchAll,
   formatVersion,
-  ignoreRepository,
   operationInProgress,
   readChanges,
-  removeRepository,
   renameChangelist,
   revertCommits,
   setActiveChangelist,
@@ -74,6 +72,7 @@ import { createPullDialog } from "./pull-dialog";
 import { createPushDialog } from "./push-dialog";
 import { createRejectedPushDialog } from "./rejected-push-dialog";
 import { createRenameBranchDialog } from "./rename-branch-dialog";
+import { createRepositorySelector } from "./repository-selector";
 import { createStashDialog } from "./stash-dialog";
 import { createStashesView } from "./stashes-view";
 import { createStatusArea } from "./status-area";
@@ -93,13 +92,16 @@ export interface ProjectTab {
   /** Which of its views it shows, or would show again once the window shows its views. */
   readonly view: ProjectView;
   /**
-   * Shows its view `view`: Changes, or the Log or the Stashes of its Repository in view. Each view stays as the user left it,
+   * Shows its view `view`: Changes, the Log or the Stashes, each of its Repository in view. Each view stays as the user left it,
    * selection included, while another shows. With null its views give way to one of the window's, as Settings, and stay as
    * they are.
    */
   showView(view: ProjectView | null): void;
-  /** Shows its Project again as `project` has it now, as after a Repository was added to it, ignored or removed. */
-  show(project: Project): void;
+  /**
+   * Shows its Project again as `project` has it now, as after a Repository was added to it, ignored or removed. `added`, the
+   * Repository just added, if any, comes into view.
+   */
+  show(project: Project, added?: Repository): void;
   /**
    * Applies an event from the core that the window gave it: a notification about its Project, a long operation that finished,
    * files that changed or conflicts left in a Repository. It ignores the ones about another Project's Repositories and
@@ -175,7 +177,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   const diffSection = element<HTMLElement>("diff");
   const pushSection = element<HTMLElement>("push-dialog");
   const changesActions = element<HTMLElement>("changes-actions");
-  const repositoryNames = [element<HTMLElement>("log-repository"), element<HTMLElement>("stashes-repository")];
   element<HTMLElement>("changes-title").textContent = t("changesTitle");
   const notificationsView = element<HTMLElement>("notifications");
   notificationsView.setAttribute("aria-label", t("notificationsTitle"));
@@ -189,15 +190,18 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     stashes: element<HTMLElement>("stashes-view"),
   };
 
-  /** What the Log and the Stashes say while the Project has no Repository for them to show. */
+  /** What the views say while the Project has no Repository for them to show: Changes says it in its own place. */
   const noRepository = {
+    changes: line("no-repository", t("noRepositoryInChanges")),
     log: line("no-repository", t("noRepositoryInView")),
     stashes: line("no-repository", t("noRepositoryInView")),
   };
   for (const [name, message] of Object.entries(noRepository)) {
     message.className = "view-empty";
     message.hidden = true;
-    views[name as "log" | "stashes"].append(message);
+    if (name !== "changes") {
+      views[name as "log" | "stashes"].append(message);
+    }
   }
 
   /** The view in view, or the one that comes back when the window gives its views their place again. */
@@ -206,11 +210,20 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   /** Whether its views show, or one of the window's, as Settings, has their place. */
   let viewsShown = true;
 
-  /** The root of the Repository the Log and the Stashes show, as the user last chose it in a Project of several. */
+  /** The root of the Repository the views show, as the user last chose it in the Repository selector of a Project of several. */
   let viewedRoot: string | null = null;
+
+  /** The root of the Repository the Log shows while it is open, and of the one the Stashes show. */
+  const openOn: Record<"log" | "stashes", string | null> = { log: null, stashes: null };
+
+  /** The Project as it was last shown. */
+  let current = project;
 
   /** The view the file history was last asked for from: it opens over Changes or over the Log. */
   let fileHistoryOwner: ProjectView = "changes";
+
+  /** The root of the Repository the file history shows, and of the one the push dialog shows, while they are open. */
+  const screenOn: Record<"fileHistory" | "push", string | null> = { fileHistory: null, push: null };
 
   /** What each screen opened over a view hid in its place, which comes back when it closes. */
   const covered = new Map<HTMLElement, HTMLElement[]>();
@@ -227,7 +240,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       over.append(screen);
     }
     const hidden = [...over.children].filter(
-      (shown): shown is HTMLElement => shown instanceof HTMLElement && shown !== screen && shown !== notificationsView && !shown.hidden,
+      (shown): shown is HTMLElement =>
+        shown instanceof HTMLElement && shown !== screen && shown !== notificationsView && shown !== selectorErrors && !shown.hidden,
     );
     for (const shown of hidden) {
       shown.hidden = true;
@@ -247,7 +261,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   /**
    * Puts the notifications under the header of the view in view, or at its top when a screen opened over it hides its header,
-   * as the diff does.
+   * as the diff does; and the Repository selector left of the title in that header.
    */
   function placeNotifications(): void {
     const container = views[view];
@@ -255,6 +269,13 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     if (header !== undefined) {
       if (header.nextElementSibling !== notificationsView) {
         header.after(notificationsView);
+      }
+      if (notificationsView.nextElementSibling !== selectorErrors) {
+        notificationsView.after(selectorErrors);
+      }
+      if (header.firstElementChild !== selector.view) {
+        selector.close();
+        header.prepend(selector.view);
       }
     } else if (container.firstElementChild !== notificationsView) {
       container.prepend(notificationsView);
@@ -284,10 +305,61 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     start.viewChanged(next);
   }
 
-  /** The Repository the Log and the Stashes show, if the Project has one. */
+  /** The Repository the views show, if the Project has one: the one chosen last, or else its first. */
   function repositoryInView(): Repository | null {
-    const repositories = [...shownRepositories.values()].map((shown) => shown.repository);
+    const repositories = current.repositories.filter((repository) => shownRepositories.has(repository.root));
     return repositories.find((repository) => repository.root === viewedRoot) ?? repositories[0] ?? null;
+  }
+
+  /**
+   * Shows the Repository in view in every view, and hides the others: its changes and its actions in Changes, its status in the
+   * Status area, and its Log and its Stashes in place of another's.
+   */
+  function showRepositoryInView(): void {
+    const inView = repositoryInView();
+    for (const [root, shown] of shownRepositories) {
+      shown.section.hidden = root !== inView?.root;
+      shown.actions.hidden = root !== inView?.root;
+    }
+    noRepository.changes.hidden = inView !== null;
+    statusArea.showOnly(inView?.root ?? null);
+    selector.show(current, inView);
+    // A screen opened over a view shows the Repository it was opened on: it closes once another is in view. The diff saves its
+    // edits first, and stays with the reason when it cannot.
+    const shownRoot = diffView.shownRoot();
+    if (shownRoot !== null && shownRoot !== inView?.root && isOpen(diffSection)) {
+      void diffView.close();
+    }
+    if (screenOn.fileHistory !== null && screenOn.fileHistory !== inView?.root) {
+      fileHistoryView.close();
+    }
+    if (screenOn.push !== null && screenOn.push !== inView?.root) {
+      pushDialog.close();
+    }
+    for (const name of ["log", "stashes"] as const) {
+      if (openOn[name] === null || openOn[name] === inView?.root) {
+        continue;
+      }
+      // The view in view opens on the Repository now in view; another opens on it once it comes back into view.
+      if (inView !== null && view === name) {
+        openView(name, inView);
+      } else if (name === "log") {
+        logView.close();
+      } else {
+        stashesView.close();
+      }
+    }
+    layout();
+  }
+
+  /** Opens the Log or the Stashes on `repository`. */
+  function openView(name: "log" | "stashes", repository: Repository): void {
+    openOn[name] = repository.root;
+    if (name === "log") {
+      logView.open(repository);
+    } else {
+      stashesView.open(repository);
+    }
   }
 
   /** Shows `next`, opening the Log or the Stashes on the Repository in view, or with null hides the views for one of the window's. */
@@ -302,12 +374,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     // read again with what the user chose in them kept, as git may have moved on meanwhile, as after a commit or outside gikli.
     const repository = repositoryInView();
     const opened = next === "log" ? isOpen(logSection) : next === "stashes" ? isOpen(stashesSection) : false;
-    if (repository !== null && !opened) {
-      if (next === "log") {
-        logView.open(repository);
-      } else if (next === "stashes") {
-        stashesView.open(repository);
-      }
+    if (repository !== null && !opened && next !== "changes") {
+      openView(next, repository);
     }
     // Opening the view already made it the one in view, unless the Project has no Repository to show.
     setView(next);
@@ -320,8 +388,11 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     }
   }
 
-  /** The Repositories shown, by root, each with the function that reads its changes again. */
-  const shownRepositories = new Map<string, { repository: Repository; refresh: () => void }>();
+  /**
+   * The Repositories of the Project, by root, each with its changes in `section`, its actions for the header of Changes, and the
+   * function that reads its changes again. Only the one in view shows.
+   */
+  const shownRepositories = new Map<string, { repository: Repository; section: HTMLElement; actions: HTMLElement; refresh: () => void }>();
 
   /** The roots of the Repositories of the Project, as it was last shown. */
   let roots = new Set(project.repositories.map((repository) => repository.root));
@@ -373,18 +444,42 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const statusArea = createStatusArea(element, describeError, (repository) => branchSelector.toggle(repository), operationsHost);
 
+  /** The error of the last choice in the Repository selector that failed, under the notifications of the view in view. */
+  const selectorErrors = document.createElement("div");
+  selectorErrors.className = "selector-errors";
+  selectorErrors.setAttribute("role", "alert");
+
+  const selector = createRepositorySelector({
+    chosen: (repository) => {
+      selectorErrors.replaceChildren();
+      viewedRoot = repository.root;
+      showRepositoryInView();
+    },
+    // A Repository the user adds comes into view.
+    changed: (changed, added) => {
+      selectorErrors.replaceChildren();
+      show(changed, added ?? undefined);
+    },
+    report: (error) => selectorErrors.replaceChildren(errorView(error)),
+  });
+
+  /** The options of the changes view, which end its header. */
+  const options = document.createElement("div");
+  options.className = "view-options";
+
   const logView = createLogView(element, {
     errorView,
     opened: () => setView("log"),
     // As when it closes with Escape, or after a revert, whose commit waits in Changes.
     closed: () => {
+      openOn.log = null;
       if (view === "log") {
         setView("changes");
       }
     },
     showFileHistory: (repository, path) => {
       fileHistoryOwner = "log";
-      fileHistoryView.open(repository, path);
+      openFileHistory(repository, path);
     },
     newBranch: (repository, base, baseName) => newBranchDialog.open(repository, base, baseName),
     headMoved: (repository) => headMoved(repository),
@@ -491,14 +586,30 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   const fileHistoryView = createFileHistoryView(element, {
     errorView,
     opened: () => cover(fileHistorySection, fileHistoryOwner),
-    closed: () => uncover(fileHistorySection),
+    closed: () => {
+      screenOn.fileHistory = null;
+      uncover(fileHistorySection);
+    },
   });
+
+  /** Opens the history of the file at `path` in `repository`. */
+  function openFileHistory(repository: Repository, path: string): void {
+    screenOn.fileHistory = repository.root;
+    fileHistoryView.open(repository, path);
+  }
+
+  /** Opens the push dialog on `repository`. */
+  function openPushDialog(repository: Repository): void {
+    screenOn.push = repository.root;
+    pushDialog.open(repository);
+  }
 
   const stashesView = createStashesView(element, {
     errorView,
     opened: () => setView("stashes"),
     // As when it closes with Escape.
     closed: () => {
+      openOn.stashes = null;
       if (view === "stashes") {
         setView("changes");
       }
@@ -529,7 +640,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   function openStashDialog(repository: Repository): void {
     stashDialog.open(
       repository,
-      [...shownRepositories.values()].map((shown) => shown.repository),
+      current.repositories.filter((shown) => shownRepositories.has(shown.root)),
     );
   }
 
@@ -542,7 +653,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     errorView,
     pushRejected: (repository, target, tags, pushed) => rejectedPushDialog.open(repository, target, tags, pushed),
     opened: () => cover(pushSection, "changes"),
-    closed: () => uncover(pushSection),
+    closed: () => {
+      screenOn.push = null;
+      uncover(pushSection);
+    },
     branchesMoved: (repository) => statusArea.refresh(repository.root),
   });
 
@@ -576,6 +690,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     handle,
     saveEdits: () => diffView.saveEdits(),
     refreshChanges: () => {
+      // A setting of what the changes view shows changed: its options show it too.
+      void showViewOptions();
       for (const { refresh } of shownRepositories.values()) {
         refresh();
       }
@@ -669,23 +785,25 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     projectView.prepend(errorView(error, retry));
   }
 
-  /** Shows `project`: the Repositories gikli offers to add, the ones that broke, the ignored ones, and the changes of the others. */
-  function show(project: Project): void {
-    // A Repository that leaves the view, removed or ignored, is no longer watched, unless another tab shows it.
+  /**
+   * Shows `project`: the changes of its Repository in view, with the Repository selector offering the others, those gikli found
+   * in its folder, those no longer valid and those ignored.
+   */
+  function show(project: Project, added?: Repository): void {
+    current = project;
+    if (added !== undefined) {
+      viewedRoot = added.root;
+    }
+    // A Repository that leaves the Project, removed or ignored, is no longer watched, unless another tab shows it.
     const shownRoots = new Set(project.repositories.map((repository) => repository.root));
-    for (const { repository } of shownRepositories.values()) {
-      if (!shownRoots.has(repository.root) && !start.shownElsewhere(repository.root)) {
-        void unwatchChanges(repository);
+    for (const [root, shown] of shownRepositories) {
+      if (!shownRoots.has(root)) {
+        if (!start.shownElsewhere(root)) {
+          void unwatchChanges(shown.repository);
+        }
+        shownRepositories.delete(root);
       }
     }
-    // The Log and the Stashes of a Repository that left close, so neither shows what is no longer the Project's.
-    const viewed = repositoryInView();
-    if (viewed !== null && !shownRoots.has(viewed.root)) {
-      logView.close();
-      stashesView.close();
-      viewedRoot = null;
-    }
-    shownRepositories.clear();
     roots = shownRoots;
     for (const found of [uncommitted, inProgress]) {
       for (const root of found.keys()) {
@@ -694,97 +812,41 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         }
       }
     }
-    statusArea.show(project.repositories);
-    // A Project with one Repository has its actions in the header of Changes; in one of several each Repository keeps its own.
-    changesActions.replaceChildren();
-    const several = project.repositories.length > 1;
-    // The Log and the Stashes name the Repository they show only where it is not the Project's only one.
-    repositoryNames.forEach((name) => (name.hidden = !several));
-    const options = document.createElement("div");
-    void viewOptions().then((view) => options.replaceWith(view));
-    const choose = (choice: typeof addRepository, repository: Repository) => choice(project.folder, repository);
+    // The Repositories that stay keep their changes as the user left them, what they were typing included.
+    for (const repository of project.repositories) {
+      if (!shownRepositories.has(repository.root)) {
+        repositoryView(repository);
+      }
+    }
+    const shown = project.repositories.map((repository) => shownRepositories.get(repository.root)!);
     projectView.replaceChildren(
       line("project-folder", t("projectFolder", { folder: project.folder })),
-      ...repositoryChoices("unregistered-repositories", t("unregisteredRepositoriesTitle"), project.unregisteredRepositories, (repository) => [
-        { testId: "add-repository", text: t("addRepository"), act: () => choose(addRepository, repository) },
-        { testId: "ignore-repository", text: t("ignoreRepository"), act: () => choose(ignoreRepository, repository) },
-      ]),
-      ...repositoryChoices("invalid-repositories", t("invalidRepositoriesTitle"), project.invalidRepositories, (repository) => [
-        { testId: "remove-repository", text: t("removeRepository"), act: () => choose(removeRepository, repository) },
-      ]),
-      ...project.repositories.map((repository) => repositoryView(repository, several)),
-      ...repositoryChoices("ignored-repositories", t("ignoredRepositoriesTitle"), project.ignoredRepositories, (repository) => [
-        { testId: "add-repository", text: t("addRepository"), act: () => choose(addRepository, repository) },
-      ]),
+      noRepository.changes,
+      ...shown.map(({ section }) => section),
     );
-    // The options of the view end its header, after its actions.
-    changesActions.append(options);
+    // The options of the view end its header, after the actions of the Repository in view; they are read again, as another tab
+    // may have changed them.
+    changesActions.replaceChildren(...shown.map(({ actions }) => actions), options);
+    void showViewOptions();
+    statusArea.show(project.repositories, repositoryInView()?.root ?? null);
+    showRepositoryInView();
     // The strip of the long operations shows those of the Repositories shown now, each named as their count asks, and the tab
     // marks what happens in them: only now does the tab show them all again.
     start.operations.refresh();
     start.stateChanged();
   }
 
-  /**
-   * A titled list of `repositories`, each with the buttons `choices` gives it; nothing when the
-   * list is empty. A choice shows the Project again once made.
-   */
-  function repositoryChoices(
-    testId: string,
-    title: string,
-    repositories: Repository[],
-    choices: (repository: Repository) => RepositoryChoice[],
-  ): HTMLElement[] {
-    if (repositories.length === 0) {
-      return [];
-    }
-    const section = document.createElement("section");
-    section.className = "repository-choices";
-    section.dataset.testid = testId;
-    const heading = document.createElement("h2");
-    heading.textContent = title;
-    const list = document.createElement("ul");
-    for (const repository of repositories) {
-      const item = document.createElement("li");
-      const root = document.createElement("span");
-      root.textContent = repository.root;
-      const buttons = choices(repository).map((choice) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.dataset.testid = choice.testId;
-        button.textContent = choice.text;
-        button.addEventListener("click", async () => {
-          buttons.forEach((other) => (other.disabled = true));
-          try {
-            show(await choice.act());
-          } catch (error) {
-            report(error);
-            buttons.forEach((other) => (other.disabled = false));
-          }
-        });
-        return button;
-      });
-      item.append(root, ...buttons);
-      list.append(item);
-    }
-    section.append(heading, list);
-    return [section];
-  }
-
-  /** The options of the changes view: grouping by folder and showing ignored files. */
-  async function viewOptions(): Promise<HTMLElement> {
-    const current = await settings();
-    const options = document.createElement("div");
-    options.className = "view-options";
-    options.append(
-      settingCheckbox("group-by-folder", t("groupByFolder"), current.changeGrouping === "folder", (checked) =>
+  /** Fills `options` with the options of the changes view: grouping by folder and showing ignored files. */
+  async function showViewOptions(): Promise<void> {
+    const saved = await settings();
+    options.replaceChildren(
+      settingCheckbox("group-by-folder", t("groupByFolder"), saved.changeGrouping === "folder", (checked) =>
         setChangeGrouping(checked ? "folder" : "flat"),
       ),
-      settingCheckbox("show-ignored-files", t("showIgnoredFiles"), current.showIgnoredFiles, (checked) =>
+      settingCheckbox("show-ignored-files", t("showIgnoredFiles"), saved.showIgnoredFiles, (checked) =>
         setShowIgnoredFiles(checked),
       ),
     );
-    return options;
   }
 
   /** A labelled checkbox for a setting of the changes view: it saves the setting with `save`, then reads every shown Repository's changes again. */
@@ -818,45 +880,23 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   }
 
   /**
-   * A Repository's root and its uncommitted changes, with its actions: in the header of Changes, or beside the changes when
-   * the Project has `several` Repositories, where they also open its Log and its Stashes.
+   * Makes the view of `repository` in Changes, which shows while it is the Repository in view: its root and its uncommitted
+   * changes, with its actions for the header of Changes.
    */
-  function repositoryView(repository: Repository, several: boolean): HTMLElement {
+  function repositoryView(repository: Repository): void {
     const section = document.createElement("section");
     section.className = "repository";
-    const header = document.createElement("div");
-    header.className = "changes-header";
-    const title = document.createElement("h2");
-    title.textContent = t("localChangesTitle");
     const refresh = document.createElement("button");
     refresh.type = "button";
     refresh.dataset.testid = "refresh-changes";
     refresh.className = "button-ghost";
     labelWithIcon(refresh, "refresh-cw", t("refreshChanges"));
-    const openLog = document.createElement("button");
-    openLog.type = "button";
-    openLog.dataset.testid = "open-repository-log";
-    openLog.className = "button-ghost";
-    labelWithIcon(openLog, "git-graph", t("logOpen"));
-    openLog.addEventListener("click", () => {
-      viewedRoot = repository.root;
-      logView.open(repository);
-    });
     const stashButton = document.createElement("button");
     stashButton.type = "button";
     stashButton.dataset.testid = "open-stash";
     stashButton.className = "button-ghost";
     labelWithIcon(stashButton, "archive", t("stashOpen"));
     stashButton.addEventListener("click", () => openStashDialog(repository));
-    const openStashes = document.createElement("button");
-    openStashes.type = "button";
-    openStashes.dataset.testid = "open-repository-stashes";
-    openStashes.className = "button-ghost";
-    labelWithIcon(openStashes, "layers", t("stashesOpen"));
-    openStashes.addEventListener("click", () => {
-      viewedRoot = repository.root;
-      stashesView.open(repository);
-    });
     const fetchButton = document.createElement("button");
     fetchButton.type = "button";
     fetchButton.dataset.testid = "fetch-all";
@@ -879,7 +919,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     pushButton.dataset.testid = "open-push";
     pushButton.className = "button-ghost";
     labelWithIcon(pushButton, "arrow-up-from-line", t("pushOpen"));
-    pushButton.addEventListener("click", () => pushDialog.open(repository));
+    pushButton.addEventListener("click", () => openPushDialog(repository));
     const pullButton = document.createElement("button");
     pullButton.type = "button";
     pullButton.dataset.testid = "open-pull";
@@ -912,7 +952,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       describeChange,
       showFileHistory: (path) => {
         fileHistoryOwner = "changes";
-        fileHistoryView.open(repository, path);
+        openFileHistory(repository, path);
       },
     });
     const commitPanel = createCommitPanel({
@@ -920,7 +960,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       project: () => folder,
       describeChange,
       committed: () => void refreshChanges(),
-      openPushDialog: () => pushDialog.open(repository),
+      openPushDialog: () => openPushDialog(repository),
       pushRejected: (target, pushed) => rejectedPushDialog.open(repository, target, "none", pushed),
       branchesMoved: () => statusArea.refresh(repository.root),
       errorView,
@@ -936,11 +976,9 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       }),
     );
     newChangelist.replaceChildren(icon("plus"), t("newChangelist"));
-    if (several) {
-      header.append(title, fetchButton, pullButton, pushButton, openLog, stashButton, openStashes, newChangelist, refresh);
-    } else {
-      changesActions.append(fetchButton, pullButton, pushButton, stashButton, newChangelist, refresh);
-    }
+    const headerActions = document.createElement("div");
+    headerActions.className = "repository-actions";
+    headerActions.append(fetchButton, pullButton, pushButton, stashButton, newChangelist, refresh);
     const watching = document.createElement("div");
     const features = document.createElement("div");
     const changesColumn = document.createElement("div");
@@ -949,7 +987,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const body = document.createElement("div");
     body.className = "repository-body";
     body.append(changesColumn, commitPanel.view);
-    section.append(line("repository-root", t("repositoryRoot", { root: repository.root })), ...(several ? [header] : []), body);
+    section.append(line("repository-root", t("repositoryRoot", { root: repository.root })), body);
     void showUnavailableFeatures(repository, features);
 
     const actions: ChangelistActions = {
@@ -1019,7 +1057,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         refresh.disabled = false;
       }
     };
-    shownRepositories.set(repository.root, { repository, refresh: () => void refreshChanges() });
+    shownRepositories.set(repository.root, { repository, section, actions: headerActions, refresh: () => void refreshChanges() });
     refresh.addEventListener("click", () => void refreshChanges());
     changes.replaceChildren(line("message", t("readingChanges")));
     void refreshChanges();
@@ -1027,7 +1065,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     watchChanges(repository).catch((error: unknown) => {
       watching.replaceChildren(line("message", describeError(error)));
     });
-    return section;
   }
 
   /** Shows the notifications about this Project, each with its actions and a way to dismiss it. */
@@ -1132,13 +1169,6 @@ const NOTIFICATION_TONES: Record<Notification["kind"]["kind"], NotificationTone>
 };
 
 const TONE_ICONS: Record<NotificationTone, IconName> = { info: "info", warning: "triangle-alert" };
-
-/** A button that changes which Repositories the Project holds, and returns the Project after the change. */
-interface RepositoryChoice {
-  testId: string;
-  text: string;
-  act: () => Promise<Project>;
-}
 
 /** The features the Repository's git is too old for, shown disabled with the version each needs. */
 async function showUnavailableFeatures(repository: Repository, container: HTMLElement): Promise<void> {

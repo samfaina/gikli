@@ -173,6 +173,73 @@ async function startClone(target, remote = process.env.GIKLI_E2E_REMOTE) {
   await $('[data-testid="start-clone"]').click();
 }
 
+/** `path` written in a CSS string, where a backslash escapes what follows it, so it is written twice. */
+function cssPath(path) {
+  return path.replaceAll("\\", "\\\\");
+}
+
+/** The first element `selector` finds that is on screen, once there is one: the hidden tabs and Repositories hold others. */
+async function displayed(selector) {
+  let found;
+  await browser.waitUntil(
+    async () => {
+      for (const candidate of await $$(selector)) {
+        if (await candidate.isDisplayed()) {
+          found = candidate;
+          return true;
+        }
+      }
+      return false;
+    },
+    { timeout: 30000, timeoutMsg: `nothing on screen matches ${selector}` },
+  );
+  return found;
+}
+
+/** How many elements `selector` finds on screen. */
+async function displayedCount(selector) {
+  let count = 0;
+  for (const candidate of await $$(selector)) {
+    if (await candidate.isDisplayed()) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/** Waits until the first element `selector` finds on screen has a text that `holds`. */
+async function untilDisplayedText(selector, holds, timeoutMsg) {
+  await browser.waitUntil(
+    async () => {
+      for (const candidate of await $$(selector)) {
+        if (await candidate.isDisplayed()) {
+          return holds(await candidate.getText());
+        }
+      }
+      return false;
+    },
+    { timeout: 30000, timeoutMsg },
+  );
+}
+
+/** Waits until the Log on screen shows the commit whose subject is `subject`. */
+async function untilLogShows(subject, timeoutMsg) {
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        (wanted) => [...document.querySelectorAll('[data-testid="log-row"] .log-subject')].some((shown) => shown.checkVisibility() && shown.textContent === wanted),
+        subject,
+      ),
+    { timeout: 30000, timeoutMsg },
+  );
+}
+
+/** Opens the Repository selector of the view in view, and clicks what `selector` finds in it. */
+async function chooseInRepositorySelector(selector) {
+  await (await displayed('[data-testid="repository-selector-button"]')).click();
+  await (await displayed(`[data-testid="repository-selector-menu"] ${selector}`)).click();
+}
+
 /** The Project tab of the Project at `folder`, in the strip above the views. */
 function projectTab(folder) {
   // A path in a CSS string: a backslash escapes what follows it, so it is written twice.
@@ -607,6 +674,83 @@ describe("gikli", () => {
       await expectTabInView(startup);
       assert.deepEqual(await openTabs(), [startup]);
       await expectRepositoryRoot(startup);
+    });
+  });
+
+  // The cases build on each other: the first adds one of the Repositories found, the second the other, and the last closes the tab.
+  describe("in a Project of several Repositories", () => {
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    const workspace = path.join(process.env.GIKLI_E2E_SANDBOX, "workspace");
+    const alpha = path.join(workspace, "alpha");
+    const beta = path.join(workspace, "beta");
+
+    before(() => {
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      // Two Repositories in a folder that is not one: each with a commit, beta on a branch of its own and with a new file.
+      for (const [repository, branch, subject] of [
+        [alpha, "main", "Alpha commit"],
+        [beta, "develop", "Beta commit"],
+      ]) {
+        fs.mkdirSync(repository, { recursive: true });
+        runGit(repository, gitconfig, "init", "--quiet");
+        runGit(repository, gitconfig, "symbolic-ref", "HEAD", `refs/heads/${branch}`);
+        fs.writeFileSync(path.join(repository, "README.md"), `${subject}\n`);
+        runGit(repository, gitconfig, "add", "--all");
+        commitStaged(repository, gitconfig, subject);
+      }
+      fs.writeFileSync(path.join(beta, "beta file.txt"), "beta\n");
+    });
+
+    it("offers the Repositories found in the Project's folder in the Repository selector, with their count, and adds one", async () => {
+      const restore = await addProjectFromMenu("open-folder", workspace);
+      await expectTabInView(workspace);
+      await restore();
+
+      const count = await displayed('[data-testid="repository-selector-count"]');
+      assert.equal(await count.getText(), "2", "the selector counts the Repositories found");
+      await chooseInRepositorySelector(`[data-testid="found-repository"][data-root="${cssPath(alpha)}"] [data-testid="add-repository"]`);
+
+      await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(alpha), "the added Repository is not in view");
+      await untilDisplayedText('[data-testid="repository-selector-count"]', (text) => text === "1", "the count did not go down");
+      await untilDisplayedText('[data-testid="status-branch"]', (text) => text === "main", "the Status area does not show alpha");
+      assert.equal(
+        (await $$('[data-testid="notification"][data-kind="unregisteredRepository"]')).length,
+        0,
+        "the Repositories found are not notifications",
+      );
+    });
+
+    it("shows one Repository at a time, chosen in the selector, and every view follows the choice", async () => {
+      await chooseInRepositorySelector(`[data-testid="found-repository"][data-root="${cssPath(beta)}"] [data-testid="add-repository"]`);
+
+      await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(beta), "the added Repository is not in view");
+      await displayed(`[data-testid="change"][data-path="beta file.txt"]`);
+      await untilDisplayedText('[data-testid="status-branch"]', (text) => text === "develop", "the Status area does not show beta");
+      assert.equal(await displayedCount('[data-testid="repository-root"]'), 1, "Changes shows one Repository");
+      assert.equal(await displayedCount('[data-testid="current-branch"]'), 1, "the Status area shows one Repository");
+      assert.equal(await displayedCount('[data-testid="repository-selector-count"]'), 0, "nothing found is left to count");
+
+      await $('[data-testid="open-log"]').click();
+      await untilLogShows("Beta commit", "the Log does not show beta");
+      await chooseInRepositorySelector(`[data-testid="repository-option"][data-root="${cssPath(alpha)}"]`);
+
+      await untilLogShows("Alpha commit", "the Log did not follow the choice");
+      await untilDisplayedText('[data-testid="status-branch"]', (text) => text === "main", "the Status area did not follow the choice");
+      await showChanges();
+      await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(alpha), "Changes did not follow the choice");
+      assert.equal(
+        await (await displayed('[data-testid="repository-selector-button"]')).getText(),
+        "alpha",
+        "the selector names the Repository in view",
+      );
+    });
+
+    it("shows no selector for a Project of one Repository with nothing found", async () => {
+      await closeTab(workspace);
+      await expectTabInView(startup);
+
+      await expectRepositoryRoot(startup);
+      assert.equal(await displayedCount('[data-testid="repository-selector"]'), 0);
     });
   });
 

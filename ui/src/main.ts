@@ -64,6 +64,7 @@ import { installTooltips } from "./tooltip";
 import { describeError, errorView } from "./failures";
 import { createRunningOperations, describeOperation } from "./operations-view";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
+import { offeredBySelector } from "./repository-selector";
 import { t, type StringKey } from "./strings";
 
 const openButton = element<HTMLButtonElement>("open-folder");
@@ -424,7 +425,8 @@ async function newRepositoryFromDialog(): Promise<void> {
       return;
     }
     try {
-      shown.show(await addRepository(shown.folder, repository));
+      // The new Repository comes into view, as one the Repository selector adds.
+      shown.show(await addRepository(shown.folder, repository), repository);
     } catch (error) {
       if (!isFailure(error) || error.kind !== "repositoryOutsideProject") {
         throw error;
@@ -727,6 +729,10 @@ function handleCoreEvent(event: CoreEvent): void {
       clearLogEntries(event.payload.before);
       break;
     case "notificationRaised": {
+      // The Repository selector offers the Repositories found and those no longer valid in their stead.
+      if (offeredBySelector(event.payload)) {
+        break;
+      }
       raisedNotifications.set(event.payload.id, event.payload);
       const open = tabOf(event.payload.project);
       projectOf(open)?.handle(event);
@@ -815,7 +821,7 @@ async function start(): Promise<void> {
   mergeLogEntries(logged);
   // No tab is open yet: the notifications wait for the tab of their Project.
   for (const notification of raised) {
-    if (!removedNotifications.has(notification.id) && !raisedNotifications.has(notification.id)) {
+    if (!removedNotifications.has(notification.id) && !raisedNotifications.has(notification.id) && !offeredBySelector(notification)) {
       raisedNotifications.set(notification.id, notification);
     }
   }

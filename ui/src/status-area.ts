@@ -1,16 +1,19 @@
-// The status area: always in view, it shows what HEAD of each Repository shown is on, how far
+// The status area: always in view, it shows what HEAD of the Repository in view is on, how far
 // the current branch is from its upstream, and the operation half done there, with what the user can
 // do about it. The core reads them; this only draws them. What HEAD is on opens the branch selector.
+// It reads every Repository of the Project, as the tab marks an operation half done in any of them.
 
 import { currentBranch, type CurrentBranch, type OperationInProgress, type Repository, type Upstream } from "./core";
-import { folderName, type Elements } from "./dom";
+import { type Elements } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { operationInProgressView, type OperationsHost } from "./operation-in-progress";
 import { t } from "./strings";
 
 export interface StatusArea {
-  /** Shows the status of `repositories`, in place of the ones shown before. */
-  show(repositories: Repository[]): void;
+  /** Reads the status of `repositories`, in place of the ones read before, and shows the one at `inView`. */
+  show(repositories: Repository[], inView: string | null): void;
+  /** Shows the status of the Repository at `inView` alone. */
+  showOnly(inView: string | null): void;
   /** Reads again the status of the Repository at `root`, if it is shown, or of every one shown. */
   refresh(root?: string): void;
 }
@@ -40,7 +43,7 @@ export function createStatusArea(
   /** Each Repository shown, by root. */
   let shown = new Map<string, ShownRepository>();
 
-  function show(repositories: Repository[]): void {
+  function show(repositories: Repository[], inView: string | null): void {
     shown = new Map(
       repositories.map((repository) => {
         const item = document.createElement("span");
@@ -52,8 +55,15 @@ export function createStatusArea(
       }),
     );
     view.replaceChildren(...[...shown.values()].map(({ view: item }) => item));
-    view.hidden = shown.size === 0;
+    showOnly(inView);
     refresh();
+  }
+
+  function showOnly(inView: string | null): void {
+    for (const [root, { view: item }] of shown) {
+      item.hidden = root !== inView;
+    }
+    view.hidden = inView === null || !shown.has(inView);
   }
 
   function refresh(root?: string): void {
@@ -85,23 +95,21 @@ export function createStatusArea(
       entry.view.replaceChildren(part("status-error", describeError(answer.error)));
       return;
     }
-    // Several Repositories each say which one they are.
-    const name = shown.size > 1 ? [part("status-name", t("statusRepository", { name: folderName(entry.repository.root) }))] : [];
     const after = showHead(entry.branch, answer.head);
     if (answer.operation !== null) {
       after.push(operationInProgressView(answer.operation, (action) => operations.take(repository, action)));
     }
-    redraw(entry, name, after);
+    redraw(entry, after);
   }
 
-  return { show, refresh };
+  return { show, showOnly, refresh };
 }
 
-/** Shows `before`, the branch button of `entry` and `after` in its view, without taking the button out of the page if it is in. */
-function redraw(entry: ShownRepository, before: HTMLElement[], after: HTMLElement[]): void {
+/** Shows the branch button of `entry` and `after` in its view, without taking the button out of the page if it is in. */
+function redraw(entry: ShownRepository, after: HTMLElement[]): void {
   const { view, branch } = entry;
   if (branch.parentNode !== view) {
-    view.replaceChildren(...before, branch, ...after);
+    view.replaceChildren(branch, ...after);
     return;
   }
   for (const child of [...view.children]) {
@@ -109,7 +117,6 @@ function redraw(entry: ShownRepository, before: HTMLElement[], after: HTMLElemen
       child.remove();
     }
   }
-  branch.before(...before);
   branch.after(...after);
 }
 

@@ -180,9 +180,11 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
  * when it is the Project's only one, as the tab names the Project; else by its path in the Project's folder.
  */
 export function repositoryInProject(folder: string, repositories: number, root: string): string | null {
-  if (repositories <= 1) {
-    return null;
-  }
+  return repositories <= 1 ? null : pathInProject(folder, root);
+}
+
+/** The Repository at `root` by its path in the folder of the Project at `folder`, or by its folder's name when it is that folder. */
+export function pathInProject(folder: string, root: string): string {
   const base = folder.replace(/[\\/]+$/, "");
   const inside = root.startsWith(base) && /^[\\/]./.test(root.slice(base.length)) ? root.slice(base.length + 1) : "";
   return inside === "" ? folderName(root) : inside;
