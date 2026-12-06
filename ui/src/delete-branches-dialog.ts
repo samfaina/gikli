@@ -10,7 +10,7 @@ import { t } from "./strings";
 export interface DeleteBranchesDialogHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /** The folder of the Project shown, which the notification of the deletion is about. */
+  /** The folder of the Project shown, which the notification of the deletion is about, or null once its tab closed. */
   project(): string | null;
   /** Branches of `repository` were deleted. */
   branchesMoved(repository: Repository): void;

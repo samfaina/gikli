@@ -11,7 +11,7 @@ import { t, type StringKey } from "./strings";
 export interface PullDialogHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /** The folder of the Project in view, or null when there is none. */
+  /** The folder of the Project in view, or null when there is none, as once its tab closed. */
   project(): string | null;
   /** The pull moved HEAD of `repository`, or left it half done. */
   branchesMoved(repository: Repository): void;

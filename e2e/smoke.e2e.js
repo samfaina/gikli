@@ -292,6 +292,72 @@ async function inNewTab(folder, check) {
   }
 }
 
+/** The branch a held Repository has beside `main`, which its checkout goes to. */
+const HELD_BRANCH = "smoke/held";
+
+/**
+ * Makes a Repository on `main`, with {@link HELD_BRANCH} one commit ahead, in a folder of its own named `name` in the sandbox, whose
+ * checkouts its `post-checkout` hook holds while the file `hold` exists. With `localChange`, it has a local change the checkout
+ * would overwrite, which opens the blocked checkout dialog, and which comes back onto the branch without a conflict. Two tabs show
+ * it, its own Project's, in view, and that of the folder around it, so that closing the first asks nothing and the checkout goes on
+ * in sight in the other.
+ */
+async function openHeldRepository(name, { localChange }) {
+  const sandbox = process.env.GIKLI_E2E_SANDBOX;
+  const gitconfig = sandboxGitconfig(sandbox);
+  const workspace = path.join(sandbox, `${name} workspace`);
+  const held = path.join(workspace, name);
+  const file = "held checkout.txt";
+  const write = (text) => fs.writeFileSync(path.join(held, file), text);
+  fs.mkdirSync(held, { recursive: true });
+  runGit(held, gitconfig, "init", "--quiet");
+  write("one\ntwo\nthree\n");
+  runGit(held, gitconfig, "add", "--", file);
+  commitStaged(held, gitconfig, "Base of the held checkout");
+  runGit(held, gitconfig, "switch", "--quiet", "--create", HELD_BRANCH);
+  write("one\ntwo\nthree\nfour\n");
+  runGit(held, gitconfig, "add", "--", file);
+  commitStaged(held, gitconfig, "On the branch the held checkout goes to");
+  runGit(held, gitconfig, "switch", "--quiet", "main");
+  if (localChange) {
+    write("ONE\ntwo\nthree\n");
+  }
+  const hold = path.join(sandbox, `hold ${name}`);
+  installHoldingPostCheckout(held, gitconfig, hold);
+
+  let restore = await addProjectFromMenu("open-folder", workspace);
+  await expectTabInView(workspace);
+  await restore();
+  await chooseInRepositorySelector(`[data-testid="found-repository"][data-root="${cssPath(held)}"] [data-testid="add-repository"]`);
+  await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(held), "the added Repository is not in view");
+  restore = await addProjectFromMenu("open-folder", held);
+  await expectTabInView(held);
+  await restore();
+  await expectRepositoryRoot(held);
+  return { workspace, held, hold };
+}
+
+/** Closes the tabs of a held Repository that are still open, so the cases after it start from the startup Project alone. */
+async function closeHeldRepository({ workspace, held, hold }) {
+  fs.rmSync(hold, { force: true });
+  for (const folder of [held, workspace]) {
+    if (await projectTab(folder).isExisting()) {
+      await closeTab(folder);
+    }
+  }
+  await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
+}
+
+/** Opens the branch selector from the status area, and picks the local branch `branch` in it. */
+async function pickInBranchSelector(branch) {
+  await $('[data-testid="status-branch"]').click();
+  await $('[data-testid="branch-selector"]').waitForDisplayed({ timeout: 30000 });
+  await $('[data-testid="branch-selector-search"]').setValue(branch);
+  const found = $(`[data-testid="branch-group-local"] [data-testid="branch"][data-name="${branch}"]`);
+  await found.waitForDisplayed({ timeout: 30000 });
+  await found.click();
+}
+
 /** Opens the diff of the changed file at `file` with a double-click, and waits for its local side, which takes the focus. */
 async function openDiff(file) {
   const row = `[data-testid="change"][data-path="${file}"]`;
@@ -905,49 +971,12 @@ describe("gikli", () => {
   });
 
   it("leaves the other tabs alone when the checkout of a dialog ends after its tab closed", async () => {
-    const sandbox = process.env.GIKLI_E2E_SANDBOX;
     const startup = process.env.GIKLI_E2E_REPOSITORY;
-    const gitconfig = sandboxGitconfig(sandbox);
-    // A Repository that two tabs show, its own Project's and that of the folder around it, so that closing the first asks nothing
-    // and the checkout goes on in sight in the other.
-    const workspace = path.join(sandbox, "held workspace");
-    const held = path.join(workspace, "held");
-    const branch = "smoke/held";
-    const file = "held checkout.txt";
-    const write = (text) => fs.writeFileSync(path.join(held, file), text);
-    fs.mkdirSync(held, { recursive: true });
-    runGit(held, gitconfig, "init", "--quiet");
-    write("one\ntwo\nthree\n");
-    runGit(held, gitconfig, "add", "--", file);
-    commitStaged(held, gitconfig, "Base of the held checkout");
-    runGit(held, gitconfig, "switch", "--quiet", "--create", branch);
-    write("one\ntwo\nthree\nfour\n");
-    runGit(held, gitconfig, "add", "--", file);
-    commitStaged(held, gitconfig, "On the branch the held checkout goes to");
-    runGit(held, gitconfig, "switch", "--quiet", "main");
-    // A local change the checkout would overwrite, which opens the blocked checkout dialog, and which comes back onto the branch
-    // without a conflict.
-    write("ONE\ntwo\nthree\n");
-    const hold = path.join(sandbox, "hold-checkout");
-    installHoldingPostCheckout(held, gitconfig, hold);
-
-    let restore = await addProjectFromMenu("open-folder", workspace);
-    await expectTabInView(workspace);
-    await restore();
-    await chooseInRepositorySelector(`[data-testid="found-repository"][data-root="${cssPath(held)}"] [data-testid="add-repository"]`);
-    await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(held), "the added Repository is not in view");
-    restore = await addProjectFromMenu("open-folder", held);
-    await expectTabInView(held);
-    await restore();
-    await expectRepositoryRoot(held);
+    const repository = await openHeldRepository("held", { localChange: true });
+    const { workspace, held, hold } = repository;
     fs.writeFileSync(hold, "");
     try {
-      await $('[data-testid="status-branch"]').click();
-      await $('[data-testid="branch-selector"]').waitForDisplayed({ timeout: 30000 });
-      await $('[data-testid="branch-selector-search"]').setValue(branch);
-      const found = $(`[data-testid="branch-group-local"] [data-testid="branch"][data-name="${branch}"]`);
-      await found.waitForDisplayed({ timeout: 30000 });
-      await found.click();
+      await pickInBranchSelector(HELD_BRANCH);
       await $('[data-testid="blocked-checkout-dialog"]').waitForDisplayed({ timeout: 30000 });
       // Kept by the page: the tab takes its views out of it as it closes.
       assert.equal(
@@ -979,7 +1008,7 @@ describe("gikli", () => {
         "the dialog of the closed tab shows no error",
       );
       // The checkout moved HEAD before its hook failed.
-      await untilDisplayedText('[data-testid="status-branch"]', (text) => text === branch, "the other tab did not follow the checkout");
+      await untilDisplayedText('[data-testid="status-branch"]', (text) => text === HELD_BRANCH, "the other tab did not follow the checkout");
       assert.deepEqual(await openTabs(), [startup, workspace], "no tab opened or closed");
       await expectTabInView(workspace);
       for (const dialog of ["blocked-checkout-dialog", "conflicts"]) {
@@ -987,16 +1016,56 @@ describe("gikli", () => {
       }
       assert.equal(await displayedCount(".message-error"), 0, "no error shows");
     } finally {
-      fs.rmSync(hold, { force: true });
       await browser.execute(() => delete window.__e2eClosedDialog);
-      // The cases after this one start from the startup Project alone, whatever this one left.
-      for (const folder of [held, workspace]) {
-        if (await projectTab(folder).isExisting()) {
-          await closeTab(folder);
-        }
-      }
+      await closeHeldRepository(repository);
     }
-    await expectTabInView(startup);
+  });
+
+  it("leaves the closed tab and the other tabs alone when a checkout picked in the branch selector ends after its tab closed", async () => {
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    const repository = await openHeldRepository("picked", { localChange: false });
+    const { workspace, held, hold } = repository;
+    fs.writeFileSync(hold, "");
+    try {
+      await pickInBranchSelector(HELD_BRANCH);
+      await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
+      // Kept by the page: the tab takes its views out of it as it closes.
+      assert.equal(
+        await browser.execute((selector) => {
+          window.__e2eClosedStatus = document.querySelector(selector);
+          return window.__e2eClosedStatus?.textContent;
+        }, inTabInView('[data-testid="status-branch"]')),
+        "main",
+        "the status area shows the branch HEAD is on until the checkout ends",
+      );
+
+      await clickCloseTab(held);
+
+      await projectTab(held).waitForExist({ timeout: 30000, reverse: true });
+      await expectTabInView(workspace);
+      await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
+      fs.rmSync(hold);
+      // The checkout moved HEAD before its hook failed.
+      await untilDisplayedText('[data-testid="status-branch"]', (text) => text === HELD_BRANCH, "the other tab did not follow the checkout");
+      // The closed tab does not read what HEAD is on again, which its status area would then show. A read it started as the checkout
+      // ended would answer well within this time, as the other tab's did.
+      const readAgain = await browser
+        .waitUntil(() => browser.execute(() => window.__e2eClosedStatus.textContent !== "main"), { timeout: 2000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      assert.equal(readAgain, false, "the closed tab read what HEAD is on again");
+      assert.deepEqual(await openTabs(), [startup, workspace], "no tab opened or closed");
+      await expectTabInView(workspace);
+      for (const dialog of ["branch-selector", "blocked-checkout-dialog", "local-commits-dialog", "conflicts"]) {
+        assert.equal(await displayedCount(`[data-testid="${dialog}"]`), 0, `no ${dialog} opened`);
+      }
+      assert.equal(await displayedCount(".message-error"), 0, "no error shows");
+    } finally {
+      await browser.execute(() => delete window.__e2eClosedStatus);
+      await closeHeldRepository(repository);
+    }
   });
 
   it("shows a long operation and a notification only in the tab of their Project, and marks each tab", async () => {

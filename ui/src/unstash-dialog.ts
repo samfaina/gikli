@@ -12,7 +12,7 @@ import { t } from "./strings";
 export interface UnstashDialogHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /** The folder of the Project the window shows, or null when it shows none. */
+  /** The folder of the Project the window shows, or null when it shows none, as once its tab closed. */
   project(): string | null;
   /** The stash came back into `repository`, which may now have files in conflict or be on a new branch. */
   unstashed(repository: Repository): void;

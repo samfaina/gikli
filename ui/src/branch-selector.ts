@@ -43,7 +43,7 @@ import { t } from "./strings";
 export interface BranchSelectorHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /** The folder of the Project the window shows, or null when it shows none. */
+  /** The folder of the Project the window shows, or null when it shows none, as once its tab closed. */
   project(): string | null;
   /** Opens the new branch dialog on a branch of `repository` that starts from HEAD. */
   newBranch(repository: Repository): void;
