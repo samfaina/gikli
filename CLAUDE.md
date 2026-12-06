@@ -23,6 +23,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/
 - Use design tokens for every color, radius, spacing and shadow. No literal values outside the tokens file (its location is in `DESIGN.md`).
 - When a task adds or changes a token or component, update `DESIGN.md` in the same change.
 - Tickets that change `ui/` are implemented with `/implement-ui`, which runs `ui-visual-review` before code-review. If one is implemented another way, run `ui-visual-review` before code-review anyway.
+- `ui-visual-review` captures with `npm run screenshots` (Windows only): the UI always runs against the real core, with no mock mode, and that script drives the debug build with Playwright over CDP, light and dark. A state the change touches that no scene reaches gets a scene in `e2e/screenshots/scenes.js`. How to run it is in `docs/design/current/README.md`.
 
 ## Linux smoke test
 
