@@ -566,6 +566,41 @@ input[type="checkbox"]:disabled:checked {
   color: var(--ink-muted);
 }
 
+/* A form in a modal dialog: its fields further apart than the parts of a question, so each name stays with its field. */
+.modal-form {
+  gap: var(--space-5);
+}
+
+/* A field of a form, its name above it in Small. */
+.modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.modal-field-name {
+  font: var(--type-small);
+  color: var(--ink-muted);
+}
+
+/* A checkbox, its text after it. */
+.modal-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--size-row);
+}
+
+/* A message the dialog has nothing to say in takes no room. */
+.modal-dialog p:empty {
+  display: none;
+}
+
+/* Why a form could not do what it was asked, as an error message in its place: the form's parts already space it. */
+.modal .modal-dialog p.message-error {
+  margin: 0;
+}
+
 /* The actions at the bottom right, the primary one last. */
 .modal-actions {
   display: flex;
@@ -1431,7 +1466,7 @@ body {
   outline-offset: var(--space-1);
 }
 
-/* A form inside a card: the Changelist forms, Rollback and the commit panel. Outlined, as a card never sits in a card. */
+/* A form inside a card: the commit panel and what it asks before a commit. Outlined, as a card never sits in a card. */
 .changelist-form {
   display: flex;
   flex-direction: column;
@@ -1504,12 +1539,10 @@ body {
   padding-left: var(--space-indent);
 }
 
+/* The files a rollback would discard, which scroll when they are many, so the actions stay in sight. */
 .rollback-files {
   max-height: 40vh;
-  margin: 0;
-  padding-left: var(--space-indent);
   overflow-y: auto;
-  overflow-wrap: anywhere;
 }
 
 .changes {

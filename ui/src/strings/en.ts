@@ -219,6 +219,7 @@ export const en = {
   changelistFormSaveComment: "Save",
   changelistFormCancel: "Cancel",
   moveToAnotherChangelist: "Move to Another Changelist…",
+  moveFormTitle: "Move to Another Changelist",
   moveFormTarget: "To Changelist",
   moveFormNewChangelist: "New Changelist…",
   moveFormName: "Name of the new Changelist",

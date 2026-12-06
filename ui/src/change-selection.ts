@@ -2,6 +2,7 @@
 
 import { addFiles, forceAddFiles, moveChanges, unstageFiles, type Change, type ChangeSet, type MoveTarget, type Repository } from "./core";
 import { hasShortcutKey } from "./dom";
+import { createModalDialog, modalActions, modalCheck, modalError, modalField } from "./modal-dialog";
 import { createRollbackForm } from "./rollback-form";
 import { t } from "./strings";
 
@@ -60,10 +61,10 @@ export interface ChangeSelectionHost {
 export interface ChangeSelection {
   /** The menu of the selected changes, to place outside the rows. */
   menu: HTMLElement;
-  /** The form that asks where the selected changes go, to place outside the rows. */
-  form: HTMLFormElement;
-  /** The form that confirms a rollback of the selected changes, to place outside the rows. */
-  rollbackForm: HTMLElement;
+  /** The modal dialog that asks where the selected changes go, to place outside the rows. */
+  form: HTMLDialogElement;
+  /** The modal dialog that confirms a rollback of the selected changes, to place outside the rows. */
+  rollbackForm: HTMLDialogElement;
   /** The rows were drawn again for `changeSet`. */
   drawn(changeSet: ChangeSet): void;
 }
@@ -176,18 +177,26 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
       items[(from + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
     }
   });
-  /** An item of the menu, which runs `act` on the selected paths. */
-  const menuItem = (testId: string, text: string, act: (paths: string[]) => void): HTMLButtonElement => {
+  /**
+   * An item of the menu, which runs `act` on the selected paths. The focus goes back to the row the menu was opened on, and so
+   * does it from a form the item opens, once the form closes: `backToRow` finds the row again if the rows were drawn again.
+   */
+  const menuItem = (testId: string, text: string, act: (paths: string[], backToRow: () => HTMLElement | null) => void): HTMLButtonElement => {
     const item = document.createElement("button");
     item.type = "button";
     item.dataset.testid = testId;
     item.setAttribute("role", "menuitem");
     item.textContent = text;
     item.addEventListener("click", () => {
+      const path = menuRow?.dataset.path;
+      const group = selectedGroup;
+      const backToRow = (): HTMLElement | null => rowsOf(group).find((drawn) => pathOf(drawn) === path) ?? null;
+      // The row as drawn now: a read since the menu opened can have drawn the rows again.
+      backToRow()?.focus();
       closeMenu();
       // A read since the menu opened can have found that nothing selected is a change any more.
       if (selected.size > 0) {
-        act([...selected]);
+        act([...selected], backToRow);
       }
     });
     return item;
@@ -203,22 +212,22 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
   // A file git does not track yet has no history.
   const itemsOf: Record<RowGroup, HTMLButtonElement[]> = {
     changelist: [
-      menuItem("move-to-another-changelist", t("moveToAnotherChangelist"), (paths) => {
+      menuItem("move-to-another-changelist", t("moveToAnotherChangelist"), (paths, backToRow) => {
         if (changeSet !== null) {
-          form.open(changeSet, paths);
+          form.open(changeSet, paths, backToRow);
         }
       }),
-      menuItem("rollback-changes", t("rollbackMenu"), (paths) => rollback.open(paths)),
+      menuItem("rollback-changes", t("rollbackMenu"), (paths, backToRow) => rollback.open(paths, null, backToRow)),
       historyItem(),
     ],
     staged: [
       menuItem("unstage-files", t("unstageFiles"), (paths) => host.run(() => unstageFiles(repository, paths))),
-      menuItem("rollback-changes", t("rollbackMenu"), (paths) => rollback.open(paths, "staged")),
+      menuItem("rollback-changes", t("rollbackMenu"), (paths, backToRow) => rollback.open(paths, "staged", backToRow)),
       historyItem(),
     ],
     unstaged: [
       menuItem("stage-files", t("stageFiles"), (paths) => host.run(() => addFiles(repository, paths))),
-      menuItem("rollback-changes", t("rollbackMenu"), (paths) => rollback.open(paths, "unstaged")),
+      menuItem("rollback-changes", t("rollbackMenu"), (paths, backToRow) => rollback.open(paths, "unstaged", backToRow)),
       historyItem(),
     ],
     unversioned: [menuItem("add-to-git", t("addToGit"), (paths) => host.run(() => addFiles(repository, paths)))],
@@ -307,36 +316,32 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
   };
 }
 
-/** A form that asks where changes go, hidden until something opens it. When it cannot move them, it shows why. */
-function moveForm(host: ChangeSelectionHost): { view: HTMLFormElement; open: (changeSet: ChangeSet, paths: string[]) => void } {
-  const view = document.createElement("form");
-  view.className = "changelist-form";
-  view.dataset.testid = "move-form";
-  view.hidden = true;
-  const title = document.createElement("h3");
-  title.textContent = t("moveToAnotherChangelist");
+/** A form that asks where changes go, in a modal dialog that opens when something opens the form. When it cannot move them, it shows why. */
+function moveForm(host: ChangeSelectionHost): {
+  view: HTMLDialogElement;
+  open: (changeSet: ChangeSet, paths: string[], returnTo: () => HTMLElement | null) => void;
+} {
+  const form = document.createElement("form");
+  form.className = "modal-form";
+  const title = document.createElement("h2");
+  title.textContent = t("moveFormTitle");
 
   const targetSelect = document.createElement("select");
   targetSelect.dataset.testid = "move-form-target";
-  const targetLabel = document.createElement("label");
-  targetLabel.append(document.createTextNode(t("moveFormTarget")), targetSelect);
+  const targetLabel = modalField(t("moveFormTarget"), targetSelect);
 
   const name = document.createElement("input");
   name.type = "text";
   name.dataset.testid = "move-form-name";
   name.autocomplete = "off";
-  const nameLabel = document.createElement("label");
-  nameLabel.append(document.createTextNode(t("moveFormName")), name);
+  const nameLabel = modalField(t("moveFormName"), name);
 
   const makeActive = document.createElement("input");
   makeActive.type = "checkbox";
   makeActive.dataset.testid = "move-form-make-active";
-  const makeActiveLabel = document.createElement("label");
-  makeActiveLabel.className = "changelist-form-check";
-  makeActiveLabel.append(makeActive, document.createTextNode(t("moveFormMakeActive")));
+  const makeActiveLabel = modalCheck(makeActive, t("moveFormMakeActive"));
 
-  const message = document.createElement("p");
-  message.dataset.testid = "move-form-message";
+  const message = modalError("move-form-message");
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.className = "button-primary";
@@ -344,13 +349,9 @@ function moveForm(host: ChangeSelectionHost): { view: HTMLFormElement; open: (ch
   submit.textContent = t("moveFormMove");
   const cancel = document.createElement("button");
   cancel.type = "button";
-  cancel.className = "button-ghost";
   cancel.dataset.testid = "move-form-cancel";
   cancel.textContent = t("changelistFormCancel");
-  const buttons = document.createElement("div");
-  buttons.className = "notification-actions";
-  buttons.append(submit, cancel);
-  view.append(title, targetLabel, nameLabel, makeActiveLabel, message, buttons);
+  form.append(title, targetLabel, nameLabel, makeActiveLabel, message, modalActions(cancel, submit));
 
   const showName = (): void => {
     nameLabel.hidden = targetSelect.value !== NEW_CHANGELIST;
@@ -358,33 +359,41 @@ function moveForm(host: ChangeSelectionHost): { view: HTMLFormElement; open: (ch
   targetSelect.addEventListener("change", showName);
 
   let moving: string[] | null = null;
-  const close = (): void => {
-    moving = null;
-    view.hidden = true;
-  };
-  cancel.addEventListener("click", close);
-  view.addEventListener("submit", async (event) => {
+  const modal = createModalDialog("move-form", form, {
+    title,
+    closed: () => {
+      moving = null;
+    },
+  });
+  cancel.addEventListener("click", () => modal.close());
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (moving === null) {
       return;
     }
     const target: MoveTarget =
       targetSelect.value === NEW_CHANGELIST ? { kind: "newChangelist", name: name.value } : { kind: "changelist", id: targetSelect.value };
+    // The form can close while the move runs, and open again for other changes: what comes back is only for this opening.
+    const thisMove = moving;
     submit.disabled = true;
     message.textContent = "";
     try {
-      await moveChanges(host.repository, moving, target, makeActive.checked);
-      close();
+      await moveChanges(host.repository, thisMove, target, makeActive.checked);
+      if (moving === thisMove) {
+        modal.close();
+      }
       host.changed();
     } catch (error) {
-      message.textContent = host.describeError(error);
+      if (moving === thisMove) {
+        message.textContent = host.describeError(error);
+      }
     } finally {
       submit.disabled = false;
     }
   });
   return {
-    view,
-    open: (changeSet, paths) => {
+    view: modal.dialog,
+    open: (changeSet, paths, returnTo) => {
       moving = paths;
       const options = changeSet.changelists.map((list) => new Option(list.name, list.id));
       targetSelect.replaceChildren(...options, new Option(t("moveFormNewChangelist"), NEW_CHANGELIST));
@@ -395,8 +404,7 @@ function moveForm(host: ChangeSelectionHost): { view: HTMLFormElement; open: (ch
       makeActive.checked = false;
       message.textContent = "";
       showName();
-      view.hidden = false;
-      targetSelect.focus();
+      modal.open(targetSelect, returnTo);
     },
   };
 }

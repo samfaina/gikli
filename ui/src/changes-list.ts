@@ -4,6 +4,7 @@
 import type { Change, ChangeNode, ChangeSet, ChangeStatus, Changelist, ConflictKind, StagingSide } from "./core";
 import { hasShortcutKey, line } from "./dom";
 import { describeError } from "./failures";
+import { createModalDialog, modalActions, modalError, modalField } from "./modal-dialog";
 import { t, type StringKey } from "./strings";
 
 /** Puts the focus on the row in `container` of the file at `path`, if it has one. */
@@ -152,64 +153,66 @@ export interface ChangelistFormRequest {
   save: (answers: ChangelistFormAnswers) => Promise<unknown>;
 }
 
-/** A form about a Changelist, hidden until something opens it. Once saved it closes and calls `saved`; when it cannot save, it shows why. */
-export function changelistForm(saved: () => void): { view: HTMLFormElement; open: (request: ChangelistFormRequest) => void } {
-  const view = document.createElement("form");
-  view.className = "changelist-form";
-  view.dataset.testid = "changelist-form";
-  view.hidden = true;
-  const title = document.createElement("h3");
+/**
+ * A form about a Changelist, in a modal dialog that opens when something opens the form. Once saved it closes and calls `saved`;
+ * when it cannot save, it shows why.
+ */
+export function changelistForm(saved: () => void): { view: HTMLDialogElement; open: (request: ChangelistFormRequest) => void } {
+  const form = document.createElement("form");
+  form.className = "modal-form";
+  const title = document.createElement("h2");
   const field = <T extends HTMLInputElement | HTMLTextAreaElement>(input: T, testId: string, text: string): { label: HTMLLabelElement; input: T } => {
-    const label = document.createElement("label");
     input.dataset.testid = testId;
     input.autocomplete = "off";
-    label.append(document.createTextNode(text), input);
-    return { label, input };
+    return { label: modalField(text, input), input };
   };
   const name = field(document.createElement("input"), "changelist-form-name", t("changelistFormName"));
   const description = field(document.createElement("input"), "changelist-form-description", t("changelistFormDescription"));
   const comment = field(document.createElement("textarea"), "changelist-form-comment", t("changelistFormComment"));
-  const message = document.createElement("p");
-  message.dataset.testid = "changelist-form-message";
+  const message = modalError("changelist-form-message");
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.className = "button-primary";
   submit.dataset.testid = "changelist-form-submit";
   const cancel = document.createElement("button");
   cancel.type = "button";
-  cancel.className = "button-ghost";
   cancel.dataset.testid = "changelist-form-cancel";
   cancel.textContent = t("changelistFormCancel");
-  const buttons = document.createElement("div");
-  buttons.className = "notification-actions";
-  buttons.append(submit, cancel);
-  view.append(title, name.label, description.label, comment.label, message, buttons);
+  form.append(title, name.label, description.label, comment.label, message, modalActions(cancel, submit));
 
   let request: ChangelistFormRequest | null = null;
-  const close = (): void => {
-    request = null;
-    view.hidden = true;
-  };
-  cancel.addEventListener("click", close);
-  view.addEventListener("submit", async (event) => {
+  const modal = createModalDialog("changelist-form", form, {
+    title,
+    closed: () => {
+      request = null;
+    },
+  });
+  cancel.addEventListener("click", () => modal.close());
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (request === null) {
       return;
     }
+    // The form can close while it saves, and open again for something else: what comes back is only for this request.
+    const thisRequest = request;
     submit.disabled = true;
     message.textContent = "";
     try {
-      await request.save({ name: name.input.value, description: description.input.value, comment: comment.input.value });
-      close();
+      await thisRequest.save({ name: name.input.value, description: description.input.value, comment: comment.input.value });
+      if (request === thisRequest) {
+        modal.close();
+      }
       saved();
     } catch (error) {
-      message.textContent = describeError(error);
+      if (request === thisRequest) {
+        message.textContent = describeError(error);
+      }
     } finally {
       submit.disabled = false;
     }
   });
   return {
-    view,
+    view: modal.dialog,
     open: (opened) => {
       request = opened;
       title.textContent = opened.title;
@@ -224,10 +227,9 @@ export function changelistForm(saved: () => void): { view: HTMLFormElement; open
         input.value = value ?? "";
       }
       message.textContent = "";
-      view.hidden = false;
       const first = asked.find(({ value }) => value !== null)?.field.input;
+      modal.open(first ?? submit);
       first?.select();
-      first?.focus();
     },
   };
 }

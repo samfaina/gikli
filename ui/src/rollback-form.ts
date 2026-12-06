@@ -1,6 +1,7 @@
 // The form that lists what a rollback would discard, and discards it once the user confirms.
 
 import { isFailure, rollbackFiles, rollbackPlan, stagingRollbackPlan, type Change, type RollbackPlan, type Repository, type StagingSide } from "./core";
+import { createModalDialog, modalActions, modalCheck } from "./modal-dialog";
 import { t } from "./strings";
 
 /** What the form needs from the view of the Repository around it. */
@@ -15,31 +16,33 @@ export interface RollbackFormHost {
 }
 
 /**
- * A form that confirms a rollback, hidden until something opens it. Only its button runs the rollback:
- * it is no submit button, so that Enter in the form cannot, and the focus starts on Cancel.
+ * A form that confirms a rollback, in a modal dialog that opens when something opens the form. Only its button runs the
+ * rollback: it is no submit button, so that Enter in the form cannot, and the focus starts on Cancel. Once it closes, the focus
+ * goes back where it was, or to what `returnTo` finds when that is gone.
  */
-export function createRollbackForm(host: RollbackFormHost): { view: HTMLElement; open: (paths: string[], side?: StagingSide | null) => void } {
+export function createRollbackForm(host: RollbackFormHost): {
+  view: HTMLDialogElement;
+  open: (paths: string[], side?: StagingSide | null, returnTo?: () => HTMLElement | null) => void;
+} {
   const { repository } = host;
-  const view = document.createElement("div");
-  view.className = "changelist-form";
-  view.dataset.testid = "rollback-form";
-  view.hidden = true;
-  const title = document.createElement("h3");
+  const card = document.createElement("div");
+  card.className = "modal-form";
+  const title = document.createElement("h2");
   title.textContent = t("rollbackTitle");
   const explanation = document.createElement("p");
   explanation.textContent = t("rollbackExplanation");
   const files = document.createElement("ul");
-  files.className = "rollback-files";
+  files.className = "modal-list rollback-files";
 
   const deleteAdded = document.createElement("input");
   deleteAdded.type = "checkbox";
   deleteAdded.dataset.testid = "rollback-delete-added";
-  const deleteAddedLabel = document.createElement("label");
-  deleteAddedLabel.className = "changelist-form-check";
-  deleteAddedLabel.append(deleteAdded, document.createTextNode(t("rollbackDeleteAdded")));
+  const deleteAddedLabel = modalCheck(deleteAdded, t("rollbackDeleteAdded"));
 
   const message = document.createElement("p");
   message.dataset.testid = "rollback-message";
+  // Notes and errors alike are read out when they show.
+  message.setAttribute("role", "alert");
   const confirm = document.createElement("button");
   confirm.type = "button";
   confirm.className = "button-danger button-primary";
@@ -47,13 +50,9 @@ export function createRollbackForm(host: RollbackFormHost): { view: HTMLElement;
   confirm.textContent = t("rollbackConfirm");
   const cancel = document.createElement("button");
   cancel.type = "button";
-  cancel.className = "button-ghost";
   cancel.dataset.testid = "rollback-cancel";
   cancel.textContent = t("changelistFormCancel");
-  const buttons = document.createElement("div");
-  buttons.className = "notification-actions";
-  buttons.append(confirm, cancel);
-  view.append(title, explanation, files, deleteAddedLabel, message, buttons);
+  card.append(title, explanation, files, deleteAddedLabel, message, modalActions(cancel, confirm));
 
   /** What the user is confirming, once the core has said. */
   let plan: RollbackPlan | null = null;
@@ -64,7 +63,13 @@ export function createRollbackForm(host: RollbackFormHost): { view: HTMLElement;
   /** Counts the times the list was asked for, so a late answer about an earlier selection is dropped. */
   let requests = 0;
 
-  const show = (shown: RollbackPlan | null, text: string): void => {
+  /** Says `text`, which is an error message when `failed`. */
+  const say = (text: string, failed: boolean): void => {
+    message.classList.toggle("message-error", failed);
+    message.textContent = text;
+  };
+
+  const show = (shown: RollbackPlan | null, text: string, failed = false): void => {
     plan = shown;
     files.replaceChildren(
       ...(shown?.files ?? []).map((change) => {
@@ -77,7 +82,7 @@ export function createRollbackForm(host: RollbackFormHost): { view: HTMLElement;
     );
     deleteAddedLabel.hidden = !(shown?.hasAddedFiles ?? false);
     deleteAdded.checked = false;
-    message.textContent = text;
+    say(text, failed);
     confirm.hidden = shown === null || shown.files.length === 0;
   };
 
@@ -92,32 +97,42 @@ export function createRollbackForm(host: RollbackFormHost): { view: HTMLElement;
       }
     } catch (error) {
       if (thisRequest === requests) {
-        show(null, host.describeError(error));
+        show(null, host.describeError(error), true);
       }
     }
   };
 
-  const close = (): void => {
-    requests += 1;
-    plan = null;
-    view.hidden = true;
-  };
-  cancel.addEventListener("click", close);
+  const modal = createModalDialog("rollback-form", card, {
+    title,
+    description: explanation,
+    closed: () => {
+      requests += 1;
+      plan = null;
+    },
+  });
+  cancel.addEventListener("click", () => modal.close());
   confirm.addEventListener("click", async () => {
     if (plan === null) {
       return;
     }
+    // The form can close while the rollback runs, and open again for other changes: what comes back is only for this opening.
+    const thisRequest = requests;
     confirm.disabled = true;
-    message.textContent = "";
+    say("", false);
     try {
       await rollbackFiles(repository, plan, deleteAdded.checked);
-      close();
+      if (requests === thisRequest) {
+        modal.close();
+      }
       host.rolledBack();
     } catch (error) {
+      if (requests !== thisRequest) {
+        return;
+      }
       if (isFailure(error) && error.kind === "rollbackListOutdated") {
         await load(host.describeError(error));
       } else {
-        message.textContent = host.describeError(error);
+        say(host.describeError(error), true);
       }
     } finally {
       confirm.disabled = false;
@@ -125,13 +140,12 @@ export function createRollbackForm(host: RollbackFormHost): { view: HTMLElement;
   });
 
   return {
-    view,
-    open: (paths, side = null) => {
+    view: modal.dialog,
+    open: (paths, side = null, returnTo) => {
       selection = paths;
       selectionSide = side;
       show(null, "");
-      view.hidden = false;
-      cancel.focus();
+      modal.open(cancel, returnTo);
       void load("");
     },
   };
