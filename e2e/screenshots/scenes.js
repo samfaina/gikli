@@ -778,7 +778,8 @@ export const LAUNCHES = [
         run: async ({ page, samples }) => {
           await untilChangesRead(page);
           fs.writeFileSync(path.join(samples.sandbox, ASK_FOR_PASSWORD), "");
-          await repositoryView(page, "api").locator('[data-testid="refresh-changes"]').click();
+          // The header of Changes holds the actions of the Repository in view, api.
+          await testId(page, "refresh-changes").filter({ visible: true }).click();
           await testId(page, "prompt").waitFor();
         },
         after: async ({ page }) => {
