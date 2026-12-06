@@ -15,7 +15,10 @@ export type BlockedCheckout = NonNullable<ReturnType<typeof checkoutBlocked>>;
 export interface BlockedCheckoutDialogHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /** The folder of the Project the window shows, or null when it shows none. */
+  /**
+   * The folder of the Project the window shows, or null when it shows none, as once its tab closed: an action that ends then
+   * touches nothing.
+   */
   project(): string | null;
   /** HEAD of `repository` may have moved, and its files changed, even when the checkout failed. */
   headMoved(repository: Repository): void;
@@ -117,23 +120,29 @@ export function createBlockedCheckoutDialog(element: Elements, host: BlockedChec
     allowChoice(false);
     const target = label(current.target);
     message.textContent = over.kind === "discard" ? t("blockedCheckoutDiscarding", { target }) : t("blockedCheckoutSaving", { target });
+    let failure: { error: unknown } | null = null;
     try {
       // A restore that conflicts opens the conflicts dialog, and HEAD is on the target by then.
       await checkOutOverLocalChanges(project, current.repository, current.target, over);
-      busy = false;
-      close();
     } catch (error) {
-      busy = false;
-      const stillBlocked = checkoutBlocked(error);
-      if (stillBlocked !== null) {
-        // The files that block it changed since the dialog opened: it shows the ones that block it now.
-        open(current.repository, current.target, stillBlocked);
-      } else {
-        message.replaceChildren(host.errorView(error));
-        allowChoice(true);
-      }
-    } finally {
-      host.headMoved(current.repository);
+      failure = { error };
+    }
+    busy = false;
+    if (host.project() === null) {
+      // The Project closed while it ran: nothing is read again, opened or shown for it.
+      close();
+      return;
+    }
+    host.headMoved(current.repository);
+    const stillBlocked = failure === null ? null : checkoutBlocked(failure.error);
+    if (failure === null) {
+      close();
+    } else if (stillBlocked !== null) {
+      // The files that block it changed since the dialog opened: it shows the ones that block it now.
+      open(current.repository, current.target, stillBlocked);
+    } else {
+      message.replaceChildren(host.errorView(failure.error));
+      allowChoice(true);
     }
   }
 

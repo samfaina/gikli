@@ -219,6 +219,15 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   /** The Project as it was last shown. */
   let current = project;
 
+  /** Whether its tab closed. */
+  let closed = false;
+
+  /**
+   * The folder of its Project while its tab is open, and null once it closed: a dialog whose action ends after that leaves the tab
+   * alone.
+   */
+  const shownProject = (): string | null => (closed ? null : folder);
+
   /** The view the file history was last asked for from: it opens over Changes or over the Log. */
   let fileHistoryOwner: ProjectView = "changes";
 
@@ -525,7 +534,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const localCommitsDialog = createLocalCommitsDialog(element, {
     errorView,
-    project: () => folder,
+    project: shownProject,
     headMoved: (repository) => headMoved(repository),
     checkoutBlocked: (repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked),
   });
@@ -538,13 +547,13 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const blockedCheckoutDialog = createBlockedCheckoutDialog(element, {
     errorView,
-    project: () => folder,
+    project: shownProject,
     headMoved: (repository) => headMoved(repository),
   });
 
   const blockedMergeDialog = createBlockedMergeDialog(element, {
     errorView,
-    project: () => folder,
+    project: shownProject,
     headMoved: (repository) => headMoved(repository),
   });
 
@@ -710,8 +719,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   };
 
   function close(): void {
+    closed = true;
     // Each dialog and popup closes as if the user closed it: the core hears of the conflicts dialog, and pending reads and timers
-    // stop. A dialog whose action is running stays until it ends, as when the user closes it.
+    // stop. A dialog whose action is running stays until it ends, as when the user closes it; the local commits, blocked checkout
+    // and blocked merge dialogs then leave the tab alone, as their Project is gone.
     for (const dialog of [
       branchSelector,
       unmergedCommitsView,
