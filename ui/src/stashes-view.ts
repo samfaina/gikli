@@ -22,7 +22,7 @@ import {
   type Stashes,
 } from "./core";
 import { createDiffPreview } from "./diff-view";
-import { folderName, type Elements } from "./dom";
+import { type Elements } from "./dom";
 import { labelWithIcon } from "./icons";
 import { cell } from "./listed-commit";
 import { note } from "./log-details";
@@ -68,7 +68,6 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   const dropButton = element<HTMLButtonElement>("stashes-drop");
   const clearButton = element<HTMLButtonElement>("stashes-clear");
   const refreshButton = element<HTMLButtonElement>("stashes-refresh");
-  const repositoryName = element<HTMLElement>("stashes-repository");
   const message = element<HTMLElement>("stashes-message");
   const list = element<HTMLElement>("stashes-list");
   const files = element<HTMLElement>("stashes-files");
@@ -119,8 +118,6 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     }
     repository = toShow;
     title.textContent = t("stashesTitle");
-    repositoryName.textContent = folderName(toShow.root);
-    repositoryName.title = toShow.root;
     if (view.hidden) {
       view.hidden = false;
       host.opened();

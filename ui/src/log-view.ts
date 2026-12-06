@@ -36,7 +36,7 @@ import {
   type Repository,
   type TextSearch,
 } from "./core";
-import { folderName, type Elements } from "./dom";
+import { type Elements } from "./dom";
 import { labelWithIcon } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { t } from "./strings";
@@ -111,7 +111,6 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   const longEdgesInput = element<HTMLInputElement>("log-long-edges");
   const fetchButton = element<HTMLButtonElement>("log-fetch");
   const refreshButton = element<HTMLButtonElement>("log-refresh");
-  const repositoryName = element<HTMLElement>("log-repository");
   const searchInput = element<HTMLInputElement>("log-search");
   const searchHistory = element<HTMLSelectElement>("log-search-history");
   const regexInput = element<HTMLInputElement>("log-search-regex");
@@ -291,8 +290,6 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     searchInput.value = "";
     goToInput.value = "";
     title.textContent = t("logTitle");
-    repositoryName.textContent = folderName(toShow.root);
-    repositoryName.title = toShow.root;
     historyCut.hidden = true;
     view.hidden = false;
     host.opened();

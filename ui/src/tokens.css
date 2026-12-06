@@ -159,6 +159,9 @@
   /* The widest a modal dialog gets. */
   --size-dialog: 440px;
   --size-view-header: 44px;
+  /* The widest the Repository selector gets in a view header, and the count on it. */
+  --size-repository-selector-max: 240px;
+  --size-count: 18px;
   /* The least height of a screen that takes the room of its view: the diff, the Stashes, a file history. */
   --size-pane-min: 240px;
   --line-hairline: 1px;

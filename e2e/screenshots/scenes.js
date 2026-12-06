@@ -44,7 +44,8 @@ const logRow = (page, subject) => testId(page, "log-row").filter({ has: page.loc
 
 /** Waits until no read of the changes is under way: the Refresh button is disabled during one. */
 async function untilChangesRead(page) {
-  const refresh = testId(page, "refresh-changes").first();
+  // The Repositories out of view, in a Project of several, have theirs hidden.
+  const refresh = testId(page, "refresh-changes").filter({ visible: true }).first();
   await refresh.waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="refresh-changes"]')].every((button) => !button.disabled));
 }
@@ -156,12 +157,26 @@ async function selectCommit(page, subject) {
 }
 
 /** The view of the Repository whose root ends with `name`, in a Project of several: what holds its root. */
-const repositoryView = (page, name) => page.locator('[data-testid="repository-root"]', { hasText: name }).locator("xpath=..");
+const repositoryView = (page, name) => page.locator("section.repository", { has: page.locator('[data-testid="repository-root"]', { hasText: name }) });
 
-/** Adds the Repository `name`, found in the Project's folder and not added yet. */
+/** Opens the Repository selector of the view in view. */
+async function openRepositorySelector(page) {
+  await testId(page, "repository-selector-button").filter({ visible: true }).click();
+  await testId(page, "repository-selector-menu").filter({ visible: true }).waitFor();
+}
+
+/** Adds the Repository `name`, found in the Project's folder and not added yet, from the Repository selector: it comes into view. */
 async function addRepository(page, name) {
-  await testId(page, "unregistered-repositories").locator("li", { hasText: name }).locator('[data-testid="add-repository"]').click();
-  await page.locator('[data-testid="repository-root"]', { hasText: name }).waitFor();
+  await openRepositorySelector(page);
+  await testId(page, "found-repository").filter({ hasText: name }).locator('[data-testid="add-repository"]').click();
+  await repositoryView(page, name).waitFor();
+}
+
+/** Makes the Repository `name` the one in view, from the Repository selector. */
+async function chooseRepository(page, name) {
+  await openRepositorySelector(page);
+  await testId(page, "repository-option").filter({ hasText: name }).click();
+  await repositoryView(page, name).waitFor();
 }
 
 /** The paths in acme-web the steps use. */
@@ -732,15 +747,18 @@ export const LAUNCHES = [
       {
         shot: "80-project-repositories-not-added",
         run: async ({ page }) => {
-          await untilCount(page, '[data-testid="unregistered-repositories"] li', 3);
-          await untilCount(page, byTestId("notification"), 3);
+          await openRepositorySelector(page);
+          await untilCount(page, byTestId("found-repository"), 3);
+        },
+        after: async ({ page }) => {
+          await page.keyboard.press("Escape");
+          await testId(page, "repository-selector-menu").filter({ visible: true }).waitFor({ state: "detached" });
         },
       },
       {
         shot: "81-project-one-added",
         run: async ({ page }) => {
           await addRepository(page, "mobile-app");
-          await untilCount(page, byTestId("notification"), 2);
           await untilChangesRead(page);
         },
       },
@@ -749,8 +767,7 @@ export const LAUNCHES = [
         run: async ({ page }) => {
           await addRepository(page, "api");
           await addRepository(page, "shared-ui");
-          await testId(page, "unregistered-repositories").waitFor({ state: "hidden" });
-          await untilCount(page, byTestId("notification"), 0);
+          await chooseRepository(page, "api");
           await repositoryView(page, "api").locator(`[data-testid="change"][data-path="README.md"]`).waitFor();
           await untilChangesRead(page);
         },
