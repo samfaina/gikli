@@ -615,16 +615,14 @@ input[type="checkbox"]:disabled:checked {
 /* A notification or an inline message: compact, rounded, with an icon in its ink. */
 .banner,
 .notification,
-.git-status.warning,
-.repository-choices[data-testid="invalid-repositories"] {
+.git-status.warning {
   border-radius: var(--radius-lg);
   background: var(--info-bg);
   color: var(--info-ink);
 }
 
 .notification[data-tone="warning"],
-.git-status.warning,
-.repository-choices[data-testid="invalid-repositories"] {
+.git-status.warning {
   background: var(--warning-bg);
   color: var(--warning-ink);
 }
@@ -1127,7 +1125,7 @@ body {
 
 /* ------------------------------------------------------------------ View header */
 
-/* The header of a view, on the ground: its title, the Repository it shows where that is not the only one, then its actions. */
+/* The header of a view, on the ground: the Repository selector where there is one, its title, then its actions. */
 .view-header {
   display: flex;
   flex: none;
@@ -1145,12 +1143,107 @@ body {
   letter-spacing: var(--tracking-view-title);
 }
 
-.view-repository {
+/* The Repository selector: which Repository the views show, and a count of those found and not added. */
+.repository-selector {
+  display: inline-flex;
+  min-width: 0;
+  margin-right: var(--space-2);
+}
+
+/* A default button, as a select is: it opens the list of the Project's Repositories. */
+.repository-selector-button {
+  max-width: var(--size-repository-selector-max);
+  min-width: 0;
+  padding: 0 var(--space-4);
+}
+
+.repository-selector-button[aria-expanded="true"] {
+  background: var(--field-press);
+}
+
+.repository-selector-button .icon {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.repository-selector-name,
+.repository-selector-path {
   min-width: 0;
   overflow: hidden;
-  color: var(--ink-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.repository-selector-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--size-count);
+  height: var(--size-count);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: var(--type-small);
+  font-weight: var(--weight-strong);
+}
+
+.repository-selector-menu {
+  max-width: var(--size-dialog);
+  max-height: calc(100vh - var(--size-strip) - var(--size-view-header));
+  overflow-y: auto;
+}
+
+.repository-selector-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.repository-selector-group .group-header {
+  padding: 0 var(--space-4);
+}
+
+.repository-selector-group:first-child .group-header {
+  margin-top: var(--space-2);
+}
+
+.context-menu .repository-option {
+  width: 100%;
+  gap: var(--space-3);
+}
+
+.repository-option .icon {
+  flex: none;
+  color: var(--accent);
+  visibility: hidden;
+}
+
+.repository-option[aria-current="true"] {
+  font-weight: var(--weight-strong);
+}
+
+.repository-option[aria-current="true"] .icon {
+  visibility: visible;
+}
+
+/* A Repository to add, ignore or remove: its path, then its actions. */
+.repository-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-row);
+  padding-left: calc(var(--space-4) + var(--size-icon) + var(--space-3));
+}
+
+.repository-choice .repository-selector-path {
+  flex: 1;
+}
+
+/* The actions of each Repository go in the header of Changes, among the others, while it is the one in view. */
+.repository-actions {
+  display: contents;
 }
 
 .view-actions {
@@ -1292,6 +1385,11 @@ body {
   font: var(--type-small);
 }
 
+/* In Changes, what the view says with no Repository lines up with the Project's folder above it. */
+.project .view-empty {
+  padding: 0;
+}
+
 .unavailable-features {
   color: var(--ink-muted);
 }
@@ -1336,6 +1434,15 @@ body {
   margin: 0 var(--space-4) var(--space-4);
 }
 
+/* An error of a choice in the Repository selector, under the notifications of the view in view. */
+.selector-errors {
+  margin: 0 var(--space-4) var(--space-4);
+}
+
+.selector-errors:empty {
+  display: none;
+}
+
 .notification {
   display: flex;
   align-items: center;
@@ -1356,37 +1463,6 @@ body {
   gap: var(--space-2);
 }
 
-/* Repositories the user can add, ignore or remove. */
-.repository-choices {
-  margin: var(--space-5) 0;
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-lg);
-  background: var(--field);
-}
-
-.repository-choices h2 {
-  margin: 0 0 var(--space-3);
-}
-
-.repository-choices ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.repository-choices li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-1) 0;
-}
-
-.repository-choices li span {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 /* ------------------------------------------------------------------ Changes */
 
 /* The changes, and beside them the panel that commits them. In a narrow window the panel goes below. */
@@ -1400,20 +1476,6 @@ body {
 .changes-column {
   flex: 1 1 320px;
   min-width: 0;
-}
-
-.changes-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: var(--space-5) 0 var(--space-3);
-}
-
-/* In a Project of several Repositories, each heads its changes with its own actions, under the title of the view. */
-.changes-header h2 {
-  margin: 0 var(--space-4) 0 0;
-  font: var(--type-title);
 }
 
 .view-options {

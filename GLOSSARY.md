@@ -17,7 +17,7 @@ What the window shows while no Project tab is open: the ways to open a Project, 
 _Avoid_: Start page, empty state
 
 **Repository selector**:
-The list in the Project tab of a Project with several Repositories that chooses which one the views show, and offers the Repositories gikli found in its folder that are not added yet.
+The list in the Project tab of a Project with several Repositories that chooses which one the views show, and offers the Repositories gikli found in its folder that are not added yet, those no longer valid and those ignored.
 _Avoid_: Repo picker, project switcher
 
 **Repository**:
