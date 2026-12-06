@@ -120,6 +120,77 @@ async function answerFolderDialog(folder) {
   };
 }
 
+/**
+ * Holds the answer of each `cancel_operation` the page sends from now on, until {@link releaseCancels}, and counts the answers of
+ * the command `noted` that reach the page. The core cancels at once and its answer says nothing more, so while it is held the
+ * cancelled call fails and its failure reaches the page first, as it may by chance. Like {@link answerFolderDialog}, it leans on
+ * how Tauri 2 sends a command: by `fetch`, to a URL that ends with the command's name.
+ */
+async function holdCancels(noted) {
+  await browser.execute((command) => {
+    // A case that failed before it released the cancels left its stand-in.
+    const realFetch = window.__e2eRealFetch ?? window.fetch;
+    window.__e2eRealFetch = realFetch;
+    window.__e2eCancelsSent = 0;
+    window.__e2eHeldCancels = [];
+    window.__e2eNotedAnswers = 0;
+    window.fetch = (input, init) => {
+      const url = String(input);
+      const answer = realFetch(input, init);
+      if (url.endsWith("/cancel_operation")) {
+        window.__e2eCancelsSent += 1;
+        return new Promise((resolve, reject) => window.__e2eHeldCancels.push(() => answer.then(resolve, reject)));
+      }
+      if (url.endsWith(`/${command}`)) {
+        const count = () => (window.__e2eNotedAnswers += 1);
+        answer.then(count, count);
+      }
+      return answer;
+    };
+  }, noted);
+}
+
+/** Lets the answers {@link holdCancels} held reach the page, and puts the real `fetch` back. */
+async function releaseCancels() {
+  await browser.execute(() => {
+    window.fetch = window.__e2eRealFetch ?? window.fetch;
+    for (const release of window.__e2eHeldCancels ?? []) {
+      release();
+    }
+    window.__e2eHeldCancels = [];
+  });
+}
+
+/** Waits until the page has sent `cancel_operation` and had an answer of the command {@link holdCancels} notes. */
+async function untilCancelledCallAnswered(timeoutMsg) {
+  await browser.waitUntil(() => browser.execute(() => window.__e2eCancelsSent > 0 && window.__e2eNotedAnswers > 0), {
+    timeout: 30000,
+    timeoutMsg,
+  });
+}
+
+/**
+ * Counts from now on, in `window.__e2eReads`, each redraw of the status area of the tab in view: each read of it draws it again,
+ * even when it finds the same.
+ */
+async function countStatusReads() {
+  await browser.execute((selector) => {
+    window.__e2eReads = 0;
+    window.__e2eReadsObserver?.disconnect();
+    window.__e2eReadsObserver = new MutationObserver(() => (window.__e2eReads += 1));
+    window.__e2eReadsObserver.observe(document.querySelector(selector).parentElement, { childList: true, subtree: true, characterData: true });
+  }, inTabInView('[data-testid="status-branch"]'));
+}
+
+/** Stops {@link countStatusReads}. */
+async function stopCountingStatusReads() {
+  await browser.execute(() => {
+    window.__e2eReadsObserver?.disconnect();
+    delete window.__e2eReadsObserver;
+    delete window.__e2eReads;
+  });
+}
+
 /** Chooses `item` in the menu of the + above the views, with `folder` as the answer of the folder dialog it asks. */
 async function addProjectFromMenu(item, folder) {
   const restore = await answerFolderDialog(folder);
@@ -295,6 +366,9 @@ async function inNewTab(folder, check) {
 /** The branch a held Repository has beside `main`, which its checkout goes to. */
 const HELD_BRANCH = "smoke/held";
 
+/** A branch of a held Repository on the same commit as {@link HELD_BRANCH}: checking it out from there changes no file. */
+const TWIN_BRANCH = "smoke/twin";
+
 /**
  * How long a case waits for the reads a closed tab may still answer, in milliseconds: a read of the status area answers in a few
  * milliseconds, so one started within this time shows before it ends.
@@ -306,9 +380,10 @@ const CLOSED_TAB_QUIET = 2000;
  * checkouts its `post-checkout` hook holds while the file `hold` exists. With `localChange`, it has a local change the checkout
  * would overwrite, which opens the blocked checkout dialog, and which comes back onto the branch without a conflict. Two tabs show
  * it, its own Project's, in view, and that of the folder around it, so that closing the first asks nothing and the checkout goes on
- * in sight in the other.
+ * in sight in the other. With `alone`, only its own Project's tab shows it, so closing that tab while the checkout runs asks first.
+ * It also has {@link TWIN_BRANCH}.
  */
-async function openHeldRepository(name, { localChange }) {
+async function openHeldRepository(name, { localChange, alone = false }) {
   const sandbox = process.env.GIKLI_E2E_SANDBOX;
   const gitconfig = sandboxGitconfig(sandbox);
   const workspace = path.join(sandbox, `${name} workspace`);
@@ -324,6 +399,7 @@ async function openHeldRepository(name, { localChange }) {
   write("one\ntwo\nthree\nfour\n");
   runGit(held, gitconfig, "add", "--", file);
   commitStaged(held, gitconfig, "On the branch the held checkout goes to");
+  runGit(held, gitconfig, "branch", TWIN_BRANCH);
   runGit(held, gitconfig, "switch", "--quiet", "main");
   if (localChange) {
     write("ONE\ntwo\nthree\n");
@@ -331,12 +407,14 @@ async function openHeldRepository(name, { localChange }) {
   const hold = path.join(sandbox, `hold ${name}`);
   installHoldingPostCheckout(held, gitconfig, hold);
 
-  let restore = await addProjectFromMenu("open-folder", workspace);
-  await expectTabInView(workspace);
-  await restore();
-  await chooseInRepositorySelector(`[data-testid="found-repository"][data-root="${cssPath(held)}"] [data-testid="add-repository"]`);
-  await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(held), "the added Repository is not in view");
-  restore = await addProjectFromMenu("open-folder", held);
+  if (!alone) {
+    const restore = await addProjectFromMenu("open-folder", workspace);
+    await expectTabInView(workspace);
+    await restore();
+    await chooseInRepositorySelector(`[data-testid="found-repository"][data-root="${cssPath(held)}"] [data-testid="add-repository"]`);
+    await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(held), "the added Repository is not in view");
+  }
+  const restore = await addProjectFromMenu("open-folder", held);
   await expectTabInView(held);
   await restore();
   await expectRepositoryRoot(held);
@@ -1077,6 +1155,137 @@ describe("gikli", () => {
       });
       await closeHeldRepository(repository);
     }
+  });
+
+  describe("while a tab closes, its operations being cancelled", () => {
+    /**
+     * Opens a held Repository in a tab of its own, holds a checkout from its blocked checkout dialog, closes the tab and answers to
+     * cancel the checkout and close, while the answer of the cancel is held: the cancelled checkout fails and reaches the dialog
+     * first. Counts the reads of the status area from just before the answer. Returns the held Repository.
+     */
+    async function cancelHeldCheckoutAndClose(name) {
+      const repository = await openHeldRepository(name, { localChange: true, alone: true });
+      fs.writeFileSync(repository.hold, "");
+      await pickInBranchSelector(HELD_BRANCH);
+      await $('[data-testid="blocked-checkout-dialog"]').waitForDisplayed({ timeout: 30000 });
+      await holdCancels("check_out_over_local_changes");
+      await $('[data-testid="blocked-checkout-save"]').click();
+      await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
+
+      await clickCloseTab(repository.held);
+      await $('[data-testid="close-tab-dialog"]').waitForDisplayed({ timeout: 30000 });
+      // A read started before the answer ends within the quiet time, before the count starts.
+      await new Promise((resolve) => setTimeout(resolve, CLOSED_TAB_QUIET));
+      await countStatusReads();
+      await $('[data-testid="close-tab-cancel-operations"]').click();
+
+      await untilCancelledCallAnswered("the cancelled checkout did not fail while the cancel was held");
+      // What the dialog would do with the failure happens within the quiet time.
+      await new Promise((resolve) => setTimeout(resolve, CLOSED_TAB_QUIET));
+      return repository;
+    }
+
+    /** Checks that the blocked checkout dialog in view still says that it checks out, with no error. */
+    async function expectDialogStillRuns() {
+      assert.equal(
+        await $('[data-testid="blocked-checkout-message"]').getText(),
+        `Saving the local changes, checking out ${HELD_BRANCH} and restoring them…`,
+        "the dialog still says that it checks out",
+      );
+      assert.equal(await displayedCount('[data-testid="blocked-checkout-dialog"] .message-error'), 0, "the dialog shows no error");
+    }
+
+    it("shows nothing of a dialog's cancelled checkout that fails before the tab goes away, and reads nothing again", async () => {
+      const startup = process.env.GIKLI_E2E_REPOSITORY;
+      let repository = null;
+      try {
+        repository = await cancelHeldCheckoutAndClose("cancelled");
+        const { held } = repository;
+        await expectTabInView(held);
+        await expectDialogStillRuns();
+        assert.equal(await browser.execute(() => window.__e2eReads), 0, "the closing tab read its status area again");
+        for (const dialog of ["branch-selector", "local-commits-dialog", "conflicts"]) {
+          assert.equal(await displayedCount(`[data-testid="${dialog}"]`), 0, `no ${dialog} opened`);
+        }
+        // Kept by the page: the tab takes its views out of it as it closes.
+        await browser.execute((selector) => {
+          window.__e2eClosedDialog = document.querySelector(selector);
+        }, inTabInView('[data-testid="blocked-checkout-dialog"]'));
+
+        await releaseCancels();
+
+        await projectTab(held).waitForExist({ timeout: 30000, reverse: true });
+        await expectTabInView(startup);
+        assert.deepEqual(await openTabs(), [startup], "no other tab opened or closed");
+        await browser.waitUntil(() => browser.execute(() => window.__e2eClosedDialog.hidden), {
+          timeout: 30000,
+          timeoutMsg: "the dialog of the closed tab did not close",
+        });
+        assert.equal(
+          await browser.execute(() => window.__e2eClosedDialog.querySelector(".message-error")?.textContent ?? null),
+          null,
+          "the dialog of the closed tab shows no error",
+        );
+        assert.equal(await displayedCount(".message-error"), 0, "no error shows");
+      } finally {
+        await releaseCancels();
+        await stopCountingStatusReads();
+        await browser.execute(() => delete window.__e2eClosedDialog);
+        if (repository !== null) {
+          await closeHeldRepository(repository);
+        }
+      }
+    });
+
+    it("shows a dialog's cancelled checkout once the tab stays, as the question came back and the user kept it", async () => {
+      let repository = null;
+      try {
+        repository = await cancelHeldCheckoutAndClose("kept");
+        const { held, hold } = repository;
+        await expectDialogStillRuns();
+        // Another long operation starts in its Project while the cancel is held, so the question comes back once it is not.
+        await pickInBranchSelector(TWIN_BRANCH);
+        await browser.waitUntil(async () => (await displayedCount('[data-testid="operations"] [data-testid="operation-hook"]')) === 1, {
+          timeout: 30000,
+          timeoutMsg: `the checkout of ${TWIN_BRANCH} did not wait on its hook`,
+        });
+        await expectDialogStillRuns();
+
+        await releaseCancels();
+
+        const question = $('[data-testid="close-tab-dialog"]');
+        await question.waitForDisplayed({ timeout: 30000 });
+        assert.match(await $('[data-testid="close-tab-operations"]').getText(), new RegExp(`Checking out ${TWIN_BRANCH}`));
+        await expectDialogStillRuns();
+        assert.equal(await browser.execute(() => window.__e2eReads), 0, "the closing tab read its status area again");
+        await $('[data-testid="close-tab-keep"]').click();
+        await question.waitForDisplayed({ timeout: 30000, reverse: true });
+
+        await expectTabInView(held);
+        await untilDisplayedText(
+          '[data-testid="blocked-checkout-message"]',
+          (text) => text.startsWith("The operation was cancelled."),
+          "the dialog did not show its cancelled checkout once the tab stayed",
+        );
+        await browser.waitUntil(() => browser.execute(() => window.__e2eReads > 0), {
+          timeout: 30000,
+          timeoutMsg: "the tab that stayed did not read its status area again",
+        });
+
+        // The checkout of the twin fails once its hook ends, so that the tab then closes without asking.
+        fs.rmSync(hold);
+        await browser.waitUntil(async () => (await displayedCount('[data-testid="operations"] [data-testid="operation"]')) === 0, {
+          timeout: 30000,
+          timeoutMsg: `the checkout of ${TWIN_BRANCH} did not end`,
+        });
+      } finally {
+        await releaseCancels();
+        await stopCountingStatusReads();
+        if (repository !== null) {
+          await closeHeldRepository(repository);
+        }
+      }
+    });
   });
 
   it("shows a long operation and a notification only in the tab of their Project, and marks each tab", async () => {

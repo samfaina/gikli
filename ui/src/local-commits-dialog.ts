@@ -4,6 +4,7 @@
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { checkOutRemoteBranch, checkoutBlocked, localCommitsWouldBeLost, type CheckoutTarget, type LocalCommits, type Repository } from "./core";
+import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
 import { t } from "./strings";
 
@@ -11,13 +12,10 @@ import { t } from "./strings";
 export type LostLocalCommits = NonNullable<ReturnType<typeof localCommitsWouldBeLost>>;
 
 /** What the local commits dialog needs from the window around it. */
-export interface LocalCommitsDialogHost {
+export interface LocalCommitsDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /**
-   * The folder of the Project the window shows, or null when it shows none, as once its tab closed: an action that ends then
-   * touches nothing.
-   */
+  /** The folder of the Project the window shows, or null when it shows none, as once its tab closed. */
   project(): string | null;
   /** HEAD of `repository` may have moved, and its branches changed, even when the checkout failed. */
   headMoved(repository: Repository): void;
@@ -104,9 +102,11 @@ export function createLocalCommitsDialog(element: Elements, host: LocalCommitsDi
     } catch (error) {
       failure = { error };
     }
+    // While its tab is closing, the dialog goes on saying that the action runs until the tab stays or closes.
+    const tabOpen = await host.settled();
     busy = false;
-    if (host.project() === null) {
-      // The Project closed while it ran: nothing is read again, opened or shown for it.
+    if (!tabOpen) {
+      // Its tab closed: nothing is read again, opened or shown for it.
       close();
       return;
     }

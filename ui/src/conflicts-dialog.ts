@@ -12,12 +12,13 @@ import {
   type Repository,
   type SideChange,
 } from "./core";
+import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
 import type { StringKey } from "./strings";
 import { t } from "./strings";
 
 /** What the conflicts dialog needs from the window around it. */
-export interface ConflictsDialogHost {
+export interface ConflictsDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** The folder of the Project shown, which the notification left on closing is about, or null once its tab closed. */
@@ -142,16 +143,24 @@ export function createConflictsDialog(element: Elements, host: ConflictsDialogHo
       control.textContent = text;
       control.addEventListener("click", async () => {
         buttons.forEach((other) => (other.disabled = true));
+        let resolved: { left: ConflictedFile[] } | { error: unknown };
         try {
-          const left = await resolve();
-          show(current, left);
+          resolved = { left: await resolve() };
         } catch (error) {
-          buttons.forEach((other) => (other.disabled = false));
-          showError(current, error);
-        } finally {
-          // A command that failed may still have resolved some files.
-          host.conflictsChanged(current.repository);
+          resolved = { error };
         }
+        // While its tab is closing, the buttons stay disabled until the tab stays or closes.
+        if (!(await host.settled())) {
+          return;
+        }
+        if ("left" in resolved) {
+          show(current, resolved.left);
+        } else {
+          buttons.forEach((other) => (other.disabled = false));
+          showError(current, resolved.error);
+        }
+        // A command that failed may still have resolved some files.
+        host.conflictsChanged(current.repository);
       });
       return control;
     }

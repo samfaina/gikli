@@ -3,12 +3,13 @@
 // when there is nothing to stash or the Repository cannot stash; this only draws the dialog.
 
 import { currentBranch, stash, stashes, type Repository, type StashUnavailable } from "./core";
+import { type ClosingTab } from "./closing-tab";
 import { type Elements } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { t, type StringKey } from "./strings";
 
 /** What the stash dialog needs from the window around it. */
-export interface StashDialogHost {
+export interface StashDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** The changes of `repository` went into a stash. */
@@ -126,26 +127,34 @@ export function createStashDialog(element: Elements, host: StashDialogHost): Sta
     stashing = true;
     stashButton.disabled = true;
     status.textContent = t("stashDialogStashing");
+    let failure: { error: unknown } | null = null;
     try {
       await stash(repository, {
         message: messageInput.value,
         keepIndex: keepIndexInput.checked,
         includeUntracked: includeUntrackedInput.checked,
       });
-      host.stashed(repository);
-      if (thisChoice === latestChoice) {
-        close();
-      }
     } catch (error) {
-      if (thisChoice === latestChoice) {
-        status.replaceChildren(host.errorView(error));
-        messageInput.focus();
-      }
-    } finally {
-      stashing = false;
-      if (thisChoice === latestChoice) {
-        stashButton.disabled = false;
-      }
+      failure = { error };
+    }
+    // While its tab is closing, the dialog goes on saying that it stashes until the tab stays or closes.
+    const tabOpen = await host.settled();
+    stashing = false;
+    if (!tabOpen) {
+      return;
+    }
+    if (failure === null) {
+      host.stashed(repository);
+    }
+    if (thisChoice !== latestChoice) {
+      return;
+    }
+    stashButton.disabled = false;
+    if (failure === null) {
+      close();
+    } else {
+      status.replaceChildren(host.errorView(failure.error));
+      messageInput.focus();
     }
   }
 

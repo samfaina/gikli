@@ -3,11 +3,12 @@
 // them back; this only draws the dialog.
 
 import { currentBranch, deleteBranches, localBranches, type Repository } from "./core";
+import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
 import { t } from "./strings";
 
 /** What the delete dialog needs from the window around it. */
-export interface DeleteBranchesDialogHost {
+export interface DeleteBranchesDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** The folder of the Project shown, which the notification of the deletion is about, or null once its tab closed. */
@@ -119,19 +120,26 @@ export function createDeleteBranchesDialog(element: Elements, host: DeleteBranch
     }
     deleteButton.disabled = true;
     message.textContent = t("deleteBranchesDeleting");
+    let failure: { error: unknown } | null = null;
     try {
       await deleteBranches(project, current.repository, names);
-      host.branchesMoved(current.repository);
-      if (shown === current) {
-        close();
-      }
     } catch (error) {
-      // Some branches may have gone before the one git could not delete.
-      host.branchesMoved(current.repository);
-      if (shown === current) {
-        message.replaceChildren(host.errorView(error));
-        void listBranches(current, null);
-      }
+      failure = { error };
+    }
+    // While its tab is closing, the dialog goes on saying that it deletes until the tab stays or closes.
+    if (!(await host.settled())) {
+      return;
+    }
+    // Some branches may have gone before one git could not delete.
+    host.branchesMoved(current.repository);
+    if (shown !== current) {
+      return;
+    }
+    if (failure === null) {
+      close();
+    } else {
+      message.replaceChildren(host.errorView(failure.error));
+      void listBranches(current, null);
     }
   }
 
