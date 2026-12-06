@@ -1,4 +1,5 @@
-// The post-checkout hook that makes a clone wait, in the smoke test and in the screenshots of the UI.
+// The post-checkout hooks of the smoke test: one that makes a clone wait, also in the screenshots of the UI, and one that holds a
+// checkout in a Repository until the case lets it go on.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -30,4 +31,33 @@ fi
     { mode: 0o755 },
   );
   runGit(sandbox, gitconfig, "config", "--global", "core.hooksPath", hooks.replaceAll("\\", "/"));
+}
+
+/**
+ * Makes every `post-checkout` in `repository` wait while the file `hold` exists, and fail once it
+ * waited, as a hook that found something wrong: a checkout there is held until the case removes
+ * `hold`, and fails then, after HEAD moved. Every other run of the hook exits at once. The hook is
+ * the repository's own, as `core.hooksPath` in its configuration takes the place of the global
+ * one of {@link installBlockingPostCheckout}. The hold ends by itself, so a case that fails before
+ * it removes `hold` leaves no process behind.
+ */
+export function installHoldingPostCheckout(repository, gitconfig, hold) {
+  const hooks = path.join(repository, ".git", "hooks");
+  const marker = hold.replaceAll("\\", "/");
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.writeFileSync(
+    path.join(hooks, "post-checkout"),
+    `#!/bin/sh
+if [ -e '${marker}' ]; then
+  waited=0
+  while [ -e '${marker}' ] && [ "$waited" -lt 3000 ]; do
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+  exit 1
+fi
+`,
+    { mode: 0o755 },
+  );
+  runGit(repository, gitconfig, "config", "core.hooksPath", hooks.replaceAll("\\", "/"));
 }

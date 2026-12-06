@@ -14,7 +14,10 @@ export type LostLocalCommits = NonNullable<ReturnType<typeof localCommitsWouldBe
 export interface LocalCommitsDialogHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /** The folder of the Project the window shows, or null when it shows none. */
+  /**
+   * The folder of the Project the window shows, or null when it shows none, as once its tab closed: an action that ends then
+   * touches nothing.
+   */
   project(): string | null;
   /** HEAD of `repository` may have moved, and its branches changed, even when the checkout failed. */
   headMoved(repository: Repository): void;
@@ -94,23 +97,29 @@ export function createLocalCommitsDialog(element: Elements, host: LocalCommitsDi
     allowChoice(false);
     const { remoteBranch } = current.lost;
     message.textContent = t(localCommits === "drop" ? "localCommitsDropping" : "localCommitsRebasing", { remoteBranch });
+    let failure: { error: unknown } | null = null;
     try {
       // A rebase that stops on a conflict opens the conflicts dialog, and is in progress.
       await checkOutRemoteBranch(project, current.repository, remoteBranch, localCommits);
-      busy = false;
-      close();
     } catch (error) {
-      busy = false;
-      const blocked = checkoutBlocked(error);
-      if (blocked !== null) {
-        close();
-        host.checkoutBlocked(current.repository, { kind: "remoteBranch", name: remoteBranch, localCommits }, blocked);
-      } else {
-        message.replaceChildren(host.errorView(error));
-        allowChoice(true);
-      }
-    } finally {
-      host.headMoved(current.repository);
+      failure = { error };
+    }
+    busy = false;
+    if (host.project() === null) {
+      // The Project closed while it ran: nothing is read again, opened or shown for it.
+      close();
+      return;
+    }
+    host.headMoved(current.repository);
+    const blocked = failure === null ? null : checkoutBlocked(failure.error);
+    if (failure === null) {
+      close();
+    } else if (blocked !== null) {
+      close();
+      host.checkoutBlocked(current.repository, { kind: "remoteBranch", name: remoteBranch, localCommits }, blocked);
+    } else {
+      message.replaceChildren(host.errorView(failure.error));
+      allowChoice(true);
     }
   }
 

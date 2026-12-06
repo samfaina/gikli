@@ -13,7 +13,10 @@ export type BlockedMerge = NonNullable<ReturnType<typeof mergeBlocked>>;
 export interface BlockedMergeDialogHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /** The folder of the Project the window shows, or null when it shows none. */
+  /**
+   * The folder of the Project the window shows, or null when it shows none, as once its tab closed: an action that ends then
+   * touches nothing.
+   */
   project(): string | null;
   /** HEAD of `repository` may have moved, and its files changed, even when the merge failed. */
   headMoved(repository: Repository): void;
@@ -91,23 +94,29 @@ export function createBlockedMergeDialog(element: Elements, host: BlockedMergeDi
     busy = true;
     saveButton.disabled = true;
     message.textContent = t("blockedMergeSaving", { branch: current.branch.name });
+    let failure: { error: unknown } | null = null;
     try {
       // A merge that stops on a conflict opens the conflicts dialog, and keeps the changes saved until it is over.
       await mergeOverLocalChanges(project, current.repository, current.branch);
-      busy = false;
-      close();
     } catch (error) {
-      busy = false;
-      const stillBlocked = mergeBlocked(error);
-      if (stillBlocked !== null) {
-        // Files git does not track still block it: the dialog shows them.
-        open(current.repository, current.branch, stillBlocked);
-      } else {
-        message.replaceChildren(host.errorView(error));
-        saveButton.disabled = false;
-      }
-    } finally {
-      host.headMoved(current.repository);
+      failure = { error };
+    }
+    busy = false;
+    if (host.project() === null) {
+      // The Project closed while it ran: nothing is read again, opened or shown for it.
+      close();
+      return;
+    }
+    host.headMoved(current.repository);
+    const stillBlocked = failure === null ? null : mergeBlocked(failure.error);
+    if (failure === null) {
+      close();
+    } else if (stillBlocked !== null) {
+      // Files git does not track still block it: the dialog shows them.
+      open(current.repository, current.branch, stillBlocked);
+    } else {
+      message.replaceChildren(host.errorView(failure.error));
+      saveButton.disabled = false;
     }
   }
 
