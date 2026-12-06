@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { installBlockingPostCheckout } from "../post-checkout.js";
+import { installBlockingPostCheckout, installHoldingPostCheckout } from "../post-checkout.js";
 import { sandboxGitEnvironment } from "../sandbox-git.js";
 
 /** The people who commit in the samples. The screenshots are taken as Laura, so hers are the user's own commits. */
@@ -16,6 +16,9 @@ const ANNA = { name: "Anna Vidal", email: "anna@example.com" };
 
 /** The marker that makes the next read of `api` raise a password prompt: see {@link installPasswordPrompt}. */
 export const ASK_FOR_PASSWORD = "ask-for-password";
+
+/** The marker in the sandbox that holds every checkout in acme-docs while it exists: see {@link createAcmeDocs}. */
+export const HOLD_CHECKOUT = "hold-checkout";
 
 /** The text of the password prompt {@link ASK_FOR_PASSWORD} raises. */
 const PASSWORD_PROMPT = "Password for 'https://laura@git.example.com': ";
@@ -27,6 +30,8 @@ const PASSWORD_PROMPT = "Password for 'https://laura@git.example.com': ";
  *   and local changes of every kind;
  * - `projects/conflict-demo`: a branch whose merge and rebase stop on a conflict;
  * - `workspace`: a Project of three Repositories, with no name or email to commit with;
+ * - `projects/acme-docs`: a blocked checkout of a branch with a twin, whose checkouts wait while
+ *   {@link HOLD_CHECKOUT} is in `sandbox`;
  * - `remote.git`: the remote of acme-web, which is also the one to clone;
  * - `sandbox`: what the app needs around them, as its global git configuration.
  *
@@ -52,6 +57,7 @@ export function createSampleRepositories(demo) {
     acmeWeb: createAcmeWeb(path.join(root, "projects", "acme-web"), remote, gitconfig, sandbox),
     conflictDemo: createConflictDemo(path.join(root, "projects", "conflict-demo"), gitconfig),
     workspace: createWorkspace(path.join(root, "workspace"), gitconfig),
+    acmeDocs: createAcmeDocs(path.join(root, "projects", "acme-docs"), gitconfig, sandbox),
     clones: path.join(root, "clones"),
   };
   installPasswordPrompt(sandbox, path.join(samples.workspace, "api"), gitconfig);
@@ -222,6 +228,29 @@ function createWorkspace(folder, gitconfig) {
   repository(path.join(folder, "shared-ui"), gitconfig).commit("Start the shared components", ANNA, "2026-01-12T11:40", {
     "README.md": readme("shared-ui", "The components the web and the mobile app share."),
   });
+  return folder;
+}
+
+/**
+ * acme-docs: on main, with a local change to docs/faq.md that the checkout of feature/faq would
+ * overwrite and that comes back onto it without a conflict, and review/faq on the same commit as
+ * feature/faq. Its own post-checkout hook holds every checkout while {@link HOLD_CHECKOUT} is in
+ * `sandbox`, and fails it once the marker goes, so that a checkout runs long enough to close its tab.
+ */
+function createAcmeDocs(folder, gitconfig, sandbox) {
+  const docs = repository(folder, gitconfig);
+  docs.git("config", "user.name", LAURA.name);
+  docs.git("config", "user.email", LAURA.email);
+  docs.commit("Start the docs", LAURA, "2026-01-13T09:10", {
+    "README.md": "# acme-docs\n\nThe help pages of the Acme storefront.\n",
+    "docs/faq.md": FAQ_MD,
+  });
+  docs.git("switch", "--quiet", "--create", "feature/faq");
+  docs.commit("Answer the questions on returns", MARC, "2026-01-13T15:20", { "docs/faq.md": FAQ_MD + FAQ_RETURNS_MD });
+  docs.git("branch", "review/faq");
+  docs.git("switch", "--quiet", "main");
+  write(folder, { "docs/faq.md": FAQ_MD.replace("# Frequently asked questions", "# Questions and answers") });
+  installHoldingPostCheckout(folder, gitconfig, path.join(sandbox, HOLD_CHECKOUT));
   return folder;
 }
 
@@ -432,4 +461,17 @@ const PRODUCT_TS = `export function renderProduct(id: string): HTMLElement {
   page.dataset.id = id;
   return page;
 }
+`;
+
+const FAQ_MD = `# Frequently asked questions
+
+## Shipping
+
+Orders leave the warehouse within two working days.
+`;
+
+const FAQ_RETURNS_MD = `
+## Returns
+
+An item can be sent back within 30 days, in its box.
 `;
