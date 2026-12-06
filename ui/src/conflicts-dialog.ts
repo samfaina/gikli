@@ -20,7 +20,7 @@ import { t } from "./strings";
 export interface ConflictsDialogHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /** The folder of the Project shown, which the notification left on closing is about. */
+  /** The folder of the Project shown, which the notification left on closing is about, or null once its tab closed. */
   project(): string | null;
   /** The conflicts of `repository` may have changed, as after resolving files: its changes and the operation in progress are read again. */
   conflictsChanged(repository: Repository): void;

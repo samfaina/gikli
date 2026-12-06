@@ -228,6 +228,15 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
    */
   const shownProject = (): string | null => (closed ? null : folder);
 
+  /** `act`, which does nothing once its tab closed: what a dialog's action ends with then leaves the tab alone. */
+  function whileOpen<A extends unknown[]>(act: (...args: A) => void): (...args: A) => void {
+    return (...args) => {
+      if (!closed) {
+        act(...args);
+      }
+    };
+  }
+
   /** The view the file history was last asked for from: it opens over Changes or over the Log. */
   let fileHistoryOwner: ProjectView = "changes";
 
@@ -523,7 +532,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const branchSelector = createBranchSelector(element, {
     errorView,
-    project: () => folder,
+    project: shownProject,
     newBranch: (repository) => newBranchDialog.open(repository, { kind: "head" }, "HEAD"),
     headMoved: (repository) => headMoved(repository),
     checkoutBlocked: (repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked),
@@ -559,7 +568,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const pullDialog = createPullDialog(element, {
     errorView,
-    project: () => folder,
+    project: shownProject,
     branchesMoved: (repository) => headMoved(repository),
   });
 
@@ -570,7 +579,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const deleteBranchesDialog = createDeleteBranchesDialog(element, {
     errorView,
-    project: () => folder,
+    project: shownProject,
     branchesMoved: (repository) => headMoved(repository),
   });
 
@@ -578,15 +587,19 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const conflictsDialog = createConflictsDialog(element, {
     errorView,
-    project: () => folder,
+    project: shownProject,
     conflictsChanged: (repository) => headMoved(repository),
   });
 
   /**
    * HEAD of `repository` moved, or its branches changed: the status area, its changes and the log, when it shows it, are read
-   * again at once, without waiting for the watcher.
+   * again at once, without waiting for the watcher. Once its tab closed nothing is read again, as when an action of the branch
+   * selector or of a dialog ends after that.
    */
   function headMoved(repository: Repository): void {
+    if (closed) {
+      return;
+    }
     statusArea.refresh(repository.root);
     shownRepositories.get(repository.root)?.refresh();
     logView.refreshIfShown(repository);
@@ -629,20 +642,20 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const unstashDialog = createUnstashDialog(element, {
     errorView,
-    project: () => folder,
-    unstashed: (repository) => {
+    project: shownProject,
+    unstashed: whileOpen((repository) => {
       // A branch from a stash moves HEAD, and any unstash changes the files and the stashes.
       headMoved(repository);
       stashesView.refreshIfShown(repository);
-    },
+    }),
   });
 
   const stashDialog = createStashDialog(element, {
     errorView,
-    stashed: (repository) => {
+    stashed: whileOpen((repository) => {
       shownRepositories.get(repository.root)?.refresh();
       stashesView.refreshIfShown(repository);
-    },
+    }),
   });
 
   /** Opens the stash dialog on `repository`, offering every Repository the tab shows. */
@@ -666,7 +679,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       screenOn.push = null;
       uncover(pushSection);
     },
-    branchesMoved: (repository) => statusArea.refresh(repository.root),
+    branchesMoved: whileOpen((repository) => statusArea.refresh(repository.root)),
   });
 
   show(project);
@@ -722,7 +735,9 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     closed = true;
     // Each dialog and popup closes as if the user closed it: the core hears of the conflicts dialog, and pending reads and timers
     // stop. A dialog whose action is running stays until it ends, as when the user closes it; the local commits, blocked checkout
-    // and blocked merge dialogs then leave the tab alone, as their Project is gone.
+    // and blocked merge dialogs then leave the tab alone, as their Project is gone. The branch selector and the other dialogs close
+    // at once, and what their action ends with reads nothing again: `headMoved`, and the callbacks of the stash, unstash and push
+    // dialogs, do nothing once closed.
     for (const dialog of [
       branchSelector,
       unmergedCommitsView,
@@ -972,7 +987,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       describeChange,
       committed: () => void refreshChanges(),
       openPushDialog: () => openPushDialog(repository),
-      pushRejected: (target, pushed) => rejectedPushDialog.open(repository, target, "none", pushed),
+      // A push that goes through once its tab closed tells its commit panel nothing.
+      pushRejected: (target, pushed) => rejectedPushDialog.open(repository, target, "none", whileOpen(pushed)),
       branchesMoved: () => statusArea.refresh(repository.root),
       errorView,
     });
