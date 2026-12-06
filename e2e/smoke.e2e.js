@@ -296,6 +296,12 @@ async function inNewTab(folder, check) {
 const HELD_BRANCH = "smoke/held";
 
 /**
+ * How long a case waits for the reads a closed tab may still answer, in milliseconds: a read of the status area answers in a few
+ * milliseconds, so one started within this time shows before it ends.
+ */
+const CLOSED_TAB_QUIET = 2000;
+
+/**
  * Makes a Repository on `main`, with {@link HELD_BRANCH} one commit ahead, in a folder of its own named `name` in the sandbox, whose
  * checkouts its `post-checkout` hook holds while the file `hold` exists. With `localChange`, it has a local change the checkout
  * would overwrite, which opens the blocked checkout dialog, and which comes back onto the branch without a conflict. Two tabs show
@@ -1029,33 +1035,35 @@ describe("gikli", () => {
     try {
       await pickInBranchSelector(HELD_BRANCH);
       await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
-      // Kept by the page: the tab takes its views out of it as it closes.
-      assert.equal(
-        await browser.execute((selector) => {
-          window.__e2eClosedStatus = document.querySelector(selector);
-          return window.__e2eClosedStatus?.textContent;
-        }, inTabInView('[data-testid="status-branch"]')),
-        "main",
-        "the status area shows the branch HEAD is on until the checkout ends",
-      );
+      // Kept by the page, which the tab takes it out of as it closes: what HEAD is on in the status area of the tab.
+      await browser.execute((selector) => {
+        window.__e2eClosedStatus = document.querySelector(selector).parentElement;
+      }, inTabInView('[data-testid="status-branch"]'));
 
       await clickCloseTab(held);
 
       await projectTab(held).waitForExist({ timeout: 30000, reverse: true });
       await expectTabInView(workspace);
       await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
+      // Each read of the status area draws it again, even when it finds the same. Git moves HEAD before the hook runs, so the tab may
+      // have read it while it was open: a read it started then answers within the quiet time, before the count starts.
+      await browser.execute(() => {
+        window.__e2eClosedReads = 0;
+        new MutationObserver(() => (window.__e2eClosedReads += 1)).observe(window.__e2eClosedStatus, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+        });
+      });
+      await new Promise((resolve) => setTimeout(resolve, CLOSED_TAB_QUIET));
+      await browser.execute(() => (window.__e2eClosedReads = 0));
       fs.rmSync(hold);
+      await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000, reverse: true });
       // The checkout moved HEAD before its hook failed.
       await untilDisplayedText('[data-testid="status-branch"]', (text) => text === HELD_BRANCH, "the other tab did not follow the checkout");
-      // The closed tab does not read what HEAD is on again, which its status area would then show. A read it started as the checkout
-      // ended would answer well within this time, as the other tab's did.
-      const readAgain = await browser
-        .waitUntil(() => browser.execute(() => window.__e2eClosedStatus.textContent !== "main"), { timeout: 2000 })
-        .then(
-          () => true,
-          () => false,
-        );
-      assert.equal(readAgain, false, "the closed tab read what HEAD is on again");
+      // A read the closed tab started as the checkout ended would answer within the quiet time, as the other tab's did.
+      await new Promise((resolve) => setTimeout(resolve, CLOSED_TAB_QUIET));
+      assert.equal(await browser.execute(() => window.__e2eClosedReads), 0, "the closed tab read what HEAD is on again");
       assert.deepEqual(await openTabs(), [startup, workspace], "no tab opened or closed");
       await expectTabInView(workspace);
       for (const dialog of ["branch-selector", "blocked-checkout-dialog", "local-commits-dialog", "conflicts"]) {
@@ -1063,7 +1071,10 @@ describe("gikli", () => {
       }
       assert.equal(await displayedCount(".message-error"), 0, "no error shows");
     } finally {
-      await browser.execute(() => delete window.__e2eClosedStatus);
+      await browser.execute(() => {
+        delete window.__e2eClosedStatus;
+        delete window.__e2eClosedReads;
+      });
       await closeHeldRepository(repository);
     }
   });
