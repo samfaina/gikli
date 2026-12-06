@@ -738,8 +738,14 @@ describe("gikli", () => {
       await untilDisplayedText('[data-testid="status-branch"]', (text) => text === "main", "the Status area did not follow the choice");
       await showChanges();
       await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(alpha), "Changes did not follow the choice");
+      // Read from the page: WebKitWebDriver gives the button's text as empty.
       assert.equal(
-        await (await displayed('[data-testid="repository-selector-button"]')).getText(),
+        await browser.execute(
+          () =>
+            [...document.querySelectorAll('[data-testid="repository-selector-button"]')]
+              .find((shown) => shown.checkVisibility())
+              ?.querySelector(".repository-selector-name")?.textContent ?? null,
+        ),
         "alpha",
         "the selector names the Repository in view",
       );
