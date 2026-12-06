@@ -59,6 +59,7 @@ import { createCloneTab, type CloneTab } from "./clone-tab";
 import { createCloseTabDialog } from "./close-tab-dialog";
 import { element, folderName, hasShortcutKey, isMac, line } from "./dom";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
+import { closeModals, isModalOpen } from "./modal-dialog";
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
 import { installTooltips } from "./tooltip";
 import { describeError, errorView } from "./failures";
@@ -278,11 +279,13 @@ function markView(): void {
 
 // Closing the window closes each tab in turn, as closing the tab does, and stops at the first tab that stays: one whose diff edits
 // cannot be saved, with the reason on screen, or one where the user keeps a long operation running. That tab comes into view.
+// A form open in a modal dialog closes first, as Cancel does, so that it does not stay over a tab that leaves the view.
 void getCurrentWindow().onCloseRequested(async (event) => {
   if (closeQuestion.isOpen()) {
     event.preventDefault();
     return;
   }
+  closeModals();
   for (const open of [...openTabs]) {
     if (!(await closeTab(open, true))) {
       event.preventDefault();
@@ -1262,8 +1265,8 @@ function tabShortcut(event: KeyboardEvent): OpenTab | "close" | null {
   return place === "9" ? openTabs[openTabs.length - 1]! : (openTabs[Number(place) - 1] ?? null);
 }
 
-// The shortcuts of the tabs work wherever the focus is, so the window takes them before the views do; the question on closing a
-// tab holds them while it is open. A held Ctrl+W closes one tab, not one for each repeat.
+// The shortcuts of the tabs work wherever the focus is, so the window takes them before the views do; a modal dialog, as the
+// question on closing a tab or a form, holds them while it is open. A held Ctrl+W closes one tab, not one for each repeat.
 window.addEventListener(
   "keydown",
   (event) => {
@@ -1273,7 +1276,7 @@ window.addEventListener(
     }
     event.preventDefault();
     event.stopPropagation();
-    if (closeQuestion.isOpen()) {
+    if (isModalOpen()) {
       return;
     }
     if (shortcut === "close") {

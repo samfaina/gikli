@@ -6,6 +6,7 @@
 
 import type { LongOperation, RunningOperation } from "./core";
 import { element } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
 
 export interface CloseTabDialog {
@@ -30,8 +31,8 @@ export function createCloseTabDialog(): CloseTabDialog {
   const cancelButton = element<HTMLButtonElement>("close-tab-cancel-operations");
 
   keepButton.textContent = t("closeTabKeep");
-  keepButton.addEventListener("click", () => dialog.close(KEEP));
-  cancelButton.addEventListener("click", () => dialog.close(CLOSE));
+  keepButton.addEventListener("click", () => modal.close(KEEP));
+  cancelButton.addEventListener("click", () => modal.close(CLOSE));
 
   /** What the open question is about, and what takes its answer once the dialog closes, by a button or by Escape. */
   let asked: {
@@ -42,17 +43,10 @@ export function createCloseTabDialog(): CloseTabDialog {
   } | null = null;
   /** The questions asked, each after the one before it is answered. */
   let queue: Promise<unknown> = Promise.resolve();
-  /** What had the focus before the question, which takes it back. */
-  let focusBefore: Element | null = null;
-
-  dialog.addEventListener("close", () => {
+  const modal = modalDialog(dialog, (returnValue) => {
     const answered = asked;
     asked = null;
-    if (focusBefore instanceof HTMLElement && focusBefore.isConnected) {
-      focusBefore.focus();
-    }
-    focusBefore = null;
-    answered?.answer(dialog.returnValue === CLOSE);
+    answered?.answer(returnValue === CLOSE);
   });
 
   /** Shows what the open question is about now. Says false, and shows nothing, once no operation runs. */
@@ -107,11 +101,9 @@ export function createCloseTabDialog(): CloseTabDialog {
         resolve(true);
         return;
       }
-      focusBefore = document.activeElement;
       dialog.returnValue = KEEP;
-      dialog.showModal();
       // Keeping the tab has the focus, so a stray Enter does not cancel anything.
-      keepButton.focus();
+      modal.open(keepButton);
     });
   }
 
@@ -124,10 +116,10 @@ export function createCloseTabDialog(): CloseTabDialog {
     refresh() {
       if (dialog.open && !show()) {
         // Nothing runs any more, so nothing is left to cancel: the tab closes, as the user asked.
-        dialog.close(CLOSE);
+        modal.close(CLOSE);
       }
     },
-    isOpen: () => dialog.open,
+    isOpen: modal.isOpen,
   };
 }
 
