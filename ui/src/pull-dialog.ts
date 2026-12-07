@@ -4,11 +4,12 @@
 // together.
 
 import { pull, pullPlan, type PullOptions, type PullPlan, type Repository } from "./core";
+import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
 import { t, type StringKey } from "./strings";
 
 /** What the pull dialog needs from the window around it. */
-export interface PullDialogHost {
+export interface PullDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** The folder of the Project in view, or null when there is none, as once its tab closed. */
@@ -193,19 +194,26 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
     const source = { remote: remoteSelect.value, branch: branchInput.value.trim() };
     pullButton.disabled = true;
     message.textContent = t("pullPulling", { source: `${source.remote}/${source.branch}` });
+    let failure: { error: unknown } | null = null;
     try {
       // A pull that stops on a conflict opens the conflicts dialog, and one left half done shows in the status area.
       await pull(project, shown, source, chosenOptions());
-      host.branchesMoved(shown);
-      if (repository === shown) {
-        close();
-      }
     } catch (error) {
-      host.branchesMoved(shown);
-      if (repository === shown) {
-        message.replaceChildren(host.errorView(error));
-        allowPull();
-      }
+      failure = { error };
+    }
+    // While its tab is closing, the dialog goes on saying that it pulls until the tab stays or closes.
+    if (!(await host.settled())) {
+      return;
+    }
+    host.branchesMoved(shown);
+    if (repository !== shown) {
+      return;
+    }
+    if (failure === null) {
+      close();
+    } else {
+      message.replaceChildren(host.errorView(failure.error));
+      allowPull();
     }
   }
 

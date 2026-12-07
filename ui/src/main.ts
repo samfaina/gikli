@@ -630,6 +630,7 @@ async function becomeProject(open: OpenTab, clone: CloneTab, project: Project): 
     removeTab(open);
     // As when the user opens the Project again: a close of its tab under way stops.
     other.closing = false;
+    projectOf(other)?.kept();
     projectOf(other)?.show(project);
     if (inView) {
       chooseTab(other);
@@ -899,6 +900,8 @@ async function showInItsTab(project: Project): Promise<void> {
     return;
   }
   open.closing = false;
+  // What its dialogs held while it was closing applies now that it stays.
+  projectOf(open)?.kept();
   projectOf(open)?.show(project);
   chooseTab(open);
 }
@@ -1101,9 +1104,19 @@ async function closeNow(open: OpenTab, inView: boolean): Promise<boolean> {
     chooseTab(open, "changes");
     return false;
   }
-  // Its Project opened again meanwhile, which keeps the tab.
-  if (!open.closing || !(await stopOperations(open, inView)) || !open.closing) {
-    open.closing = false;
+  let stopped = false;
+  try {
+    // Its Project opened again meanwhile, which keeps the tab.
+    stopped = open.closing && (await stopOperations(open, inView)) && open.closing;
+  } finally {
+    // The tab stays, also when asking or cancelling threw: what its dialogs' actions ended with while their operations were being
+    // cancelled applies now.
+    if (!stopped) {
+      open.closing = false;
+      projectOf(open)?.kept();
+    }
+  }
+  if (!stopped) {
     return false;
   }
   // Unless closed meanwhile by an earlier close, as when its Project opened again and the user closed it once more.
@@ -1183,6 +1196,11 @@ async function stopOperations(open: OpenTab, inView: boolean): Promise<boolean> 
       continue;
     }
     answered.forEach((operation) => cancelled.add(operation.id));
+    // From here until it closes or stays, what its dialogs' actions end with waits to see which: an action whose operation is
+    // cancelled may end before the cancel returns, or while the question is back.
+    if (open.tab.kind === "project") {
+      open.tab.closing();
+    }
     try {
       await Promise.all(answered.map((operation) => operations.cancel(operation.id)));
     } catch (error) {

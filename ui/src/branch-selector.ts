@@ -33,6 +33,7 @@ import {
   type Repository,
   type Settings,
 } from "./core";
+import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
 import { labelWithIcon } from "./icons";
 import { SHORT_HASH_LENGTH } from "./log-details";
@@ -40,7 +41,7 @@ import { operationInProgressView, type OperationsHost } from "./operation-in-pro
 import { t } from "./strings";
 
 /** What the branch selector needs from the window around it. */
-export interface BranchSelectorHost {
+export interface BranchSelectorHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** The folder of the Project the window shows, or null when it shows none, as once its tab closed. */
@@ -269,11 +270,15 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
       await run();
     } catch (error) {
       failure = { error };
-    } finally {
-      busy = false;
-      // A checkout that failed may still have moved HEAD, as when a hook after it fails.
-      host.headMoved(shown);
     }
+    // While its tab is closing, the selector goes on saying that it checks out until the tab stays or closes.
+    const tabOpen = await host.settled();
+    busy = false;
+    if (!tabOpen) {
+      return;
+    }
+    // A checkout that failed may still have moved HEAD, as when a hook after it fails.
+    host.headMoved(shown);
     if (repository !== shown) {
       return;
     }
@@ -314,10 +319,14 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
       await mergeIntoCurrent(project, shown, branch);
     } catch (error) {
       failure = { error };
-    } finally {
-      busy = false;
-      host.headMoved(shown);
     }
+    // As for a checkout.
+    const tabOpen = await host.settled();
+    busy = false;
+    if (!tabOpen) {
+      return;
+    }
+    host.headMoved(shown);
     if (repository !== shown) {
       return;
     }

@@ -4,11 +4,12 @@
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { checkoutBlocked, cleanBranchName, createBranch, newBranchPrefixes, type CheckoutTarget, type NewBranchBase, type Repository } from "./core";
+import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
 import { t } from "./strings";
 
 /** What the new branch dialog needs from the window around it. */
-export interface NewBranchDialogHost {
+export interface NewBranchDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** A branch was created in `repository`, and HEAD may have moved to it. */
@@ -142,6 +143,7 @@ export function createNewBranchDialog(element: Elements, host: NewBranchDialogHo
     createButton.disabled = true;
     message.textContent = t("newBranchCreating");
     let name = nameInput.value;
+    let failure: { error: unknown } | null = null;
     try {
       // Cleaned here too, as a name pasted and created at once may not have been yet.
       name = await cleanBranchName(name);
@@ -149,21 +151,30 @@ export function createNewBranchDialog(element: Elements, host: NewBranchDialogHo
         nameInput.value = name;
       }
       await createBranch(current.repository, name, current.base, checkOutInput.checked);
-      host.branchesMoved(current.repository);
-      if (shown === current) {
-        close();
-      }
     } catch (error) {
-      const blocked = checkoutBlocked(error);
-      if (blocked !== null && shown === current) {
-        // Not created: the branch is created once the files no longer block checking it out.
-        close();
-        host.checkoutBlocked(current.repository, { kind: "newBranch", name, base: current.base }, blocked);
-      } else if (shown === current) {
-        message.replaceChildren(host.errorView(error));
-        createButton.disabled = false;
-        nameInput.focus();
-      }
+      failure = { error };
+    }
+    // While its tab is closing, the dialog goes on saying that it creates the branch until the tab stays or closes.
+    if (!(await host.settled())) {
+      return;
+    }
+    if (failure === null) {
+      host.branchesMoved(current.repository);
+    }
+    if (shown !== current) {
+      return;
+    }
+    const blocked = failure === null ? null : checkoutBlocked(failure.error);
+    if (failure === null) {
+      close();
+    } else if (blocked !== null) {
+      // Not created: the branch is created once the files no longer block checking it out.
+      close();
+      host.checkoutBlocked(current.repository, { kind: "newBranch", name, base: current.base }, blocked);
+    } else {
+      message.replaceChildren(host.errorView(failure.error));
+      createButton.disabled = false;
+      nameInput.focus();
     }
   }
 

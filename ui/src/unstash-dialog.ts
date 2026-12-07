@@ -4,12 +4,13 @@
 // keeps a stash that conflicts; this only draws the dialog.
 
 import { applyStash, cleanBranchName, stashBranch, unstashPlan, type Repository, type Stash, type Unstashed } from "./core";
+import { type ClosingTab } from "./closing-tab";
 import { type Elements } from "./dom";
 import { cleanAsTyped } from "./new-branch-dialog";
 import { t } from "./strings";
 
 /** What the unstash dialog needs from the window around it. */
-export interface UnstashDialogHost {
+export interface UnstashDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** The folder of the Project the window shows, or null when it shows none, as once its tab closed. */
@@ -143,20 +144,27 @@ export function createUnstashDialog(element: Elements, host: UnstashDialogHost):
     busy = true;
     enable();
     status.textContent = t("unstashDialogApplying");
+    let failure: { error: unknown } | null = null;
     try {
       await change(project, current.repository, current.stash);
-      host.unstashed(current.repository);
-      if (thisOpen === latestOpen) {
-        close();
-      }
     } catch (error) {
-      host.unstashed(current.repository);
-      if (thisOpen === latestOpen) {
-        status.replaceChildren(host.errorView(error));
-      }
-    } finally {
-      busy = false;
-      enable();
+      failure = { error };
+    }
+    // While its tab is closing, the dialog goes on saying that it unstashes until the tab stays or closes.
+    const tabOpen = await host.settled();
+    busy = false;
+    enable();
+    if (!tabOpen) {
+      return;
+    }
+    host.unstashed(current.repository);
+    if (thisOpen !== latestOpen) {
+      return;
+    }
+    if (failure === null) {
+      close();
+    } else {
+      status.replaceChildren(host.errorView(failure.error));
     }
   }
 

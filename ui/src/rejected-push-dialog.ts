@@ -3,11 +3,12 @@
 // The core integrates, pushes again and remembers the choice; this draws the dialog.
 
 import { updateAndPush, type PushTags, type PushTarget, type Repository, type UpdateMethod } from "./core";
+import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
 import { t } from "./strings";
 
 /** What the rejected push dialog needs from the window around it. */
-export interface RejectedPushDialogHost {
+export interface RejectedPushDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** The update or the push moved the branches of `repository`, even when it failed. */
@@ -86,20 +87,26 @@ export function createRejectedPushDialog(element: Elements, host: RejectedPushDi
     }
     allowChoice(false);
     message.textContent = t("rejectedPushUpdating", { target: label(shown.target) });
+    let failure: { error: unknown } | null = null;
     try {
       // An update that stops on a conflict opens the conflicts dialog, and pushes nothing.
       await updateAndPush(shown.repository, shown.target, shown.tags, method, rememberCheck.checked);
-      host.branchesMoved(shown.repository);
+    } catch (error) {
+      failure = { error };
+    }
+    // While its tab is closing, the dialog goes on saying that it updates until the tab stays or closes.
+    if (!(await host.settled())) {
+      return;
+    }
+    host.branchesMoved(shown.repository);
+    if (failure === null) {
       if (pending === shown) {
         close();
       }
       shown.pushed?.();
-    } catch (error) {
-      host.branchesMoved(shown.repository);
-      if (pending === shown) {
-        message.replaceChildren(host.errorView(error));
-        allowChoice(true);
-      }
+    } else if (pending === shown) {
+      message.replaceChildren(host.errorView(failure.error));
+      allowChoice(true);
     }
   }
 

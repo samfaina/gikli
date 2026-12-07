@@ -20,6 +20,7 @@ import {
   type Repository,
 } from "./core";
 import { createDiffPreview } from "./diff-view";
+import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
 import { labelWithIcon } from "./icons";
 import { fillCommitRow } from "./listed-commit";
@@ -27,7 +28,7 @@ import { note } from "./log-details";
 import { t } from "./strings";
 
 /** What the push dialog needs from the window around it. */
-export interface PushDialogHost {
+export interface PushDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** The dialog took the place of the view the user opened it from. */
@@ -348,25 +349,33 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     const tags: PushTags = tagsCheck.checked ? (tagsChoice.value as PushTags) : "none";
     pushButton.disabled = true;
     message.textContent = t("pushPushing", { target: `${target.remote}/${target.branch}` });
+    let failure: { error: unknown } | null = null;
     try {
       await push(shown, target, tags);
-      host.branchesMoved(shown);
-      if (repository === shown) {
-        close();
-      }
     } catch (error) {
-      host.branchesMoved(shown);
-      if (repository === shown) {
-        message.replaceChildren(host.errorView(error));
-        pushButton.disabled = false;
-        if (isFailure(error) && error.kind === "pushRejected") {
-          host.pushRejected(shown, target, tags, () => {
-            if (repository === shown) {
-              close();
-            }
-          });
+      failure = { error };
+    }
+    // While its tab is closing, the dialog goes on saying that it pushes until the tab stays or closes.
+    if (!(await host.settled())) {
+      return;
+    }
+    host.branchesMoved(shown);
+    if (repository !== shown) {
+      return;
+    }
+    if (failure === null) {
+      close();
+      return;
+    }
+    const { error } = failure;
+    message.replaceChildren(host.errorView(error));
+    pushButton.disabled = false;
+    if (isFailure(error) && error.kind === "pushRejected") {
+      host.pushRejected(shown, target, tags, () => {
+        if (repository === shown) {
+          close();
         }
-      }
+      });
     }
   }
 
@@ -378,15 +387,25 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     }
     defineButton.disabled = true;
     message.textContent = t("pushDefining");
+    let failure: { error: unknown } | null = null;
     try {
       await addRemote(shown, defineName.value.trim(), defineUrl.value);
-      host.branchesMoved(shown);
-      if (repository === shown) {
-        await read(null);
-      }
     } catch (error) {
-      if (repository === shown) {
-        message.replaceChildren(host.errorView(error));
+      failure = { error };
+    }
+    // While its tab is closing, the dialog goes on saying that it defines the remote until the tab stays or closes.
+    const tabOpen = await host.settled();
+    if (tabOpen && failure === null) {
+      host.branchesMoved(shown);
+    }
+    try {
+      if (!tabOpen || repository !== shown) {
+        return;
+      }
+      if (failure === null) {
+        await read(null);
+      } else {
+        message.replaceChildren(host.errorView(failure.error));
       }
     } finally {
       defineButton.disabled = false;

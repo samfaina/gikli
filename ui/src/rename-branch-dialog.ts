@@ -2,12 +2,13 @@
 // cleans the name as it is typed, and checks and renames the branch; this only draws the dialog.
 
 import { cleanBranchName, isFailure, localBranches, renameBranch, type Repository } from "./core";
+import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
 import { cleanAsTyped } from "./new-branch-dialog";
 import { t } from "./strings";
 
 /** What the rename dialog needs from the window around it. */
-export interface RenameBranchDialogHost {
+export interface RenameBranchDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** A branch of `repository` was renamed, maybe the one HEAD is on. */
@@ -96,6 +97,7 @@ export function createRenameBranchDialog(element: Elements, host: RenameBranchDi
     }
     renameButton.disabled = true;
     message.textContent = t("renameBranchRenaming");
+    let failure: { error: unknown } | null = null;
     try {
       // Cleaned here too, as a name pasted and renamed at once may not have been yet.
       const newName = await cleanBranchName(nameInput.value);
@@ -103,21 +105,27 @@ export function createRenameBranchDialog(element: Elements, host: RenameBranchDi
         nameInput.value = newName;
       }
       await renameBranch(current.repository, current.name, newName, !unsetOption.hidden && unsetInput.checked);
-      host.branchesMoved(current.repository);
-      if (shown === current) {
-        close();
-      }
     } catch (error) {
+      failure = { error };
       // The branch may have taken its new name before its upstream could not be unset: the dialog goes on with that one.
       if (isFailure(error) && error.kind === "upstreamNotUnset") {
         current.name = error.name;
       }
-      host.branchesMoved(current.repository);
-      if (shown === current) {
-        message.replaceChildren(host.errorView(error));
-        renameButton.disabled = false;
-        nameInput.focus();
-      }
+    }
+    // While its tab is closing, the dialog goes on saying that it renames until the tab stays or closes.
+    if (!(await host.settled())) {
+      return;
+    }
+    host.branchesMoved(current.repository);
+    if (shown !== current) {
+      return;
+    }
+    if (failure === null) {
+      close();
+    } else {
+      message.replaceChildren(host.errorView(failure.error));
+      renameButton.disabled = false;
+      nameInput.focus();
     }
   }
 
