@@ -8,6 +8,7 @@ The UI on the `redesign-ui` branch before the redesign (26/11/2026). The brief (
   - `acme-web`: branches, a merge, tags, a remote with one commit the local branch lacks and two it has that the remote lacks, a stash and local changes.
   - `conflict-demo`: a merge and a rebase that stop on conflicts.
   - `workspace`: a Project with three Repositories.
+  - `acme-docs`: a checkout blocked by a local change, of a branch with a twin on the same commit, whose checkouts a hook holds while the steps ask it to.
 - **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
 
 ## Taking the set again
@@ -20,7 +21,7 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo` and `workspace`. Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace` and `acme-docs`. Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
 - `e2e/screenshots/scenes.js` holds the steps that bring the app to each screenshot, in the order taken. They find elements by `data-testid`. When the UI moves a control, only the way to reach it there changes.
@@ -42,6 +43,9 @@ npm run screenshots -- docs/design/after
 | `83-git-prompt` | git asking the user something (askpass: a password) |
 | `84-commit-identity-form` | A commit with no name or email configured |
 | `85-clone-running` | A long operation under way (a clone waiting on a hook), with progress and Cancel |
+| `86-closing-tab-checkout-held` | A tab closing, its operations cancelled: the blocked checkout dialog, whose checkout already failed, still says that it runs |
+| `87-close-tab-question-again` | The question on closing a tab, back because another checkout started in the closing tab |
+| `88-kept-tab-checkout-cancelled` | The tab kept: the blocked checkout dialog shows that its checkout was cancelled |
 
 ## Local changes and commit
 

@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { BLOCK_POST_CHECKOUT } from "../post-checkout.js";
-import { ASK_FOR_PASSWORD } from "./sample-repositories.js";
+import { ASK_FOR_PASSWORD, HOLD_CHECKOUT } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];
@@ -193,6 +193,52 @@ async function acmeWebOpen({ page }) {
   await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
   await untilChangesRead(page);
 }
+
+/**
+ * Holds the answer of each `cancel_operation` the page sends from now on, until {@link releaseCancels}, and counts the answers of
+ * the command `noted`. The core cancels at once and its answer says nothing more, so while it is held the cancelled call fails and
+ * its failure reaches the page first. As the smoke test does, it leans on how Tauri 2 sends a command: by `fetch`, to a URL that
+ * ends with the command's name.
+ */
+function holdCancels(page, noted) {
+  return page.evaluate((command) => {
+    const realFetch = window.__screenshotsRealFetch ?? window.fetch;
+    window.__screenshotsRealFetch = realFetch;
+    window.__screenshotsCancelsSent = 0;
+    window.__screenshotsHeldCancels = [];
+    window.__screenshotsNotedAnswers = 0;
+    window.fetch = (input, init) => {
+      const url = String(input);
+      const answer = realFetch(input, init);
+      if (url.endsWith("/cancel_operation")) {
+        window.__screenshotsCancelsSent += 1;
+        return new Promise((resolve, reject) => window.__screenshotsHeldCancels.push(() => answer.then(resolve, reject)));
+      }
+      if (url.endsWith(`/${command}`)) {
+        const count = () => (window.__screenshotsNotedAnswers += 1);
+        answer.then(count, count);
+      }
+      return answer;
+    };
+  }, noted);
+}
+
+/** Lets the answers {@link holdCancels} held reach the page, and puts the real `fetch` back. */
+function releaseCancels(page) {
+  return page.evaluate(() => {
+    window.fetch = window.__screenshotsRealFetch ?? window.fetch;
+    for (const release of window.__screenshotsHeldCancels ?? []) {
+      release();
+    }
+    window.__screenshotsHeldCancels = [];
+  });
+}
+
+/**
+ * How long a step waits, in milliseconds, for what the page would do with an answer it just had: a dialog shows an error or reads
+ * the status area again within a few milliseconds.
+ */
+const QUIET = 2000;
 
 /**
  * The launches of the app, each with the Project it opens (from the sample repositories) and its
@@ -778,7 +824,8 @@ export const LAUNCHES = [
         run: async ({ page, samples }) => {
           await untilChangesRead(page);
           fs.writeFileSync(path.join(samples.sandbox, ASK_FOR_PASSWORD), "");
-          await repositoryView(page, "api").locator('[data-testid="refresh-changes"]').click();
+          // The header of Changes holds the actions of the Repository in view, api.
+          await testId(page, "refresh-changes").filter({ visible: true }).click();
           await testId(page, "prompt").waitFor();
         },
         after: async ({ page }) => {
@@ -810,6 +857,64 @@ export const LAUNCHES = [
           await page.locator('[data-testid="operation"] [data-testid="cancel-operation"]').click();
           await untilCount(page, byTestId("operation"), 0);
           fs.rmSync(path.join(samples.sandbox, BLOCK_POST_CHECKOUT), { force: true });
+        },
+      },
+    ],
+  },
+  {
+    name: "acme-docs",
+    project: (samples) => samples.acmeDocs,
+    steps: [
+      {
+        // The blocked checkout dialog's checkout, cancelled as its tab closes, failed while the cancel's answer was held: the
+        // dialog still says that it runs.
+        shot: "86-closing-tab-checkout-held",
+        run: async ({ page, samples }) => {
+          await page.locator('[data-testid="repository-root"]').waitFor();
+          await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
+          await untilChangesRead(page);
+          await openBranchSelector(page);
+          await selectorBranch(page, "local", "feature/faq").click();
+          await testId(page, "blocked-checkout-dialog").waitFor();
+          fs.writeFileSync(path.join(samples.sandbox, HOLD_CHECKOUT), "");
+          await holdCancels(page, "check_out_over_local_changes");
+          await testId(page, "blocked-checkout-save").click();
+          await page.locator('[data-testid="operations"] [data-testid="operation-hook"]').waitFor();
+          await testId(page, "project-tab-close").click();
+          await testId(page, "close-tab-dialog").waitFor();
+          await testId(page, "close-tab-cancel-operations").click();
+          await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
+          await page.waitForFunction(() => window.__screenshotsCancelsSent > 0 && window.__screenshotsNotedAnswers > 0);
+          await page.waitForTimeout(QUIET);
+        },
+      },
+      {
+        // Another checkout started in the closing tab, so the question comes back once the cancel answers.
+        shot: "87-close-tab-question-again",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await selectorBranch(page, "local", "review/faq").click();
+          await untilCount(page, '[data-testid="operations"] [data-testid="operation-hook"]', 1);
+          await releaseCancels(page);
+          await testId(page, "close-tab-dialog").waitFor();
+          await page.waitForTimeout(QUIET);
+        },
+      },
+      {
+        // The user kept the tab: the dialog shows how its cancelled checkout ended.
+        shot: "88-kept-tab-checkout-cancelled",
+        run: async ({ page }) => {
+          await testId(page, "close-tab-keep").click();
+          await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
+          await page.waitForFunction(() =>
+            document.querySelector('[data-testid="blocked-checkout-message"]')?.textContent?.startsWith("The operation was cancelled."),
+          );
+          // The status area and the changes are read again.
+          await page.waitForTimeout(QUIET);
+        },
+        after: async ({ page, samples }) => {
+          fs.rmSync(path.join(samples.sandbox, HOLD_CHECKOUT), { force: true });
+          await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 0);
         },
       },
     ],

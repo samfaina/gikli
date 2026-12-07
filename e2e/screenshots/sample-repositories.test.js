@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { before, describe, it } from "node:test";
 
-import { createSampleRepositories } from "./sample-repositories.js";
+import { createSampleRepositories, HOLD_CHECKOUT } from "./sample-repositories.js";
 import { runGit } from "../sandbox-git.js";
 
 /** The sample repositories, created once in a temporary folder removed when the tests end. */
@@ -159,6 +159,42 @@ describe("workspace", () => {
       const repository = path.join(samples.workspace, name);
       assert.equal(hasConfig(repository, "user.name") || hasConfig(repository, "user.email"), false, `${name} has none`);
     }
+  });
+});
+
+describe("acme-docs", () => {
+  it("is on main, with feature/faq and review/faq on one commit ahead of it", () => {
+    const { acmeDocs } = samples;
+    assert.equal(git(acmeDocs, "symbolic-ref", "--short", "HEAD"), "main\n");
+    assert.deepEqual(sortedLines(git(acmeDocs, "branch", "--format=%(refname:short)")), ["feature/faq", "main", "review/faq"]);
+    assert.equal(git(acmeDocs, "rev-parse", "review/faq"), git(acmeDocs, "rev-parse", "feature/faq"));
+    assert.equal(git(acmeDocs, "rev-list", "--count", "main..feature/faq"), "1\n");
+  });
+
+  it("has a blocked checkout of feature/faq, over a local change that comes back onto it without a conflict", () => {
+    const { acmeDocs } = samples;
+    assert.equal(git(acmeDocs, "status", "--porcelain"), " M docs/faq.md\n");
+    assert.equal(git(acmeDocs, "diff", "--name-only", "HEAD", "feature/faq"), "docs/faq.md\n");
+    // The local change merges onto the branch's version of the file, as its restore after the checkout does; git merge-file fails on a conflict.
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "gikli-faq-"));
+    try {
+      fs.copyFileSync(path.join(acmeDocs, "docs", "faq.md"), path.join(folder, "local.md"));
+      fs.writeFileSync(path.join(folder, "base.md"), git(acmeDocs, "show", "main:docs/faq.md"));
+      fs.writeFileSync(path.join(folder, "branch.md"), git(acmeDocs, "show", "feature/faq:docs/faq.md"));
+      const merged = git(folder, "merge-file", "-p", "local.md", "base.md", "branch.md");
+      assert.ok(merged.startsWith("# Questions and answers\n"), "the local change is kept");
+      assert.ok(merged.includes("## Returns\n"), "the branch's change is taken");
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("holds its checkouts with a post-checkout hook of its own, while the marker is in the sandbox", () => {
+    const { acmeDocs, sandbox } = samples;
+    const hooks = git(acmeDocs, "config", "core.hooksPath").trim();
+    assert.equal(path.resolve(hooks), path.join(acmeDocs, ".git", "hooks"));
+    const hook = fs.readFileSync(path.join(acmeDocs, ".git", "hooks", "post-checkout"), "utf8");
+    assert.ok(hook.includes(path.join(sandbox, HOLD_CHECKOUT).replaceAll("\\", "/")), "the hook waits on the marker");
   });
 });
 
