@@ -33,3 +33,6 @@ The request then holds again.
 ## Prior requests
 
 - #310: "Show that a Project tab is closing, and why its close question comes back"
+- #311: "Say that a dialog's action was cancelled as its tab was closing, and what it left". A Project tab is kept with a dialog
+  whose action its close cancelled only within the same few milliseconds, so the dialog does not say the cancel came from the
+  close: it shows the cancel as it shows one the user made from the Operation strip.
