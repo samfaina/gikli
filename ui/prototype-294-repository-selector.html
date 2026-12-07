@@ -1,0 +1,203 @@
+<!doctype html>
+<!--
+  PROTOTYPE for #294, throwaway: three variants of the Repository selector that show what happens in the Repositories out of
+  view, switchable via ?variant=A|B|C and ?scenario=. Each variant is drawn in light and dark side by side, with the real
+  tokens.css and styles.css. Not part of the app: `vite build` builds only index.html. Run `npm run prototype:294`.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PROTOTYPE #294: Repository selector</title>
+    <link rel="stylesheet" href="./src/tokens.css" />
+    <link rel="stylesheet" href="./src/styles.css" />
+    <style>
+      /* Prototype only: undo the window grid, and lay out one frame per theme. */
+      body.proto {
+        display: block;
+        height: auto;
+        min-height: 100vh;
+        overflow: auto;
+        padding: 16px 16px 96px;
+        background: #8a8f94;
+      }
+      .proto-intro {
+        max-width: 1200px;
+        margin: 0 auto 12px;
+        color: #fff;
+        font: 13px/1.5 Inter, sans-serif;
+      }
+      .proto-intro b { font-weight: 650; }
+      .proto-frames {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
+        gap: 16px;
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+      .proto-frame {
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--ground);
+        color: var(--ink);
+        font: var(--type-body);
+        box-shadow: 0 2px 12px rgb(0 0 0 / 0.25);
+      }
+      .proto-frame-label {
+        padding: 6px 12px;
+        color: var(--ink-faint);
+        font: var(--type-small);
+      }
+      .proto-strip {
+        display: flex;
+        align-items: center;
+        height: var(--size-strip);
+        padding: 0 var(--space-4);
+      }
+      .proto-strip .project-tab { flex: none; }
+      .proto-closed {
+        padding-bottom: var(--space-4);
+      }
+      .proto-card {
+        height: 40px;
+        margin: 0 var(--space-4) var(--space-4);
+        border-radius: var(--radius-lg);
+        background: var(--panel);
+        box-shadow: var(--shadow-card);
+      }
+      .proto-open-label {
+        padding: 0 var(--space-4) var(--space-2) calc(var(--space-4) + var(--space-6));
+        color: var(--ink-faint);
+        font: var(--type-small);
+      }
+      .proto-menu-wrap {
+        padding: 0 var(--space-4) var(--space-6) calc(var(--space-4) + var(--space-6));
+      }
+      .proto-menu-wrap .context-menu {
+        position: static;
+        width: max-content;
+        min-width: 360px;
+        max-height: none;
+        animation: none;
+      }
+      .proto-state {
+        margin: 0;
+        padding: var(--space-4) var(--space-5);
+        border-top: var(--line-hairline) solid var(--rule);
+        color: var(--ink-muted);
+        font: var(--type-small);
+        white-space: pre-wrap;
+      }
+      .proto-state b { color: var(--ink); font-weight: var(--weight-strong); }
+
+      /* Markers outside a tab: the tab's own marker class, with no tab around it. */
+      .proto-row-marker { margin-left: auto; }
+      .repository-option .project-tab-marker .icon,
+      .repository-selector-button .project-tab-marker .icon { visibility: visible; color: var(--accent); }
+      .proto-words {
+        color: var(--ink-muted);
+        font: var(--type-small);
+        white-space: nowrap;
+      }
+      .proto-cluster { display: inline-flex; gap: var(--space-1); }
+      .repository-selector-count.proto-warning {
+        background: var(--warning-ink);
+        color: var(--ground);
+      }
+      .proto-alert, .proto-alert .icon { color: var(--warning-ink) !important; }
+
+      /* Variant D: the count of Repositories no longer valid inside a warning triangle. */
+      /*
+       * The number is text laid out as the pill's is (same box height, font and weight), so both numbers sit on the same line;
+       * the triangle is drawn behind it, raised so that the number falls in its wide lower part.
+       */
+      .proto-triangle {
+        position: relative;
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: var(--size-count);
+        color: var(--ground);
+        font: var(--type-small);
+        font-weight: var(--weight-strong);
+      }
+      .proto-triangle svg {
+        position: absolute;
+        top: -6px;
+        left: 0;
+        width: 24px;
+        height: 22px;
+        overflow: visible;
+      }
+      .proto-triangle path {
+        fill: var(--warning-ink);
+        stroke: var(--warning-ink);
+        stroke-width: 3;
+        stroke-linejoin: round;
+      }
+      .proto-triangle-count { position: relative; }
+
+      /* Variant E: the warning pill starts with a small sign; same height, font and weight as the found pill. */
+      .repository-selector-count.proto-signed { gap: var(--space-1); }
+      .repository-selector-button .repository-selector-count.proto-signed .icon {
+        width: 12px;
+        height: 12px;
+        color: inherit;
+        stroke-width: 2.5;
+      }
+
+      /* Variant C: the marker as a badge on the folder icon, and a column of markers before each path. */
+      .proto-badged { position: relative; display: inline-flex; flex: none; }
+      .proto-badged .project-tab-marker {
+        position: absolute;
+        right: -5px;
+        bottom: -5px;
+        border-radius: var(--radius-pill);
+        background: var(--field);
+      }
+      .proto-lead { display: inline-flex; width: var(--size-icon-small); flex: none; justify-content: center; }
+      .proto-c .repository-choice {
+        padding-left: calc(var(--space-4) + var(--size-icon) + var(--space-3) + var(--size-icon-small) + var(--space-3));
+      }
+
+      /* The switcher: obviously not part of the design. */
+      .proto-switcher {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 12px;
+        transform: translateX(-50%);
+        border-radius: 14px;
+        background: #111;
+        color: #fff;
+        font: 13px/1.3 Inter, sans-serif;
+        box-shadow: 0 4px 18px rgb(0 0 0 / 0.4);
+      }
+      .proto-switcher-row { display: flex; align-items: center; gap: 8px; }
+      .proto-switcher button {
+        min-height: 26px;
+        padding: 0 10px;
+        border-radius: 8px;
+        background: #2a2a2a;
+        color: #fff;
+        font: inherit;
+      }
+      .proto-switcher button:hover { background: #3a3a3a; }
+      .proto-switcher button[aria-pressed="true"] { background: #f5c542; color: #111; }
+      .proto-switcher-label { min-width: 280px; text-align: center; font-weight: 600; }
+    </style>
+  </head>
+  <body class="proto">
+    <div class="proto-intro" id="proto-intro"></div>
+    <div class="proto-frames" id="proto-frames"></div>
+    <div class="proto-switcher" id="proto-switcher"></div>
+    <script type="module" src="./prototype-294-repository-selector.js"></script>
+  </body>
+</html>

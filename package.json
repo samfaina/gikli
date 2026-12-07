@@ -7,6 +7,7 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "dev:ui": "vite",
+    "prototype:294": "vite --open /prototype-294-repository-selector.html",
     "build:ui": "vite build",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
