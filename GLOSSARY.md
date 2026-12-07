@@ -25,7 +25,7 @@ One git repository inside a Project, identified by its root folder.
 _Avoid_: Root, repo (in UI text)
 
 **Long operation**:
-A git command gikli runs that takes long enough for the user to watch it advance in the Operation strip, and to cancel it, such as a clone, a fetch, a commit or a checkout. A Repository runs one at a time.
+A git command gikli runs that takes long enough for the user to watch it advance in the Operation strip and, unless git runs inside WSL, to cancel it, such as a clone, a fetch, a commit or a checkout. A Repository runs one at a time.
 _Avoid_: Running operation, background task
 
 **Navigation bar**:
