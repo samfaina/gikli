@@ -3698,9 +3698,28 @@ impl Gikli {
         let root = &repository.root;
         let invocation = self.run_operation(runner, operation, root, &as_args(&planned.args))?;
         if !invocation.success {
-            if let Some(backup) = &backup {
-                // Nothing was dropped, so there is nothing to undo.
-                backups::forget(runner, repository, backup);
+            if let (Some(backup), checkout::How::SwitchDropping { branch, commit }) =
+                (backup, &planned.how)
+            {
+                // git moves the branch before `post-checkout` runs, and a hook that fails or is
+                // cancelled ends the run without success all the same: where the branch is says
+                // whether the commits went.
+                let reference = format!("refs/heads/{branch}");
+                match details::commit_if_any(runner, repository, &reference) {
+                    // Nothing was dropped, so there is nothing to undo.
+                    Ok(Some(now)) if now == *commit => backups::forget(runner, repository, &backup),
+                    // One Backup too many is safe, and losing one is not.
+                    Err(_) => {}
+                    Ok(_) => {
+                        if let Some(project) = project {
+                            // The failure of the checkout stays the one to tell.
+                            let rewrite = Rewrite::DropLocalCommits;
+                            let _ = self.raise_history_rewritten(
+                                runner, project, repository, rewrite, backup,
+                            );
+                        }
+                    }
+                }
             }
             // What blocks it cannot be told when the Repository cannot be read, which says why
             // in the operation log: the checkout failure stays the one to tell.
