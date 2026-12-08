@@ -42,7 +42,8 @@ pub enum NotificationKind {
         hook: String,
     },
     /// The hook `hook`, which git runs once its work is done, failed in a long operation in
-    /// `repository`, and wrote `output`. git passed its failure on, yet the operation is done.
+    /// `repository`. git passed its failure on, yet the operation is done. `output` is what git
+    /// and the hook wrote, as git does not tell one from the other.
     HookFailed {
         repository: Repository,
         hook: String,

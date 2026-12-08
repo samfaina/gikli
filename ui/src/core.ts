@@ -554,7 +554,7 @@ export type NotificationKind =
   | { kind: "invalidRepository"; repository: Repository }
   /** The user cancelled a long operation, or a clone, while this hook ran after git's work: the work is done, and the hook did not finish. */
   | { kind: "hookNotFinished"; repository: Repository; hook: string }
-  /** This hook failed after git's work, and wrote `output`: the work is done all the same. */
+  /** This hook failed after git's work, which is done all the same. `output` is what git and the hook wrote. */
   | { kind: "hookFailed"; repository: Repository; hook: string; output: string }
   /** gikli deleted these branches while HEAD was on the commit `head`, null on a branch with no commit yet. */
   | { kind: "branchesDeleted"; repository: Repository; branches: DeletedBranch[]; head: string | null }

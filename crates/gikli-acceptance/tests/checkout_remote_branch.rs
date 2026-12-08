@@ -8,7 +8,7 @@ use gikli_acceptance::{
 use std::path::PathBuf;
 
 use gikli_core::{
-    CheckoutTarget, CurrentBranch, ExplainedMessage, Failure, Gikli, IncomingOutgoing,
+    CheckoutTarget, CurrentBranch, Failure, Gikli, IncomingOutgoing,
     LocalCommits, Notification, NotificationAction, NotificationKind, NotificationOutcome,
     OperationKind, OverLocalChanges, Repository, Rewrite, Upstream,
 };

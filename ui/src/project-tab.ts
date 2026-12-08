@@ -1190,7 +1190,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const text = document.createElement("p");
     text.textContent = describeNotification(notification);
     message.append(text);
-    // What a hook wrote, the one part of git's output a notification shows, as a failure explained in place does.
+    // What git and a failed hook wrote, the one output of git a notification shows, as a failure explained in place does.
     if (notification.kind.kind === "hookFailed" && notification.kind.output.trim() !== "") {
       const output = document.createElement("pre");
       output.dataset.testid = "notification-hook-output";

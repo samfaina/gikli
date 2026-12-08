@@ -1414,7 +1414,9 @@ body {
   margin: 0 0 var(--space-2);
 }
 
-.failure-explanation pre {
+/* What git wrote, in a failure explained in place, or under a notification of a failed hook. */
+.failure-explanation pre,
+.notification pre {
   max-height: 200px;
   margin: 0 0 var(--space-2);
   padding: var(--space-4);
@@ -1458,21 +1460,9 @@ body {
   min-width: 0;
 }
 
-.notification p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-/* What a hook wrote, under the message, as the failures explained in place show it. */
+.notification p,
 .notification pre {
-  max-height: 200px;
   margin: 0;
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  color: var(--ink);
-  overflow: auto;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 

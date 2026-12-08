@@ -46,7 +46,7 @@ npm run screenshots -- docs/design/after
 | `86-closing-tab-checkout-held` | A tab closing, its operations cancelled: the blocked checkout dialog, whose checkout already ended, still says that it runs |
 | `87-close-tab-question-again` | The question on closing a tab, back because another checkout started in the closing tab |
 | `88-kept-tab-checkout-cancelled` | The tab kept: its checkout, cancelled in its post-checkout hook once HEAD moved, is done, and a notification says the hook did not finish |
-| `89-hook-failed-notification` | A checkout whose post-checkout hook failed once HEAD moved: done, with a notification that shows what the hook wrote |
+| `89-hook-failed-notification` | A checkout whose post-checkout hook failed once HEAD moved: done, with a notification that shows what git and the hook wrote |
 
 ## Local changes and commit
 

@@ -915,7 +915,7 @@ export const LAUNCHES = [
       },
       {
         // The other checkout's post-checkout hook fails once the hold goes: the checkout is done, and a notification shows what
-        // the hook wrote.
+        // git and the hook wrote.
         shot: "89-hook-failed-notification",
         run: async ({ page, samples }) => {
           fs.rmSync(path.join(samples.sandbox, HOLD_CHECKOUT), { force: true });
