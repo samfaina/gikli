@@ -1561,7 +1561,8 @@ impl Gikli {
     /// started the operation returns [`Failure::OperationCancelled`]. One whose git work was done,
     /// with only a hook that runs after it left, as a clone that is complete, a checkout, a commit
     /// or a merge, returns as it does on success instead, with
-    /// [`NotificationKind::HookNotFinished`] raised. This does not wait for that. Nothing happens when the operation already ended, or does not offer it, as its
+    /// [`NotificationKind::HookNotFinished`] raised. This does not wait for that. Nothing happens
+    /// when the operation already ended, or does not offer it, as its
     /// [`RunningOperation::cancellable`] says.
     pub fn cancel_operation(&self, id: u64) {
         self.operations.cancel(id);
@@ -1661,7 +1662,7 @@ impl Gikli {
     ) -> Result<Project, Failure> {
         let checked_out = clone
             .last_hook
-            .is_some_and(|hook| HOOKS_AFTER_CHECKOUT.contains(&hook.as_str()));
+            .is_some_and(|hook| HOOKS_AFTER_CLONE.contains(&hook.as_str()));
         // git goes on to the submodules after those hooks, so these did not get to all it had to do.
         let complete = checked_out && !target.has_submodules_to_clone();
         if !complete {
@@ -2184,7 +2185,7 @@ impl Gikli {
                 let git = |command: &[String]| runner.run_operation(root, &as_args(command), run);
                 if scope == commit::CommitScope::Index {
                     let committed = git(&input.commit_command(kind))?;
-                    return Ok(committed.done_before_hooks(HOOKS_AFTER_COMMIT));
+                    return Ok(committed.done_despite_hooks(HOOKS_AFTER_COMMIT));
                 }
                 let written = git(&commit::CommitInput::index_tree_command())?;
                 if !written.success {
@@ -2238,7 +2239,7 @@ impl Gikli {
 
     /// Raises a notification about the Project at `project` that tells of the hook that
     /// `invocation`, a run in `repository` taken as done, left unfinished, if it left one, as
-    /// [`Invocation::done_before_hooks`] tells.
+    /// [`Invocation::done_despite_hooks`] tells.
     fn tell_of_unfinished_hook(
         &self,
         project: &Path,
@@ -3271,9 +3272,9 @@ impl Gikli {
         let (invocation, stopped_on_conflict) =
             self.run_stopping_on_conflicts(runner, repository, operation, &as_args(&planned.args))?;
         let cancelled = invocation.cancelled;
-        let invocation = invocation.done_before_hooks(HOOKS_AFTER_MERGE);
+        let invocation = invocation.done_despite_hooks(HOOKS_AFTER_MERGE);
         if cancelled && invocation.success {
-            merge::forget_made(runner, repository)?;
+            merge::quit_made(runner, repository)?;
         }
         self.tell_of_unfinished_hook(project, repository, &invocation);
         if !invocation.success && !stopped_on_conflict {
@@ -3759,7 +3760,7 @@ impl Gikli {
         let root = &repository.root;
         let invocation = self
             .run_operation(runner, operation, root, &as_args(&planned.args))?
-            .done_before_hooks(HOOKS_AFTER_SWITCH);
+            .done_despite_hooks(HOOKS_AFTER_CHECKOUT);
         self.tell_of_unfinished_hook(project, repository, &invocation);
         // A run that failed may have failed after git moved the branch all the same: where the
         // branch is says whether the commits went.
@@ -4682,11 +4683,11 @@ impl Gikli {
 
 /// The hooks git runs on a clone once it has checked out the files, when all that is left of the
 /// clone is running them.
-const HOOKS_AFTER_CHECKOUT: &[&str] = &["post-index-change", "post-checkout"];
+const HOOKS_AFTER_CLONE: &[&str] = &["post-index-change", "post-checkout"];
 
 /// The hook `git switch` and `git checkout` run once they moved HEAD, the last of their work. The
-/// index changes before HEAD moves, so `post-index-change` is not one.
-const HOOKS_AFTER_SWITCH: &[&str] = &["post-checkout"];
+/// index changes before HEAD moves, so `post-index-change` is not one, unlike on a clone.
+const HOOKS_AFTER_CHECKOUT: &[&str] = &["post-checkout"];
 
 /// The hooks `git commit` runs once it made the commit and ended the operation it concluded, if
 /// any: `post-rewrite` only after an amend, after `post-commit`.
@@ -5071,7 +5072,7 @@ fn commit_through_index(
         }
     }
     let committed = git(&input.commit_command(kind))?;
-    Ok(committed.done_before_hooks(HOOKS_AFTER_COMMIT))
+    Ok(committed.done_despite_hooks(HOOKS_AFTER_COMMIT))
 }
 
 /// `command`, a list of arguments gikli built, as the runner takes it.

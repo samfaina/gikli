@@ -22,7 +22,13 @@ fn a_new_branch_from_head_stays_unchecked_out_unless_asked() {
     let root = opened(&gikli, &work);
 
     let head = gikli
-        .create_branch(&root.root, &root,"feature/login", &NewBranchBase::Head, false)
+        .create_branch(
+            &root.root,
+            &root,
+            "feature/login",
+            &NewBranchBase::Head,
+            false,
+        )
         .expect("create the branch");
 
     assert_eq!(head, on_branch("main"), "HEAD stays where it was");
@@ -116,7 +122,13 @@ fn a_new_branch_from_a_branch_deleted_since_says_so() {
         kind: RefKind::Local,
     };
 
-    let created = gikli.create_branch(&root.root, &root,"new", &NewBranchBase::Branch { label: old }, false);
+    let created = gikli.create_branch(
+        &root.root,
+        &root,
+        "new",
+        &NewBranchBase::Branch { label: old },
+        false,
+    );
 
     assert_eq!(
         created,
@@ -146,7 +158,7 @@ fn names_git_would_not_take_as_they_are_are_rejected() {
     ] {
         for check_out in [false, true] {
             assert_eq!(
-                gikli.create_branch(&root.root, &root,name, &NewBranchBase::Head, check_out),
+                gikli.create_branch(&root.root, &root, name, &NewBranchBase::Head, check_out),
                 Err(Failure::BranchNameInvalid {
                     name: name.to_owned()
                 }),
@@ -175,7 +187,7 @@ fn a_name_another_branch_has_is_taken() {
 
     for check_out in [false, true] {
         assert_eq!(
-            gikli.create_branch(&root.root, &root,"taken", &NewBranchBase::Head, check_out),
+            gikli.create_branch(&root.root, &root, "taken", &NewBranchBase::Head, check_out),
             Err(Failure::BranchNameTaken {
                 name: "taken".to_owned()
             })
@@ -271,7 +283,7 @@ fn a_new_branch_from_a_remote_branch_follows_it_as_git_is_configured() {
     };
 
     let head = gikli
-        .create_branch(&root.root, &root,"feature/x", &base, true)
+        .create_branch(&root.root, &root, "feature/x", &base, true)
         .expect("create the branch");
 
     assert_eq!(

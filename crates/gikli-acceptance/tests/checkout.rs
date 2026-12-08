@@ -17,7 +17,7 @@ fn checking_out_a_local_branch_switches_to_it() {
     let root = opened(&gikli, &work);
 
     let head = gikli
-        .check_out_branch(&root.root, &root,"feature/login")
+        .check_out_branch(&root.root, &root, "feature/login")
         .expect("check out the branch");
 
     assert_eq!(
@@ -55,7 +55,7 @@ fn checking_out_a_local_branch_deleted_since_says_so() {
     work.git(&["branch", "--quiet", "--delete", "old"]);
 
     assert_eq!(
-        gikli.check_out_branch(&root.root, &root,"old"),
+        gikli.check_out_branch(&root.root, &root, "old"),
         Err(Failure::RevisionNotFound {
             revision: "old".to_owned()
         })
@@ -89,7 +89,9 @@ fn checking_out_a_tag_leaves_a_detached_head_on_its_commit() {
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &work);
 
-    let head = gikli.check_out_tag(&root.root, &root,"v1").expect("check out the tag");
+    let head = gikli
+        .check_out_tag(&root.root, &root, "v1")
+        .expect("check out the tag");
 
     assert_eq!(head, detached_at(&first));
     assert!(
@@ -104,10 +106,10 @@ fn checking_out_a_tag_leaves_a_detached_head_on_its_commit() {
     );
 
     gikli
-        .check_out_branch(&root.root, &root,"main")
+        .check_out_branch(&root.root, &root, "main")
         .expect("go back to main");
     let light = gikli
-        .check_out_tag(&root.root, &root,"light")
+        .check_out_tag(&root.root, &root, "light")
         .expect("check out the tag");
     assert_eq!(light, detached_at(&first));
 }
@@ -123,7 +125,7 @@ fn checking_out_a_revision_leaves_a_detached_head_on_it() {
     let root = opened(&gikli, &work);
 
     let head = gikli
-        .check_out_revision(&root.root, &root,&first[..7])
+        .check_out_revision(&root.root, &root, &first[..7])
         .expect("check out the revision");
 
     assert_eq!(head, detached_at(&first));
@@ -147,14 +149,14 @@ fn checking_out_a_tag_or_revision_that_names_no_commit_says_so() {
     work.git(&["branch", "gone"]);
 
     assert_eq!(
-        gikli.check_out_tag(&root.root, &root,"gone"),
+        gikli.check_out_tag(&root.root, &root, "gone"),
         Err(Failure::RevisionNotFound {
             revision: "gone".to_owned()
         }),
         "not the branch of that name"
     );
     assert_eq!(
-        gikli.check_out_revision(&root.root, &root,"nothing"),
+        gikli.check_out_revision(&root.root, &root, "nothing"),
         Err(Failure::RevisionNotFound {
             revision: "nothing".to_owned()
         })

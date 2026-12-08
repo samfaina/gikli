@@ -60,7 +60,12 @@ fn committing_the_files_of_a_cherry_pick_stopped_on_a_resolved_conflict_conclude
     let root = opened(&gikli, &work);
 
     gikli
-        .commit_files(&root.root, &root,&paths(&["notes.txt", "plan.txt"]), "Theirs")
+        .commit_files(
+            &root.root,
+            &root,
+            &paths(&["notes.txt", "plan.txt"]),
+            "Theirs",
+        )
         .expect("commit");
 
     assert_eq!(work.last_commit_files(), vec!["M notes.txt", "A plan.txt"]);
@@ -77,7 +82,12 @@ fn committing_the_files_of_a_merge_stopped_on_a_resolved_conflict_makes_the_merg
     let root = opened(&gikli, &work);
 
     gikli
-        .commit_files(&root.root, &root,&paths(&["notes.txt", "plan.txt"]), "Merge other")
+        .commit_files(
+            &root.root,
+            &root,
+            &paths(&["notes.txt", "plan.txt"]),
+            "Merge other",
+        )
         .expect("commit");
 
     assert_eq!(
@@ -117,7 +127,12 @@ fn an_unticked_local_edit_stays_out_of_the_merge_commit_and_in_its_changelist() 
     todo_edited_in_its_own_changelist(&gikli, &work, &root);
 
     let changes = gikli
-        .commit_files(&root.root, &root,&paths(&["notes.txt", "plan.txt"]), "Merge other")
+        .commit_files(
+            &root.root,
+            &root,
+            &paths(&["notes.txt", "plan.txt"]),
+            "Merge other",
+        )
         .expect("commit");
 
     assert_eq!(work.git(&["show", "HEAD:todo.txt"]), "todo\n");
@@ -134,7 +149,12 @@ fn an_unticked_local_edit_stays_out_of_the_commit_of_a_cherry_pick_and_in_its_ch
     todo_edited_in_its_own_changelist(&gikli, &work, &root);
 
     let changes = gikli
-        .commit_files(&root.root, &root,&paths(&["notes.txt", "plan.txt"]), "Theirs")
+        .commit_files(
+            &root.root,
+            &root,
+            &paths(&["notes.txt", "plan.txt"]),
+            "Theirs",
+        )
         .expect("commit");
 
     assert_eq!(work.last_commit_files(), vec!["M notes.txt", "A plan.txt"]);
@@ -151,7 +171,12 @@ fn an_unticked_file_a_cherry_pick_brought_stays_out_of_the_commit_as_a_local_cha
     let root = opened(&gikli, &work);
 
     let changes = gikli
-        .commit_files(&root.root, &root,&paths(&["notes.txt"]), "Theirs, without the plan")
+        .commit_files(
+            &root.root,
+            &root,
+            &paths(&["notes.txt"]),
+            "Theirs, without the plan",
+        )
         .expect("commit");
 
     assert_eq!(work.last_commit_files(), vec!["M notes.txt"]);
@@ -171,7 +196,7 @@ fn a_conflict_left_refuses_the_commit_and_changes_nothing() {
     let root = opened(&gikli, &work);
     let status_before = work.status_by_git();
 
-    let result = gikli.commit_files(&root.root, &root,&paths(&["plan.txt"]), "Only the plan");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["plan.txt"]), "Only the plan");
 
     assert!(
         matches!(result, Err(Failure::ConflictsNotResolved)),
@@ -537,7 +562,7 @@ fn an_amend_during_a_cherry_pick_of_several_goes_through_once_the_one_it_stopped
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &work);
     gikli
-        .commit_files(&root.root, &root,&paths(&["notes.txt"]), "Theirs")
+        .commit_files(&root.root, &root, &paths(&["notes.txt"]), "Theirs")
         .expect("commit the one it stopped on");
     work.write("notes.txt", "both, fixed\n");
 

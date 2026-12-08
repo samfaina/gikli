@@ -8,9 +8,9 @@ use gikli_acceptance::{
 use std::path::PathBuf;
 
 use gikli_core::{
-    CheckoutTarget, CurrentBranch, Failure, Gikli, IncomingOutgoing,
-    LocalCommits, Notification, NotificationAction, NotificationKind, NotificationOutcome,
-    OperationKind, OverLocalChanges, Repository, Rewrite, Upstream,
+    CheckoutTarget, CurrentBranch, Failure, Gikli, IncomingOutgoing, LocalCommits, Notification,
+    NotificationAction, NotificationKind, NotificationOutcome, OperationKind, OverLocalChanges,
+    Repository, Rewrite, Upstream,
 };
 
 /// A local bare remote whose `main` holds `notes.txt` and whose `feature/login` adds `login.txt`,

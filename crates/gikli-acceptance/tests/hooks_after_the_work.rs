@@ -106,7 +106,10 @@ fn a_commit_cancelled_while_post_commit_runs_is_in_the_history() {
     });
 
     let changes = result.expect("the commit is made");
-    assert_eq!(changes, gikli.read_changes(&root).expect("read the changes"));
+    assert_eq!(
+        changes,
+        gikli.read_changes(&root).expect("read the changes")
+    );
     assert_eq!(work.git(&["log", "-1", "--format=%s"]).trim(), "Change a");
     assert_eq!(work.status_by_git(), ["?? b.txt"], "a.txt is committed");
     assert_eq!(

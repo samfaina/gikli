@@ -1190,8 +1190,9 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const text = document.createElement("p");
     text.textContent = describeNotification(notification);
     message.append(text);
-    // What git and a failed hook wrote, the one output of git a notification shows, as a failure explained in place does.
-    if (notification.kind.kind === "hookFailed" && notification.kind.output.trim() !== "") {
+    // What git and a failed hook wrote, the one output of git a notification shows, as a failure explained in place does. git
+    // always writes where a checkout took HEAD, the one operation whose hook after its work can fail.
+    if (notification.kind.kind === "hookFailed") {
       const output = document.createElement("pre");
       output.dataset.testid = "notification-hook-output";
       output.textContent = notification.kind.output;
@@ -1337,11 +1338,8 @@ function describeNotification(notification: Notification): string {
       return t("notificationInvalidRepository", { root: notification.kind.repository.root });
     case "hookNotFinished":
       return t("notificationHookNotFinished", { root: notification.kind.repository.root, hook: notification.kind.hook });
-    case "hookFailed": {
-      const { repository, hook, output } = notification.kind;
-      const key = output.trim() === "" ? "notificationHookFailedSilently" : "notificationHookFailed";
-      return t(key, { root: repository.root, hook });
-    }
+    case "hookFailed":
+      return t("notificationHookFailed", { root: notification.kind.repository.root, hook: notification.kind.hook });
     case "branchesDeleted": {
       const { branches, repository } = notification.kind;
       const names = branches.map((branch) => branch.name).join(", ");

@@ -24,7 +24,12 @@ fn commit_and_push(
 ) -> Result<PushAfterCommit, Failure> {
     working_tree.write("notes.txt", "notes\n");
     gikli
-        .commit_files(&repository.root, repository,&["notes.txt".to_owned()], "Add notes")
+        .commit_files(
+            &repository.root,
+            repository,
+            &["notes.txt".to_owned()],
+            "Add notes",
+        )
         .expect("commit");
     gikli.push_after_commit(repository)
 }
@@ -307,7 +312,7 @@ fn commit_and_push_follows_a_commit_of_what_is_staged() {
     mine.git(&["add", "notes.txt"]);
 
     gikli
-        .commit_staged(&root.root, &root,"Add staged notes")
+        .commit_staged(&root.root, &root, "Add staged notes")
         .expect("commit");
     let after = gikli
         .push_after_commit(&root)

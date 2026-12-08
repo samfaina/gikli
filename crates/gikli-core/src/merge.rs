@@ -121,10 +121,10 @@ pub(crate) fn blocked(
     }))
 }
 
-/// Forgets the merge git was making in `repository`, once it made it: git runs `post-merge` before
+/// Quits the merge git was making in `repository`, once it made it: git runs `post-merge` before
 /// it forgets it, and a cancel while that hook runs leaves it behind as a merge in progress, which
 /// git would make a second merge commit of.
-pub(crate) fn forget_made(runner: &GitRunner, repository: &Repository) -> Result<(), Failure> {
+pub(crate) fn quit_made(runner: &GitRunner, repository: &Repository) -> Result<(), Failure> {
     let root = &repository.root;
     let quit = runner
         .run(root, &["merge", "--quit"])

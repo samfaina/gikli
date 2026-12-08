@@ -206,7 +206,7 @@ pub(crate) struct Invocation {
     /// The hook this run was waiting on, when it was cancelled.
     pub interrupted_hook: Option<String>,
     /// The hook git ran once its work was done that did not finish as it should, when this run is
-    /// taken as done all the same, as [`Self::done_before_hooks`] tells.
+    /// taken as done all the same, as [`Self::done_despite_hooks`] tells.
     pub unfinished_hook: Option<UnfinishedHook>,
 }
 
@@ -864,12 +864,16 @@ impl Invocation {
     ///
     /// `after_work` must name only hooks git runs once the whole of its work is done, not between
     /// two steps of it.
-    pub fn done_before_hooks(mut self, after_work: &[&str]) -> Self {
-        let runs_after_work =
-            |hook: &Option<String>| hook.as_deref().is_some_and(|hook| after_work.contains(&hook));
+    pub fn done_despite_hooks(mut self, after_work: &[&str]) -> Self {
+        let runs_after_work = |hook: &Option<String>| {
+            hook.as_deref()
+                .is_some_and(|hook| after_work.contains(&hook))
+        };
         let unfinished = if self.cancelled && runs_after_work(&self.last_hook) {
+            // Hooks run one at a time, so the one it waited on, if any, is the last it started.
             self.interrupted_hook
                 .clone()
+                .filter(|_| runs_after_work(&self.interrupted_hook))
                 .map(|hook| UnfinishedHook::Cancelled { hook })
         } else if !self.success && !self.cancelled && runs_after_work(&self.failed_hook) {
             self.failed_hook.clone().map(|hook| UnfinishedHook::Failed {
