@@ -45,6 +45,8 @@ import { t } from "./strings";
 export interface LogViewHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
+  /** The folder of the Project shown, which the notification of a hook of a checkout is about, or null once its tab closed. */
+  project(): string | null;
   /** The log opened, and is the view in view. */
   opened(): void;
   /** The log closed: the view it leaves takes another's place. */
@@ -306,11 +308,12 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   /** Checks out the commit `hash` on a detached HEAD, and reads the log again, as the labels on it moved. */
   async function checkOutCommit(hash: string): Promise<void> {
     const shown = repository;
-    if (shown === null) {
+    const project = host.project();
+    if (shown === null || project === null) {
       return;
     }
     try {
-      await checkOutRevision(shown, hash);
+      await checkOutRevision(project, shown, hash);
     } catch (error) {
       const blocked = checkoutBlocked(error);
       if (blocked === null) {

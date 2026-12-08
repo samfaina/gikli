@@ -33,7 +33,7 @@ fn a_checkout_local_changes_block_lists_the_files_that_block_it() {
     work.write("todo.txt", "first\nsecond\n");
 
     let failure = gikli
-        .check_out_branch(&root, "other")
+        .check_out_branch(&root.root, &root,"other")
         .expect_err("local changes to notes.txt block the checkout");
 
     assert_eq!(
@@ -58,7 +58,7 @@ fn a_checkout_untracked_files_block_lists_the_files_to_move_or_commit() {
     work.write("scratch.txt", "scratch\n");
 
     let failure = gikli
-        .check_out_branch(&root, "other")
+        .check_out_branch(&root.root, &root,"other")
         .expect_err("the untracked plan.txt blocks the checkout");
 
     assert_eq!(
@@ -405,9 +405,9 @@ three
         },
     };
 
-    assert_eq!(gikli.check_out_tag(&root, "v1"), Err(blocked.clone()));
+    assert_eq!(gikli.check_out_tag(&root.root, &root, "v1"), Err(blocked.clone()));
     assert_eq!(
-        gikli.create_branch(&root, "topic", &base, true),
+        gikli.create_branch(&root.root, &root, "topic", &base, true),
         Err(blocked)
     );
     assert!(
@@ -452,7 +452,7 @@ fn untracked_files_in_a_folder_where_the_branch_has_a_file_block_too() {
     work.write("plan.txt/draft.txt", "draft\n");
 
     let failure = gikli
-        .check_out_branch(&root, "other")
+        .check_out_branch(&root.root, &root,"other")
         .expect_err("plan.txt would replace the folder");
 
     assert_eq!(
@@ -504,7 +504,7 @@ fn a_checkout_of_a_revision_that_local_changes_block_lists_them() {
     let hash = work.git(&["rev-parse", "other"]).trim().to_owned();
 
     assert_eq!(
-        gikli.check_out_revision(&root, &hash),
+        gikli.check_out_revision(&root.root, &root, &hash),
         Err(Failure::CheckoutBlocked {
             folder: root.root.clone(),
             local_changes: path_bufs(&["notes.txt"]),
@@ -525,7 +525,7 @@ fn a_file_taken_out_of_git_that_the_branch_deletes_blocks_as_untracked() {
     work.git(&["rm", "--quiet", "--cached", "todo.txt"]);
 
     assert_eq!(
-        gikli.check_out_branch(&root, "other"),
+        gikli.check_out_branch(&root.root, &root,"other"),
         Err(Failure::CheckoutBlocked {
             folder: root.root.clone(),
             local_changes: Vec::new(),
@@ -547,7 +547,7 @@ fn untracked_files_block_a_checkout_in_a_repository_with_no_commits() {
     let root = opened(&gikli, &work);
 
     assert_eq!(
-        gikli.check_out_branch(&root, "other"),
+        gikli.check_out_branch(&root.root, &root,"other"),
         Err(Failure::CheckoutBlocked {
             folder: root.root.clone(),
             local_changes: Vec::new(),
@@ -566,7 +566,7 @@ fn an_untracked_file_whose_name_differs_only_in_case_blocks_where_case_is_ignore
     work.write("Plan.txt", "my own plan\n");
 
     assert_eq!(
-        gikli.check_out_branch(&root, "other"),
+        gikli.check_out_branch(&root.root, &root,"other"),
         Err(Failure::CheckoutBlocked {
             folder: root.root.clone(),
             local_changes: Vec::new(),

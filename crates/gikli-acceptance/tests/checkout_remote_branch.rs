@@ -301,7 +301,7 @@ fn assert_dropped_with_a_backup(
 }
 
 /// git moves the branch before it runs `post-checkout`, whose exit status becomes its own: the
-/// commits went all the same.
+/// checkout is done, and the commits went.
 #[test]
 fn dropping_the_local_commits_keeps_the_backup_when_post_checkout_fails() {
     let sandbox = Sandbox::new();
@@ -313,20 +313,22 @@ fn dropping_the_local_commits_keeps_the_backup_when_post_checkout_fails() {
 
     let result = drop_local_commits(&gikli, &work, &root);
 
+    assert_eq!(
+        result,
+        Ok(on_branch_following("feature/login", "origin/feature/login"))
+    );
     assert!(
-        matches!(
-            &result,
-            Err(Failure::Explained { explanation }) if matches!(
-                &explanation.message,
-                ExplainedMessage::HookFailed { hook, .. } if hook == "post-checkout"
-            )
-        ),
-        "{result:?}"
+        gikli.notifications().iter().any(|notification| matches!(
+            &notification.kind,
+            NotificationKind::HookFailed { hook, .. } if hook == "post-checkout"
+        )),
+        "the failed hook is told of"
     );
     assert_dropped_with_a_backup(&gikli, &work, &root, &local);
 }
 
-/// A cancel while `post-checkout` runs comes after git moved the branch: the commits went.
+/// A cancel while `post-checkout` runs comes after git moved the branch: the checkout is done, and
+/// the commits went.
 #[test]
 fn dropping_the_local_commits_keeps_the_backup_when_cancelled_in_post_checkout() {
     let sandbox = Sandbox::new();
@@ -347,7 +349,14 @@ fn dropping_the_local_commits_keeps_the_backup_when_cancelled_in_post_checkout()
 
     assert_eq!(
         result,
-        Err(Failure::OperationCancelled { left_behind: None })
+        Ok(on_branch_following("feature/login", "origin/feature/login"))
+    );
+    assert!(
+        gikli.notifications().iter().any(|notification| matches!(
+            &notification.kind,
+            NotificationKind::HookNotFinished { hook, .. } if hook == "post-checkout"
+        )),
+        "the hook cancelled is told of"
     );
     assert_dropped_with_a_backup(&gikli, &work, &root, &local);
 }

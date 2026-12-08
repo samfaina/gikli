@@ -552,8 +552,10 @@ export interface OperationLogEntry {
 export type NotificationKind =
   | { kind: "unregisteredRepository"; repository: Repository }
   | { kind: "invalidRepository"; repository: Repository }
-  /** The user cancelled the clone while this hook ran: the clone is complete, and the hook did not finish. */
+  /** The user cancelled a long operation, or a clone, while this hook ran after git's work: the work is done, and the hook did not finish. */
   | { kind: "hookNotFinished"; repository: Repository; hook: string }
+  /** This hook failed after git's work, and wrote `output`: the work is done all the same. */
+  | { kind: "hookFailed"; repository: Repository; hook: string; output: string }
   /** gikli deleted these branches while HEAD was on the commit `head`, null on a branch with no commit yet. */
   | { kind: "branchesDeleted"; repository: Repository; branches: DeletedBranch[]; head: string | null }
   /** A rebase stopped, on a conflict or at a commit to edit, and waits for the user to continue or abort it. */
@@ -1089,10 +1091,12 @@ export function rollbackFiles(repository: Repository, plan: RollbackPlan, delete
 /**
  * Commits the changes at `paths`, relative to the Repository root, as they are in the working tree,
  * with `message` as written. Unversioned Files among them are added in the same step, and what is
- * staged at any other path stays staged. Rejects with a {@link Failure}.
+ * staged at any other path stays staged. A commit cancelled in a hook that runs once it is made
+ * is done, and a notification about the Project at `project` tells of the hook. Rejects with a
+ * {@link Failure}.
  */
-export function commitFiles(repository: Repository, paths: string[], message: string): Promise<ChangeSet> {
-  return invoke("commit_files", { repository, paths, message });
+export function commitFiles(project: string, repository: Repository, paths: string[], message: string): Promise<ChangeSet> {
+  return invoke("commit_files", { project, repository, paths, message });
 }
 
 /**
@@ -1104,9 +1108,9 @@ export function amendLastCommit(project: string, repository: Repository, paths: 
   return invoke("amend_last_commit", { project, repository, paths, message });
 }
 
-/** Commits what is staged, with `message` as written. Rejects with a {@link Failure}. */
-export function commitStaged(repository: Repository, message: string): Promise<ChangeSet> {
-  return invoke("commit_staged", { repository, message });
+/** Commits what is staged, with `message` as written, as {@link commitFiles} does. Rejects with a {@link Failure}. */
+export function commitStaged(project: string, repository: Repository, message: string): Promise<ChangeSet> {
+  return invoke("commit_staged", { project, repository, message });
 }
 
 /**
@@ -1348,8 +1352,14 @@ export function newBranchPrefixes(repository: Repository, typed: string): Promis
  * Creates the branch `name` at `base`, checked out when `checkOut` says so, and returns what HEAD is on after that. Rejects with a
  * {@link Failure}: `branchNameInvalid` for a name git does not take as it is, `branchNameTaken` for one a branch has.
  */
-export function createBranch(repository: Repository, name: string, base: NewBranchBase, checkOut: boolean): Promise<CurrentBranch> {
-  return invoke("create_branch", { repository, name, base, checkOut });
+export function createBranch(
+  project: string,
+  repository: Repository,
+  name: string,
+  base: NewBranchBase,
+  checkOut: boolean,
+): Promise<CurrentBranch> {
+  return invoke("create_branch", { project, repository, name, base, checkOut });
 }
 
 /**
@@ -1368,19 +1378,23 @@ export function deleteBranches(project: string, repository: Repository, names: s
   return invoke("delete_branches", { project, repository, names });
 }
 
-/** Checks out the local branch `name`, and returns what HEAD is on after that. Rejects with a {@link Failure}. */
-export function checkOutBranch(repository: Repository, name: string): Promise<CurrentBranch> {
-  return invoke("check_out_branch", { repository, name });
+/**
+ * Checks out the local branch `name`, and returns what HEAD is on after that. A checkout cancelled while `post-checkout` runs, or
+ * whose `post-checkout` fails, is done, and a notification about the Project at `project` tells of the hook. Rejects with a
+ * {@link Failure}.
+ */
+export function checkOutBranch(project: string, repository: Repository, name: string): Promise<CurrentBranch> {
+  return invoke("check_out_branch", { project, repository, name });
 }
 
-/** Checks out the tag `name` on a detached HEAD, and returns what HEAD is on after that. Rejects with a {@link Failure}. */
-export function checkOutTag(repository: Repository, name: string): Promise<CurrentBranch> {
-  return invoke("check_out_tag", { repository, name });
+/** Checks out the tag `name` on a detached HEAD, as {@link checkOutBranch} does a branch. Rejects with a {@link Failure}. */
+export function checkOutTag(project: string, repository: Repository, name: string): Promise<CurrentBranch> {
+  return invoke("check_out_tag", { project, repository, name });
 }
 
-/** Checks out the commit `revision` names on a detached HEAD, and returns what HEAD is on after that. Rejects with a {@link Failure}. */
-export function checkOutRevision(repository: Repository, revision: string): Promise<CurrentBranch> {
-  return invoke("check_out_revision", { repository, revision });
+/** Checks out the commit `revision` names on a detached HEAD, as {@link checkOutBranch} does a branch. Rejects with a {@link Failure}. */
+export function checkOutRevision(project: string, repository: Repository, revision: string): Promise<CurrentBranch> {
+  return invoke("check_out_revision", { project, repository, revision });
 }
 
 /** What a checkout takes HEAD to. */

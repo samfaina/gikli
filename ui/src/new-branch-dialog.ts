@@ -12,6 +12,8 @@ import { t } from "./strings";
 export interface NewBranchDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
+  /** The folder of the Project shown, which the notification of a hook of the checkout is about, or null once its tab closed. */
+  project(): string | null;
   /** A branch was created in `repository`, and HEAD may have moved to it. */
   branchesMoved(repository: Repository): void;
   /** Files block the checkout of `target` in `repository`, as `blocked` lists them, for the user to choose how to go on. */
@@ -137,7 +139,8 @@ export function createNewBranchDialog(element: Elements, host: NewBranchDialogHo
 
   async function create(): Promise<void> {
     const current = shown;
-    if (current === null || createButton.disabled) {
+    const project = host.project();
+    if (current === null || project === null || createButton.disabled) {
       return;
     }
     createButton.disabled = true;
@@ -150,7 +153,7 @@ export function createNewBranchDialog(element: Elements, host: NewBranchDialogHo
       if (shown === current) {
         nameInput.value = name;
       }
-      await createBranch(current.repository, name, current.base, checkOutInput.checked);
+      await createBranch(project, current.repository, name, current.base, checkOutInput.checked);
     } catch (error) {
       failure = { error };
     }

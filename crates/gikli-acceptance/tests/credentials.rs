@@ -967,7 +967,7 @@ fn a_signing_prompt_reaches_the_user_and_signs_with_the_answer() {
     let (result, prompts, events) = answering_prompts(
         &gikli,
         |_| Some(PASSPHRASE.to_owned()),
-        || gikli.commit_files(&root, &["notes.txt".to_owned()], "Signed"),
+        || gikli.commit_files(&root.root, &root,&["notes.txt".to_owned()], "Signed"),
     );
 
     result.expect("commit, signed");
@@ -995,7 +995,7 @@ fn declining_the_signing_prompt_is_a_signing_failure_not_an_authentication_failu
     let (result, prompts, _) = answering_prompts(
         &gikli,
         |_| None,
-        || gikli.commit_files(&root, &["notes.txt".to_owned()], "Signed"),
+        || gikli.commit_files(&root.root, &root,&["notes.txt".to_owned()], "Signed"),
     );
 
     assert_eq!(prompts.len(), 1, "{prompts:?}");

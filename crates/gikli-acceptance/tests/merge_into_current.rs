@@ -309,7 +309,7 @@ fn committing_the_merge_from_the_commit_panel_while_it_is_read_restores_the_loca
     let hook = sandbox.held_hook("post-commit", "true");
 
     let (committed, in_progress) = hook.while_held(
-        || gikli.commit_files(&root, &["plan.txt".to_owned()], "Merge other"),
+        || gikli.commit_files(&root.root, &root,&["plan.txt".to_owned()], "Merge other"),
         || gikli.operation_in_progress(work.root(), &root),
     );
 
@@ -666,7 +666,7 @@ fn a_merge_committed_from_the_commit_panel_brings_the_local_changes_back() {
         )
         .expect("keep my notes");
     gikli
-        .commit_staged(&root, "Merge other")
+        .commit_staged(&root.root, &root,"Merge other")
         .expect("commit the merge");
 
     gikli

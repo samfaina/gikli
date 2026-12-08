@@ -205,6 +205,18 @@ pub(crate) struct Invocation {
     pub last_hook: Option<String>,
     /// The hook this run was waiting on, when it was cancelled.
     pub interrupted_hook: Option<String>,
+    /// The hook git ran once its work was done that did not finish as it should, when this run is
+    /// taken as done all the same, as [`Self::done_before_hooks`] tells.
+    pub unfinished_hook: Option<UnfinishedHook>,
+}
+
+/// A hook git ran once its work was done, which did not finish as it should.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum UnfinishedHook {
+    /// The user cancelled the run while `hook` ran.
+    Cancelled { hook: String },
+    /// `hook` failed, which git passed on as its own failure, and wrote `output`.
+    Failed { hook: String, output: String },
 }
 
 /// Where gikli's credential helper notes that a remote refused the credentials.
@@ -566,6 +578,7 @@ fn finish_run(
         cancelled,
         last_hook: trace.last_hook().filter(|_| cancelled),
         interrupted_hook: trace.running_hook().filter(|_| cancelled),
+        unfinished_hook: None,
     })
 }
 
@@ -840,7 +853,37 @@ impl Invocation {
             cancelled: self.cancelled,
             last_hook: self.last_hook.clone(),
             interrupted_hook: self.interrupted_hook.clone(),
+            unfinished_hook: self.unfinished_hook.clone(),
         }
+    }
+
+    /// This run, as a success when what kept it from one came once git's work was done, which
+    /// `after_work`, the hooks git runs then, tells: the user cancelled it while one of them ran,
+    /// or just as one ended, or one of them failed. [`Self::unfinished_hook`] then names the hook,
+    /// unless the cancel came just as it ended, which leaves nothing to tell.
+    ///
+    /// `after_work` must name only hooks git runs once the whole of its work is done, not between
+    /// two steps of it.
+    pub fn done_before_hooks(mut self, after_work: &[&str]) -> Self {
+        let runs_after_work =
+            |hook: &Option<String>| hook.as_deref().is_some_and(|hook| after_work.contains(&hook));
+        let unfinished = if self.cancelled && runs_after_work(&self.last_hook) {
+            self.interrupted_hook
+                .clone()
+                .map(|hook| UnfinishedHook::Cancelled { hook })
+        } else if !self.success && !self.cancelled && runs_after_work(&self.failed_hook) {
+            self.failed_hook.clone().map(|hook| UnfinishedHook::Failed {
+                hook,
+                output: self.stderr.clone(),
+            })
+        } else {
+            return self;
+        };
+        self.success = true;
+        self.cancelled = false;
+        self.failed_hook = None;
+        self.unfinished_hook = unfinished;
+        self
     }
 }
 

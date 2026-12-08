@@ -560,11 +560,12 @@ fn commit_warning(
 #[tauri::command(async)]
 fn commit_files(
     gikli: State<'_, Gikli>,
+    project: PathBuf,
     repository: Repository,
     paths: Vec<String>,
     message: String,
 ) -> Result<ChangeSet, Failure> {
-    gikli.commit_files(&repository, &paths, &message)
+    gikli.commit_files(&project, &repository, &paths, &message)
 }
 
 #[tauri::command(async)]
@@ -581,10 +582,11 @@ fn amend_last_commit(
 #[tauri::command(async)]
 fn commit_staged(
     gikli: State<'_, Gikli>,
+    project: PathBuf,
     repository: Repository,
     message: String,
 ) -> Result<ChangeSet, Failure> {
-    gikli.commit_staged(&repository, &message)
+    gikli.commit_staged(&project, &repository, &message)
 }
 
 #[tauri::command(async)]
@@ -832,12 +834,13 @@ fn new_branch_prefixes(
 #[tauri::command(async)]
 fn create_branch(
     gikli: State<'_, Gikli>,
+    project: PathBuf,
     repository: Repository,
     name: String,
     base: NewBranchBase,
     check_out: bool,
 ) -> Result<CurrentBranch, Failure> {
-    gikli.create_branch(&repository, &name, &base, check_out)
+    gikli.create_branch(&project, &repository, &name, &base, check_out)
 }
 
 #[tauri::command(async)]
@@ -864,28 +867,31 @@ fn delete_branches(
 #[tauri::command(async)]
 fn check_out_branch(
     gikli: State<'_, Gikli>,
+    project: PathBuf,
     repository: Repository,
     name: String,
 ) -> Result<CurrentBranch, Failure> {
-    gikli.check_out_branch(&repository, &name)
+    gikli.check_out_branch(&project, &repository, &name)
 }
 
 #[tauri::command(async)]
 fn check_out_tag(
     gikli: State<'_, Gikli>,
+    project: PathBuf,
     repository: Repository,
     name: String,
 ) -> Result<CurrentBranch, Failure> {
-    gikli.check_out_tag(&repository, &name)
+    gikli.check_out_tag(&project, &repository, &name)
 }
 
 #[tauri::command(async)]
 fn check_out_revision(
     gikli: State<'_, Gikli>,
+    project: PathBuf,
     repository: Repository,
     revision: String,
 ) -> Result<CurrentBranch, Failure> {
-    gikli.check_out_revision(&repository, &revision)
+    gikli.check_out_revision(&project, &repository, &revision)
 }
 
 #[tauri::command(async)]

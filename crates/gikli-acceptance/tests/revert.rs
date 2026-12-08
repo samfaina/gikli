@@ -79,7 +79,7 @@ fn committing_the_prepared_revert_with_a_file_unticked_leaves_that_file_out() {
         .expect("revert One");
 
     gikli
-        .commit_files(&root, &["one.txt".to_owned()], &prepared.message)
+        .commit_files(&root.root, &root,&["one.txt".to_owned()], &prepared.message)
         .expect("commit the revert without notes.txt");
 
     assert_eq!(
@@ -125,7 +125,7 @@ fn reverting_several_commits_makes_one_inverse_commit_for_each_in_the_order_give
     assert_eq!(first.commit, two, "the newest goes first, as given");
     assert_eq!(first.paths, vec!["two.txt".to_owned()]);
     gikli
-        .commit_files(&root, &first.paths, &first.message)
+        .commit_files(&root.root, &root,&first.paths, &first.message)
         .expect("commit the revert of Two");
 
     let second = gikli
@@ -135,7 +135,7 @@ fn reverting_several_commits_makes_one_inverse_commit_for_each_in_the_order_give
     assert_eq!(second.commit, one);
     assert_eq!(second.message, revert_message("One", &one));
     gikli
-        .commit_files(&root, &second.paths, &second.message)
+        .commit_files(&root.root, &root,&second.paths, &second.message)
         .expect("commit the revert of One");
 
     assert_eq!(
@@ -247,7 +247,7 @@ fn a_revert_stopped_on_a_conflict_is_committed_once_resolved_and_the_next_one_fo
         .expect("keep notes.txt as Three left it");
 
     gikli
-        .commit_files(&root, &prepared.paths, &prepared.message)
+        .commit_files(&root.root, &root,&prepared.paths, &prepared.message)
         .expect("commit the revert of One");
 
     assert_eq!(work.subjects()[0], "Revert \"One\"");
@@ -358,6 +358,7 @@ fn a_revert_committed_outside_gikli_gives_up_the_commits_after_it() {
 
     gikli
         .commit_files(
+            &root.root,
             &root,
             &["notes.txt".to_owned(), "one.txt".to_owned()],
             "Undo One",
@@ -458,7 +459,7 @@ fn a_file_left_out_of_an_inverse_commit_survives_aborting_the_next_revert() {
         .revert_commits(&root, &[two, one])
         .expect("revert Two and One");
     gikli
-        .commit_files(&root, &["two-a.txt".to_owned()], &first.message)
+        .commit_files(&root.root, &root,&["two-a.txt".to_owned()], &first.message)
         .expect("commit the revert of Two without two-b.txt");
 
     gikli
@@ -512,7 +513,7 @@ fn a_commit_that_goes_through_says_when_the_next_revert_could_not_follow() {
         .expect("revert Two and One");
 
     let failure = gikli
-        .commit_files(&root, &first.paths, &first.message)
+        .commit_files(&root.root, &root,&first.paths, &first.message)
         .expect_err("One cannot be reverted over one.txt");
 
     let Failure::NextRevertFailed { commit, left, .. } = failure else {
@@ -539,7 +540,7 @@ fn reverting_a_revert_reapplies_the_commit_it_reverted() {
         .revert_commits(&root, std::slice::from_ref(&one))
         .expect("revert One");
     gikli
-        .commit_files(&root, &prepared.paths, &prepared.message)
+        .commit_files(&root.root, &root,&prepared.paths, &prepared.message)
         .expect("commit the revert of One");
     let reverted = work.commit_of("HEAD");
 
@@ -571,7 +572,7 @@ fn the_files_of_a_reverted_rename_are_ticked_at_both_paths() {
         vec!["notes.txt".to_owned(), "renamed.txt".to_owned()]
     );
     gikli
-        .commit_files(&root, &prepared.paths, &prepared.message)
+        .commit_files(&root.root, &root,&prepared.paths, &prepared.message)
         .expect("commit the revert of Rename");
     assert!(work.root().join("notes.txt").exists());
     assert!(!work.root().join("renamed.txt").exists());
@@ -622,7 +623,7 @@ fn in_staging_mode_a_revert_commits_what_is_staged_and_the_next_one_follows() {
         .expect("leave two-b.txt out");
 
     gikli
-        .commit_staged(&root, &first.message)
+        .commit_staged(&root.root, &root,&first.message)
         .expect("commit the revert of Two");
 
     assert_eq!(

@@ -692,7 +692,9 @@ export const en = {
   notificationUnregisteredRepository: "{root} is a git repository in this Project that is not added yet.",
   notificationInvalidRepository: "{root} is registered in this Project but is no longer a valid git repository.",
   notificationHookNotFinished:
-    "The clone into {root} was cancelled while its {hook} hook ran. The Repository is complete, but the hook did not finish.",
+    "The operation in {root} was cancelled while its {hook} hook ran, once git's work was done. The work is done, but the hook did not finish.",
+  notificationHookFailed: "The {hook} hook failed in {root} once git's work was done. The work is done, and the hook wrote this:",
+  notificationHookFailedSilently: "The {hook} hook failed in {root} once git's work was done. The work is done, and the hook wrote nothing.",
   notificationBranchesDeleted: "Deleted {branches} in {root}.",
   notificationBranchesDeletedUnmerged: "Deleted {branches} in {root}. Commits that HEAD did not have went with {unmerged}.",
   notificationRebaseStopped: "The rebase in {root} stopped. Resolve what it stopped on, then continue it, or abort it.",
