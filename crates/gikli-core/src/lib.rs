@@ -1188,8 +1188,6 @@ impl Gikli {
         if !opened_before && project.holds_nothing() {
             return Err(place.nothing_to_open());
         }
-        self.notifications.withdraw_settled(&project);
-        self.raise_project_notifications(&project);
         for repository in &project.repositories {
             // Best-effort: a Repository whose git cannot run keeps its Backups until next time.
             if let Ok(runner) = self.runner(&repository.root) {
@@ -1213,45 +1211,34 @@ impl Gikli {
         action: &NotificationAction,
     ) -> Result<NotificationOutcome, Failure> {
         let notification = self.notifications.offering(id, action)?;
-        let folder = &notification.project;
-        let project = match action {
-            NotificationAction::AddRepository { repository } => {
-                self.add_repository(folder, repository)?
-            }
-            NotificationAction::IgnoreRepository { repository } => {
-                self.ignore_repository(folder, repository)?
-            }
-            NotificationAction::RemoveRepository { repository } => {
-                self.remove_repository(folder, repository)?
-            }
-            NotificationAction::RestoreBranches => return self.restore_branches(&notification),
+        match action {
+            NotificationAction::RestoreBranches => self.restore_branches(&notification),
             NotificationAction::ShowUnmergedCommits { branch } => {
-                return self.unmerged_commits(&notification, branch);
+                self.unmerged_commits(&notification, branch)
             }
             NotificationAction::DeleteRemoteBranch { upstream } => {
-                return self.delete_remote_branch(&notification, action, upstream);
+                self.delete_remote_branch(&notification, action, upstream)
             }
             NotificationAction::ContinueRebase => {
                 let repository = notification.stopped_rebase()?;
-                return self.act_on_operation(&notification, repository, OperationAction::Continue);
+                self.act_on_operation(&notification, repository, OperationAction::Continue)
             }
             NotificationAction::AbortRebase => {
                 let repository = notification.stopped_rebase()?;
-                return self.act_on_operation(&notification, repository, OperationAction::Abort);
+                self.act_on_operation(&notification, repository, OperationAction::Abort)
             }
             NotificationAction::ResolveConflicts => {
                 let repository = notification.unresolved_conflicts()?;
                 self.notifications.withdraw(notification.id);
-                return Ok(NotificationOutcome::ResolveConflicts(repository.clone()));
+                Ok(NotificationOutcome::ResolveConflicts(repository.clone()))
             }
             NotificationAction::AbortOperation => {
                 let repository = notification.unresolved_conflicts()?;
-                return self.act_on_operation(&notification, repository, OperationAction::Abort);
+                self.act_on_operation(&notification, repository, OperationAction::Abort)
             }
-            NotificationAction::RestoreBackup => return self.restore_backup(&notification),
-            NotificationAction::DropStash => return self.drop_kept_stash(&notification),
-        };
-        Ok(NotificationOutcome::ProjectChanged(project))
+            NotificationAction::RestoreBackup => self.restore_backup(&notification),
+            NotificationAction::DropStash => self.drop_kept_stash(&notification),
+        }
     }
 
     /// Drops the stash `notification` tells was kept after it conflicted, and removes the
@@ -1410,38 +1397,6 @@ impl Gikli {
         self.notifications.dismiss(id);
     }
 
-    /// Raises a notification for each Repository of `project` that needs the user: one found and
-    /// not registered, to add or ignore it, and one registered and no longer valid, to remove it.
-    fn raise_project_notifications(&self, project: &Project) {
-        for repository in &project.unregistered_repositories {
-            self.notifications.raise(
-                &project.folder,
-                NotificationKind::UnregisteredRepository {
-                    repository: repository.clone(),
-                },
-                vec![
-                    NotificationAction::AddRepository {
-                        repository: repository.clone(),
-                    },
-                    NotificationAction::IgnoreRepository {
-                        repository: repository.clone(),
-                    },
-                ],
-            );
-        }
-        for repository in &project.invalid_repositories {
-            self.notifications.raise(
-                &project.folder,
-                NotificationKind::InvalidRepository {
-                    repository: repository.clone(),
-                },
-                vec![NotificationAction::RemoveRepository {
-                    repository: repository.clone(),
-                }],
-            );
-        }
-    }
-
     /// Registers `repository`, found at or inside the Project's folder, in the Project at
     /// `folder`, and returns the Project. An ignored Repository is no longer ignored.
     pub fn add_repository(
@@ -1511,9 +1466,7 @@ impl Gikli {
             *projects = changed;
             remembered
         };
-        let project = place.project(&remembered)?;
-        self.notifications.withdraw_settled(&project);
-        Ok(project)
+        place.project(&remembered)
     }
 
     /// Which Project tab shows the Project at `folder`, as [`Project::folder`] gives it: the tab

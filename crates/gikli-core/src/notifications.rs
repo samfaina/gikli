@@ -8,8 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::events::{Event, EventBus};
 use crate::{
-    Backup, DeletedBranch, Failure, ListedCommit, Project, RemoteBranch, Repository, Rewrite,
-    Stash, lock,
+    Backup, DeletedBranch, Failure, ListedCommit, RemoteBranch, Repository, Rewrite, Stash, lock,
 };
 
 /// A long-lived message about a Project, with the actions the user can take on it.
@@ -29,11 +28,6 @@ pub struct Notification {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum NotificationKind {
-    /// gikli found a Repository in the Project's folder that is neither registered nor ignored.
-    UnregisteredRepository { repository: Repository },
-    /// A Repository registered in the Project is no longer a valid repository: it was moved,
-    /// deleted or broken.
-    InvalidRepository { repository: Repository },
     /// The user cancelled a long operation in `repository`, or the clone that created it, while
     /// the hook `hook` ran, which git runs once its work is done. The operation is done, and the
     /// hook did not finish.
@@ -84,12 +78,6 @@ pub enum NotificationKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum NotificationAction {
-    /// Registers the Repository in the Project.
-    AddRepository { repository: Repository },
-    /// Stops offering the Repository to the Project.
-    IgnoreRepository { repository: Repository },
-    /// Unregisters the Repository from the Project.
-    RemoveRepository { repository: Repository },
     /// Creates the deleted branches again, each on the commit it was on.
     RestoreBranches,
     /// Shows the commits of the deleted branch `branch` that HEAD did not have when it went.
@@ -115,8 +103,6 @@ pub enum NotificationAction {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "outcome", content = "payload", rename_all = "camelCase")]
 pub enum NotificationOutcome {
-    /// The Repositories of the Project changed; this is the Project now.
-    ProjectChanged(Project),
     /// The branches of the Repository changed.
     BranchesChanged(Repository),
     /// The commits a deleted branch took away, newest first.
@@ -213,27 +199,6 @@ impl Notification {
 }
 
 impl NotificationKind {
-    /// Whether what the notification says still holds for `project`, the Project it is about.
-    fn holds_for(&self, project: &Project) -> bool {
-        match self {
-            Self::UnregisteredRepository { repository } => {
-                project.unregistered_repositories.contains(repository)
-            }
-            Self::InvalidRepository { repository } => {
-                project.invalid_repositories.contains(repository)
-            }
-            // Whether a rebase is still stopped, or files still in conflict, takes git to tell: see
-            // [`Notifications::settle`].
-            Self::HookNotFinished { .. }
-            | Self::HookFailed { .. }
-            | Self::BranchesDeleted { .. }
-            | Self::RebaseStopped { .. }
-            | Self::ConflictsUnresolved { .. }
-            | Self::HistoryRewritten { .. }
-            | Self::StashKept { .. } => true,
-        }
-    }
-
     /// Whether the notification tells of something that happened once. It may happen again, and it
     /// is news then, so dismissing it does not keep it from being raised again.
     fn happened_once(&self) -> bool {
@@ -384,28 +349,6 @@ impl Notifications {
         notification.actions.retain(|offered| offered != action);
         let changed = notification.clone();
         self.events.send(Event::NotificationChanged(changed));
-    }
-
-    /// Removes the notifications about `project` whose message no longer holds, as after the
-    /// user acted on one of them or changed the Project outside gikli, and announces each
-    /// removal.
-    pub fn withdraw_settled(&self, project: &Project) {
-        let mut state = self.lock();
-        let (kept, settled): (Vec<_>, Vec<_>) = std::mem::take(&mut state.raised)
-            .into_iter()
-            .partition(|notification| {
-                notification.project != project.folder || notification.kind.holds_for(project)
-            });
-        state.raised = kept;
-        // Once a dismissed message no longer holds, it may be raised again if it comes back.
-        state
-            .dismissed
-            .retain(|(folder, kind)| folder != &project.folder || kind.holds_for(project));
-        for notification in settled {
-            self.events.send(Event::NotificationRemoved {
-                id: notification.id,
-            });
-        }
     }
 
     /// The notifications raised, oldest first.

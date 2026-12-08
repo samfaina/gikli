@@ -550,8 +550,6 @@ export interface OperationLogEntry {
 
 /** What a notification says. */
 export type NotificationKind =
-  | { kind: "unregisteredRepository"; repository: Repository }
-  | { kind: "invalidRepository"; repository: Repository }
   /** The user cancelled a long operation, or a clone, while this hook ran after git's work: the work is done, and the hook did not finish. */
   | { kind: "hookNotFinished"; repository: Repository; hook: string }
   /** This hook failed after git's work, which is done all the same. `output` is what git and the hook wrote. */
@@ -599,9 +597,6 @@ export interface DeletedBranch {
 
 /** An action a notification offers. */
 export type NotificationAction =
-  | { action: "addRepository"; repository: Repository }
-  | { action: "ignoreRepository"; repository: Repository }
-  | { action: "removeRepository"; repository: Repository }
   /** Creates the deleted branches again, each on the commit it was on. */
   | { action: "restoreBranches" }
   /** Shows the commits of the deleted branch `branch` that HEAD did not have. */
@@ -632,7 +627,6 @@ export interface Notification {
 
 /** What acting on a notification changed. */
 export type NotificationOutcome =
-  | { outcome: "projectChanged"; payload: Project }
   /** The branches of the Repository changed. */
   | { outcome: "branchesChanged"; payload: Repository }
   /** The commits a deleted branch took away, newest first. */

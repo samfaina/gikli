@@ -37,7 +37,7 @@ npm run screenshots -- docs/design/after
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
 | `11-settings`, `11-settings-git-tested` | Settings, and the result of testing the git path |
 | `12-operation-log` | The operation log (the git commands run) |
-| `80-project-repositories-not-added` | A Project with Repositories found but not added, and their notifications |
+| `80-project-repositories-not-added` | A Project with Repositories found but not added, in the open Repository selector |
 | `81-project-one-added` | One added and two still waiting |
 | `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories stacked in one view; a status bar with one entry per Repository |
 | `83-git-prompt` | git asking the user something (askpass: a password) |
