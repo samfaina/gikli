@@ -94,6 +94,19 @@ pub(crate) fn forget(runner: &GitRunner, repository: &Repository, backup: &Backu
     let _ = runner.run(&repository.root, &args);
 }
 
+/// Whether the branch `backup` saved, or HEAD when it saved a detached HEAD, is no longer on the
+/// commit it holds, so the rewrite it was saved for happened. True when where the branch is cannot
+/// be read: keeping a Backup too many is safe, and losing one is not.
+pub(crate) fn branch_left(runner: &GitRunner, repository: &Repository, backup: &Backup) -> bool {
+    let reference = backup.branch.as_ref().map_or_else(
+        || "HEAD".to_owned(),
+        |branch| format!("refs/heads/{branch}"),
+    );
+    details::commit_if_any(runner, repository, &reference).map_or(true, |commit| {
+        commit.as_deref() != Some(backup.commit.as_str())
+    })
+}
+
 /// The Backups of `repository`, by reference. When git cannot list them, no Backup can be saved,
 /// and this returns why, with [`Failure::BackupNotSaved`] otherwise.
 fn list(runner: &GitRunner, repository: &Repository) -> Result<Vec<String>, Failure> {

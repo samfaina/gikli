@@ -3674,6 +3674,9 @@ impl Gikli {
     /// Runs `planned`, a checkout in `repository`, as a [`LongOperation`], and returns what HEAD
     /// is on after it. When it fails, this returns the failure that git's output explains, then
     /// [`Failure::CheckoutBlocked`] when files block it, or the planned fallback when nothing does.
+    /// A checkout that drops local commits keeps their Backup, and tells of it with
+    /// [`NotificationKind::HistoryRewritten`], once git moved the branch, even when it then fails,
+    /// as when `post-checkout` fails or is cancelled.
     fn run_checkout(
         &self,
         runner: &GitRunner,
@@ -3697,11 +3700,28 @@ impl Gikli {
         };
         let root = &repository.root;
         let invocation = self.run_operation(runner, operation, root, &as_args(&planned.args))?;
-        if !invocation.success {
-            if let Some(backup) = &backup {
+        // git moves the branch before `post-checkout` runs, and a hook that fails or is cancelled
+        // ends the run without success all the same: where the branch is says whether the commits
+        // went.
+        let backup = match backup {
+            Some(backup)
+                if !invocation.success && !backups::branch_left(runner, repository, &backup) =>
+            {
                 // Nothing was dropped, so there is nothing to undo.
-                backups::forget(runner, repository, backup);
+                backups::forget(runner, repository, &backup);
+                None
             }
+            backup => backup,
+        };
+        if let (Some(backup), Some(project)) = (backup, project) {
+            let rewrite = Rewrite::DropLocalCommits;
+            let raised = self.raise_history_rewritten(runner, project, repository, rewrite, backup);
+            // The failure of a checkout that failed stays the one to tell.
+            if invocation.success {
+                raised?;
+            }
+        }
+        if !invocation.success {
             // What blocks it cannot be told when the Repository cannot be read, which says why
             // in the operation log: the checkout failure stays the one to tell.
             let otherwise = checkout::blocked(runner, repository, &planned)
@@ -3709,10 +3729,6 @@ impl Gikli {
                 .flatten()
                 .unwrap_or(planned.fallback);
             return Err(failure_of(runner, root, &invocation, otherwise));
-        }
-        if let (Some(backup), Some(project)) = (backup, project) {
-            let rewrite = Rewrite::DropLocalCommits;
-            self.raise_history_rewritten(runner, project, repository, rewrite, backup)?;
         }
         sync::current_branch(runner, repository)
     }
