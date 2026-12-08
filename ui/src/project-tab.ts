@@ -528,6 +528,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const logView = createLogView(element, {
     errorView,
+    project: shownProject,
     opened: () => setView("log"),
     // As when it closes with Escape, or after a revert, whose commit waits in Changes.
     closed: () => {
@@ -595,6 +596,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   const newBranchDialog = createNewBranchDialog(element, {
     errorView,
     settled,
+    project: shownProject,
     branchesMoved: (repository) => headMoved(repository),
     checkoutBlocked: (repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked),
   });
@@ -1183,8 +1185,19 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     view.dataset.kind = notification.kind.kind;
     const tone = NOTIFICATION_TONES[notification.kind.kind];
     view.dataset.tone = tone;
-    const message = document.createElement("p");
-    message.textContent = describeNotification(notification);
+    const message = document.createElement("div");
+    message.className = "notification-message";
+    const text = document.createElement("p");
+    text.textContent = describeNotification(notification);
+    message.append(text);
+    // What git and a failed hook wrote, the one output of git a notification shows, as a failure explained in place does. git
+    // always writes where a checkout took HEAD, the one operation whose hook after its work can fail.
+    if (notification.kind.kind === "hookFailed") {
+      const output = document.createElement("pre");
+      output.dataset.testid = "notification-hook-output";
+      output.textContent = notification.kind.output;
+      message.append(output);
+    }
     const buttons = notification.actions.map((action) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -1263,6 +1276,7 @@ const NOTIFICATION_TONES: Record<Notification["kind"]["kind"], NotificationTone>
   unregisteredRepository: "info",
   invalidRepository: "warning",
   hookNotFinished: "warning",
+  hookFailed: "warning",
   branchesDeleted: "info",
   rebaseStopped: "warning",
   conflictsUnresolved: "warning",
@@ -1324,6 +1338,8 @@ function describeNotification(notification: Notification): string {
       return t("notificationInvalidRepository", { root: notification.kind.repository.root });
     case "hookNotFinished":
       return t("notificationHookNotFinished", { root: notification.kind.repository.root, hook: notification.kind.hook });
+    case "hookFailed":
+      return t("notificationHookFailed", { root: notification.kind.repository.root, hook: notification.kind.hook });
     case "branchesDeleted": {
       const { branches, repository } = notification.kind;
       const names = branches.map((branch) => branch.name).join(", ");

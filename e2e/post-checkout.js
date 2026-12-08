@@ -36,10 +36,11 @@ fi
 /**
  * Makes every `post-checkout` in `repository` wait while the file `hold` exists, and fail once it
  * waited, as a hook that found something wrong: a checkout there is held until the case removes
- * `hold`, and fails then, after HEAD moved. Every other run of the hook exits at once. The hook is
- * the repository's own, as `core.hooksPath` in its configuration takes the place of the global
- * one of {@link installBlockingPostCheckout}. The hold ends by itself, so a case that fails before
- * it removes `hold` leaves no process behind.
+ * `hold`, and ends then, done after HEAD moved, with a notification of the failed hook. A cancel
+ * while it waits ends the checkout as done too. Every other run of the hook exits at once. The
+ * hook is the repository's own, as `core.hooksPath` in its configuration takes the place of the
+ * global one of {@link installBlockingPostCheckout}. The hold ends by itself, so a case that fails
+ * before it removes `hold` leaves no process behind.
  */
 export function installHoldingPostCheckout(repository, gitconfig, hold) {
   const hooks = path.join(repository, ".git", "hooks");
@@ -54,6 +55,7 @@ if [ -e '${marker}' ]; then
     sleep 0.1
     waited=$((waited + 1))
   done
+  echo 'Found 2 broken links in the docs.'
   exit 1
 fi
 `,

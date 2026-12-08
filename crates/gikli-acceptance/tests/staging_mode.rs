@@ -326,7 +326,7 @@ fn a_commit_takes_what_is_staged_and_leaves_the_rest() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_staged(&root, "Commit the index")
+        .commit_staged(&root.root, &root, "Commit the index")
         .expect("commit");
 
     assert_eq!(repository.commit_count(), "2\n");
@@ -352,7 +352,7 @@ fn a_commit_records_a_staged_move_and_a_staged_deletion() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_staged(&root, "Move and remove")
+        .commit_staged(&root.root, &root, "Move and remove")
         .expect("commit");
 
     assert_eq!(
@@ -372,7 +372,9 @@ fn the_first_commit_of_a_repository_takes_what_is_staged() {
     let gikli = sandbox.gikli_in_staging_mode();
     let root = opened(&gikli, &repository);
 
-    gikli.commit_staged(&root, "First").expect("commit");
+    gikli
+        .commit_staged(&root.root, &root, "First")
+        .expect("commit");
 
     assert_eq!(
         repository.git(&["ls-tree", "--name-only", "HEAD"]),
@@ -391,7 +393,7 @@ fn a_message_reaches_the_commit_as_written() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_staged(&root, "# Not a comment\n\n  spaces stay")
+        .commit_staged(&root.root, &root, "# Not a comment\n\n  spaces stay")
         .expect("commit");
 
     assert_eq!(
@@ -409,7 +411,7 @@ fn with_nothing_staged_there_is_nothing_to_commit() {
     let root = opened(&gikli, &repository);
 
     let failure = gikli
-        .commit_staged(&root, "Nothing")
+        .commit_staged(&root.root, &root, "Nothing")
         .expect_err("nothing is staged");
 
     assert_eq!(failure, gikli_core::Failure::NothingToCommit);
@@ -425,7 +427,9 @@ fn a_commit_needs_a_message() {
     let gikli = sandbox.gikli_in_staging_mode();
     let root = opened(&gikli, &repository);
 
-    let failure = gikli.commit_staged(&root, " \n").expect_err("no message");
+    let failure = gikli
+        .commit_staged(&root.root, &root, " \n")
+        .expect_err("no message");
 
     assert_eq!(failure, gikli_core::Failure::CommitMessageEmpty);
     assert_eq!(repository.status_by_git(), vec!["M  a.txt"]);
@@ -442,7 +446,7 @@ fn a_commit_a_hook_stops_leaves_the_index_as_it_was() {
     let root = opened(&gikli, &repository);
 
     let failure = gikli
-        .commit_staged(&root, "Stopped")
+        .commit_staged(&root.root, &root, "Stopped")
         .expect_err("the hook refuses");
 
     assert!(
@@ -925,7 +929,9 @@ fn a_file_committed_in_staging_mode_leaves_its_changelist_and_the_others_stay() 
     gikli
         .add_files(&root, &paths(&["a.txt"]))
         .expect("stage a.txt");
-    gikli.commit_staged(&root, "Commit a").expect("commit");
+    gikli
+        .commit_staged(&root.root, &root, "Commit a")
+        .expect("commit");
     gikli.set_staging_mode(false).expect("turn off");
 
     let changes = gikli.read_changes(&root).expect("read");
@@ -966,7 +972,12 @@ fn a_commit_in_changelist_mode_still_takes_the_working_tree() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), "From the working tree")
+        .commit_files(
+            &root.root,
+            &root,
+            &paths(&["a.txt"]),
+            "From the working tree",
+        )
         .expect("commit");
 
     assert_eq!(repository.git(&["show", "HEAD:a.txt"]), "on disk\n");
@@ -1011,7 +1022,7 @@ fn a_merge_with_nothing_to_stage_can_be_concluded() {
 
     assert!(staging_area(&gikli, &root).merging);
     gikli
-        .commit_staged(&root, "Merge other")
+        .commit_staged(&root.root, &root, "Merge other")
         .expect("conclude the merge");
 
     assert_eq!(
@@ -1042,7 +1053,9 @@ fn a_file_added_with_intent_to_add_is_unstaged_and_stays_out_of_a_commit() {
     let root = opened(&gikli, &repository);
 
     let area = staging_area(&gikli, &root);
-    gikli.commit_staged(&root, "Only a").expect("commit");
+    gikli
+        .commit_staged(&root.root, &root, "Only a")
+        .expect("commit");
 
     assert_eq!(
         entries(&area.staged.changes),

@@ -196,8 +196,8 @@ async function acmeWebOpen({ page }) {
 
 /**
  * Holds the answer of each `cancel_operation` the page sends from now on, until {@link releaseCancels}, and counts the answers of
- * the command `noted`. The core cancels at once and its answer says nothing more, so while it is held the cancelled call fails and
- * its failure reaches the page first. As the smoke test does, it leans on how Tauri 2 sends a command: by `fetch`, to a URL that
+ * the command `noted`. The core cancels at once and its answer says nothing more, so while it is held the cancelled call ends and
+ * its answer reaches the page first. As the smoke test does, it leans on how Tauri 2 sends a command: by `fetch`, to a URL that
  * ends with the command's name.
  */
 function holdCancels(page, noted) {
@@ -866,8 +866,8 @@ export const LAUNCHES = [
     project: (samples) => samples.acmeDocs,
     steps: [
       {
-        // The blocked checkout dialog's checkout, cancelled as its tab closes, failed while the cancel's answer was held: the
-        // dialog still says that it runs.
+        // The blocked checkout dialog's checkout, cancelled in its post-checkout hook as its tab closes, ended while the cancel's
+        // answer was held: the dialog still says that it runs.
         shot: "86-closing-tab-checkout-held",
         run: async ({ page, samples }) => {
           await page.locator('[data-testid="repository-root"]').waitFor();
@@ -901,20 +901,27 @@ export const LAUNCHES = [
         },
       },
       {
-        // The user kept the tab: the dialog shows how its cancelled checkout ended.
+        // The user kept the tab: its checkout, cancelled once git moved HEAD, is done, the dialog closed, and a notification
+        // says that the hook did not finish.
         shot: "88-kept-tab-checkout-cancelled",
         run: async ({ page }) => {
           await testId(page, "close-tab-keep").click();
           await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
-          await page.waitForFunction(() =>
-            document.querySelector('[data-testid="blocked-checkout-message"]')?.textContent?.startsWith("The operation was cancelled."),
-          );
+          await testId(page, "blocked-checkout-dialog").waitFor({ state: "hidden" });
+          await page.locator('[data-testid="notification"][data-kind="hookNotFinished"]').waitFor();
           // The status area and the changes are read again.
           await page.waitForTimeout(QUIET);
         },
-        after: async ({ page, samples }) => {
+      },
+      {
+        // The other checkout's post-checkout hook fails once the hold goes: the checkout is done, and a notification shows what
+        // git and the hook wrote.
+        shot: "89-hook-failed-notification",
+        run: async ({ page, samples }) => {
           fs.rmSync(path.join(samples.sandbox, HOLD_CHECKOUT), { force: true });
           await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 0);
+          await page.locator('[data-testid="notification"][data-kind="hookFailed"]').waitFor();
+          await page.waitForTimeout(QUIET);
         },
       },
     ],

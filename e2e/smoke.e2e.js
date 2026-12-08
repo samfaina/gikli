@@ -123,7 +123,7 @@ async function answerFolderDialog(folder) {
 /**
  * Holds the answer of each `cancel_operation` the page sends from now on, until {@link releaseCancels}, and counts the answers of
  * the command `noted` that reach the page. The core cancels at once and its answer says nothing more, so while it is held the
- * cancelled call fails and its failure reaches the page first, as it may by chance. Like {@link answerFolderDialog}, it leans on
+ * cancelled call ends and its answer reaches the page first, as it may by chance. Like {@link answerFolderDialog}, it leans on
  * how Tauri 2 sends a command: by `fetch`, to a URL that ends with the command's name.
  */
 async function holdCancels(noted) {
@@ -1160,8 +1160,9 @@ describe("gikli", () => {
   describe("while a tab closes, its operations being cancelled", () => {
     /**
      * Opens a held Repository in a tab of its own, holds a checkout from its blocked checkout dialog, closes the tab and answers to
-     * cancel the checkout and close, while the answer of the cancel is held: the cancelled checkout fails and reaches the dialog
-     * first. Counts the reads of the status area from just before the answer. Returns the held Repository.
+     * cancel the checkout and close, while the answer of the cancel is held: the cancelled checkout ends, as done since its
+     * post-checkout hook was cancelled, and reaches the dialog first. Counts the reads of the status area from just before the
+     * answer. Returns the held Repository.
      */
     async function cancelHeldCheckoutAndClose(name) {
       const repository = await openHeldRepository(name, { localChange: true, alone: true });
@@ -1179,7 +1180,7 @@ describe("gikli", () => {
       await countStatusReads();
       await $('[data-testid="close-tab-cancel-operations"]').click();
 
-      await untilCancelledCallAnswered("the cancelled checkout did not fail while the cancel was held");
+      await untilCancelledCallAnswered("the cancelled checkout did not end while the cancel was held");
       // What the dialog would do with the failure happens within the quiet time.
       await new Promise((resolve) => setTimeout(resolve, CLOSED_TAB_QUIET));
       return repository;
@@ -1195,7 +1196,7 @@ describe("gikli", () => {
       assert.equal(await displayedCount('[data-testid="blocked-checkout-dialog"] .message-error'), 0, "the dialog shows no error");
     }
 
-    it("shows nothing of a dialog's cancelled checkout that fails before the tab goes away, and reads nothing again", async () => {
+    it("shows nothing of a dialog's cancelled checkout that ends before the tab goes away, and reads nothing again", async () => {
       const startup = process.env.GIKLI_E2E_REPOSITORY;
       let repository = null;
       try {
@@ -1237,7 +1238,7 @@ describe("gikli", () => {
       }
     });
 
-    it("shows a dialog's cancelled checkout once the tab stays, as the question came back and the user kept it", async () => {
+    it("shows how a dialog's cancelled checkout ended once the tab stays, as the question came back and the user kept it", async () => {
       let repository = null;
       try {
         repository = await cancelHeldCheckoutAndClose("kept");
@@ -1262,17 +1263,15 @@ describe("gikli", () => {
         await question.waitForDisplayed({ timeout: 30000, reverse: true });
 
         await expectTabInView(held);
-        await untilDisplayedText(
-          '[data-testid="blocked-checkout-message"]',
-          (text) => text.startsWith("The operation was cancelled."),
-          "the dialog did not show its cancelled checkout once the tab stayed",
-        );
+        // Cancelled while post-checkout ran, after git moved HEAD: the checkout is done, and the hook did not finish.
+        await $('[data-testid="blocked-checkout-dialog"]').waitForDisplayed({ timeout: 30000, reverse: true });
+        await $('[data-testid="notification"][data-kind="hookNotFinished"]').waitForDisplayed({ timeout: 30000 });
         await browser.waitUntil(() => browser.execute(() => window.__e2eReads > 0), {
           timeout: 30000,
           timeoutMsg: "the tab that stayed did not read its status area again",
         });
 
-        // The checkout of the twin fails once its hook ends, so that the tab then closes without asking.
+        // The checkout of the twin ends once its hook ends, so that the tab then closes without asking.
         fs.rmSync(hold);
         await browser.waitUntil(async () => (await displayedCount('[data-testid="operations"] [data-testid="operation"]')) === 0, {
           timeout: 30000,

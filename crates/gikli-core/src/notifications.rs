@@ -34,11 +34,20 @@ pub enum NotificationKind {
     /// A Repository registered in the Project is no longer a valid repository: it was moved,
     /// deleted or broken.
     InvalidRepository { repository: Repository },
-    /// The user cancelled the clone that created `repository` while the hook `hook` ran. The clone
-    /// is complete, and the hook did not finish.
+    /// The user cancelled a long operation in `repository`, or the clone that created it, while
+    /// the hook `hook` ran, which git runs once its work is done. The operation is done, and the
+    /// hook did not finish.
     HookNotFinished {
         repository: Repository,
         hook: String,
+    },
+    /// The hook `hook`, which git runs once its work is done, failed in a long operation in
+    /// `repository`. git passed its failure on, yet the operation is done. `output` is what git
+    /// and the hook wrote, as git does not tell one from the other.
+    HookFailed {
+        repository: Repository,
+        hook: String,
+        output: String,
     },
     /// gikli deleted the local branches `branches` of `repository`, as the user asked, while HEAD
     /// was on the commit `head`, which their commits were merged into or not. A HEAD on a branch
@@ -216,6 +225,7 @@ impl NotificationKind {
             // Whether a rebase is still stopped, or files still in conflict, takes git to tell: see
             // [`Notifications::settle`].
             Self::HookNotFinished { .. }
+            | Self::HookFailed { .. }
             | Self::BranchesDeleted { .. }
             | Self::RebaseStopped { .. }
             | Self::ConflictsUnresolved { .. }
@@ -230,6 +240,7 @@ impl NotificationKind {
         matches!(
             self,
             Self::HookNotFinished { .. }
+                | Self::HookFailed { .. }
                 | Self::BranchesDeleted { .. }
                 | Self::HistoryRewritten { .. }
                 | Self::StashKept { .. }

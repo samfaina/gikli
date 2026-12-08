@@ -498,7 +498,7 @@ fn the_commits_left_are_picked_on_continue_after_committing_what_is_staged_in_th
         .expect("mark fix.txt resolved");
     // git takes CHERRY_PICK_HEAD away with the commit, and has More left to pick.
     gikli
-        .commit_staged(&root, "Fix")
+        .commit_staged(&root.root, &root, "Fix")
         .expect("commit Fix from the commit panel in Staging mode");
 
     let in_progress = gikli
@@ -528,7 +528,7 @@ fn the_commits_left_are_picked_on_continue_after_committing_the_files_in_the_mid
         .mark_resolved(work.root(), &root, &["fix.txt".to_owned()])
         .expect("mark fix.txt resolved");
     gikli
-        .commit_files(&root, &["fix.txt".to_owned()], "Fix")
+        .commit_files(&root.root, &root, &["fix.txt".to_owned()], "Fix")
         .expect("commit Fix from the commit panel in Changelist mode");
 
     let in_progress = gikli

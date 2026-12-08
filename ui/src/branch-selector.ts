@@ -364,11 +364,11 @@ function checkoutOf(
   const { name, kind } = branch.label;
   switch (kind) {
     case "local":
-      return { target: { kind: "branch", name }, run: () => checkOutBranch(repository, name) };
+      return { target: { kind: "branch", name }, run: () => checkOutBranch(project, repository, name) };
     case "remote":
       return { target: { kind: "remoteBranch", name, localCommits: null }, run: () => checkOutRemoteBranch(project, repository, name, null) };
     case "tag":
-      return { target: { kind: "tag", name }, run: () => checkOutTag(repository, name) };
+      return { target: { kind: "tag", name }, run: () => checkOutTag(project, repository, name) };
     case "head":
       return null;
   }

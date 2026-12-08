@@ -30,7 +30,7 @@ fn a_selected_file_is_committed_and_the_others_stay_changed() {
     let root = opened(&gikli, &repository);
 
     let changes = gikli
-        .commit_files(&root, &paths(&["a.txt"]), "Change a")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a")
         .expect("commit");
 
     assert_eq!(repository.last_message(), "Change a\n\n");
@@ -51,7 +51,7 @@ fn a_commit_takes_the_working_tree_content_of_a_file_with_another_version_staged
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), "Change a")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a")
         .expect("commit");
 
     assert_eq!(
@@ -73,7 +73,7 @@ fn a_staged_file_that_is_not_selected_stays_staged_and_out_of_the_commit() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), "Change a")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a")
         .expect("commit");
 
     assert_eq!(repository.last_commit_files(), vec!["M a.txt"]);
@@ -91,7 +91,12 @@ fn a_deletion_that_is_selected_is_recorded() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["a.txt", "b.txt"]), "Remove both")
+        .commit_files(
+            &root.root,
+            &root,
+            &paths(&["a.txt", "b.txt"]),
+            "Remove both",
+        )
         .expect("commit");
 
     assert_eq!(repository.last_commit_files(), vec!["D a.txt", "D b.txt"]);
@@ -141,7 +146,12 @@ fn a_whole_changelist_is_committed_on_its_own() {
     let (repository, gikli, root, changes) = repository_with_two_changelists(&sandbox);
 
     let after = gikli
-        .commit_files(&root, &changelist_paths(&changes, "Feature"), "Feature")
+        .commit_files(
+            &root.root,
+            &root,
+            &changelist_paths(&changes, "Feature"),
+            "Feature",
+        )
         .expect("commit");
 
     assert_eq!(repository.last_commit_files(), vec!["M a.txt"]);
@@ -156,7 +166,7 @@ fn a_committed_change_leaves_its_changelist_for_good() {
     let (repository, gikli, root, _) = repository_with_two_changelists(&sandbox);
 
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), "Feature")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "Feature")
         .expect("commit");
     repository.write("a.txt", "changed once more\n");
     let later = gikli.read_changes(&root).expect("read changes");
@@ -175,7 +185,7 @@ fn the_first_commit_of_a_repository_works() {
     let root = opened(&gikli, &repository);
 
     let changes = gikli
-        .commit_files(&root, &paths(&["a.txt"]), "First")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "First")
         .expect("commit");
 
     assert_eq!(repository.last_commit_files(), vec!["A a.txt"]);
@@ -198,7 +208,7 @@ fn a_path_is_taken_literally() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["[a].txt"]), "Only the brackets")
+        .commit_files(&root.root, &root, &paths(&["[a].txt"]), "Only the brackets")
         .expect("commit");
 
     assert_eq!(repository.last_commit_files(), vec!["M [a].txt"]);
@@ -221,7 +231,7 @@ fn a_selected_unversioned_file_is_added_in_the_same_step() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["new.txt"]), "Add new")
+        .commit_files(&root.root, &root, &paths(&["new.txt"]), "Add new")
         .expect("commit");
 
     assert_eq!(repository.last_commit_files(), vec!["A new.txt"]);
@@ -242,7 +252,7 @@ fn a_selected_rename_records_both_of_its_paths() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["moved.txt"]), "Move a")
+        .commit_files(&root.root, &root, &paths(&["moved.txt"]), "Move a")
         .expect("commit");
 
     assert_eq!(
@@ -263,7 +273,7 @@ fn a_file_moved_and_then_removed_from_disk_leaves_nothing_in_the_index() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), "Remove a")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "Remove a")
         .expect("commit");
 
     assert_eq!(repository.last_commit_files(), vec!["D a.txt"]);
@@ -283,7 +293,7 @@ fn the_message_is_kept_as_written_whatever_the_configuration() {
     let message = "Subject\n\n# 123 is the ticket\n; not a comment either\n\n\n# ------------------------ >8 ------------------------\nThe end  ";
 
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), message)
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), message)
         .expect("commit");
 
     assert_eq!(
@@ -312,7 +322,7 @@ fn a_selection_longer_than_a_command_line_is_committed() {
     let root = opened(&gikli, &repository);
 
     let changes = gikli
-        .commit_files(&root, &names, "Add them all")
+        .commit_files(&root.root, &root, &names, "Add them all")
         .expect("commit");
 
     assert!(changes.changes.is_empty());
@@ -328,7 +338,7 @@ fn a_missing_name_or_email_is_asked_for_before_anything_happens() {
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["new.txt"]), "Add new");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["new.txt"]), "Add new");
 
     assert_eq!(
         result,
@@ -355,7 +365,7 @@ fn the_answer_about_the_identity_can_serve_every_repository() {
         .set_commit_identity(&root, Some("Ada"), Some("ada@example.com"), true)
         .expect("save the identity");
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), "Change a")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a")
         .expect("commit");
 
     assert_eq!(
@@ -396,7 +406,7 @@ fn a_commit_needs_a_message() {
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["new.txt"]), " \n\t\n");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["new.txt"]), " \n\t\n");
 
     assert_eq!(result, Err(Failure::CommitMessageEmpty));
     assert_eq!(repository.status_by_git(), vec!["?? new.txt"]);
@@ -414,7 +424,12 @@ fn a_selection_where_nothing_is_a_change_any_more_commits_nothing() {
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["a.txt", "debug.log"]), "Nothing");
+    let result = gikli.commit_files(
+        &root.root,
+        &root,
+        &paths(&["a.txt", "debug.log"]),
+        "Nothing",
+    );
 
     assert_eq!(result, Err(Failure::NothingToCommit));
     assert_eq!(repository.commit_count(), "2\n");
@@ -430,7 +445,7 @@ fn hooks_run_as_configured() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), "Change a")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a")
         .expect("commit");
 
     assert_eq!(
@@ -449,7 +464,7 @@ fn a_hook_that_refuses_leaves_everything_as_it_was() {
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["a.txt", "new.txt"]), "Both");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["a.txt", "new.txt"]), "Both");
 
     let Err(Failure::Explained { explanation }) = result else {
         panic!("the hook's failure is explained: {result:?}");
@@ -474,7 +489,7 @@ fn the_files_gikli_wrote_for_git_do_not_stay_behind() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), "Change a")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a")
         .expect("commit");
 
     let folder = repository
@@ -500,7 +515,7 @@ fn a_commit_works_in_a_linked_worktree() {
     let root = opened(&gikli, &worktree);
 
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), "In the worktree")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "In the worktree")
         .expect("commit");
 
     assert_eq!(worktree.last_commit_files(), vec!["M a.txt"]);
@@ -532,7 +547,8 @@ fn a_commit_is_a_long_operation_the_user_can_cancel_and_commits_nothing() {
     let root = opened(&gikli, &repository);
 
     let result = std::thread::scope(|scope| {
-        let commit = scope.spawn(|| gikli.commit_files(&root, &paths(&["new.txt"]), "Add new"));
+        let commit =
+            scope.spawn(|| gikli.commit_files(&root.root, &root, &paths(&["new.txt"]), "Add new"));
         let give_up = Instant::now() + Duration::from_secs(60);
         while !holding.exists() {
             assert!(Instant::now() < give_up, "the hook did not start");
@@ -595,7 +611,8 @@ fn a_read_during_a_commit_shows_a_staged_new_file_left_out_where_it_was() {
     );
 
     let during = std::thread::scope(|scope| {
-        let commit = scope.spawn(|| gikli.commit_files(&root, &paths(&["new.txt"]), "Add new"));
+        let commit =
+            scope.spawn(|| gikli.commit_files(&root.root, &root, &paths(&["new.txt"]), "Add new"));
         wait_until("the hook to start", || holding.exists());
         assert!(
             repository
@@ -636,7 +653,7 @@ fn a_selected_rename_leaves_out_a_new_file_at_its_old_path() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["moved.txt"]), "Move a")
+        .commit_files(&root.root, &root, &paths(&["moved.txt"]), "Move a")
         .expect("commit");
 
     assert_eq!(repository.last_commit_files(), vec!["A moved.txt"]);
@@ -691,7 +708,7 @@ fn a_hook_that_refuses_leaves_the_index_as_it_was() {
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["a.txt"]), "Change a");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a");
 
     assert!(result.is_err(), "the hook refuses the commit");
     assert_eq!(repository.git(&["ls-files", "--stage"]), index_before);
@@ -708,7 +725,7 @@ fn a_hook_that_refuses_leaves_a_file_added_with_intent_to_add_as_it_was() {
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["planned.txt"]), "Add the plan");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["planned.txt"]), "Add the plan");
 
     assert!(result.is_err(), "the hook refuses the commit");
     assert_eq!(repository.status_by_git(), vec![" A planned.txt"]);
@@ -725,7 +742,7 @@ fn the_first_commit_of_a_repository_leaves_out_what_is_staged_elsewhere() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), "Add a")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "Add a")
         .expect("commit");
 
     assert_eq!(repository.last_commit_files(), vec!["A a.txt"]);
@@ -743,7 +760,7 @@ fn a_hook_that_refuses_the_first_commit_leaves_the_index_as_it_was() {
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["a.txt"]), "Add a");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["a.txt"]), "Add a");
 
     assert!(result.is_err(), "the hook refuses the commit");
     assert_eq!(repository.status_by_git(), vec!["A  b.txt", "?? a.txt"]);

@@ -7,7 +7,7 @@ use crate::checkout::{
     changed_paths, local_changes_in_the_way, moved_and_staged, untracked_in_the_way,
 };
 use crate::git::GitRunner;
-use crate::{Failure, RefLabel, Repository, details, git_failed_to_start};
+use crate::{Failure, RefLabel, Repository, details, failure_of, git_failed_to_start};
 
 /// A merge, ready to run.
 pub(crate) struct Planned {
@@ -119,6 +119,23 @@ pub(crate) fn blocked(
         local_changes,
         untracked_files,
     }))
+}
+
+/// Quits the merge git was making in `repository`, once it made it: git runs `post-merge` before
+/// it forgets it, and a cancel while that hook runs leaves it behind as a merge in progress, which
+/// git would make a second merge commit of.
+pub(crate) fn quit_made(runner: &GitRunner, repository: &Repository) -> Result<(), Failure> {
+    let root = &repository.root;
+    let quit = runner
+        .run(root, &["merge", "--quit"])
+        .map_err(git_failed_to_start)?;
+    if !quit.success {
+        let failed = Failure::MergeFailed {
+            folder: root.clone(),
+        };
+        return Err(failure_of(runner, root, &quit, failed));
+    }
+    Ok(())
 }
 
 /// The best common ancestor of HEAD of `repository` and `commit`, by its full hash, or None when

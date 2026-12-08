@@ -113,7 +113,7 @@ pub use version::GitVersion;
 
 use changelists::{ChangelistStore, Changelists};
 use events::EventBus;
-use git::{GitProgram, GitRunner, Invocation};
+use git::{GitProgram, GitRunner, Invocation, UnfinishedHook};
 use hidden_changes::{HiddenChanges, Hiding};
 use notifications::{Deletion, Notifications, Rewritten};
 use operation_log::OperationLog;
@@ -1558,9 +1558,11 @@ impl Gikli {
     }
 
     /// Cancels the long operation `id`: git and every process it started end, and the command that
-    /// started the operation returns [`Failure::OperationCancelled`], or for a clone that is
-    /// complete the Project, with [`NotificationKind::HookNotFinished`] raised. This does not wait
-    /// for that. Nothing happens when the operation already ended, or does not offer it, as its
+    /// started the operation returns [`Failure::OperationCancelled`]. One whose git work was done,
+    /// with only a hook that runs after it left, as a clone that is complete, a checkout, a commit
+    /// or a merge, returns as it does on success instead, with
+    /// [`NotificationKind::HookNotFinished`] raised. This does not wait for that. Nothing happens
+    /// when the operation already ended, or does not offer it, as its
     /// [`RunningOperation::cancellable`] says.
     pub fn cancel_operation(&self, id: u64) {
         self.operations.cancel(id);
@@ -1660,7 +1662,7 @@ impl Gikli {
     ) -> Result<Project, Failure> {
         let checked_out = clone
             .last_hook
-            .is_some_and(|hook| HOOKS_AFTER_CHECKOUT.contains(&hook.as_str()));
+            .is_some_and(|hook| HOOKS_AFTER_CLONE.contains(&hook.as_str()));
         // git goes on to the submodules after those hooks, so these did not get to all it had to do.
         let complete = checked_out && !target.has_submodules_to_clone();
         if !complete {
@@ -1954,25 +1956,32 @@ impl Gikli {
         self.read_changes(repository)
     }
 
-    /// Commits the changes at `paths`, relative to the root of `repository`, as they are in the
-    /// working tree, with `message` as written, and returns the changes after that. The commit goes
-    /// through the index, so it works the same during a merge or a cherry-pick, which it concludes:
-    /// what is staged at any other path is taken out of the index for it and staged again after
-    /// it, so it stays out of the commit, even a change the operation brought. Unversioned Files
-    /// among them are added in the same step. When the commit fails, the index goes back to what it
-    /// was, and those files to being unversioned, unless a cancelled run left the lock of the index
-    /// in the way. Hooks run as the user configured them.
+    /// Commits the changes at `paths`, relative to the root of `repository`, a Repository of the
+    /// Project at `project`, as they are in the working tree, with `message` as written, and
+    /// returns the changes after that. The commit goes through the index, so it works the same
+    /// during a merge or a cherry-pick, which it concludes: what is staged at any other path is
+    /// taken out of the index for it and staged again after it, so it stays out of the commit, even
+    /// a change the operation brought. Unversioned Files among them are added in the same step.
+    /// When the commit fails, the index goes back to what it was, and those files to being
+    /// unversioned, unless a cancelled run left the lock of the index in the way. Hooks run as the
+    /// user configured them.
+    ///
+    /// git makes the commit before it runs `post-commit`, and `post-rewrite` after an amend, so a
+    /// commit the user cancels while one of them runs is done: it returns as one that succeeded,
+    /// and raises [`NotificationKind::HookNotFinished`] about the Project.
     ///
     /// Without a `user.name` and a `user.email` this returns [`Failure::CommitIdentityMissing`], and
     /// nothing happens until [`Self::set_commit_identity`] has the answer. With a Conflict left in
     /// the Repository it returns [`Failure::ConflictsNotResolved`] before git runs.
     pub fn commit_files(
         &self,
+        project: &Path,
         repository: &Repository,
         paths: &[String],
         message: &str,
     ) -> Result<ChangeSet, Failure> {
-        self.commit_selection(None, repository, paths, message, commit::CommitKind::New)
+        let kind = commit::CommitKind::New;
+        self.commit_selection(project, repository, paths, message, kind)
     }
 
     /// Replaces the last commit of `repository` with one that also holds the changes at `paths`, as
@@ -1990,20 +1999,22 @@ impl Gikli {
         message: &str,
     ) -> Result<ChangeSet, Failure> {
         let kind = commit::CommitKind::Amend;
-        self.commit_selection(Some(project), repository, paths, message, kind)
+        self.commit_selection(project, repository, paths, message, kind)
     }
 
-    /// Commits what is staged in `repository`, with `message` as written, and returns the changes
-    /// after that. What is not staged stays as it is, even in a file with another version staged.
-    /// Hooks run as the user configured them. With nothing staged and no merge to conclude this
-    /// returns [`Failure::NothingToCommit`], and without a `user.name` and a `user.email`
-    /// [`Failure::CommitIdentityMissing`].
+    /// Commits what is staged in `repository`, a Repository of the Project at `project`, with
+    /// `message` as written, and returns the changes after that. What is not staged stays as it is,
+    /// even in a file with another version staged. Hooks run as the user configured them, and a
+    /// cancel during a hook after the commit is made ends as in [`Self::commit_files`]. With
+    /// nothing staged and no merge to conclude this returns [`Failure::NothingToCommit`], and
+    /// without a `user.name` and a `user.email` [`Failure::CommitIdentityMissing`].
     pub fn commit_staged(
         &self,
+        project: &Path,
         repository: &Repository,
         message: &str,
     ) -> Result<ChangeSet, Failure> {
-        self.commit_index(None, repository, message, commit::CommitKind::New)
+        self.commit_index(project, repository, message, commit::CommitKind::New)
     }
 
     /// Replaces the last commit of `repository` with one that also holds what is staged, and has
@@ -2018,19 +2029,13 @@ impl Gikli {
         repository: &Repository,
         message: &str,
     ) -> Result<ChangeSet, Failure> {
-        self.commit_index(
-            Some(project),
-            repository,
-            message,
-            commit::CommitKind::Amend,
-        )
+        self.commit_index(project, repository, message, commit::CommitKind::Amend)
     }
 
-    /// Commits the changes at `paths`. An amend raises its notification about the Project at
-    /// `project`.
+    /// Commits the changes at `paths`. Its notifications are about the Project at `project`.
     fn commit_selection(
         &self,
-        project: Option<&Path>,
+        project: &Path,
         repository: &Repository,
         paths: &[String],
         message: &str,
@@ -2055,10 +2060,10 @@ impl Gikli {
         self.run_commit(&runner, project, repository, commit)
     }
 
-    /// Commits what is staged. An amend raises its notification about the Project at `project`.
+    /// Commits what is staged. Its notifications are about the Project at `project`.
     fn commit_index(
         &self,
-        project: Option<&Path>,
+        project: &Path,
         repository: &Repository,
         message: &str,
         kind: commit::CommitKind,
@@ -2119,7 +2124,7 @@ impl Gikli {
     fn run_commit(
         &self,
         runner: &GitRunner,
-        project: Option<&Path>,
+        project: &Path,
         repository: &Repository,
         commit: commit::Commit<'_>,
     ) -> Result<ChangeSet, Failure> {
@@ -2135,11 +2140,12 @@ impl Gikli {
 
     /// Makes `commit`, once it is known to have something to record. An amend saves a Backup of the
     /// commit it replaces first, and once it went through, raises a notification about the Project
-    /// at `project` that offers to undo it.
+    /// at `project` that offers to undo it. A commit cancelled in a hook that runs after it was
+    /// made went through, as [`Self::tell_of_unfinished_hook`] tells the user.
     fn make_commit(
         &self,
         runner: &GitRunner,
-        project: Option<&Path>,
+        project: &Path,
         repository: &Repository,
         commit: commit::Commit<'_>,
     ) -> Result<(), Failure> {
@@ -2173,22 +2179,22 @@ impl Gikli {
         };
         let _hiding =
             (scope == commit::CommitScope::Selection).then(|| self.hidden_changes.begin(root));
-        let failed = self
+        let ran = self
             .operations
             .run(operation, runner.runs_natively(), |run| {
                 let git = |command: &[String]| runner.run_operation(root, &as_args(command), run);
                 if scope == commit::CommitScope::Index {
                     let committed = git(&input.commit_command(kind))?;
-                    return Ok((!committed.success).then_some(committed));
+                    return Ok(committed.done_despite_hooks(HOOKS_AFTER_COMMIT));
                 }
                 let written = git(&commit::CommitInput::index_tree_command())?;
                 if !written.success {
-                    return Ok(Some(written));
+                    return Ok(written);
                 }
                 let index_before = written.stdout_text().trim().to_owned();
                 let outcome = commit_through_index(&input, kind, git);
                 let restoring = match &outcome {
-                    Ok(None) => input
+                    Ok(last) if last.success => input
                         .stage_again_command(&index_before)
                         .into_iter()
                         .collect(),
@@ -2203,9 +2209,12 @@ impl Gikli {
                 outcome
             })
             .map_err(git_failed_to_start);
-        let failure = match failed {
-            Ok(None) => None,
-            Ok(Some(invocation)) => Some(failure_of(
+        let failure = match ran {
+            Ok(invocation) if invocation.success => {
+                self.tell_of_unfinished_hook(project, repository, &invocation);
+                None
+            }
+            Ok(invocation) => Some(failure_of(
                 runner,
                 root,
                 &invocation,
@@ -2222,10 +2231,34 @@ impl Gikli {
             }
             return Err(failure);
         }
-        if let (Some(backup), Some(project)) = (backup, project) {
+        if let Some(backup) = backup {
             self.raise_history_rewritten(runner, project, repository, Rewrite::Amend, backup)?;
         }
         Ok(())
+    }
+
+    /// Raises a notification about the Project at `project` that tells of the hook that
+    /// `invocation`, a run in `repository` taken as done, left unfinished, if it left one, as
+    /// [`Invocation::done_despite_hooks`] tells.
+    fn tell_of_unfinished_hook(
+        &self,
+        project: &Path,
+        repository: &Repository,
+        invocation: &Invocation,
+    ) {
+        let repository = repository.clone();
+        let kind = match invocation.unfinished_hook.clone() {
+            None => return,
+            Some(UnfinishedHook::Cancelled { hook }) => {
+                NotificationKind::HookNotFinished { repository, hook }
+            }
+            Some(UnfinishedHook::Failed { hook, output }) => NotificationKind::HookFailed {
+                repository,
+                hook,
+                output,
+            },
+        };
+        self.notifications.raise(project, kind, vec![]);
     }
 
     /// Saves a Backup of the commit HEAD of `repository` is on, with the branch it is on, if any.
@@ -2916,7 +2949,7 @@ impl Gikli {
     ) -> Result<Option<OperationInProgress>, Failure> {
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
         let planned = merge::plan(&runner, repository, branch)?;
-        self.run_merge(&runner, repository, branch, &planned)?;
+        self.run_merge(&runner, project, repository, branch, &planned)?;
         self.operation_in_progress(project, repository)
     }
 
@@ -2941,7 +2974,7 @@ impl Gikli {
         let planned = merge::plan(&runner, repository, branch)?;
         let store = AwaitingMergeStore::in_git_dir(&in_progress::git_dir(&runner, repository)?);
         let saved = self.save_local_changes(repository)?;
-        let merged = self.run_merge(&runner, repository, branch, &planned);
+        let merged = self.run_merge(&runner, project, repository, branch, &planned);
         // A merge half done holds what the changes cannot come back onto: they wait for it to be
         // over. They are kept only once it stopped, so a read of the operation in progress while
         // the merge runs does not take them for those of a merge that is over.
@@ -3216,13 +3249,17 @@ impl Gikli {
         ))
     }
 
-    /// Runs `planned`, the merge of `branch` into the current branch of `repository`, through
-    /// `runner`, which takes the messages git prepared as they are, and returns whether git stopped
-    /// on a conflict, which it says with [`Event::ConflictsLeft`]. Any other failure of git's is
-    /// the one git's output explains, or [`Failure::MergeFailed`].
+    /// Runs `planned`, the merge of `branch` into the current branch of `repository`, a Repository
+    /// of the Project at `project`, through `runner`, which takes the messages git prepared as they
+    /// are, and returns whether git stopped on a conflict, which it says with
+    /// [`Event::ConflictsLeft`]. git runs `post-merge` once the merge is made, so a merge cancelled
+    /// while that hook runs is done, as [`Self::tell_of_unfinished_hook`] tells the user, and what
+    /// git would have forgotten of it after the hook goes. Any other failure of git's is the one
+    /// git's output explains, or [`Failure::MergeFailed`].
     fn run_merge(
         &self,
         runner: &GitRunner,
+        project: &Path,
         repository: &Repository,
         branch: &RefLabel,
         planned: &merge::Planned,
@@ -3234,6 +3271,12 @@ impl Gikli {
         };
         let (invocation, stopped_on_conflict) =
             self.run_stopping_on_conflicts(runner, repository, operation, &as_args(&planned.args))?;
+        let cancelled = invocation.cancelled;
+        let invocation = invocation.done_despite_hooks(HOOKS_AFTER_MERGE);
+        if cancelled && invocation.success {
+            merge::quit_made(runner, repository)?;
+        }
+        self.tell_of_unfinished_hook(project, repository, &invocation);
         if !invocation.success && !stopped_on_conflict {
             // What blocks it cannot be told when the Repository cannot be read, which says why in
             // the operation log: the merge failure stays the one to tell.
@@ -3397,10 +3440,12 @@ impl Gikli {
         new_branch::prefixes(&self.runner(&repository.root)?, repository, typed)
     }
 
-    /// Creates the branch `name` of `repository` at the commit `base` names, and checks it out when
-    /// `check_out` says so. Returns what HEAD is on after that.
+    /// Creates the branch `name` of `repository`, a Repository of the Project at `project`, at the
+    /// commit `base` names, and checks it out when `check_out` says so, as
+    /// [`Self::check_out_branch`] does. Returns what HEAD is on after that.
     pub fn create_branch(
         &self,
+        project: &Path,
         repository: &Repository,
         name: &str,
         base: &NewBranchBase,
@@ -3412,7 +3457,7 @@ impl Gikli {
                 name: name.to_owned(),
                 base: base.clone(),
             };
-            return self.check_out(&runner, None, repository, &target);
+            return self.check_out(&runner, project, repository, &target);
         }
         new_branch::check_name(&runner, repository, name)?;
         let start = new_branch::start_point(&runner, repository, base)?;
@@ -3496,51 +3541,62 @@ impl Gikli {
         outcome
     }
 
-    /// Checks out the local branch `name` of `repository`, which HEAD then is on, and returns what
-    /// HEAD is on after that. The checkout runs as a [`LongOperation`] that reports the hook it
-    /// waits on and that the user can cancel. A branch that no longer exists returns
-    /// [`Failure::RevisionNotFound`] with its name. Files that block it return
-    /// [`Failure::CheckoutBlocked`], with nothing changed.
+    /// Checks out the local branch `name` of `repository`, a Repository of the Project at
+    /// `project`, which HEAD then is on, and returns what HEAD is on after that. The checkout runs
+    /// as a [`LongOperation`] that reports the hook it waits on and that the user can cancel. A
+    /// branch that no longer exists returns [`Failure::RevisionNotFound`] with its name. Files that
+    /// block it return [`Failure::CheckoutBlocked`], with nothing changed.
+    ///
+    /// git moves HEAD before it runs `post-checkout`, so a checkout the user cancels while that
+    /// hook runs, or whose hook fails, is done: it returns as one that succeeded, and raises a
+    /// notification about the Project that tells of the hook, [`NotificationKind::HookNotFinished`]
+    /// or [`NotificationKind::HookFailed`].
     pub fn check_out_branch(
         &self,
+        project: &Path,
         repository: &Repository,
         name: &str,
     ) -> Result<CurrentBranch, Failure> {
         let target = CheckoutTarget::Branch {
             name: name.to_owned(),
         };
-        self.check_out(&self.runner(&repository.root)?, None, repository, &target)
+        let runner = self.runner(&repository.root)?;
+        self.check_out(&runner, project, repository, &target)
     }
 
-    /// Checks out the tag `name` of `repository`, which leaves a detached HEAD on the commit it
-    /// points at, and returns what HEAD is on after that. The tag goes by its whole reference, so a
-    /// branch with the same name does not get in the way. The checkout runs as in
-    /// [`Self::check_out_branch`]. A tag that no longer exists returns
+    /// Checks out the tag `name` of `repository`, a Repository of the Project at `project`, which
+    /// leaves a detached HEAD on the commit it points at, and returns what HEAD is on after that.
+    /// The tag goes by its whole reference, so a branch with the same name does not get in the
+    /// way. The checkout runs as in [`Self::check_out_branch`]. A tag that no longer exists returns
     /// [`Failure::RevisionNotFound`] with its name.
     pub fn check_out_tag(
         &self,
+        project: &Path,
         repository: &Repository,
         name: &str,
     ) -> Result<CurrentBranch, Failure> {
         let target = CheckoutTarget::Tag {
             name: name.to_owned(),
         };
-        self.check_out(&self.runner(&repository.root)?, None, repository, &target)
+        let runner = self.runner(&repository.root)?;
+        self.check_out(&runner, project, repository, &target)
     }
 
-    /// Checks out the commit `revision` names in `repository`, as the commit menu of the log does,
-    /// which leaves a detached HEAD on it, and returns what HEAD is on after that. The checkout
-    /// runs as in [`Self::check_out_branch`]. A revision that names no commit returns
-    /// [`Failure::RevisionNotFound`].
+    /// Checks out the commit `revision` names in `repository`, a Repository of the Project at
+    /// `project`, as the commit menu of the log does, which leaves a detached HEAD on it, and
+    /// returns what HEAD is on after that. The checkout runs as in [`Self::check_out_branch`]. A
+    /// revision that names no commit returns [`Failure::RevisionNotFound`].
     pub fn check_out_revision(
         &self,
+        project: &Path,
         repository: &Repository,
         revision: &str,
     ) -> Result<CurrentBranch, Failure> {
         let target = CheckoutTarget::Revision {
             revision: revision.to_owned(),
         };
-        self.check_out(&self.runner(&repository.root)?, None, repository, &target)
+        let runner = self.runner(&repository.root)?;
+        self.check_out(&runner, project, repository, &target)
     }
 
     /// Checks out the remote branch `name` of `repository`, a Repository of the Project at
@@ -3568,7 +3624,7 @@ impl Gikli {
             local_commits,
         };
         let runner = self.runner(&repository.root)?;
-        self.check_out(&runner, Some(project), repository, &target)
+        self.check_out(&runner, project, repository, &target)
     }
 
     /// Checks out `target` of `repository`, a Repository of the Project at `project`, once the
@@ -3597,12 +3653,12 @@ impl Gikli {
             OverLocalChanges::Discard { files } => {
                 let files = checkout::to_discard(&runner, repository, &planned, files)?;
                 self.discard_local_changes(&runner, repository, &files)?;
-                self.run_checkout(&runner, Some(project), repository, planned)
+                self.run_checkout(&runner, project, repository, planned)
             }
             OverLocalChanges::SaveAndRestore => {
                 let rebases = matches!(planned.how, checkout::How::Rebase { .. });
                 let saved = self.save_local_changes(repository)?;
-                let checked_out = self.run_checkout(&runner, Some(project), repository, planned);
+                let checked_out = self.run_checkout(&runner, project, repository, planned);
                 // A rebase that stopped holds files in conflict, which the changes cannot come
                 // back onto: they wait in the stash list for the user to restore once it is over.
                 let stopped = rebases
@@ -3659,11 +3715,12 @@ impl Gikli {
         Ok(())
     }
 
-    /// Checks out `target` of `repository`, as [`checkout::plan`] plans it.
+    /// Checks out `target` of `repository`, a Repository of the Project at `project`, as
+    /// [`checkout::plan`] plans it.
     fn check_out(
         &self,
         runner: &GitRunner,
-        project: Option<&Path>,
+        project: &Path,
         repository: &Repository,
         target: &CheckoutTarget,
     ) -> Result<CurrentBranch, Failure> {
@@ -3671,16 +3728,18 @@ impl Gikli {
         self.run_checkout(runner, project, repository, planned)
     }
 
-    /// Runs `planned`, a checkout in `repository`, as a [`LongOperation`], and returns what HEAD
-    /// is on after it. When it fails, this returns the failure that git's output explains, then
-    /// [`Failure::CheckoutBlocked`] when files block it, or the planned fallback when nothing does.
-    /// A checkout that drops local commits keeps their Backup, and tells of it with
-    /// [`NotificationKind::HistoryRewritten`], once git moved the branch, even when it then fails,
-    /// as when `post-checkout` fails or is cancelled.
+    /// Runs `planned`, a checkout in `repository`, a Repository of the Project at `project`, as a
+    /// [`LongOperation`], and returns what HEAD is on after it. When it fails, this returns the
+    /// failure that git's output explains, then [`Failure::CheckoutBlocked`] when files block it,
+    /// or the planned fallback when nothing does. git moves HEAD before `post-checkout` runs, so
+    /// one cancelled while that hook runs, or whose hook fails, is done, as
+    /// [`Self::tell_of_unfinished_hook`] tells the user. A checkout that drops local commits keeps
+    /// their Backup, and tells of it with [`NotificationKind::HistoryRewritten`], once git moved
+    /// the branch, even when it then fails.
     fn run_checkout(
         &self,
         runner: &GitRunner,
-        project: Option<&Path>,
+        project: &Path,
         repository: &Repository,
         planned: checkout::Planned,
     ) -> Result<CurrentBranch, Failure> {
@@ -3699,10 +3758,12 @@ impl Gikli {
             target: planned.label.clone(),
         };
         let root = &repository.root;
-        let invocation = self.run_operation(runner, operation, root, &as_args(&planned.args))?;
-        // git moves the branch before `post-checkout` runs, and a hook that fails or is cancelled
-        // ends the run without success all the same: where the branch is says whether the commits
-        // went.
+        let invocation = self
+            .run_operation(runner, operation, root, &as_args(&planned.args))?
+            .done_despite_hooks(HOOKS_AFTER_CHECKOUT);
+        self.tell_of_unfinished_hook(project, repository, &invocation);
+        // A run that failed may have failed after git moved the branch all the same: where the
+        // branch is says whether the commits went.
         let backup = match backup {
             Some(backup)
                 if !invocation.success && !backups::branch_left(runner, repository, &backup) =>
@@ -3713,7 +3774,7 @@ impl Gikli {
             }
             backup => backup,
         };
-        if let (Some(backup), Some(project)) = (backup, project) {
+        if let Some(backup) = backup {
             let rewrite = Rewrite::DropLocalCommits;
             let raised = self.raise_history_rewritten(runner, project, repository, rewrite, backup);
             // The failure of a checkout that failed stays the one to tell.
@@ -4622,7 +4683,19 @@ impl Gikli {
 
 /// The hooks git runs on a clone once it has checked out the files, when all that is left of the
 /// clone is running them.
-const HOOKS_AFTER_CHECKOUT: &[&str] = &["post-index-change", "post-checkout"];
+const HOOKS_AFTER_CLONE: &[&str] = &["post-index-change", "post-checkout"];
+
+/// The hook `git switch` and `git checkout` run once they moved HEAD, the last of their work. The
+/// index changes before HEAD moves, so `post-index-change` is not one, unlike on a clone.
+const HOOKS_AFTER_CHECKOUT: &[&str] = &["post-checkout"];
+
+/// The hooks `git commit` runs once it made the commit and ended the operation it concluded, if
+/// any: `post-rewrite` only after an amend, after `post-commit`.
+const HOOKS_AFTER_COMMIT: &[&str] = &["post-commit", "post-rewrite"];
+
+/// The hook `git merge` runs once it made the merge, by a commit or a fast-forward. It forgets the
+/// merge it was making only after that hook.
+const HOOKS_AFTER_MERGE: &[&str] = &["post-merge"];
 
 /// A stash git applied, cleanly or leaving files in conflict, which bringing it back goes on with.
 struct AppliedStash {
@@ -4984,21 +5057,22 @@ fn conflicts_unresolved(repository: &Repository) -> NotificationKind {
 
 /// Commits the selection `input` was written for through the index, with `git` running each
 /// command: takes out what is staged at the paths it touches, adds the selected paths as they are
-/// in the working tree, and commits. Returns the run of git that failed, if one did.
+/// in the working tree, and commits. Returns the run of git that failed, if one did, or else the
+/// commit's, which is done once git made the commit, as [`HOOKS_AFTER_COMMIT`] tells.
 fn commit_through_index(
     input: &commit::CommitInput,
     kind: commit::CommitKind,
     git: impl Fn(&[String]) -> std::io::Result<Invocation>,
-) -> std::io::Result<Option<Invocation>> {
+) -> std::io::Result<Invocation> {
     let prepare = [input.take_out_command(), input.add_command()];
     for command in prepare.into_iter().flatten() {
         let prepared = git(&command)?;
         if !prepared.success {
-            return Ok(Some(prepared));
+            return Ok(prepared);
         }
     }
     let committed = git(&input.commit_command(kind))?;
-    Ok((!committed.success).then_some(committed))
+    Ok(committed.done_despite_hooks(HOOKS_AFTER_COMMIT))
 }
 
 /// `command`, a list of arguments gikli built, as the runner takes it.

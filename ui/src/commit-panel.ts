@@ -28,7 +28,7 @@ import { t } from "./strings";
 /** What the panel needs from the view of the Repository around it. */
 export interface CommitPanelHost {
   repository: Repository;
-  /** The folder of the Project shown, whose window shows the notification of an amend. */
+  /** The folder of the Project shown, whose tab shows the notifications of a commit, as of an amend. */
   project(): string | null;
   /** What to say about a change besides its path. */
   describeChange(change: Change): string;
@@ -395,11 +395,11 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
         if (shownChanges?.staging != null) {
           await (amend.checked
             ? amendWithStaged(project, host.repository, message.value)
-            : commitStaged(host.repository, message.value));
+            : commitStaged(project, host.repository, message.value));
         } else {
           await (amend.checked
             ? amendLastCommit(project, host.repository, [...ticked], message.value)
-            : commitFiles(host.repository, [...ticked], message.value));
+            : commitFiles(project, host.repository, [...ticked], message.value));
         }
       } catch (error) {
         if (!isFailure(error) || error.kind !== "nextRevertFailed") {

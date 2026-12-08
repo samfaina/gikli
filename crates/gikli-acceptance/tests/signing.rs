@@ -79,7 +79,7 @@ fn a_commit_the_openpgp_program_cannot_sign_shows_what_the_program_wrote() {
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["a.txt"]), "Change a");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a");
 
     let output = explained_signing_output(result);
     assert_shows_what_the_openpgp_program_wrote(
@@ -98,7 +98,7 @@ fn a_commit_signed_with_an_ssh_key_that_cannot_be_loaded_shows_what_ssh_keygen_w
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["a.txt"]), "Change a");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a");
 
     let output = explained_signing_output(result);
     assert!(output.contains("missing-signing-key"), "{output}");
@@ -132,7 +132,12 @@ fn a_commit_inside_wsl_the_openpgp_program_cannot_sign_shows_what_the_program_wr
         .open_project(&repository.root())
         .expect("open project");
 
-    let result = gikli.commit_files(&project.repositories[0], &paths(&["a.txt"]), "Add a");
+    let result = gikli.commit_files(
+        &project.folder,
+        &project.repositories[0],
+        &paths(&["a.txt"]),
+        "Add a",
+    );
 
     let output = explained_signing_output(result);
     assert_shows_what_the_openpgp_program_wrote(
@@ -152,7 +157,7 @@ fn a_commit_whose_hook_fails_with_signing_configured_is_explained_as_the_failed_
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["a.txt"]), "Change a");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a");
 
     let Err(Failure::Explained { explanation }) = result else {
         panic!("the hook's failure is explained: {result:?}");
@@ -191,7 +196,7 @@ fn a_commit_that_was_signed_and_failed_after_keeps_its_own_failure() {
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["a.txt"]), "Change a");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a");
 
     assert_eq!(
         result,
@@ -215,7 +220,7 @@ fn a_commit_without_signing_keeps_its_own_failure() {
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &repository);
 
-    let result = gikli.commit_files(&root, &paths(&["a.txt"]), "Change a");
+    let result = gikli.commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a");
 
     assert_eq!(
         result,
@@ -234,7 +239,7 @@ fn a_commit_signed_with_an_ssh_key_is_committed_signed() {
     let root = opened(&gikli, &repository);
 
     gikli
-        .commit_files(&root, &paths(&["a.txt"]), "Change a")
+        .commit_files(&root.root, &root, &paths(&["a.txt"]), "Change a")
         .expect("commit, signed");
 
     let signed = repository.git(&["cat-file", "commit", "HEAD"]);
