@@ -3,7 +3,7 @@
 // longer valid, to remove, and those the user ignored, to add after all. It reads them from the Project, and its actions call
 // the commands that change which Repositories the Project holds.
 
-import { addRepository, ignoreRepository, removeRepository, type Notification, type Project, type Repository } from "./core";
+import { addRepository, ignoreRepository, removeRepository, type Project, type Repository } from "./core";
 import { icon } from "./icons";
 import { pathInProject } from "./operations-view";
 import { t, type StringKey } from "./strings";
@@ -24,11 +24,6 @@ export interface RepositorySelector {
   show(project: Project, inView: Repository | null): void;
   /** Closes its list, if it is open. */
   close(): void;
-}
-
-/** Whether `notification` is about a Repository the selector offers in its stead: one found and not added, or one no longer valid. */
-export function offeredBySelector(notification: Notification): boolean {
-  return notification.kind.kind === "unregisteredRepository" || notification.kind.kind === "invalidRepository";
 }
 
 /** Whether the tab of `project` shows a selector: when it has several Repositories, or others to add, ignore or remove. */

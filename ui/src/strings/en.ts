@@ -689,8 +689,6 @@ export const en = {
   operationLogNotStarted: "git could not start: {error}",
   notificationsTitle: "Notifications",
   operationsTitle: "Running operations",
-  notificationUnregisteredRepository: "{root} is a git repository in this Project that is not added yet.",
-  notificationInvalidRepository: "{root} is registered in this Project but is no longer a valid git repository.",
   notificationHookNotFinished: "The {hook} hook in {root} was cancelled before it finished. git's work is done.",
   notificationHookFailed: "The {hook} hook in {root} failed. git's work is done. This is what git and the hook wrote:",  notificationBranchesDeleted: "Deleted {branches} in {root}.",
   notificationBranchesDeletedUnmerged: "Deleted {branches} in {root}. Commits that HEAD did not have went with {unmerged}.",

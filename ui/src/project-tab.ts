@@ -1213,9 +1213,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         try {
           const outcome = await actOnNotification(notification.id, action);
           switch (outcome.outcome) {
-            case "projectChanged":
-              show(outcome.payload);
-              break;
             case "branchesChanged":
             case "headMoved":
               headMoved(outcome.payload);
@@ -1273,8 +1270,6 @@ function shownWithin(found: HTMLElement, container: HTMLElement): boolean {
 type NotificationTone = "info" | "warning";
 
 const NOTIFICATION_TONES: Record<Notification["kind"]["kind"], NotificationTone> = {
-  unregisteredRepository: "info",
-  invalidRepository: "warning",
   hookNotFinished: "warning",
   hookFailed: "warning",
   branchesDeleted: "info",
@@ -1332,10 +1327,6 @@ async function confirmAction(notification: Notification, action: NotificationAct
 
 function describeNotification(notification: Notification): string {
   switch (notification.kind.kind) {
-    case "unregisteredRepository":
-      return t("notificationUnregisteredRepository", { root: notification.kind.repository.root });
-    case "invalidRepository":
-      return t("notificationInvalidRepository", { root: notification.kind.repository.root });
     case "hookNotFinished":
       return t("notificationHookNotFinished", { root: notification.kind.repository.root, hook: notification.kind.hook });
     case "hookFailed":
@@ -1372,9 +1363,6 @@ function describeNotification(notification: Notification): string {
 /** The label of the button that takes `action`. */
 function describeAction(action: NotificationAction): string {
   switch (action.action) {
-    case "addRepository":
-    case "ignoreRepository":
-    case "removeRepository":
     case "restoreBranches":
     case "continueRebase":
     case "abortRebase":
