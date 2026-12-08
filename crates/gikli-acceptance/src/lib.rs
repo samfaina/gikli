@@ -13,9 +13,10 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use gikli_core::{Gikli, HostEnvironment};
+use gikli_core::{Event, Gikli, HostEnvironment};
 use sysinfo::{
     Pid, Process, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind,
 };
@@ -82,6 +83,23 @@ pub fn wait_until(what: &str, condition: impl Fn() -> bool) {
     while !condition() {
         assert!(Instant::now() < give_up, "waited in vain for {what}");
         std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Waits for the hook `hook` of a running operation to be reported on `events`, for at most
+/// [`DEADLINE`], and returns the operation's id.
+pub fn wait_for_hook(events: &Receiver<Event>, hook: &str) -> u64 {
+    let give_up = Instant::now() + DEADLINE;
+    loop {
+        let left = give_up.saturating_duration_since(Instant::now());
+        match events.recv_timeout(left) {
+            Ok(Event::OperationHook {
+                id,
+                hook: Some(running),
+            }) if running == hook => return id,
+            Ok(_) => {}
+            Err(error) => panic!("{hook} was not reported: {error}"),
+        }
     }
 }
 

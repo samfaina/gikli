@@ -2,15 +2,15 @@
 //! that name is never overwritten silently. It moves to the remote branch when no commit would be
 //! lost, and otherwise the user drops its commits, with a Backup, or rebases them onto it.
 
-use gikli_acceptance::{DEADLINE, Sandbox, TestRepository, conflicts_left, opened, wait_until};
+use gikli_acceptance::{
+    Sandbox, TestRepository, conflicts_left, opened, wait_for_hook, wait_until,
+};
 use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
-use std::time::Instant;
 
 use gikli_core::{
-    CheckoutTarget, CurrentBranch, Event, ExplainedMessage, Failure, Gikli, IncomingOutgoing,
-    LocalCommits, NotificationAction, NotificationKind, NotificationOutcome, OperationKind,
-    OverLocalChanges, Repository, Rewrite, Upstream,
+    CheckoutTarget, CurrentBranch, ExplainedMessage, Failure, Gikli, IncomingOutgoing,
+    LocalCommits, Notification, NotificationAction, NotificationKind, NotificationOutcome,
+    OperationKind, OverLocalChanges, Repository, Rewrite, Upstream,
 };
 
 /// A local bare remote whose `main` holds `notes.txt` and whose `feature/login` adds `login.txt`,
@@ -272,26 +272,32 @@ fn assert_dropped_with_a_backup(
         backups[0].ends_with(&format!(" {local}")),
         "the Backup holds the commits dropped: {backups:?}"
     );
-    let rewritten: Vec<NotificationKind> = gikli
+    let rewritten: Vec<Notification> = gikli
         .notifications()
         .into_iter()
-        .map(|notification| notification.kind)
-        .filter(|kind| matches!(kind, NotificationKind::HistoryRewritten { .. }))
+        .filter(|notification| {
+            matches!(notification.kind, NotificationKind::HistoryRewritten { .. })
+        })
         .collect();
-    let [
-        NotificationKind::HistoryRewritten {
-            repository,
-            rewrite,
-            backup,
-            ..
-        },
-    ] = &rewritten[..]
-    else {
+    let [notification] = &rewritten[..] else {
         panic!("one notification of the rewrite: {rewritten:?}");
+    };
+    let NotificationKind::HistoryRewritten {
+        repository,
+        rewrite,
+        backup,
+        ..
+    } = &notification.kind
+    else {
+        unreachable!("only notifications of a rewrite are left");
     };
     assert_eq!(repository, root);
     assert_eq!(rewrite, &Rewrite::DropLocalCommits);
     assert_eq!(backup.commit, local);
+    assert_eq!(
+        notification.actions,
+        vec![NotificationAction::RestoreBackup]
+    );
 }
 
 /// git moves the branch before it runs `post-checkout`, whose exit status becomes its own: the
@@ -320,6 +326,7 @@ fn dropping_the_local_commits_keeps_the_backup_when_post_checkout_fails() {
     assert_dropped_with_a_backup(&gikli, &work, &root, &local);
 }
 
+/// A cancel while `post-checkout` runs comes after git moved the branch: the commits went.
 #[test]
 fn dropping_the_local_commits_keeps_the_backup_when_cancelled_in_post_checkout() {
     let sandbox = Sandbox::new();
@@ -367,22 +374,6 @@ fn dropping_the_local_commits_keeps_no_backup_when_files_block_the_checkout() {
     assert_eq!(work.commit_of("feature/login"), local);
     assert_eq!(work.backups_by_git(), Vec::<String>::new());
     assert_eq!(gikli.notifications(), Vec::new());
-}
-
-/// Waits for the hook `hook` of a running operation to be reported, and returns the operation's id.
-fn wait_for_hook(events: &Receiver<Event>, hook: &str) -> u64 {
-    let give_up = Instant::now() + DEADLINE;
-    loop {
-        let left = give_up.saturating_duration_since(Instant::now());
-        match events.recv_timeout(left) {
-            Ok(Event::OperationHook {
-                id,
-                hook: Some(running),
-            }) if running == hook => return id,
-            Ok(_) => {}
-            Err(error) => panic!("{hook} was not reported: {error}"),
-        }
-    }
 }
 
 /// The subjects of the last `count` commits of `revision` in `repository`, newest first.

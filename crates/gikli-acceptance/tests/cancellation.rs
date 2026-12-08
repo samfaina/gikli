@@ -9,7 +9,8 @@ use std::thread::ScopedJoinHandle;
 use std::time::{Duration, Instant};
 
 use gikli_acceptance::{
-    DEADLINE, Sandbox, TestRepository, WslRepository, as_git_writes_it, file_url, wait_until,
+    DEADLINE, Sandbox, TestRepository, WslRepository, as_git_writes_it, file_url, wait_for_hook,
+    wait_until,
 };
 use gikli_core::{
     Event, ExplainedMessage, Explanation, Failure, FailureAction, Gikli, LongOperation, NextStep,
@@ -57,22 +58,6 @@ fn remote_with_a_commit(sandbox: &Sandbox) -> TestRepository {
     work.add_remote("origin", &remote);
     work.git(&["push", "--quiet", "origin", "main"]);
     remote
-}
-
-/// Waits for the hook `hook` of a running operation to be reported, and returns the operation's id.
-fn wait_for_hook(events: &Receiver<Event>, hook: &str) -> u64 {
-    let give_up = Instant::now() + DEADLINE;
-    loop {
-        let left = give_up.saturating_duration_since(Instant::now());
-        match events.recv_timeout(left) {
-            Ok(Event::OperationHook {
-                id,
-                hook: Some(running),
-            }) if running == hook => return id,
-            Ok(_) => {}
-            Err(error) => panic!("{hook} was not reported: {error}"),
-        }
-    }
 }
 
 /// Waits for `path` to exist: something the test started has got as far as creating it.
