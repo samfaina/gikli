@@ -5,8 +5,10 @@
 //! Repository is like after the cancel tells they are done, and nothing tells of the hook. A
 //! cherry-pick runs `post-commit` after each commit it picks, before it forgets that commit: it is
 //! done once its last commit is made, and a cancel after one in the middle leaves it in progress,
-//! for the user to go on with. A cancel that comes before the work is done, or in the middle of an
-//! operation of several steps, is a cancel as before.
+//! for the user to go on with. A checkout that rebases the local commits runs `post-rewrite` last,
+//! once HEAD is back on the rebased branch, before git forgets the rebase: it is done then. A cancel
+//! that comes before the work is done, or in the middle of an operation of several steps, is a
+//! cancel as before.
 
 use std::path::Path;
 use std::sync::mpsc::Receiver;
@@ -211,32 +213,153 @@ fn a_checkout_whose_post_checkout_fails_ends_on_the_target_and_tells_of_the_hook
     assert!(output.contains("Lint found 2 problems"), "{output}");
 }
 
-/// A rebase runs `post-checkout` as it starts, once it moved HEAD onto the commit it rebases onto,
-/// with all of its commits still to pick.
-#[test]
-fn a_rebase_cancelled_in_the_post_checkout_it_starts_with_stays_cancelled() {
-    let sandbox = Sandbox::new();
+/// A repository `work` on `main`, whose local `feature` follows `feature` of its remote `origin`
+/// and has the commits `mine` of its own, each adding a file of its own, while `origin/feature`
+/// has the commit Theirs. Checking out `origin/feature` rebasing the local commits picks each of
+/// `mine` onto Theirs.
+fn feature_behind_origin(sandbox: &Sandbox, mine: &[&str]) -> TestRepository {
     let remote = sandbox.bare_remote("remote.git");
     let work = sandbox.repository("work");
     work.commit_at(1, "First");
     work.add_remote("origin", &remote);
     work.git(&["push", "--quiet", "origin", "main", "main:feature"]);
     work.git(&["switch", "--quiet", "--track", "origin/feature"]);
-    work.write("mine.txt", "mine\n");
-    work.commit_all("Mine");
+    for subject in mine {
+        work.write(&format!("{subject}.txt"), &format!("{subject}\n"));
+        work.commit_all(subject);
+    }
     work.git(&["switch", "--quiet", "--create", "theirs", "main"]);
     work.write("theirs.txt", "theirs\n");
     work.commit_all("Theirs");
     work.git(&["push", "--quiet", "origin", "theirs:feature"]);
     work.git(&["switch", "--quiet", "main"]);
+    work
+}
+
+/// Checks out `origin/feature` of `root`, a Repository of `project`, rebasing the local commits.
+fn check_out_rebasing(
+    gikli: &Gikli,
+    project: &Project,
+    root: &Repository,
+) -> Result<CurrentBranch, Failure> {
+    let rebase = Some(LocalCommits::Rebase);
+    gikli.check_out_remote_branch(&project.folder, root, "origin/feature", rebase)
+}
+
+/// Whether a notification about `project` tells of a stopped rebase.
+fn told_of_stopped_rebase(gikli: &Gikli, project: &Project) -> bool {
+    gikli.notifications().into_iter().any(|notification| {
+        notification.project == project.folder
+            && matches!(notification.kind, NotificationKind::RebaseStopped { .. })
+    })
+}
+
+/// A rebase runs `post-checkout` as it starts, once it moved HEAD onto the commit it rebases onto,
+/// with all of its commits still to pick.
+#[test]
+fn a_rebase_cancelled_in_the_post_checkout_it_starts_with_stays_cancelled() {
+    let sandbox = Sandbox::new();
+    let work = feature_behind_origin(&sandbox, &["Mine"]);
     let gikli = sandbox.gikli();
     let (project, root) = opened_project(&gikli, &work);
     let rebasing = "[ -d \"$(git rev-parse --git-path rebase-merge)\" ]";
     let hook = sandbox.held_hook("post-checkout", rebasing);
 
     let result = cancelled_while_held(&gikli, &hook, || {
-        let rebase = Some(LocalCommits::Rebase);
-        gikli.check_out_remote_branch(&project.folder, &root, "origin/feature", rebase)
+        check_out_rebasing(&gikli, &project, &root)
+    });
+
+    assert!(
+        matches!(result, Err(Failure::OperationCancelled { .. })),
+        "{result:?}"
+    );
+    assert_eq!(
+        kind_in_progress(&gikli, &project, &root),
+        Some(OperationKind::Rebase)
+    );
+    assert_eq!(told_of_hooks(&gikli, &project), Vec::new());
+}
+
+/// A rebase runs `post-rewrite` last, once it moved the branch onto the commits it made and put
+/// HEAD back on the branch, and forgets the rebase only after it. A branch that did not follow the
+/// remote branch follows it once the checkout is done.
+#[test]
+fn a_checkout_that_rebases_cancelled_while_its_post_rewrite_runs_ends_on_the_rebased_branch() {
+    let sandbox = Sandbox::new();
+    let work = feature_behind_origin(&sandbox, &["Mine"]);
+    work.git(&["branch", "--quiet", "--unset-upstream", "feature"]);
+    let theirs = work.commit_of("origin/feature");
+    let gikli = sandbox.gikli();
+    let (project, root) = opened_project(&gikli, &work);
+    sandbox.hook("post-rewrite", BLOCKS);
+    let events = gikli.subscribe();
+
+    let result = cancelled_in(&gikli, &events, "post-rewrite", || {
+        check_out_rebasing(&gikli, &project, &root)
+    });
+
+    let Ok(CurrentBranch::Branch {
+        name,
+        upstream: Some(_),
+    }) = &result
+    else {
+        panic!("the checkout ends on a branch that follows the remote branch: {result:?}");
+    };
+    assert_eq!(name, "feature");
+    assert_eq!(
+        work.git(&["rev-parse", "--abbrev-ref", "feature@{upstream}"])
+            .trim(),
+        "origin/feature"
+    );
+    assert_eq!(kind_in_progress(&gikli, &project, &root), None);
+    assert_eq!(work.head_by_git(), "feature");
+    assert_eq!(work.subjects()[..2], ["Mine", "Theirs"]);
+    assert_eq!(work.commit_of("feature~1"), theirs);
+    assert_eq!(
+        told_of_hooks(&gikli, &project),
+        vec![not_finished(&root, "post-rewrite")]
+    );
+    assert!(!told_of_stopped_rebase(&gikli, &project));
+}
+
+/// Only HEAD back on the branch the rebase took tells that it is complete: a `post-rewrite` that
+/// moved HEAD off it leaves it for the user.
+#[test]
+fn a_checkout_that_rebases_cancelled_in_a_post_rewrite_that_moved_head_off_the_branch_stays_cancelled()
+ {
+    let sandbox = Sandbox::new();
+    let work = feature_behind_origin(&sandbox, &["Mine"]);
+    let gikli = sandbox.gikli();
+    let (project, root) = opened_project(&gikli, &work);
+    // It holds once it detached HEAD.
+    let hook = sandbox.held_hook("post-rewrite", "git update-ref --no-deref HEAD HEAD");
+
+    let result = cancelled_while_held(&gikli, &hook, || {
+        check_out_rebasing(&gikli, &project, &root)
+    });
+
+    assert!(
+        matches!(result, Err(Failure::OperationCancelled { .. })),
+        "{result:?}"
+    );
+    assert_eq!(
+        kind_in_progress(&gikli, &project, &root),
+        Some(OperationKind::Rebase)
+    );
+    assert_eq!(told_of_hooks(&gikli, &project), Vec::new());
+}
+
+/// A rebase runs `post-commit` after each commit it picks, with the commits after it still to pick.
+#[test]
+fn a_checkout_that_rebases_cancelled_in_post_commit_between_two_commits_stays_cancelled() {
+    let sandbox = Sandbox::new();
+    let work = feature_behind_origin(&sandbox, &["One", "Two"]);
+    let gikli = sandbox.gikli();
+    let (project, root) = opened_project(&gikli, &work);
+    let hook = held_after(&sandbox, "post-commit", "One");
+
+    let result = cancelled_while_held(&gikli, &hook, || {
+        check_out_rebasing(&gikli, &project, &root)
     });
 
     assert!(
