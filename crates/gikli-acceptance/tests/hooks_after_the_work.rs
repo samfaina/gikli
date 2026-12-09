@@ -355,6 +355,10 @@ fn a_checkout_that_rebases_cancelled_in_a_post_rewrite_that_moved_head_off_the_b
 fn a_checkout_that_rebases_cancelled_in_post_rewrite_with_branches_left_to_update_stays_cancelled()
 {
     let sandbox = Sandbox::new();
+    if !sandbox.git_knows_rebase_update_refs() {
+        eprintln!("skipped: this git moves no other branch in a rebase");
+        return;
+    }
     let work = feature_behind_origin(&sandbox, &["One", "Two"]);
     work.git(&["config", "rebase.updateRefs", "true"]);
     work.git(&["branch", "stacked", "feature~1"]);

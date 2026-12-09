@@ -204,6 +204,12 @@ impl Sandbox {
         self.git_is_at_least(2, 46)
     }
 
+    /// Whether this git has the setting that has a rebase move the other branches on the commits it
+    /// rebases, `rebase.updateRefs`, added in git 2.38. An older git ignores it.
+    pub fn git_knows_rebase_update_refs(&self) -> bool {
+        self.git_is_at_least(2, 38)
+    }
+
     /// Whether the git under test shows what the signing program wrote when it failed, as
     /// [`GIT_SHOWING_THE_SIGNING_OUTPUT`] tells.
     pub fn git_shows_what_the_signing_program_wrote(&self) -> bool {
