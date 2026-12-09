@@ -224,8 +224,15 @@ fn picking(
 
 /// The folder in the git directory `git_dir` where git's sequencer keeps a cherry-pick or a revert
 /// of several commits while it is half done.
-pub(crate) fn sequencer_dir(git_dir: &Path) -> PathBuf {
+fn sequencer_dir(git_dir: &Path) -> PathBuf {
     git_dir.join("sequencer")
+}
+
+/// The commit, by its full hash, that HEAD was on as the sequencer in the git directory `git_dir`
+/// started, which aborting brings it back to, if it has one.
+pub(crate) fn sequence_start(git_dir: &Path) -> Option<String> {
+    let head = fs::read_to_string(sequencer_dir(git_dir).join("head")).ok()?;
+    Some(head.trim().to_owned()).filter(|head| !head.is_empty())
 }
 
 /// The commands of the list the sequencer in the git directory `git_dir` still has to go through,

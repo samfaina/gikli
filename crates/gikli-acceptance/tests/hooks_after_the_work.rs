@@ -8,6 +8,7 @@
 //! for the user to go on with. A cancel that comes before the work is done, or in the middle of an
 //! operation of several steps, is a cancel as before.
 
+use std::path::Path;
 use std::sync::mpsc::Receiver;
 
 use gikli_acceptance::{
@@ -528,6 +529,25 @@ fn held_after(sandbox: &Sandbox, hook: &str, subject: &str) -> HeldHook {
     )
 }
 
+/// Checks with plain git that `work` holds no cherry-pick: no commit named `CHERRY_PICK_HEAD`, and
+/// no sequencer.
+fn assert_no_cherry_pick_by_git(work: &TestRepository) {
+    assert!(
+        !work.git_succeeds(&["rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD"]),
+        "CHERRY_PICK_HEAD is forgotten"
+    );
+    let sequencer = work.git(&[
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-path",
+        "sequencer",
+    ]);
+    assert!(
+        !Path::new(sequencer.trim()).exists(),
+        "the sequencer is gone"
+    );
+}
+
 /// git's sequencer makes each commit of a cherry-pick in its own process and runs `post-commit`
 /// before it forgets the commit it picked: a cancel there leaves only that to do.
 #[test]
@@ -546,6 +566,7 @@ fn a_cherry_pick_of_one_commit_cancelled_while_post_commit_runs_ends_as_done() {
     assert_eq!(result, Ok(None), "no cherry-pick is left in progress");
     assert_eq!(work.subjects(), vec!["Two", "Base"]);
     assert_eq!(work.status_by_git(), Vec::<String>::new());
+    assert_no_cherry_pick_by_git(&work);
     assert_eq!(
         told_of_hooks(&gikli, &project),
         vec![not_finished(&root, "post-commit")]
@@ -576,6 +597,7 @@ fn a_cherry_pick_of_three_commits_cancelled_while_the_post_commit_of_the_third_r
     assert_eq!(result, Ok(None), "no cherry-pick is left in progress");
     assert_eq!(work.subjects(), vec!["Three", "Two", "One", "Base"]);
     assert_eq!(work.status_by_git(), Vec::<String>::new());
+    assert_no_cherry_pick_by_git(&work);
     assert_eq!(
         told_of_hooks(&gikli, &project),
         vec![not_finished(&root, "post-commit")]
@@ -622,6 +644,7 @@ fn a_cherry_pick_cancelled_while_the_post_commit_of_its_first_commit_runs_goes_o
     assert_eq!(in_progress, Ok(None));
     assert_eq!(work.subjects(), vec!["Three", "Two", "One", "Base"]);
     assert_eq!(work.status_by_git(), Vec::<String>::new());
+    assert_no_cherry_pick_by_git(&work);
 }
 
 #[test]
@@ -635,8 +658,9 @@ fn a_cherry_pick_cancelled_while_the_post_commit_of_its_first_commit_runs_can_be
     let in_progress = gikli.take_operation_action(&project.folder, &root, OperationAction::Abort);
 
     assert_eq!(in_progress, Ok(None));
-    assert_eq!(work.subjects(), vec!["Base"]);
+    assert_eq!(work.subjects(), vec!["Base"], "One is undone");
     assert_eq!(work.status_by_git(), Vec::<String>::new());
+    assert_no_cherry_pick_by_git(&work);
 }
 
 #[test]
@@ -651,6 +675,8 @@ fn skipping_in_a_cherry_pick_cancelled_while_the_post_commit_of_its_first_commit
 
     assert_eq!(in_progress, Ok(None));
     assert_eq!(work.subjects(), vec!["Three", "Two", "One", "Base"]);
+    assert_eq!(work.status_by_git(), Vec::<String>::new());
+    assert_no_cherry_pick_by_git(&work);
 }
 
 /// git runs `prepare-commit-msg` once it staged what it picked, before it makes the commit: here
@@ -710,6 +736,7 @@ fn continuing_a_cherry_pick_cancelled_while_the_post_commit_of_its_last_commit_r
     assert_eq!(result, Ok(None), "no cherry-pick is left in progress");
     assert_eq!(work.subjects(), vec!["Three", "Two", "One", "Ours", "Base"]);
     assert_eq!(work.status_by_git(), Vec::<String>::new());
+    assert_no_cherry_pick_by_git(&work);
 }
 
 /// A clone whose `main` holds Base, then the commits named `shared`, which each add a file of their
@@ -736,11 +763,12 @@ fn release_of_a_clone(sandbox: &Sandbox, shared: &[&str]) -> TestRepository {
 
 /// Picks the commits `shared` of [`release_of_a_clone`], from a protected branch, in a run of their
 /// own, with where they came from, and Feature in the run after it, and cancels it while the
-/// `post-commit` of the last of `shared` runs. Then continues it, and returns what that returned,
-/// with the repository.
-fn continued_after_cancel_at_the_end_of_the_first_run(
+/// `post-commit` of the last of `shared` runs. Then takes `action` on it, and returns what that
+/// returned, with the repository.
+fn acted_on_after_cancel_at_the_end_of_the_first_run(
     sandbox: &Sandbox,
     shared: &[&str],
+    action: OperationAction,
 ) -> (Result<Option<OperationInProgress>, Failure>, TestRepository) {
     let work = release_of_a_clone(sandbox, shared);
     let gikli = sandbox.gikli();
@@ -764,8 +792,7 @@ fn continued_after_cancel_at_the_end_of_the_first_run(
         Some(OperationKind::CherryPick)
     );
 
-    let in_progress =
-        gikli.take_operation_action(&project.folder, &root, OperationAction::Continue);
+    let in_progress = gikli.take_operation_action(&project.folder, &root, action);
     (in_progress, work)
 }
 
@@ -775,24 +802,53 @@ fn continued_after_cancel_at_the_end_of_the_first_run(
 fn a_cherry_pick_cancelled_in_post_commit_at_the_end_of_a_run_with_one_after_it_goes_on_on_continue()
  {
     let sandbox = Sandbox::new();
-    let (in_progress, work) =
-        continued_after_cancel_at_the_end_of_the_first_run(&sandbox, &["Fix"]);
+    let (in_progress, work) = acted_on_after_cancel_at_the_end_of_the_first_run(
+        &sandbox,
+        &["Fix"],
+        OperationAction::Continue,
+    );
 
     assert_eq!(in_progress, Ok(None));
     assert_eq!(work.subjects(), vec!["Feature", "Fix", "Base"]);
     assert_eq!(work.status_by_git(), Vec::<String>::new());
+    assert_no_cherry_pick_by_git(&work);
 }
 
 #[test]
 fn a_cherry_pick_cancelled_in_post_commit_at_the_end_of_a_run_of_several_with_one_after_it_goes_on()
 {
     let sandbox = Sandbox::new();
-    let (in_progress, work) =
-        continued_after_cancel_at_the_end_of_the_first_run(&sandbox, &["Fix", "More"]);
+    let (in_progress, work) = acted_on_after_cancel_at_the_end_of_the_first_run(
+        &sandbox,
+        &["Fix", "More"],
+        OperationAction::Continue,
+    );
 
     assert_eq!(in_progress, Ok(None));
     assert_eq!(work.subjects(), vec!["Feature", "More", "Fix", "Base"]);
     assert_eq!(work.status_by_git(), Vec::<String>::new());
+    assert_no_cherry_pick_by_git(&work);
+}
+
+/// Aborting brings HEAD back to where git started the run, before the commit it made alone.
+#[test]
+fn a_cherry_pick_cancelled_in_post_commit_at_the_end_of_a_run_of_one_with_one_after_it_can_be_aborted()
+ {
+    let sandbox = Sandbox::new();
+    let (in_progress, work) = acted_on_after_cancel_at_the_end_of_the_first_run(
+        &sandbox,
+        &["Fix"],
+        OperationAction::Abort,
+    );
+
+    assert_eq!(in_progress, Ok(None));
+    assert_eq!(
+        work.subjects(),
+        vec!["Base"],
+        "Fix is undone, Feature not picked"
+    );
+    assert_eq!(work.status_by_git(), Vec::<String>::new());
+    assert_no_cherry_pick_by_git(&work);
 }
 
 /// With `merge.autostash`, git puts the local changes aside for the merge, and brings them back

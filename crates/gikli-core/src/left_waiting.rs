@@ -19,9 +19,9 @@ use crate::{Failure, OperationKind, Repository};
 pub(crate) enum Left {
     /// The runs of a cherry-pick after the one git stopped on, to pick in order.
     ToPick(Vec<Run>),
-    /// The runs of a cherry-pick after a commit git picked alone and made before the user
-    /// cancelled it, which it had not forgotten yet, to pick in order once going on forgot it, as
-    /// git would have.
+    /// The runs of a cherry-pick, if any, after the commit git is on, which it made before the user
+    /// cancelled it but had not forgotten yet: going on skips that commit, as it is made, and
+    /// aborting brings HEAD back to where git started, as git's own abort no longer does then.
     AfterMadeCommit(Vec<Run>),
     /// The commits of a revert after the one in progress, by their full hashes, to revert in
     /// order.

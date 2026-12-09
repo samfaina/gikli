@@ -1,10 +1,6 @@
 //! The integration engine's cherry-pick: commits the user selected in the log, brought onto the
 //! current branch in order.
 
-use std::fs;
-use std::io;
-use std::path::Path;
-
 use serde::{Deserialize, Serialize};
 
 use crate::git::GitRunner;
@@ -85,95 +81,44 @@ pub(crate) fn made_before_cancel(
         && revert::staged_paths(runner, repository)?.is_empty())
 }
 
-/// What is left of a cherry-pick once gikli forgot the commit git made for it, as
-/// [`forget_made`] tells.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Forgotten {
-    /// Nothing: the cherry-pick is over.
-    Over,
-    /// git's sequencer, with the commits it has left after the one it made, if any: the
-    /// cherry-pick is in progress, and going on picks them.
-    Sequence,
-    /// Nothing is forgotten: git picked the commit alone, with no sequencer, so forgetting it
-    /// would end the cherry-pick. It stays in progress, and going on must forget the commit first.
-    NotYet,
-}
-
-/// Forgets the commit the cherry-pick in progress in `repository` is on, which git made before the
-/// user cancelled it, as [`made_before_cancel`] tells, as git does once that commit's `post-commit`
-/// ran. When it was the last commit git's sequencer had to pick, if git picks several, and nothing
-/// `more_waits` after it, as the runs gikli has left to pick, the cherry-pick is over. Otherwise
-/// the sequencer stays, as git leaves it when the user made the commit it stopped on, so the
-/// actions on the cherry-pick go on with what is left, or abort it.
-pub(crate) fn forget_made(
-    runner: &GitRunner,
-    repository: &Repository,
-    more_waits: bool,
-) -> Result<Forgotten, Failure> {
+/// Whether the commit git made before a cancel, as [`made_before_cancel`] tells, was the last one
+/// of the cherry-pick in progress in `repository`: git picked it alone, with no sequencer, or its
+/// sequencer, which lists the commit it is on first, lists none after it.
+pub(crate) fn made_the_last(runner: &GitRunner, repository: &Repository) -> Result<bool, Failure> {
     let git_dir = in_progress::git_dir(runner, repository)?;
-    let commands = in_progress::sequence_commands(&git_dir);
-    // The sequencer lists the commit it is on first.
-    let sequence_goes_on = commands.as_ref().is_some_and(|commands| commands.len() > 1);
-    if !sequence_goes_on && !more_waits {
-        quit(runner, repository)?;
-        return Ok(Forgotten::Over);
-    }
-    if commands.is_none() {
-        return Ok(Forgotten::NotYet);
-    }
-    forget_in_sequence(runner, repository, &git_dir)?;
-    Ok(Forgotten::Sequence)
-}
-
-/// Forgets the commit git's sequencer is on in `repository`, whose git directory is `git_dir`, as
-/// git does once it made it: it forgets `CHERRY_PICK_HEAD` and the message it prepared, and
-/// records HEAD as the commit the cherry-pick may be aborted from, which it compares HEAD with to
-/// tell whether the user moved it since.
-fn forget_in_sequence(
-    runner: &GitRunner,
-    repository: &Repository,
-    git_dir: &Path,
-) -> Result<(), Failure> {
-    let root = &repository.root;
-    let failed = || Failure::CherryPickFailed {
-        folder: root.clone(),
-    };
-    let deleted = runner
-        .run(root, &["update-ref", "-d", "CHERRY_PICK_HEAD"])
-        .map_err(git_failed_to_start)?;
-    if !deleted.success {
-        return Err(failure_of(runner, root, &deleted, failed()));
-    }
-    let head = in_progress::head(runner, repository)?.ok_or_else(failed)?;
-    let forgotten = remove_if_there(&git_dir.join("MERGE_MSG")).and_then(|()| {
-        fs::write(
-            in_progress::sequencer_dir(git_dir).join("abort-safety"),
-            format!("{head}\n"),
-        )
-    });
-    forgotten.map_err(|_| failed())
-}
-
-/// Removes the file at `path`, which may be gone already.
-fn remove_if_there(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
+    let commands = in_progress::sequence_commands(&git_dir).unwrap_or_default();
+    Ok(commands.len() <= 1)
 }
 
 /// Quits the cherry-pick in progress in `repository`, keeping what it picked: git forgets the
-/// commit it is on, the message it prepared, and the commits its sequencer had left, if any.
-fn quit(runner: &GitRunner, repository: &Repository) -> Result<(), Failure> {
+/// commit it is on and the message it prepared, as it does itself once it made that commit, and
+/// the commits its sequencer had left, if any.
+pub(crate) fn quit(runner: &GitRunner, repository: &Repository) -> Result<(), Failure> {
+    run_git(runner, repository, &["cherry-pick", "--quit"])
+}
+
+/// Aborts the cherry-pick in progress in `repository`, whose commit git made before the user
+/// cancelled it, as [`made_before_cancel`] tells: HEAD and the files go back to what they were
+/// before git started, the commit before the one it picked alone, or where its sequencer started.
+/// git's own abort keeps them where they are, as HEAD moved since it last recorded where it may
+/// abort from, which it does only once that commit's `post-commit` ran.
+pub(crate) fn abort_made(runner: &GitRunner, repository: &Repository) -> Result<(), Failure> {
+    let git_dir = in_progress::git_dir(runner, repository)?;
+    let start = in_progress::sequence_start(&git_dir).unwrap_or_else(|| "HEAD~1".to_owned());
+    run_git(runner, repository, &["reset", "--quiet", "--merge", &start])?;
+    quit(runner, repository)
+}
+
+/// Runs git with `args` in `repository`, and fails with what failed, explained, or
+/// [`Failure::CherryPickFailed`].
+fn run_git(runner: &GitRunner, repository: &Repository, args: &[&str]) -> Result<(), Failure> {
     let root = &repository.root;
-    let quit = runner
-        .run(root, &["cherry-pick", "--quit"])
-        .map_err(git_failed_to_start)?;
-    if !quit.success {
+    let run = runner.run(root, args).map_err(git_failed_to_start)?;
+    if !run.success {
         let failed = Failure::CherryPickFailed {
             folder: root.clone(),
         };
-        return Err(failure_of(runner, root, &quit, failed));
+        return Err(failure_of(runner, root, &run, failed));
     }
     Ok(())
 }
