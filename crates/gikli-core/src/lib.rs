@@ -1512,13 +1512,13 @@ impl Gikli {
 
     /// Cancels the long operation `id`: git and every process it started end, and the command that
     /// started the operation returns [`Failure::OperationCancelled`]. One whose git work was done,
-    /// with only a hook that runs after it left, as a clone that is complete, a checkout, a commit,
-    /// a merge or a cherry-pick, returns as it does on success instead, with
-    /// [`NotificationKind::HookNotFinished`] raised. A pull that merged and an action on an
-    /// operation in progress that ended it return as on success too, with nothing raised, as
-    /// [`Self::pull`] and [`Self::take_operation_action`] tell. This does not wait for that.
-    /// Nothing happens when the operation already ended, or does not offer it, as its
-    /// [`RunningOperation::cancellable`] says.
+    /// with only a hook that runs after it left, as a clone that is complete, a checkout (one that
+    /// rebases the local commits included), a commit, a merge or a cherry-pick, returns as it does
+    /// on success instead, with [`NotificationKind::HookNotFinished`] raised. A pull that merged
+    /// and an action on an operation in progress that ended it return as on success too, with
+    /// nothing raised, as [`Self::pull`] and [`Self::take_operation_action`] tell. This does not
+    /// wait for that. Nothing happens when the operation already ended, or does not offer it, as
+    /// its [`RunningOperation::cancellable`] says.
     pub fn cancel_operation(&self, id: u64) {
         self.operations.cancel(id);
     }
@@ -3603,7 +3603,9 @@ impl Gikli {
     /// branch first and raises a notification about the Project that offers to undo it.
     /// [`LocalCommits::Rebase`] rebases its commits onto the remote branch, which every local change
     /// blocks, as [`Failure::CheckoutBlocked`] tells. A rebase that stops on a conflict says so with
-    /// [`Event::ConflictsLeft`] and is in progress.
+    /// [`Event::ConflictsLeft`] and is in progress. One cancelled in `post-rewrite`, its last hook,
+    /// once HEAD is back on the branch, is done, with no rebase left in progress, and raises
+    /// [`NotificationKind::HookNotFinished`]; a cancel before that leaves the rebase in progress.
     pub fn check_out_remote_branch(
         &self,
         project: &Path,
@@ -3738,7 +3740,7 @@ impl Gikli {
         let backup = match &planned.how {
             checkout::How::Rebase { branch } => {
                 let branch = branch.clone();
-                return self.run_rebasing_checkout(runner, repository, &branch, planned);
+                return self.run_rebasing_checkout(runner, project, repository, &branch, planned);
             }
             checkout::How::SwitchDropping { branch, commit } => {
                 Some(backups::save(runner, repository, Some(branch), commit)?)
@@ -3786,15 +3788,25 @@ impl Gikli {
         sync::current_branch(runner, repository)
     }
 
-    /// Runs `planned`, a checkout in `repository` that rebases the local branch `branch` onto the
-    /// remote branch it then follows, as a [`LongOperation`], and returns what HEAD is on after it. Files
-    /// that block it return [`Failure::CheckoutBlocked`] before git runs, as git rebases nothing
-    /// while a tracked file has uncommitted changes. A rebase that stops on a conflict says so with
+    /// Runs `planned`, a checkout in `repository`, a Repository of the Project at `project`, that
+    /// rebases the local branch `branch` onto the remote branch it then follows, as a
+    /// [`LongOperation`], and returns what HEAD is on after it. Files that block it return
+    /// [`Failure::CheckoutBlocked`] before git runs, as git rebases nothing while a tracked file
+    /// has uncommitted changes. A rebase that stops on a conflict says so with
     /// [`Event::ConflictsLeft`], so the conflicts dialog opens, and is in progress, with the branch
     /// following the remote branch already.
+    ///
+    /// git puts HEAD back on the branch before `post-rewrite`, the last hook of the rebase, and
+    /// forgets the rebase only after it. So one cancelled while that hook runs, once the rebase is
+    /// complete, as [`checkout::rebase_complete`] tells, is done, as
+    /// [`Self::tell_of_unfinished_hook`] tells the user: gikli forgets the rebase, as git would
+    /// have. A cancel before that, as in the `post-checkout` it starts with or the `post-commit` of
+    /// a commit it picks, or with other branches left for git to move, leaves the rebase in
+    /// progress.
     fn run_rebasing_checkout(
         &self,
         runner: &GitRunner,
+        project: &Path,
         repository: &Repository,
         branch: &str,
         planned: checkout::Planned,
@@ -3810,6 +3822,17 @@ impl Gikli {
         let args = as_args(&planned.args);
         let (invocation, stopped_on_conflict) =
             self.run_stopping_on_conflicts(runner, repository, operation, &args)?;
+        let complete =
+            invocation.cancelled && checkout::rebase_complete(runner, repository, branch)?;
+        let invocation = if complete {
+            invocation.done_despite_hooks(HOOKS_AFTER_REBASE)
+        } else {
+            invocation
+        };
+        if complete && invocation.success {
+            checkout::quit_complete_rebase(runner, repository)?;
+        }
+        self.tell_of_unfinished_hook(project, repository, &invocation);
         if !invocation.success && !stopped_on_conflict {
             return Err(failure_of(
                 runner,
@@ -4793,6 +4816,12 @@ const HOOKS_AFTER_COMMIT: &[&str] = &["post-commit", "post-rewrite"];
 /// The hook `git merge` runs once it made the merge, by a commit or a fast-forward. It forgets the
 /// merge it was making only after that hook.
 const HOOKS_AFTER_MERGE: &[&str] = &["post-merge"];
+
+/// The hook `git rebase` runs once it moved the branch onto the commits it made and put HEAD back
+/// on it, the last of its work, and only when it rewrote commits. It forgets the rebase only after
+/// that hook. `post-commit` runs after each commit it makes, between two steps of its work, so it
+/// is not one.
+const HOOKS_AFTER_REBASE: &[&str] = &["post-rewrite"];
 
 /// A stash git applied, cleanly or leaving files in conflict, which bringing it back goes on with.
 struct AppliedStash {

@@ -272,3 +272,22 @@ pub(crate) fn is_rebasing(git_dir: &Path) -> bool {
     git_dir.join("rebase-merge").is_dir()
         || (applying_patches.is_dir() && !applying_patches.join("applying").exists())
 }
+
+/// The branch the rebase in progress in the git directory `git_dir` takes, by its whole reference,
+/// as git keeps it in `head-name`. None when it keeps none, as for a rebase of a detached HEAD,
+/// which git names `detached HEAD`.
+pub(crate) fn rebase_head_name(git_dir: &Path) -> Option<String> {
+    ["rebase-merge", "rebase-apply"]
+        .into_iter()
+        .find_map(|state| fs::read_to_string(git_dir.join(state).join("head-name")).ok())
+        .map(|name| name.trim().to_owned())
+        .filter(|name| name.starts_with("refs/"))
+}
+
+/// Whether the rebase in progress in the git directory `git_dir` has other branches left to move
+/// onto the commits it made, as `--update-refs` and `rebase.updateRefs` have it do once it moved
+/// the branch it takes. git lists them in `update-refs`, and keeps no such file when it has none.
+pub(crate) fn rebase_refs_left_to_update(git_dir: &Path) -> bool {
+    fs::read_to_string(git_dir.join("rebase-merge").join("update-refs"))
+        .is_ok_and(|listed| !listed.trim().is_empty())
+}
