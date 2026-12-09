@@ -119,7 +119,7 @@ A merge commit whose branch the log hides: the commits it brought in leave the g
 _Avoid_: Collapsed branch, folded merge
 
 **Operation in progress**:
-A merge, rebase, revert or cherry-pick that git stopped half done in a worktree, on a conflict or at a commit to edit, whoever started it. It stays until the user continues, finishes or aborts it.
+A merge, rebase, revert or cherry-pick that git stopped half done in a worktree, on a conflict or at a commit to edit, or that the user cancelled in the middle, whoever started it. It stays until the user continues, finishes or aborts it.
 _Avoid_: Pending operation, unfinished state
 
 **Conflict**:

@@ -1352,7 +1352,7 @@ impl Gikli {
         repository: &Repository,
         action: OperationAction,
     ) -> Result<NotificationOutcome, Failure> {
-        self.run_operation_action(repository, action)?;
+        self.run_operation_action(repository, action, &mut None)?;
         self.notifications.withdraw(notification.id);
         self.operation_in_progress(&notification.project, repository)?;
         Ok(NotificationOutcome::HeadMoved(repository.clone()))
@@ -1512,8 +1512,8 @@ impl Gikli {
 
     /// Cancels the long operation `id`: git and every process it started end, and the command that
     /// started the operation returns [`Failure::OperationCancelled`]. One whose git work was done,
-    /// with only a hook that runs after it left, as a clone that is complete, a checkout, a commit
-    /// or a merge, returns as it does on success instead, with
+    /// with only a hook that runs after it left, as a clone that is complete, a checkout, a commit,
+    /// a merge or a cherry-pick, returns as it does on success instead, with
     /// [`NotificationKind::HookNotFinished`] raised. A pull that merged and an action on an
     /// operation in progress that ended it return as on success too, with nothing raised, as
     /// [`Self::pull`] and [`Self::take_operation_action`] tell. This does not wait for that.
@@ -2083,7 +2083,7 @@ impl Gikli {
         repository: &Repository,
         commit: commit::Commit<'_>,
     ) -> Result<ChangeSet, Failure> {
-        let (made, left) = Self::with_left_taken(runner, repository, || {
+        let (made, left) = Self::with_left_taken(runner, repository, |_| {
             self.make_commit(runner, project, repository, commit)
         })?;
         made?;
@@ -2977,7 +2977,12 @@ impl Gikli {
     /// came from and the others go in runs of their own, and those of the runs after the one git
     /// stopped on are picked once the user continues it from gikli, and given up when they abort
     /// it. Each run goes as a [`LongOperation`] that reports the hook it waits on and that the
-    /// user can cancel. A commit the current branch holds already
+    /// user can cancel. One the user cancels while the `post-commit` of its last commit runs, with
+    /// no run left after it, is done: it returns as one that succeeded, with no cherry-pick left in
+    /// progress, and raises [`NotificationKind::HookNotFinished`]. A cancel in the `post-commit` of
+    /// another commit returns [`Failure::OperationCancelled`], with the cherry-pick in progress
+    /// and the commit made kept, for the user to go on with or abort. A commit the current branch
+    /// holds already
     /// returns [`Failure::CommitOnCurrentBranch`], and an operation half done in the Repository
     /// [`Failure::OperationAlreadyInProgress`]: nothing is picked.
     pub fn cherry_pick(
@@ -2997,7 +3002,9 @@ impl Gikli {
             .settings()
             .add_cherry_picked_from_for_protected_branches;
         let runs = cherry_pick::runs(&runner, repository, &commits, adds_picked_from)?;
-        self.pick(&runner, repository, runs)?;
+        if let Some(done) = self.pick(&runner, repository, runs)? {
+            self.tell_of_unfinished_hook(project, repository, &done);
+        }
         self.operation_in_progress(project, repository)
     }
 
@@ -3007,12 +3014,18 @@ impl Gikli {
     /// after it wait in the git directory, for [`Self::take_operation_action`] to pick once the
     /// user continues. A failed signing or hook, and any other failure of git's, is the one
     /// explained, or [`Failure::CherryPickFailed`].
+    ///
+    /// A run the user cancels once git made its last commit, as while that commit's `post-commit`
+    /// runs, with no run left after it, is done, as [`end_cherry_pick_once_made`] tells, and this
+    /// returns the run taken as done, for the caller to tell of its hook. One the user cancels once
+    /// git made another commit is in progress, with that commit kept, and the runs after it wait
+    /// as [`Left::AfterMadeCommit`], so going on and aborting from gikli know that commit is made.
     fn pick(
         &self,
         runner: &GitRunner,
         repository: &Repository,
         runs: Vec<cherry_pick::Run>,
-    ) -> Result<(), Failure> {
+    ) -> Result<Option<Invocation>, Failure> {
         let root = &repository.root;
         let mut runs = runs.into_iter();
         while let Some(run) = runs.next() {
@@ -3021,16 +3034,24 @@ impl Gikli {
                 commits: run.commits.len(),
             };
             let args = run.args();
+            let head_before = in_progress::head(runner, repository)?;
             let (invocation, stopped_on_conflict) =
                 self.run_stopping_on_conflicts(runner, repository, operation, &as_args(&args))?;
             if invocation.success {
                 continue;
             }
+            let left: Vec<_> = runs.collect();
+            let made = invocation.cancelled
+                && cherry_pick::made_before_cancel(runner, repository, &head_before)?;
+            if made && end_cherry_pick_once_made(runner, repository, !left.is_empty())? {
+                return Ok(Some(invocation.done_despite_hooks(HOOKS_AFTER_COMMIT)));
+            }
             // Half done, as when git stopped or was cancelled in the middle, the cherry-pick goes
             // on from gikli, and the runs after it wait for that.
             let half_done = in_progress::read(runner, repository)?.is_some();
-            let left: Vec<_> = runs.collect();
-            if half_done && !left.is_empty() {
+            if made {
+                left_waiting::keep(runner, repository, Left::AfterMadeCommit(left))?;
+            } else if half_done && !left.is_empty() {
                 left_waiting::keep(runner, repository, Left::ToPick(left))?;
             }
             // git stops on a conflict, or on a commit whose changes the branch has already, which
@@ -3040,7 +3061,7 @@ impl Gikli {
             let stopped_empty =
                 half_done && !invocation.cancelled && !invocation.signing_or_hook_failed();
             if stopped_on_conflict || stopped_empty {
-                return Ok(());
+                return Ok(None);
             }
             return Err(failure_of(
                 runner,
@@ -3051,7 +3072,7 @@ impl Gikli {
                 },
             ));
         }
-        Ok(())
+        Ok(None)
     }
 
     /// Reverts `commits` of `repository`, each with an inverse commit of its own that the user
@@ -3121,24 +3142,25 @@ impl Gikli {
 
     /// Runs `step`, which may end the operation half done in `repository`, through `runner`, with
     /// what a cherry-pick or a revert from gikli left waiting after it taken first, so a read of
-    /// the operation in progress while git goes on keeps it. While the operation is still half
-    /// done after the step, as when it failed or git stopped again, what was left keeps waiting,
-    /// for it as git stopped it now. Once it is over, this returns what was left, for the caller
-    /// to go on with, next to what the step returned. What another operation left, as when the
-    /// user aborted gikli's outside gikli and started another one, is given up, and the step goes
-    /// on as for an operation gikli did not start.
+    /// the operation in progress while git goes on keeps it, and given to the step, which may
+    /// change it. While the operation is still half done after the step, as when it failed or git
+    /// stopped again, what was left keeps waiting, for it as git stopped it now. Once it is over,
+    /// this returns what was left, for the caller to go on with, next to what the step returned.
+    /// What another operation left, as when the user aborted gikli's outside gikli and started
+    /// another one, is given up, and the step goes on as for an operation gikli did not start.
     fn with_left_taken<T>(
         runner: &GitRunner,
         repository: &Repository,
-        step: impl FnOnce() -> Result<T, Failure>,
+        step: impl FnOnce(&mut Option<Left>) -> Result<T, Failure>,
     ) -> Result<(Result<T, Failure>, Option<Left>), Failure> {
-        let Some(operation) = in_progress::read(runner, repository)? else {
-            return Ok((step(), None));
+        let mut left = match in_progress::read(runner, repository)? {
+            Some(operation) => left_waiting::take(runner, repository, operation.kind)?,
+            None => None,
         };
-        let Some(left) = left_waiting::take(runner, repository, operation.kind)? else {
-            return Ok((step(), None));
+        let taken = step(&mut left);
+        let Some(left) = left else {
+            return Ok((taken, None));
         };
-        let taken = step();
         if in_progress::read(runner, repository)?.is_some() {
             left_waiting::keep(runner, repository, left)?;
             return Ok((taken, None));
@@ -3983,7 +4005,9 @@ impl Gikli {
     /// user cancels once the operation is over, as while the `post-commit` of the commit that
     /// ended it runs, is done: it returns as one that succeeded, and tells nothing of the hook, as
     /// git's trace does not show it, unless git left something waiting for the user, as the lock
-    /// of the index or local changes a merge put aside. The commits gikli left waiting after it
+    /// of the index or local changes a merge put aside. So is a cherry-pick of several commits
+    /// cancelled while the `post-commit` of its last one runs, which git ends only after that
+    /// hook, as [`Self::cherry_pick`] tells. The commits gikli left waiting after it
     /// are not picked or reverted then, and this returns [`Failure::OperationCancelled`]. With
     /// nothing half done this returns [`Failure::NoOperationInProgress`], with an action the
     /// operation does not offer [`Failure::OperationActionNotOffered`], and when going on while
@@ -4011,8 +4035,8 @@ impl Gikli {
         action: OperationAction,
     ) -> Result<(), Failure> {
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
-        let (taken, left) = Self::with_left_taken(&runner, repository, || {
-            self.run_operation_action(repository, action)
+        let (taken, left) = Self::with_left_taken(&runner, repository, |left| {
+            self.run_operation_action(repository, action, left)
         })?;
         let cancelled_once_over = taken?;
         match left {
@@ -4020,19 +4044,24 @@ impl Gikli {
             Some(_) if cancelled_once_over => {
                 Err(Failure::OperationCancelled { left_behind: None })
             }
-            Some(Left::ToPick(runs)) => self.pick(&runner, repository, runs),
+            Some(Left::ToPick(runs) | Left::AfterMadeCommit(runs)) => {
+                self.pick(&runner, repository, runs).map(|_| ())
+            }
             Some(Left::ToRevert(commits)) => self.revert_next(&runner, repository, commits),
             None => Ok(()),
         }
     }
 
-    /// Takes `action` on the operation half done in `repository`, as
+    /// Takes `action` on the operation half done in `repository`, with `left` waiting after it, as
     /// [`Self::take_operation_action`] tells, and returns whether the user cancelled it once the
-    /// operation was over, which leaves the action done.
+    /// operation was over, which leaves the action done. What waits after a cherry-pick tells
+    /// whether git made the commit it is on before a cancel, as [`Left::AfterMadeCommit`] says,
+    /// and this leaves it saying so after the action.
     fn run_operation_action(
         &self,
         repository: &Repository,
         action: OperationAction,
+        left: &mut Option<Left>,
     ) -> Result<bool, Failure> {
         let runner = self.runner(&repository.root)?;
         let operation =
@@ -4049,6 +4078,22 @@ impl Gikli {
             return Err(Failure::ConflictsNotResolved);
         }
         let runner = runner.accepting_prepared_messages();
+        let made = matches!(left, Some(Left::AfterMadeCommit(_)));
+        if made && action == OperationAction::Abort {
+            cherry_pick::abort_made(&runner, repository)?;
+            return Ok(false);
+        }
+        // git made the commit it is on, and has nothing to commit: going on skips it, which keeps
+        // it, as it is made, and goes on with the commits after it, as git does once that commit's
+        // `post-commit` ran.
+        let action_taken = if made && action == OperationAction::Continue {
+            OperationAction::Skip
+        } else {
+            action
+        };
+        if made && let Some(Left::AfterMadeCommit(runs)) = left.take() {
+            *left = (!runs.is_empty()).then_some(Left::ToPick(runs));
+        }
         let root = &repository.root;
         let head_before = in_progress::head(&runner, repository)?;
         let long = LongOperation::TakeOperationAction {
@@ -4056,10 +4101,26 @@ impl Gikli {
             operation: operation.kind,
             action,
         };
-        let args = in_progress::action_args(operation.kind, action);
+        let args = in_progress::action_args(operation.kind, action_taken);
         let invocation = self.run_operation(&runner, long, root, &args)?;
         if invocation.success {
             return Ok(false);
+        }
+        // Going on with a cherry-pick of several commits picks those after the one it stopped on as
+        // it does when it starts, so a cancel once git made one leaves it as [`Self::pick`] tells.
+        if invocation.cancelled
+            && operation.kind == OperationKind::CherryPick
+            && action != OperationAction::Abort
+            && cherry_pick::made_before_cancel(&runner, repository, &head_before)?
+        {
+            if end_cherry_pick_once_made(&runner, repository, left.is_some())? {
+                return Ok(true);
+            }
+            let runs = match left.take() {
+                Some(Left::ToPick(runs) | Left::AfterMadeCommit(runs)) => runs,
+                _ => Vec::new(),
+            };
+            *left = Some(Left::AfterMadeCommit(runs));
         }
         // Going on makes the commit the operation stopped on in a git of its own, whose hooks
         // git's trace does not show, and that git ends the operation before `post-commit` runs:
@@ -4684,6 +4745,27 @@ fn merge_made_despite_cancel(
 ) -> Result<bool, Failure> {
     Ok(in_progress::head(runner, repository)? != *head_before
         && left_nothing_waiting(runner, repository)?)
+}
+
+/// Ends the cherry-pick in progress in `repository` when git made its last commit before the user
+/// cancelled it, as [`cherry_pick::made_before_cancel`] tells, and nothing `more_waits` after it,
+/// as the runs gikli has left to pick, and returns whether it did. git forgets that commit only
+/// after its `post-commit`, and its sequencer once nothing is left to pick: gikli quits it for git.
+/// A cancel that left something waiting for the user, as [`left_nothing_waiting`] tells, does not
+/// end it.
+fn end_cherry_pick_once_made(
+    runner: &GitRunner,
+    repository: &Repository,
+    more_waits: bool,
+) -> Result<bool, Failure> {
+    if more_waits
+        || !cherry_pick::made_the_last(runner, repository)?
+        || !left_nothing_waiting(runner, repository)?
+    {
+        return Ok(false);
+    }
+    cherry_pick::quit(runner, repository)?;
+    Ok(true)
 }
 
 /// Whether a run cancelled in `repository` once its work was done left nothing waiting for the

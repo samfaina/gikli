@@ -222,16 +222,37 @@ fn picking(
     Ok(sequence_left(git_dir))
 }
 
+/// The folder in the git directory `git_dir` where git's sequencer keeps a cherry-pick or a revert
+/// of several commits while it is half done.
+fn sequencer_dir(git_dir: &Path) -> PathBuf {
+    git_dir.join("sequencer")
+}
+
+/// The commit, by its full hash, that HEAD was on as the sequencer in the git directory `git_dir`
+/// started, which aborting brings it back to, if it has one.
+pub(crate) fn sequence_start(git_dir: &Path) -> Option<String> {
+    let head = fs::read_to_string(sequencer_dir(git_dir).join("head")).ok()?;
+    Some(head.trim().to_owned()).filter(|head| !head.is_empty())
+}
+
+/// The commands of the list the sequencer in the git directory `git_dir` still has to go through,
+/// the one it is on first, or None when it holds no list.
+pub(crate) fn sequence_commands(git_dir: &Path) -> Option<Vec<String>> {
+    let todo = fs::read_to_string(sequencer_dir(git_dir).join("todo")).ok()?;
+    Some(
+        todo.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
 /// What the sequencer in the git directory `git_dir` still has to do, as the first command of its
 /// list says, if it has anything.
 fn sequence_left(git_dir: &Path) -> Option<OperationKind> {
-    let todo = fs::read_to_string(git_dir.join("sequencer").join("todo")).ok()?;
-    let command = todo
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && !line.starts_with('#'))?
-        .split_whitespace()
-        .next()?;
+    let commands = sequence_commands(git_dir)?;
+    let command = commands.first()?.split_whitespace().next()?;
     match command {
         "pick" | "p" => Some(OperationKind::CherryPick),
         "revert" => Some(OperationKind::Revert),

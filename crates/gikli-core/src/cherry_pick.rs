@@ -4,7 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::git::GitRunner;
-use crate::{Failure, Repository, details, git_failed_to_start, undo_commit};
+use crate::in_progress::{self, OperationKind};
+use crate::{Failure, Repository, details, failure_of, git_failed_to_start, revert, undo_commit};
 
 /// The commits `revisions` of `repository` name, by their full hashes, in the same order, once
 /// none of them is on the current branch already. One that is returns
@@ -62,6 +63,64 @@ impl Run {
         args.extend(self.commits.iter().cloned());
         args
     }
+}
+
+/// Whether git made the commit the cherry-pick in `repository` is on before the user cancelled it,
+/// as while that commit's `post-commit` runs. git's sequencer makes each commit in its own process
+/// and forgets the commit it picked, which it names `CHERRY_PICK_HEAD`, only after that hook. Once
+/// it made it, HEAD moved from `head_before`, where it was as git started, and nothing is left
+/// staged; before that, git staged what it picked.
+pub(crate) fn made_before_cancel(
+    runner: &GitRunner,
+    repository: &Repository,
+    head_before: &Option<String>,
+) -> Result<bool, Failure> {
+    let stop = in_progress::stop(runner, repository, OperationKind::CherryPick)?;
+    Ok(stop.stopped_on.is_some()
+        && stop.head != *head_before
+        && revert::staged_paths(runner, repository)?.is_empty())
+}
+
+/// Whether the commit git made before a cancel, as [`made_before_cancel`] tells, was the last one
+/// of the cherry-pick in progress in `repository`: git picked it alone, with no sequencer, or its
+/// sequencer, which lists the commit it is on first, lists none after it.
+pub(crate) fn made_the_last(runner: &GitRunner, repository: &Repository) -> Result<bool, Failure> {
+    let git_dir = in_progress::git_dir(runner, repository)?;
+    let commands = in_progress::sequence_commands(&git_dir).unwrap_or_default();
+    Ok(commands.len() <= 1)
+}
+
+/// Quits the cherry-pick in progress in `repository`, keeping what it picked: git forgets the
+/// commit it is on and the message it prepared, as it does itself once it made that commit, and
+/// the commits its sequencer had left, if any.
+pub(crate) fn quit(runner: &GitRunner, repository: &Repository) -> Result<(), Failure> {
+    run_git(runner, repository, &["cherry-pick", "--quit"])
+}
+
+/// Aborts the cherry-pick in progress in `repository`, whose commit git made before the user
+/// cancelled it, as [`made_before_cancel`] tells: HEAD and the files go back to what they were
+/// before git started, the commit before the one it picked alone, or where its sequencer started.
+/// git's own abort keeps them where they are, as HEAD moved since it last recorded where it may
+/// abort from, which it does only once that commit's `post-commit` ran.
+pub(crate) fn abort_made(runner: &GitRunner, repository: &Repository) -> Result<(), Failure> {
+    let git_dir = in_progress::git_dir(runner, repository)?;
+    let start = in_progress::sequence_start(&git_dir).unwrap_or_else(|| "HEAD~1".to_owned());
+    run_git(runner, repository, &["reset", "--quiet", "--merge", &start])?;
+    quit(runner, repository)
+}
+
+/// Runs git with `args` in `repository`, and fails with what failed, explained, or
+/// [`Failure::CherryPickFailed`].
+fn run_git(runner: &GitRunner, repository: &Repository, args: &[&str]) -> Result<(), Failure> {
+    let root = &repository.root;
+    let run = runner.run(root, args).map_err(git_failed_to_start)?;
+    if !run.success {
+        let failed = Failure::CherryPickFailed {
+            folder: root.clone(),
+        };
+        return Err(failure_of(runner, root, &run, failed));
+    }
+    Ok(())
 }
 
 /// `commits` of `repository`, in order, as the runs git picks them in: with `adds_picked_from`, each commit

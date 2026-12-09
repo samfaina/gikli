@@ -19,6 +19,10 @@ use crate::{Failure, OperationKind, Repository};
 pub(crate) enum Left {
     /// The runs of a cherry-pick after the one git stopped on, to pick in order.
     ToPick(Vec<Run>),
+    /// The runs of a cherry-pick, if any, after the commit git is on, which it made before the user
+    /// cancelled it but had not forgotten yet: going on skips that commit, as it is made, and
+    /// aborting brings HEAD back to where git started, as git's own abort no longer does then.
+    AfterMadeCommit(Vec<Run>),
     /// The commits of a revert after the one in progress, by their full hashes, to revert in
     /// order.
     ToRevert(Vec<String>),
@@ -28,7 +32,7 @@ impl Left {
     /// The kind of operation that leaves this to do.
     fn kind(&self) -> OperationKind {
         match self {
-            Self::ToPick(_) => OperationKind::CherryPick,
+            Self::ToPick(_) | Self::AfterMadeCommit(_) => OperationKind::CherryPick,
             Self::ToRevert(_) => OperationKind::Revert,
         }
     }
@@ -36,7 +40,9 @@ impl Left {
     /// The failure of keeping this in `file`, as `message` says.
     fn not_kept(&self, file: PathBuf, message: String) -> Failure {
         match self {
-            Self::ToPick(_) => Failure::CommitsToPickNotKept { file, message },
+            Self::ToPick(_) | Self::AfterMadeCommit(_) => {
+                Failure::CommitsToPickNotKept { file, message }
+            }
             Self::ToRevert(_) => Failure::CommitsToRevertNotKept { file, message },
         }
     }
