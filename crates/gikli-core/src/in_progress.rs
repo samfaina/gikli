@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::git::GitRunner;
-use crate::{Failure, Repository, failure_of, git_failed_to_start, sync};
+use crate::{Failure, Repository, git_failed_to_start};
 
 /// A merge, rebase, revert or cherry-pick that is half done in a Repository, with what the user can
 /// do about it.
@@ -276,7 +276,7 @@ pub(crate) fn is_rebasing(git_dir: &Path) -> bool {
 /// The branch the rebase in progress in the git directory `git_dir` takes, by its whole reference,
 /// as git keeps it in `head-name`. None when it keeps none, as for a rebase of a detached HEAD,
 /// which git names `detached HEAD`.
-fn rebase_head_name(git_dir: &Path) -> Option<String> {
+pub(crate) fn rebase_head_name(git_dir: &Path) -> Option<String> {
     ["rebase-merge", "rebase-apply"]
         .into_iter()
         .find_map(|state| fs::read_to_string(git_dir.join(state).join("head-name")).ok())
@@ -284,40 +284,10 @@ fn rebase_head_name(git_dir: &Path) -> Option<String> {
         .filter(|name| name.starts_with("refs/"))
 }
 
-/// Whether the rebase of the local branch `branch` of `repository` is complete, though git may
-/// still keep it as in progress: git puts HEAD back on the branch once it moved the branch onto the
-/// commits it made, then runs `post-rewrite`, and forgets the rebase only after that hook. HEAD is
-/// on the branch, and the rebase git keeps, if any, is the one of that branch.
-pub(crate) fn rebase_complete(
-    runner: &GitRunner,
-    repository: &Repository,
-    branch: &str,
-) -> Result<bool, Failure> {
-    if sync::head_branch(runner, repository)?.as_deref() != Some(branch) {
-        return Ok(false);
-    }
-    let git_dir = git_dir(runner, repository)?;
-    Ok(!is_rebasing(&git_dir)
-        || rebase_head_name(&git_dir).is_some_and(|name| name == format!("refs/heads/{branch}")))
-}
-
-/// Forgets the rebase git keeps in `repository` as in progress, if any, without moving HEAD or any
-/// branch, as `git rebase --quit` does. When git cannot, this returns the failure git's output
-/// explains, or `failed`.
-pub(crate) fn quit_rebase(
-    runner: &GitRunner,
-    repository: &Repository,
-    failed: Failure,
-) -> Result<(), Failure> {
-    if !is_rebasing(&git_dir(runner, repository)?) {
-        return Ok(());
-    }
-    let root = &repository.root;
-    let quit = runner
-        .run(root, &["rebase", "--quit"])
-        .map_err(git_failed_to_start)?;
-    if !quit.success {
-        return Err(failure_of(runner, root, &quit, failed));
-    }
-    Ok(())
+/// Whether the rebase in progress in the git directory `git_dir` has other branches left to move
+/// onto the commits it made, as `--update-refs` and `rebase.updateRefs` have it do once it moved
+/// the branch it takes. git lists them in `update-refs`, and keeps no such file when it has none.
+pub(crate) fn rebase_refs_left_to_update(git_dir: &Path) -> bool {
+    fs::read_to_string(git_dir.join("rebase-merge").join("update-refs"))
+        .is_ok_and(|listed| !listed.trim().is_empty())
 }

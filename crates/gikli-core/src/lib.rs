@@ -1514,12 +1514,11 @@ impl Gikli {
     /// started the operation returns [`Failure::OperationCancelled`]. One whose git work was done,
     /// with only a hook that runs after it left, as a clone that is complete, a checkout (one that
     /// rebases the local commits included), a commit, a merge or a cherry-pick, returns as it does
-    /// on success instead, with
-    /// [`NotificationKind::HookNotFinished`] raised. A pull that merged and an action on an
-    /// operation in progress that ended it return as on success too, with nothing raised, as
-    /// [`Self::pull`] and [`Self::take_operation_action`] tell. This does not wait for that.
-    /// Nothing happens when the operation already ended, or does not offer it, as its
-    /// [`RunningOperation::cancellable`] says.
+    /// on success instead, with [`NotificationKind::HookNotFinished`] raised. A pull that merged
+    /// and an action on an operation in progress that ended it return as on success too, with
+    /// nothing raised, as [`Self::pull`] and [`Self::take_operation_action`] tell. This does not
+    /// wait for that. Nothing happens when the operation already ended, or does not offer it, as
+    /// its [`RunningOperation::cancellable`] says.
     pub fn cancel_operation(&self, id: u64) {
         self.operations.cancel(id);
     }
@@ -3798,10 +3797,12 @@ impl Gikli {
     /// following the remote branch already.
     ///
     /// git puts HEAD back on the branch before `post-rewrite`, the last hook of the rebase, and
-    /// forgets the rebase only after it. So one cancelled while that hook runs, once HEAD is on the
-    /// branch, is done, as [`Self::tell_of_unfinished_hook`] tells the user: gikli forgets the
-    /// rebase, as git would have. A cancel before that, as in the `post-checkout` it starts with or
-    /// the `post-commit` of a commit it picks, leaves the rebase in progress.
+    /// forgets the rebase only after it. So one cancelled while that hook runs, once the rebase is
+    /// complete, as [`checkout::rebase_complete`] tells, is done, as
+    /// [`Self::tell_of_unfinished_hook`] tells the user: gikli forgets the rebase, as git would
+    /// have. A cancel before that, as in the `post-checkout` it starts with or the `post-commit` of
+    /// a commit it picks, or with other branches left for git to move, leaves the rebase in
+    /// progress.
     fn run_rebasing_checkout(
         &self,
         runner: &GitRunner,
@@ -3821,19 +3822,16 @@ impl Gikli {
         let args = as_args(&planned.args);
         let (invocation, stopped_on_conflict) =
             self.run_stopping_on_conflicts(runner, repository, operation, &args)?;
-        let invocation =
-            if invocation.cancelled && in_progress::rebase_complete(runner, repository, branch)? {
-                let done = invocation.done_despite_hooks(HOOKS_AFTER_REBASE);
-                if done.success {
-                    let failed = Failure::CheckoutFailed {
-                        folder: repository.root.clone(),
-                    };
-                    in_progress::quit_rebase(runner, repository, failed)?;
-                }
-                done
-            } else {
-                invocation
-            };
+        let complete =
+            invocation.cancelled && checkout::rebase_complete(runner, repository, branch)?;
+        let invocation = if complete {
+            invocation.done_despite_hooks(HOOKS_AFTER_REBASE)
+        } else {
+            invocation
+        };
+        if complete && invocation.success {
+            checkout::quit_complete_rebase(runner, repository)?;
+        }
         self.tell_of_unfinished_hook(project, repository, &invocation);
         if !invocation.success && !stopped_on_conflict {
             return Err(failure_of(

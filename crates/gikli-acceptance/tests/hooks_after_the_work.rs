@@ -349,6 +349,34 @@ fn a_checkout_that_rebases_cancelled_in_a_post_rewrite_that_moved_head_off_the_b
     assert_eq!(told_of_hooks(&gikli, &project), Vec::new());
 }
 
+/// With `rebase.updateRefs`, git moves the other branches on the commits it rebases only after
+/// `post-rewrite`: a cancel there leaves them to move, so the rebase stays for the user.
+#[test]
+fn a_checkout_that_rebases_cancelled_in_post_rewrite_with_branches_left_to_update_stays_cancelled()
+{
+    let sandbox = Sandbox::new();
+    let work = feature_behind_origin(&sandbox, &["One", "Two"]);
+    work.git(&["config", "rebase.updateRefs", "true"]);
+    work.git(&["branch", "stacked", "feature~1"]);
+    let gikli = sandbox.gikli();
+    let (project, root) = opened_project(&gikli, &work);
+    let hook = sandbox.held_hook("post-rewrite", ":");
+
+    let result = cancelled_while_held(&gikli, &hook, || {
+        check_out_rebasing(&gikli, &project, &root)
+    });
+
+    assert!(
+        matches!(result, Err(Failure::OperationCancelled { .. })),
+        "{result:?}"
+    );
+    assert_eq!(
+        kind_in_progress(&gikli, &project, &root),
+        Some(OperationKind::Rebase)
+    );
+    assert_eq!(told_of_hooks(&gikli, &project), Vec::new());
+}
+
 /// A rebase runs `post-commit` after each commit it picks, with the commits after it still to pick.
 #[test]
 fn a_checkout_that_rebases_cancelled_in_post_commit_between_two_commits_stays_cancelled() {
