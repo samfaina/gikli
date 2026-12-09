@@ -1514,8 +1514,10 @@ impl Gikli {
     /// started the operation returns [`Failure::OperationCancelled`]. One whose git work was done,
     /// with only a hook that runs after it left, as a clone that is complete, a checkout, a commit
     /// or a merge, returns as it does on success instead, with
-    /// [`NotificationKind::HookNotFinished`] raised. This does not wait for that. Nothing happens
-    /// when the operation already ended, or does not offer it, as its
+    /// [`NotificationKind::HookNotFinished`] raised. A pull that merged and an action on an
+    /// operation in progress that ended it return as on success too, with nothing raised, as
+    /// [`Self::pull`] and [`Self::take_operation_action`] tell. This does not wait for that.
+    /// Nothing happens when the operation already ended, or does not offer it, as its
     /// [`RunningOperation::cancellable`] says.
     pub fn cancel_operation(&self, id: u64) {
         self.operations.cancel(id);
@@ -2862,8 +2864,12 @@ impl Gikli {
     /// `project`, integrating it as `options` say, and returns the operation in progress after
     /// that. A pull that stops on a conflict says so with [`Event::ConflictsLeft`], so the
     /// conflicts dialog opens, and a rebase or a merge that stops is in progress. The pull runs as
-    /// a [`LongOperation`] that reports its progress and that the user can cancel. A detached HEAD
-    /// returns [`Failure::DetachedHeadNotPulled`].
+    /// a [`LongOperation`] that reports its progress and that the user can cancel. A pull that
+    /// merges and is cancelled once its merge is made, as while `post-merge` runs, is done: it
+    /// returns as one that succeeded, with no merge left in progress, and tells nothing of the
+    /// hook, as git's trace does not show it, unless git left something waiting for the user, as
+    /// the lock of the index or local changes it put aside for the merge. A detached HEAD returns
+    /// [`Failure::DetachedHeadNotPulled`].
     pub fn pull(
         &self,
         project: &Path,
@@ -2881,7 +2887,18 @@ impl Gikli {
             &source.branch,
             &sync::remotes(&runner, repository)?,
         )?;
-        self.pull_into(&runner, repository, source, options)?;
+        let head_before = in_progress::head(&runner, repository)?;
+        match self.pull_into(&runner, repository, source, options) {
+            Err(Failure::OperationCancelled { .. })
+                if !options.rebase
+                    && merge_made_despite_cancel(&runner, repository, &head_before)? =>
+            {
+                merge::quit_made(&runner, repository)?;
+            }
+            pulled => {
+                pulled?;
+            }
+        }
         // Only a source the pull got to integrate is remembered, so a mistyped branch is not.
         pull::remember(&runner, repository, &branch, source)?;
         self.operation_in_progress(project, repository)
@@ -3962,7 +3979,12 @@ impl Gikli {
     /// left after it, as [`Self::cherry_pick`] tells, and a revert from gikli reverts the next
     /// one, as [`Self::revert_commits`] tells.
     /// git runs as a [`LongOperation`] that reports the hook it waits on and that the user can
-    /// cancel, and takes the messages it prepared for the commits it makes as they are. With
+    /// cancel, and takes the messages it prepared for the commits it makes as they are. One the
+    /// user cancels once the operation is over, as while the `post-commit` of the commit that
+    /// ended it runs, is done: it returns as one that succeeded, and tells nothing of the hook, as
+    /// git's trace does not show it, unless git left something waiting for the user, as the lock
+    /// of the index or local changes a merge put aside. The commits gikli left waiting after it
+    /// are not picked or reverted then, and this returns [`Failure::OperationCancelled`]. With
     /// nothing half done this returns [`Failure::NoOperationInProgress`], with an action the
     /// operation does not offer [`Failure::OperationActionNotOffered`], and when going on while
     /// files still have conflicts [`Failure::ConflictsNotResolved`].
@@ -3981,7 +4003,8 @@ impl Gikli {
     /// on with them once it is over, unless the user aborted it: picks them, or reverts the next
     /// one, as [`Self::revert_next`] tells. While it is still half done, as when the action failed
     /// or git stopped again, they keep waiting, as [`Self::with_left_taken`] tells, which also
-    /// gives up what another operation left.
+    /// gives up what another operation left. When the user cancelled the action once it was over,
+    /// they do not start, and this returns [`Failure::OperationCancelled`].
     fn run_operation_action_going_on(
         &self,
         repository: &Repository,
@@ -3991,9 +4014,12 @@ impl Gikli {
         let (taken, left) = Self::with_left_taken(&runner, repository, || {
             self.run_operation_action(repository, action)
         })?;
-        taken?;
+        let cancelled_once_over = taken?;
         match left {
             _ if action == OperationAction::Abort => Ok(()),
+            Some(_) if cancelled_once_over => {
+                Err(Failure::OperationCancelled { left_behind: None })
+            }
             Some(Left::ToPick(runs)) => self.pick(&runner, repository, runs),
             Some(Left::ToRevert(commits)) => self.revert_next(&runner, repository, commits),
             None => Ok(()),
@@ -4001,12 +4027,13 @@ impl Gikli {
     }
 
     /// Takes `action` on the operation half done in `repository`, as
-    /// [`Self::take_operation_action`] tells.
+    /// [`Self::take_operation_action`] tells, and returns whether the user cancelled it once the
+    /// operation was over, which leaves the action done.
     fn run_operation_action(
         &self,
         repository: &Repository,
         action: OperationAction,
-    ) -> Result<(), Failure> {
+    ) -> Result<bool, Failure> {
         let runner = self.runner(&repository.root)?;
         let operation =
             in_progress::read(&runner, repository)?.ok_or(Failure::NoOperationInProgress)?;
@@ -4032,7 +4059,17 @@ impl Gikli {
         let args = in_progress::action_args(operation.kind, action);
         let invocation = self.run_operation(&runner, long, root, &args)?;
         if invocation.success {
-            return Ok(());
+            return Ok(false);
+        }
+        // Going on makes the commit the operation stopped on in a git of its own, whose hooks
+        // git's trace does not show, and that git ends the operation before `post-commit` runs:
+        // an operation that is over says its work is done, also when the user cancelled it after
+        // that. Nothing tells of the hook.
+        if invocation.cancelled
+            && in_progress::read(&runner, repository)?.is_none()
+            && left_nothing_waiting(&runner, repository)?
+        {
+            return Ok(true);
         }
         // git went on and stopped at a later commit, which the user resolves or skips next: on a
         // conflict, or after committing what it could, on one the resolution left empty. One whose
@@ -4045,12 +4082,12 @@ impl Gikli {
                 self.events.send(Event::ConflictsLeft {
                     repository: repository.clone(),
                 });
-                return Ok(());
+                return Ok(false);
             }
             if !invocation.signing_or_hook_failed()
                 && in_progress::head(&runner, repository)? != head_before
             {
-                return Ok(());
+                return Ok(false);
             }
         }
         Err(failure_of(
@@ -4632,6 +4669,31 @@ impl Gikli {
             .or_insert_with(|| git::check_wsl(share, &self.host, &self.log))
             .clone()
     }
+}
+
+/// Whether the merge of a pull into `repository` was made, though the user cancelled the pull:
+/// the pull makes it in a git of its own, whose hooks git's trace does not show, so where HEAD is
+/// tells instead. git moves HEAD from `head_before` once the merge is made, and only `post-merge`
+/// and what git does after it are left then, unless the merge left something waiting for the
+/// user, as [`left_nothing_waiting`] tells. A pull that rebases moves HEAD as its rebase starts,
+/// so this tells nothing about one.
+fn merge_made_despite_cancel(
+    runner: &GitRunner,
+    repository: &Repository,
+    head_before: &Option<String>,
+) -> Result<bool, Failure> {
+    Ok(in_progress::head(runner, repository)? != *head_before
+        && left_nothing_waiting(runner, repository)?)
+}
+
+/// Whether a run cancelled in `repository` once its work was done left nothing waiting for the
+/// user: no lock of the index, and no local changes a merge put aside, which git brings back only
+/// once its hooks ran, as [`merge::autostash_waiting`] tells.
+fn left_nothing_waiting(runner: &GitRunner, repository: &Repository) -> Result<bool, Failure> {
+    Ok(
+        explainer::left_behind_by_cancelled_run(runner, &repository.root).is_none()
+            && !merge::autostash_waiting(runner, repository)?,
+    )
 }
 
 /// The hooks git runs on a clone once it has checked out the files, when all that is left of the

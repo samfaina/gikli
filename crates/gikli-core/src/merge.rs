@@ -138,6 +138,22 @@ pub(crate) fn quit_made(runner: &GitRunner, repository: &Repository) -> Result<(
     Ok(())
 }
 
+/// Whether git put the local changes of `repository` aside for a merge, as `--autostash` and
+/// `merge.autostash` do, and has not brought them back yet. It brings them back once the merge is
+/// over, after `post-merge`, so a cancel just before that leaves them aside.
+pub(crate) fn autostash_waiting(
+    runner: &GitRunner,
+    repository: &Repository,
+) -> Result<bool, Failure> {
+    let named = runner
+        .run(
+            &repository.root,
+            &["rev-parse", "--quiet", "--verify", "MERGE_AUTOSTASH"],
+        )
+        .map_err(git_failed_to_start)?;
+    Ok(named.success)
+}
+
 /// The best common ancestor of HEAD of `repository` and `commit`, by its full hash, or None when
 /// they have none, as when HEAD has no commit yet.
 fn merge_base(
