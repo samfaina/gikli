@@ -304,6 +304,13 @@ fn file_diff(
             .as_deref()
             .map(conflict_blocks)
             .unwrap_or_default();
+        // Each side of a conflict is read whole: the side that matches HEAD is not hidden as unchanged.
+        let conflicts = &text.conflicts;
+        text.collapsed.retain(|region| {
+            conflicts
+                .iter()
+                .all(|block| region.local.end <= block.start || block.end <= region.local.start)
+        });
     }
     FileDiff {
         repository: changes.repository.clone(),

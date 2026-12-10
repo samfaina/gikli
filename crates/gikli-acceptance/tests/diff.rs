@@ -1372,3 +1372,32 @@ fn a_file_not_in_conflict_has_no_conflicts_whatever_it_holds() {
 
     assert_eq!(text_of(&diff).conflicts, vec![]);
 }
+
+#[test]
+fn the_lines_of_a_conflict_are_never_collapsed() {
+    let sandbox = Sandbox::new();
+    let repository = sandbox.repository("app");
+    let side = |name: &str| {
+        file_of(
+            &(0..20)
+                .map(|line| format!("{name} {line}"))
+                .collect::<Vec<_>>(),
+        )
+    };
+    repository.write("long.txt", &side("base"));
+    repository.commit_all("Base");
+    repository.git(&["switch", "--quiet", "--create", "other"]);
+    repository.write("long.txt", &side("theirs"));
+    repository.commit_all("Theirs");
+    repository.git(&["switch", "--quiet", "main"]);
+    repository.write("long.txt", &side("ours"));
+    repository.commit_all("Ours");
+    assert!(!repository.git_succeeds(&["merge", "--quiet", "other"]));
+
+    let diff = read_diff(&sandbox.gikli(), &repository, "long.txt");
+
+    let text = text_of(&diff);
+    // HEAD's 20 lines are the first half of the one block, which runs over the whole file.
+    assert_eq!(text.conflicts, vec![lines(0, 43)]);
+    assert_eq!(text.collapsed, vec![]);
+}
