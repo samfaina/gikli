@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::git::{GitRunner, path_from_bytes};
 use crate::{
     Failure, NewBranchBase, RefKind, RefLabel, Repository, details, failure_of,
-    git_failed_to_start, in_progress, log, new_branch, sync,
+    git_failed_to_start, in_progress, log, new_branch, rebase, sync,
 };
 
 /// What a checkout takes HEAD to.
@@ -372,10 +372,9 @@ pub(crate) fn follow(
 }
 
 /// Whether the rebase of the local branch `branch` of `repository`, which a checkout that rebases
-/// the local commits runs, is complete, though git may still keep it as in progress: git moves the
-/// branch onto the commits it made and puts HEAD back on it, then runs `post-rewrite`, and forgets
-/// the rebase only after that hook. HEAD is on the branch, and the rebase git keeps, if any, is the
-/// one of that branch, with no other branch left to move, as git moves those after the hook.
+/// the local commits runs, is complete, though git may still keep it as in progress, as
+/// [`rebase::kept_complete`] tells: HEAD is on the branch, and the rebase git keeps, if any, is
+/// the one of that branch, complete.
 pub(crate) fn rebase_complete(
     runner: &GitRunner,
     repository: &Repository,
@@ -385,36 +384,7 @@ pub(crate) fn rebase_complete(
         return Ok(false);
     }
     let git_dir = in_progress::git_dir(runner, repository)?;
-    if !in_progress::is_rebasing(&git_dir) {
-        return Ok(true);
-    }
-    let takes_branch = in_progress::rebase_head_name(&git_dir)
-        .is_some_and(|name| name == format!("refs/heads/{branch}"));
-    Ok(takes_branch && !in_progress::rebase_refs_left_to_update(&git_dir))
-}
-
-/// Quits the rebase git keeps in `repository` as in progress once it is complete, as
-/// [`rebase_complete`] tells, if git still keeps it: git forgets it, as it does itself after
-/// `post-rewrite`, and moves neither HEAD nor any branch.
-pub(crate) fn quit_complete_rebase(
-    runner: &GitRunner,
-    repository: &Repository,
-) -> Result<(), Failure> {
-    // git refuses to quit a rebase it forgot already.
-    if !in_progress::is_rebasing(&in_progress::git_dir(runner, repository)?) {
-        return Ok(());
-    }
-    let root = &repository.root;
-    let quit = runner
-        .run(root, &["rebase", "--quit"])
-        .map_err(git_failed_to_start)?;
-    if !quit.success {
-        let failed = Failure::CheckoutFailed {
-            folder: root.clone(),
-        };
-        return Err(failure_of(runner, root, &quit, failed));
-    }
-    Ok(())
+    Ok(!in_progress::is_rebasing(&git_dir) || rebase::kept_complete(&git_dir, Some(branch)))
 }
 
 /// The files with uncommitted changes that a checkout of `revision` would overwrite, by path, of

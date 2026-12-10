@@ -291,3 +291,13 @@ pub(crate) fn rebase_refs_left_to_update(git_dir: &Path) -> bool {
     fs::read_to_string(git_dir.join("rebase-merge").join("update-refs"))
         .is_ok_and(|listed| !listed.trim().is_empty())
 }
+
+/// Whether the rebase in progress in the git directory `git_dir` put local changes aside, as
+/// `--autostash` and `rebase.autoStash` have it do, and has not brought them back yet. git keeps
+/// them in `autostash` in its state of the rebase, and brings them back once the rebase is over,
+/// after `post-rewrite`, before it forgets the rebase.
+pub(crate) fn rebase_autostash_waiting(git_dir: &Path) -> bool {
+    ["rebase-merge", "rebase-apply"]
+        .into_iter()
+        .any(|state| git_dir.join(state).join("autostash").is_file())
+}
