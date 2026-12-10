@@ -36,6 +36,7 @@ mod project;
 mod prompts;
 mod pull;
 mod push;
+mod rebase;
 mod rename_branch;
 mod revert;
 mod rollback;
@@ -1515,7 +1516,8 @@ impl Gikli {
     /// with only a hook that runs after it left, as a clone that is complete, a checkout (one that
     /// rebases the local commits included), a commit, a merge or a cherry-pick, returns as it does
     /// on success instead, with [`NotificationKind::HookNotFinished`] raised. A pull that merged
-    /// and an action on an operation in progress that ended it return as on success too, with
+    /// or whose rebase is complete, and an action on an operation in progress that ended it or
+    /// completed its rebase, return as on success too, with
     /// nothing raised, as [`Self::pull`] and [`Self::take_operation_action`] tell. This does not
     /// wait for that. Nothing happens when the operation already ended, or does not offer it, as
     /// its [`RunningOperation::cancellable`] says.
@@ -2868,8 +2870,11 @@ impl Gikli {
     /// merges and is cancelled once its merge is made, as while `post-merge` runs, is done: it
     /// returns as one that succeeded, with no merge left in progress, and tells nothing of the
     /// hook, as git's trace does not show it, unless git left something waiting for the user, as
-    /// the lock of the index or local changes it put aside for the merge. A detached HEAD returns
-    /// [`Failure::DetachedHeadNotPulled`].
+    /// the lock of the index or local changes it put aside for the merge. So is a pull that rebases
+    /// cancelled once its rebase is complete, as while `post-rewrite` runs, with HEAD back on the
+    /// branch: gikli forgets the rebase, as git would have, so none is left in progress, unless
+    /// git left the local changes it put aside for the rebase to bring back. A cancel before that
+    /// leaves the rebase in progress. A detached HEAD returns [`Failure::DetachedHeadNotPulled`].
     pub fn pull(
         &self,
         project: &Path,
@@ -2894,6 +2899,14 @@ impl Gikli {
                     && merge_made_despite_cancel(&runner, repository, &head_before)? =>
             {
                 merge::quit_made(&runner, repository)?;
+            }
+            Err(Failure::OperationCancelled { .. })
+                if options.rebase && rebase_complete_despite_cancel(&runner, repository)? =>
+            {
+                let failed = Failure::PullFailed {
+                    folder: repository.root.clone(),
+                };
+                rebase::quit_complete(&runner, repository, failed)?;
             }
             pulled => {
                 pulled?;
@@ -3830,7 +3843,10 @@ impl Gikli {
             invocation
         };
         if complete && invocation.success {
-            checkout::quit_complete_rebase(runner, repository)?;
+            let failed = Failure::CheckoutFailed {
+                folder: repository.root.clone(),
+            };
+            rebase::quit_complete(runner, repository, failed)?;
         }
         self.tell_of_unfinished_hook(project, repository, &invocation);
         if !invocation.success && !stopped_on_conflict {
@@ -4028,9 +4044,12 @@ impl Gikli {
     /// user cancels once the operation is over, as while the `post-commit` of the commit that
     /// ended it runs, is done: it returns as one that succeeded, and tells nothing of the hook, as
     /// git's trace does not show it, unless git left something waiting for the user, as the lock
-    /// of the index or local changes a merge put aside. So is a cherry-pick of several commits
-    /// cancelled while the `post-commit` of its last one runs, which git ends only after that
-    /// hook, as [`Self::cherry_pick`] tells. The commits gikli left waiting after it
+    /// of the index or local changes a merge or a rebase put aside. So is a cherry-pick of several
+    /// commits cancelled while the `post-commit` of its last one runs, which git ends only after
+    /// that hook, as [`Self::cherry_pick`] tells, and a rebase that Continue or Skip cancelled once
+    /// it is complete, as while `post-rewrite` runs, with HEAD back on the branch it takes, which
+    /// git forgets only after that hook: gikli forgets it, as git would have. The commits gikli
+    /// left waiting after it
     /// are not picked or reverted then, and this returns [`Failure::OperationCancelled`]. With
     /// nothing half done this returns [`Failure::NoOperationInProgress`], with an action the
     /// operation does not offer [`Failure::OperationActionNotOffered`], and when going on while
@@ -4144,6 +4163,23 @@ impl Gikli {
                 _ => Vec::new(),
             };
             *left = Some(Left::AfterMadeCommit(runs));
+        }
+        // Going on with a rebase or skipping in it puts HEAD back on the branch the rebase takes
+        // once it is complete, then runs `post-rewrite`, and forgets the rebase only after that
+        // hook: one complete then is done, and gikli forgets it, as git would have. Nothing tells
+        // of the hook, as for the other actions.
+        if invocation.cancelled
+            && operation.kind == OperationKind::Rebase
+            && action != OperationAction::Abort
+            && rebase_complete_despite_cancel(&runner, repository)?
+        {
+            let failed = Failure::OperationActionFailed {
+                folder: root.clone(),
+                operation: operation.kind,
+                action,
+            };
+            rebase::quit_complete(&runner, repository, failed)?;
+            return Ok(true);
         }
         // Going on makes the commit the operation stopped on in a git of its own, whose hooks
         // git's trace does not show, and that git ends the operation before `post-commit` runs:
@@ -4760,7 +4796,7 @@ impl Gikli {
 /// tells instead. git moves HEAD from `head_before` once the merge is made, and only `post-merge`
 /// and what git does after it are left then, unless the merge left something waiting for the
 /// user, as [`left_nothing_waiting`] tells. A pull that rebases moves HEAD as its rebase starts,
-/// so this tells nothing about one.
+/// so this tells nothing about one: [`rebase_complete_despite_cancel`] does.
 fn merge_made_despite_cancel(
     runner: &GitRunner,
     repository: &Repository,
@@ -4768,6 +4804,21 @@ fn merge_made_despite_cancel(
 ) -> Result<bool, Failure> {
     Ok(in_progress::head(runner, repository)? != *head_before
         && left_nothing_waiting(runner, repository)?)
+}
+
+/// Whether the rebase that a pull, Continue or Skip ran in `repository` is complete, though the
+/// user cancelled it: they run `git rebase` in a git of their own, whose hooks git's trace does not
+/// show, so the rebase git keeps tells instead, as [`rebase::kept_once_complete`] does. Only
+/// `post-rewrite` and what git does after it are left then, unless the rebase left something
+/// waiting for the user, as [`left_nothing_waiting`] tells.
+fn rebase_complete_despite_cancel(
+    runner: &GitRunner,
+    repository: &Repository,
+) -> Result<bool, Failure> {
+    Ok(
+        rebase::kept_once_complete(runner, repository)?
+            && left_nothing_waiting(runner, repository)?,
+    )
 }
 
 /// Ends the cherry-pick in progress in `repository` when git made its last commit before the user
@@ -4792,12 +4843,14 @@ fn end_cherry_pick_once_made(
 }
 
 /// Whether a run cancelled in `repository` once its work was done left nothing waiting for the
-/// user: no lock of the index, and no local changes a merge put aside, which git brings back only
-/// once its hooks ran, as [`merge::autostash_waiting`] tells.
+/// user: no lock of the index, and no local changes a merge or a rebase put aside, which git
+/// brings back only once its hooks ran, as [`merge::autostash_waiting`] and
+/// [`in_progress::rebase_autostash_waiting`] tell.
 fn left_nothing_waiting(runner: &GitRunner, repository: &Repository) -> Result<bool, Failure> {
     Ok(
         explainer::left_behind_by_cancelled_run(runner, &repository.root).is_none()
-            && !merge::autostash_waiting(runner, repository)?,
+            && !merge::autostash_waiting(runner, repository)?
+            && !in_progress::rebase_autostash_waiting(&in_progress::git_dir(runner, repository)?),
     )
 }
 

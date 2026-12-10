@@ -5,8 +5,9 @@
 //! Repository is like after the cancel tells they are done, and nothing tells of the hook. A
 //! cherry-pick runs `post-commit` after each commit it picks, before it forgets that commit: it is
 //! done once its last commit is made, and a cancel after one in the middle leaves it in progress,
-//! for the user to go on with. A checkout that rebases the local commits runs `post-rewrite` last,
-//! once HEAD is back on the rebased branch, before git forgets the rebase: it is done then. A cancel
+//! for the user to go on with. A rebase runs `post-rewrite` last, once HEAD is back on the rebased
+//! branch, before git forgets the rebase: a checkout that rebases the local commits, a pull that
+//! rebases, and Continue or Skip on a rebase are done then. A cancel
 //! that comes before the work is done, or in the middle of an operation of several steps, is a
 //! cancel as before.
 
@@ -548,6 +549,78 @@ fn a_pull_that_rebases_cancelled_in_the_post_checkout_it_starts_with_stays_cance
     );
 }
 
+/// Pulls `main` of `origin` into `root`, a Repository of `project`, rebasing.
+fn pull_rebasing(
+    gikli: &Gikli,
+    project: &Project,
+    root: &Repository,
+) -> Result<Option<OperationInProgress>, Failure> {
+    let rebase = PullOptions {
+        rebase: true,
+        ..PullOptions::default()
+    };
+    gikli.pull(&project.folder, root, &origin_main(), rebase)
+}
+
+/// `git pull` runs the rebase in a git of its own, whose hooks git's trace does not show: HEAD back
+/// on the rebased branch tells the rebase is complete, and the pull done. Nothing tells of the hook.
+#[test]
+fn a_pull_that_rebases_cancelled_while_its_post_rewrite_runs_ends_as_a_done_pull() {
+    let sandbox = Sandbox::new();
+    let (work, _, theirs) = diverged_from_origin(&sandbox);
+    let gikli = sandbox.gikli();
+    let (project, root) = opened_project(&gikli, &work);
+    let hook = sandbox.held_hook("post-rewrite", ":");
+
+    let result = cancelled_while_held(&gikli, &hook, || pull_rebasing(&gikli, &project, &root));
+
+    assert_eq!(result, Ok(None), "no rebase is left in progress");
+    assert_eq!(kind_in_progress(&gikli, &project, &root), None);
+    assert_eq!(work.head_by_git(), "main");
+    assert_eq!(work.subjects()[..2], ["Ours", "Theirs"]);
+    assert_eq!(work.commit_of("main~1"), theirs);
+    assert_eq!(work.status_by_git(), Vec::<String>::new());
+    assert_eq!(told_of_hooks(&gikli, &project), Vec::new());
+    assert!(!told_of_stopped_rebase(&gikli, &project));
+}
+
+/// With `rebase.autoStash`, git puts the local changes aside for the rebase, and brings them back
+/// only after `post-rewrite`: a cancel there leaves them waiting, so it stays a cancel.
+#[test]
+fn a_pull_that_rebases_cancelled_in_post_rewrite_with_local_changes_put_aside_stays_cancelled() {
+    let sandbox = Sandbox::new();
+    let (work, _, _) = diverged_from_origin(&sandbox);
+    work.git(&["config", "rebase.autoStash", "true"]);
+    work.write("ours.txt", "changed\n");
+    let gikli = sandbox.gikli();
+    let (project, root) = opened_project(&gikli, &work);
+    let hook = sandbox.held_hook("post-rewrite", ":");
+
+    let result = cancelled_while_held(&gikli, &hook, || pull_rebasing(&gikli, &project, &root));
+
+    assert!(
+        matches!(result, Err(Failure::OperationCancelled { .. })),
+        "{result:?}"
+    );
+    assert_eq!(
+        kind_in_progress(&gikli, &project, &root),
+        Some(OperationKind::Rebase)
+    );
+    let autostash = work.git(&[
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-path",
+        "rebase-merge/autostash",
+    ]);
+    let put_aside = std::fs::read_to_string(autostash.trim())
+        .expect("git keeps the local changes it put aside");
+    assert_eq!(
+        work.git(&["show", &format!("{}:ours.txt", put_aside.trim())]),
+        "changed\n",
+        "the local change is not lost"
+    );
+}
+
 /// A repository `work` where `main` and `other` each changed the one line of `file.txt`
 /// differently since they parted, so combining them stops on a conflict.
 fn diverged(sandbox: &Sandbox) -> TestRepository {
@@ -623,6 +696,93 @@ fn continuing_a_rebase_cancelled_in_post_commit_with_commits_left_stays_cancelle
         kind_in_progress(&gikli, &project, &root),
         Some(OperationKind::Rebase)
     );
+}
+
+/// Takes `action` on the rebase in progress in `root`, a Repository of `project`, and cancels it
+/// while `post-rewrite` runs, which git runs in a git of its own once it moved the branch onto the
+/// commits it made and put HEAD back on it. Returns what the action returned.
+fn rebase_action_cancelled_in_post_rewrite(
+    sandbox: &Sandbox,
+    gikli: &Gikli,
+    project: &Project,
+    root: &Repository,
+    action: OperationAction,
+) -> Result<Option<OperationInProgress>, Failure> {
+    let hook = sandbox.held_hook("post-rewrite", ":");
+    cancelled_while_held(gikli, &hook, || {
+        gikli.take_operation_action(&project.folder, root, action)
+    })
+}
+
+/// Continuing commits the commit the rebase stopped on in a git of its own, whose hooks git's trace
+/// does not show: HEAD back on the rebased branch tells the rebase is complete. Nothing tells of the
+/// hook.
+#[test]
+fn continuing_a_rebase_cancelled_while_its_post_rewrite_runs_ends_as_a_done_rebase() {
+    let sandbox = Sandbox::new();
+    let work = diverged(&sandbox);
+    let theirs = work.commit_of("other");
+    assert!(!work.git_succeeds(&["rebase", "other"]));
+    work.write("file.txt", "both\n");
+    work.git(&["add", "file.txt"]);
+    let gikli = sandbox.gikli();
+    let (project, root) = opened_project(&gikli, &work);
+
+    let result = rebase_action_cancelled_in_post_rewrite(
+        &sandbox,
+        &gikli,
+        &project,
+        &root,
+        OperationAction::Continue,
+    );
+
+    assert_eq!(result, Ok(None), "no rebase is left in progress");
+    assert_eq!(kind_in_progress(&gikli, &project, &root), None);
+    assert_eq!(work.head_by_git(), "main");
+    assert_eq!(work.subjects()[..2], ["Ours", "Theirs"]);
+    assert_eq!(work.commit_of("main~1"), theirs);
+    assert_eq!(work.git(&["show", "main:file.txt"]), "both\n");
+    assert_eq!(told_of_hooks(&gikli, &project), Vec::new());
+    assert!(!told_of_stopped_rebase(&gikli, &project));
+}
+
+/// git runs `post-rewrite` once a rebase is over only when it rewrote a commit: here Mine, which it
+/// replayed before it stopped on Ours.
+#[test]
+fn skipping_in_a_rebase_cancelled_while_its_post_rewrite_runs_ends_as_a_done_rebase() {
+    let sandbox = Sandbox::new();
+    let work = sandbox.repository("work");
+    work.write("file.txt", "base\n");
+    work.commit_all("Base");
+    work.git(&["switch", "--quiet", "--create", "other"]);
+    work.write("file.txt", "theirs\n");
+    work.commit_all("Theirs");
+    work.git(&["switch", "--quiet", "main"]);
+    work.write("mine.txt", "mine\n");
+    work.commit_all("Mine");
+    work.write("file.txt", "ours\n");
+    work.commit_all("Ours");
+    let theirs = work.commit_of("other");
+    assert!(!work.git_succeeds(&["rebase", "other"]));
+    let gikli = sandbox.gikli();
+    let (project, root) = opened_project(&gikli, &work);
+
+    let result = rebase_action_cancelled_in_post_rewrite(
+        &sandbox,
+        &gikli,
+        &project,
+        &root,
+        OperationAction::Skip,
+    );
+
+    assert_eq!(result, Ok(None), "no rebase is left in progress");
+    assert_eq!(kind_in_progress(&gikli, &project, &root), None);
+    assert_eq!(work.head_by_git(), "main");
+    assert_eq!(work.subjects()[..2], ["Mine", "Theirs"]);
+    assert_eq!(work.commit_of("main~1"), theirs);
+    assert_eq!(work.status_by_git(), Vec::<String>::new());
+    assert_eq!(told_of_hooks(&gikli, &project), Vec::new());
+    assert!(!told_of_stopped_rebase(&gikli, &project));
 }
 
 /// gikli reverts commits one at a time, and the next one follows once the one before is over: a
