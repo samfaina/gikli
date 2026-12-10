@@ -82,7 +82,9 @@ npm run screenshots -- docs/design/after
 | `21-diff-with-unsaved-edit` | The local side edited and not saved |
 | `22-diff-next-file` | The next file |
 | `23-diff-new-file`, `24-diff-deleted-file` | A new file and a deleted file |
-| `73-diff-conflicted-file` | A file in conflict, with its markers |
+| `25-diff-moved-file` | A moved file, whose title says where it came from, in a Project of several Repositories |
+| `26-diff-save-failed` | Edits that could not be saved, as the file changed on disk: the error and Discard My Edits… |
+| `73-diff-conflicted-file` | A file in conflict, with its conflict blocks outlined |
 
 ## Log (history)
 

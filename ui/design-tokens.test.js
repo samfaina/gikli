@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 
 const TOKENS = readFileSync(new URL("./src/tokens.css", import.meta.url), "utf8");
 const STYLES = readFileSync(new URL("./src/styles.css", import.meta.url), "utf8");
+const DIFF_THEME = readFileSync(new URL("./src/diff-theme.ts", import.meta.url), "utf8");
 
 /** The text of `css` without its comments. */
 function withoutComments(css) {
@@ -80,16 +81,35 @@ function contrast(first, second) {
 
 /** Text tokens and the backgrounds each is drawn on. AA asks 4.5:1 of text. */
 const TEXT_ON = {
-  "--ink": ["--ground", "--panel", "--panel-hover", "--field", "--field-press", "--selection", "--row-current", "--accent-wash", "--warning-bg"],
+  "--ink": [
+    "--ground",
+    "--panel",
+    "--panel-hover",
+    "--field",
+    "--field-hover",
+    "--field-press",
+    "--selection",
+    "--row-current",
+    "--accent-wash",
+    "--warning-bg",
+    // The lines and words a diff tints.
+    "--diff-removed",
+    "--diff-removed-word",
+    "--diff-added",
+    "--diff-added-word",
+  ],
   "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--selection", "--row-current"],
   "--ink-faint": ["--ground", "--panel", "--field", "--selection", "--row-current"],
   "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
   "--on-accent": ["--accent", "--accent-hover", "--accent-press"],
   "--on-danger": ["--danger", "--danger-hover"],
-  "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground"],
+  // The markers of a conflict block in a diff sit on the lines it tints as added,
+  // and a special character in a diff on the lines it tints (the diff draws no word tints yet).
+  "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground", "--diff-added", "--diff-removed"],
   "--on-lane": ["--lane-1", "--lane-2", "--lane-3", "--lane-4", "--lane-5", "--lane-6", "--lane-7"],
   "--info-ink": ["--info-bg"],
-  "--warning-ink": ["--warning-bg"],
+  // Also the local side of a diff that holds edits not saved, over its card.
+  "--warning-ink": ["--warning-bg", "--panel"],
   "--error-ink": ["--error-bg"],
   "--panel": ["--ink", "--ink-muted"],
 };
@@ -175,5 +195,24 @@ test("styles.css takes every color, radius, spacing and shadow from a token", ()
       literals.push(`${selector} { ${property}: ${value} } is not a shadow token`);
     }
   }
+  assert.deepEqual(literals, []);
+});
+
+test("the CodeMirror theme of the diff takes every color, length and shadow from a token", () => {
+  const literals = [];
+  for (const match of withoutComments(DIFF_THEME).matchAll(/([\w]+):\s*"([^"]*)"/g)) {
+    const [, property, value] = match;
+    const withoutTokens = value.replace(/var\(--[\w-]+\)/g, "var");
+    if (/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i.test(value) || NAMED_COLORS.test(withoutTokens)) {
+      literals.push(`${property}: ${value} holds a color`);
+    }
+    if (LENGTH.test(withoutTokens)) {
+      literals.push(`${property}: ${value} holds a length`);
+    }
+    if (/shadow/i.test(property) && withoutTokens !== "var" && withoutTokens !== "none") {
+      literals.push(`${property}: ${value} is not a shadow token`);
+    }
+  }
+  assert.ok(DIFF_THEME.includes("var(--diff-added)"), "the test reads the theme");
   assert.deepEqual(literals, []);
 });

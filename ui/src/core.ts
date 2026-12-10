@@ -236,6 +236,8 @@ export interface TextDiff {
   differences: Difference[];
   /** From the top of the file down. */
   collapsed: UnchangedRegion[];
+  /** The lines of the local side that hold a conflict, from the `<<<<<<<` line to the `>>>>>>>` line, from the top down. Empty unless the file is in conflict. */
+  conflicts: LineRange[];
 }
 
 /** What the diff view can show of a file: a text diff, or nothing of a binary file, a submodule or a nested Repository. */

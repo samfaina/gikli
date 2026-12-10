@@ -240,6 +240,9 @@ function releaseCancels(page) {
  */
 const QUIET = 2000;
 
+/** What the diff's file held before a step changed it on disk, for the step after it to put back. */
+let savedElsewhere;
+
 /**
  * The launches of the app, each with the Project it opens (from the sample repositories) and its
  * steps. A step with `shot` writes that screenshot once its `run` has ended, before its `after`.
@@ -480,6 +483,32 @@ export const LAUNCHES = [
       },
       { shot: "23-diff-new-file", run: ({ page }) => openDiff(page, PRODUCT), after: ({ page }) => closeDiff(page) },
       { shot: "24-diff-deleted-file", run: ({ page }) => openDiff(page, CONTRIBUTING), after: ({ page }) => closeDiff(page) },
+      {
+        // The file changed on disk after the diff read it, so the edits cannot be saved: the error, and the way out of them.
+        shot: "26-diff-save-failed",
+        run: async ({ page, samples }) => {
+          await openDiff(page, CART);
+          await page.locator(".cm-merge-b .cm-line").nth(1).click();
+          await page.keyboard.type("// edited ");
+          await page.waitForFunction(() => document.querySelector('[data-testid="diff"]')?.getAttribute("data-edited") === "true");
+          const file = path.join(samples.acmeWeb, CART);
+          savedElsewhere = fs.readFileSync(file);
+          fs.writeFileSync(file, Buffer.concat([savedElsewhere, Buffer.from("// changed elsewhere\n")]));
+          await page.keyboard.press("Control+S");
+          await testId(page, "diff-discard-edits").waitFor();
+        },
+        // The edits undone and the file put back, so that the diff closes with nothing to save and the sample stays as it was.
+        after: async ({ page, samples }) => {
+          await page.locator(".cm-merge-b .cm-content").focus();
+          const diff = testId(page, "diff");
+          for (let undo = 0; undo < 20 && (await diff.getAttribute("data-edited")) === "true"; undo++) {
+            await page.keyboard.press("Control+Z");
+          }
+          fs.writeFileSync(path.join(samples.acmeWeb, CART), savedElsewhere);
+          await closeDiff(page);
+          await untilChangesRead(page);
+        },
+      },
       {
         shot: "30-log",
         run: async ({ page }) => {
@@ -886,6 +915,25 @@ export const LAUNCHES = [
         },
       },
       { shot: "82-project-several-repositories-full", oneTheme: "light", fullPage: true, run: async () => {} },
+      {
+        // A moved file, whose title says where it came from, in a Project of several: the diff's header holds the Repository selector.
+        shot: "25-diff-moved-file",
+        run: async ({ page, samples, git }) => {
+          await git(path.join(samples.workspace, "api"), "mv", "README.md", "OVERVIEW.md");
+          await testId(page, "refresh-changes").filter({ visible: true }).click();
+          await untilChangesRead(page);
+          await repositoryView(page, "api").locator('[data-testid="change"][data-path="OVERVIEW.md"]').dblclick();
+          await page.waitForFunction(() => document.querySelector('[data-testid="diff-title"]')?.textContent === "OVERVIEW.md (from README.md)");
+          await page.locator(".cm-merge-b .cm-content").waitFor();
+        },
+        after: async ({ page, samples, git }) => {
+          await closeDiff(page);
+          await git(path.join(samples.workspace, "api"), "mv", "OVERVIEW.md", "README.md");
+          await testId(page, "refresh-changes").filter({ visible: true }).click();
+          await repositoryView(page, "api").locator('[data-testid="change"][data-path="README.md"]').waitFor();
+          await untilChangesRead(page);
+        },
+      },
       {
         shot: "83-git-prompt",
         run: async ({ page, samples }) => {

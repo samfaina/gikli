@@ -318,8 +318,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   }
 
   /**
-   * Puts the notifications under the header of the view in view, or at its top when a screen opened over it hides its header,
-   * as the diff does; and the Repository selector left of the title in that header.
+   * Puts the notifications under the header of the view in view, or of the screen opened over it, as the diff, or at its top when
+   * that screen hides the header and has none of its own, as a file history; and the Repository selector left of the title in that header.
    */
   function placeNotifications(): void {
     const container = views[view];

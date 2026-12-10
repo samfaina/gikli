@@ -171,6 +171,8 @@
   --size-count: 18px;
   /* The least height of a screen that takes the room of its view (the diff, the Stashes, a file history), and of the commits of Push. */
   --size-pane-min: 240px;
+  /* The mark in a diff's gutter beside each changed line. */
+  --size-change-mark: 3px;
   --line-hairline: 1px;
   --line-checkbox: 1.5px;
   --line-outline: 2px;
