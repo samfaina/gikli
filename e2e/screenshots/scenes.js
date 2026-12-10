@@ -368,6 +368,22 @@ export const LAUNCHES = [
         },
       },
       {
+        shot: "07-new-changelist-form-shortcut",
+        run: async ({ page }) => {
+          await testId(page, "new-changelist").click();
+          await testId(page, "changelist-form-name").fill("Checkout");
+          // By the keyboard, as switching the theme between the two screenshots can take the hover, and the tooltip with it, away.
+          await testId(page, "changelist-form-description").focus();
+          await page.keyboard.press("Tab");
+          await page.keyboard.press("Tab");
+          await page.locator("#tooltip").waitFor({ state: "visible" });
+        },
+        after: async ({ page }) => {
+          await testId(page, "changelist-form-cancel").click();
+          await testId(page, "changelist-form").waitFor({ state: "hidden" });
+        },
+      },
+      {
         shot: "08-changes-ignored-files",
         run: async ({ page }) => {
           await testId(page, "show-ignored-files").click();
@@ -703,6 +719,16 @@ export const LAUNCHES = [
             "Show the item count in the cart heading\n\nThe heading reads Cart (n), so the user sees at a glance how many items it holds.",
           );
         },
+      },
+      {
+        shot: "62-commit-panel-shortcut",
+        // By the keyboard, as switching the theme between the two screenshots takes the hover, and the tooltip with it, away.
+        run: async ({ page }) => {
+          await testId(page, "commit-previous-messages").focus();
+          await page.keyboard.press("Tab");
+          await page.locator("#tooltip").waitFor({ state: "visible" });
+        },
+        after: ({ page }) => testId(page, "commit-message").focus(),
       },
       {
         shot: "63-commit-panel-amend",

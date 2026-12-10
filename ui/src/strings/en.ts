@@ -639,6 +639,8 @@ export const en = {
   diffWithShortcut: "{action} ({shortcut})",
   shortcutKey: "Ctrl",
   shortcutKeyMac: "Cmd",
+  shortcutPrimaryAction: "Ctrl+Enter",
+  shortcutPrimaryActionMac: "⌘↩",
   shortcutPreviousDifference: "Shift+F7",
   shortcutNextDifference: "F7",
   shortcutPreviousFile: "{key}+Alt+Left",

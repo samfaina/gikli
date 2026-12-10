@@ -62,8 +62,10 @@ npm run screenshots -- docs/design/after
 | `05-rollback-form` | Confirming a Rollback |
 | `06-unversioned-context-menu` | The menu of an unversioned file |
 | `07-new-changelist-form` | A new Changelist |
+| `07-new-changelist-form-shortcut` | The tooltip of a form's primary action, which names its shortcut (Ctrl+Enter) |
 | `08-changes-ignored-files` | With the ignored files shown |
 | `62-commit-panel-message` | The commit panel with a message |
+| `62-commit-panel-shortcut` | The tooltip of Commit, which names its shortcut (Ctrl+Enter) |
 | `63-commit-panel-amend` | Amending the last commit |
 | `64-staging-mode` | Staging mode (Staged / Unstaged) in place of Changelists |
 | `65-staging-mode-staged-menu`, `66-staging-mode-unstaged-menu` | The menus in Staging mode |

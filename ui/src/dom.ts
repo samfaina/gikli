@@ -1,3 +1,5 @@
+import { t } from "./strings";
+
 const onMac = navigator.platform.startsWith("Mac");
 
 /** Whether this is a Mac, where shortcuts take Cmd instead of Ctrl. */
@@ -8,6 +10,27 @@ export function isMac(): boolean {
 /** Whether `event` has the key shortcuts take on this platform: Cmd on a Mac, and Ctrl elsewhere. */
 export function hasShortcutKey(event: KeyboardEvent | MouseEvent): boolean {
   return onMac ? event.metaKey : event.ctrlKey;
+}
+
+/**
+ * Whether `event` is the shortcut that runs the primary action of a form: Ctrl+Enter, or Cmd+Enter on a Mac, with no other key.
+ * Enter alone keeps its meaning: it saves from a single-line field and adds a line in a multi-line one.
+ */
+export function isPrimaryActionShortcut(event: KeyboardEvent): boolean {
+  return (
+    event.key === "Enter" &&
+    !event.isComposing &&
+    hasShortcutKey(event) &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !(onMac ? event.ctrlKey : event.metaKey)
+  );
+}
+
+/** Says on `button` that {@link isPrimaryActionShortcut} runs it: to assistive technology, and in its tooltip. */
+export function announcePrimaryActionShortcut(button: HTMLButtonElement): void {
+  button.setAttribute("aria-keyshortcuts", onMac ? "Meta+Enter" : "Control+Enter");
+  button.title = t(onMac ? "shortcutPrimaryActionMac" : "shortcutPrimaryAction");
 }
 
 /** The last folder of the path `root`, as a Repository is named where its whole path does not fit. */

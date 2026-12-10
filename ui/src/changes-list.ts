@@ -169,6 +169,8 @@ export function changelistForm(saved: () => void): { view: HTMLDialogElement; op
   const name = field(document.createElement("input"), "changelist-form-name", t("changelistFormName"));
   const description = field(document.createElement("input"), "changelist-form-description", t("changelistFormDescription"));
   const comment = field(document.createElement("textarea"), "changelist-form-comment", t("changelistFormComment"));
+  // A Changelist needs a name, so a form that asks for an empty one starts on it.
+  name.input.setAttribute("aria-required", "true");
   const message = modalError("changelist-form-message");
   const submit = document.createElement("button");
   submit.type = "submit";
@@ -227,9 +229,7 @@ export function changelistForm(saved: () => void): { view: HTMLDialogElement; op
         input.value = value ?? "";
       }
       message.textContent = "";
-      const first = asked.find(({ value }) => value !== null)?.field.input;
-      modal.open(first ?? submit);
-      first?.select();
+      modal.open(cancel);
     },
   };
 }
