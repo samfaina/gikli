@@ -166,6 +166,10 @@ jobs:
         if: inputs.smoke-runs == 1
         run: npm run test:design
 
+      - name: Test the UI's DOM-free modules
+        if: inputs.smoke-runs == 1
+        run: npm run test:ui
+
       - name: Test the smoke test's helpers
         if: inputs.smoke-runs == 1
         run: npm run test:e2e-helpers

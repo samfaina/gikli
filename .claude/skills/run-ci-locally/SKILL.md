@@ -45,6 +45,7 @@ The core tests need cargo-nextest (`cargo install cargo-nextest --locked` once).
 | Core tests | `cargo nextest run --workspace --no-fail-fast` | One test: `cargo nextest run --workspace <test name>`. `.config/nextest.toml` sets `retries = 0` on purpose: never add retries. |
 | Typecheck the UI | `npm run typecheck` | |
 | Check the design tokens | `npm run test:design` | A literal value outside the tokens file (see `DESIGN.md`). |
+| Test the UI's DOM-free modules | `npm run test:ui` | The `*.test.ts` beside the modules of `ui/src` that need no DOM (ADR-0014). One file: `node --test ui/src/<module>.test.ts`. |
 | Test the smoke test's helpers | `npm run test:e2e-helpers` | |
 | Smoke test (Windows) | `npm run test:e2e` | After the debug build. One case: `$env:GIKLI_E2E_FILTER = '<filter>'; npm run test:e2e`, then `Remove-Item Env:GIKLI_E2E_FILTER`. |
 | Smoke test (Linux) | `npm run test:e2e:linux -- --filter '<filter>' --runs 3` | In the CI image, through WSL with Docker on Windows. `-- --help` lists its options. Output in `e2e/.output/linux-smoke/run-<n>`. |

@@ -23,6 +23,7 @@ import {
   type PushTarget,
   type Repository,
 } from "./core";
+import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
 import { t } from "./strings";
 
 /** What the panel needs from the view of the Repository around it. */
@@ -479,6 +480,18 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     event.preventDefault();
     pushAfter = false;
     void commitUnlessWarned();
+  });
+  // Ctrl+Enter, Cmd+Enter on a Mac, anywhere in the panel does what Commit does, never Commit and Push; nothing while Commit is
+  // disabled. The form of the commit identity takes Enter for its own button, which goes on with the commit.
+  announcePrimaryActionShortcut(submit);
+  view.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || !isPrimaryActionShortcut(event)) {
+      return;
+    }
+    event.preventDefault();
+    if (!event.repeat) {
+      submit.click();
+    }
   });
   submitAndPush.addEventListener("click", () => {
     pushAfter = true;

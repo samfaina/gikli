@@ -334,6 +334,8 @@ function moveForm(host: ChangeSelectionHost): {
   name.type = "text";
   name.dataset.testid = "move-form-name";
   name.autocomplete = "off";
+  // A new Changelist needs a name, so the form starts on it when "New Changelist…" is chosen to begin with.
+  name.setAttribute("aria-required", "true");
   const nameLabel = modalField(t("moveFormName"), name);
 
   const makeActive = document.createElement("input");
@@ -404,7 +406,7 @@ function moveForm(host: ChangeSelectionHost): {
       makeActive.checked = false;
       message.textContent = "";
       showName();
-      modal.open(targetSelect, returnTo);
+      modal.open(cancel, returnTo);
     },
   };
 }

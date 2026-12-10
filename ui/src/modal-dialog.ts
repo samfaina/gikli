@@ -1,6 +1,10 @@
 // The modal dialog, the one way a question or a form opens over the window: a card in the middle of the window over the scrim.
 // It takes the focus, holds it until it closes, as nothing outside it can be reached meanwhile, closes with Escape, and gives
-// the focus back where it was. The shortcuts of the tabs wait while one is open.
+// the focus back where it was. The shortcuts of the tabs wait while one is open. A form in it starts on the field the user has
+// to fill, and Ctrl+Enter, Cmd+Enter on a Mac, saves it from anywhere in it, unless its primary action is a danger one.
+
+import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
+import { shortcutRuns, startingField, takesShortcut } from "./modal-form";
 
 /** The modal dialogs open now, each with what closes it. */
 const openDialogs = new Map<HTMLDialogElement, () => void>();
@@ -37,10 +41,44 @@ function focusOn(target: Element | null): boolean {
   return document.activeElement === target;
 }
 
+/** The fields of a form, as a form in a modal dialog has them. */
+type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+/** The form in `dialog`, if it holds one: a question with only buttons, as Rollback, is no form. */
+function formIn(dialog: HTMLDialogElement): HTMLFormElement | null {
+  return dialog.querySelector("form");
+}
+
+/**
+ * The field a form in `dialog` starts on (see {@link startingField}), whose `aria-required` says that saving needs it. Null
+ * when the dialog holds no form, or a form with no field the user can reach.
+ */
+function formStart(dialog: HTMLDialogElement): Field | null {
+  const fields = [...(formIn(dialog)?.querySelectorAll<Field>("input, textarea, select") ?? [])];
+  const start = startingField(
+    fields.map((field) => ({
+      reachable: !field.disabled && field.closest("[hidden]") === null,
+      required: field.getAttribute("aria-required") === "true",
+      empty: field.value === "",
+    })),
+  );
+  return start === null ? null : fields[start]!;
+}
+
+/** The primary action of the form in `dialog`, its primary submit button, and what Ctrl+Enter depends on; null with no form. */
+function primaryAction(dialog: HTMLDialogElement): { button: HTMLButtonElement; shown: boolean; danger: boolean; enabled: boolean } | null {
+  const button = formIn(dialog)?.querySelector<HTMLButtonElement>('button.button-primary[type="submit"]') ?? null;
+  return button === null
+    ? null
+    : { button, shown: button.closest("[hidden]") === null, danger: button.classList.contains("button-danger"), enabled: !button.disabled };
+}
+
 export interface ModalDialog {
   /**
-   * Opens the dialog over the window with the focus on `focus`. When it closes, the focus goes back to what had it before,
-   * or, when that cannot take it any more, as when the rows it was on were drawn again, to what `returnTo` finds then.
+   * Opens the dialog over the window. A form in it starts on its first field that is empty and that saving needs, marked with
+   * `aria-required`, or else on its first field, the text in it selected; a dialog with no form, or a form with no field, starts
+   * on `focus`, its safest action. When it closes, the focus goes back to what had it before, or, when that cannot take it any
+   * more, as when the rows it was on were drawn again, to what `returnTo` finds then.
    */
   open(focus: HTMLElement, returnTo?: () => HTMLElement | null): void;
   /** Closes the dialog with `returnValue`, giving the focus back at once. */
@@ -77,17 +115,43 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
       finish();
     }
   });
+  // Ctrl+Enter does what a click on the primary action does, from any field or button of the form: nothing while the action is
+  // disabled, as during a save. It never reaches the focused button, which could take it for Enter, so with no such action, as
+  // in a question or a form whose primary action is a danger one, it does nothing.
+  dialog.addEventListener("keydown", (event) => {
+    if (!isPrimaryActionShortcut(event)) {
+      return;
+    }
+    event.preventDefault();
+    const primary = primaryAction(dialog);
+    if (primary !== null && shortcutRuns(primary, event.repeat)) {
+      primary.button.click();
+    }
+  });
+
+  /** Puts the focus where the dialog starts, `focus` unless a form in it starts on one of its fields. */
+  const focusStart = (focus: HTMLElement): void => {
+    const field = formStart(dialog);
+    (field ?? focus).focus();
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+      field.select();
+    }
+  };
 
   const modal: ModalDialog = {
     open(focus, returnTo) {
       if (dialog.open) {
-        focus.focus();
+        focusStart(focus);
         return;
       }
       opener = { before: document.activeElement, returnTo };
       openDialogs.set(dialog, () => modal.close());
       dialog.showModal();
-      focus.focus();
+      const primary = primaryAction(dialog);
+      if (primary !== null && takesShortcut(primary)) {
+        announcePrimaryActionShortcut(primary.button);
+      }
+      focusStart(focus);
     },
     close(returnValue) {
       if (dialog.open) {

@@ -344,6 +344,10 @@ jobs:
         if: needs.choose-jobs.outputs.measuring != 'true'
         run: npm run test:design
 
+      - name: Test the UI's DOM-free modules
+        if: needs.choose-jobs.outputs.measuring != 'true'
+        run: npm run test:ui
+
       - name: Test the smoke test's helpers
         if: needs.choose-jobs.outputs.measuring != 'true'
         run: npm run test:e2e-helpers

@@ -1620,6 +1620,9 @@ describe("gikli", () => {
       });
     }
 
+    /** The `data-testid` of the element with the focus. */
+    const focusedTestId = () => browser.execute(() => document.activeElement?.dataset.testid);
+
     /** Clicks the button `testId` of the Changelist called `name`, once no read can draw it again. */
     async function clickInChangelist(name, testId) {
       await idleRefresh();
@@ -1690,7 +1693,9 @@ describe("gikli", () => {
       await idleRefresh();
       await openContextMenu(`${changelist("Changes")} [data-testid="change"][data-path="${STAGED_FILE}"]`);
       await $('[data-testid="move-to-another-changelist"]').click();
-      // With one Changelist, the only place to go is a new one.
+      // With one Changelist, the only place to go is a new one, so the form starts on its name.
+      await $('[data-testid="move-form-name"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await focusedTestId(), "move-form-name");
       await $('[data-testid="move-form-name"]').setValue("Moved");
       await $('[data-testid="move-form-make-active"]').click();
       await $('[data-testid="move-form-submit"]').click();
@@ -1722,10 +1727,19 @@ describe("gikli", () => {
       await expectChangeIn("Changes", STAGED_FILE);
     });
 
-    it("keeps a comment on a Changelist", async () => {
+    it("keeps a comment on a Changelist, saved with Ctrl+Enter from the comment, where Enter adds a line", async () => {
       await clickInChangelist("Moved", "comment-changelist");
-      await $('[data-testid="changelist-form-comment"]').setValue("Add the feature");
-      await $('[data-testid="changelist-form-submit"]').click();
+      const field = $('[data-testid="changelist-form-comment"]');
+      await field.waitForDisplayed({ timeout: 30000 });
+      assert.equal(await focusedTestId(), "changelist-form-comment");
+      // WebKitWebDriver drops characters typed one key at a time, so the text goes in with setValue.
+      await field.setValue("Add the feature");
+      await browser.keys([Key.Enter]);
+      assert.equal(await field.getValue(), "Add the feature\n");
+      assert.equal(await $('[data-testid="changelist-form"]').isDisplayed(), true, "Enter adds a line and saves nothing");
+      await browser.keys([Key.Backspace]);
+      await browser.keys([Key.Ctrl, Key.Enter]);
+      await $('[data-testid="changelist-form"]').waitForDisplayed({ timeout: 30000, reverse: true });
 
       const comment = $(`${changelist("Moved")} [data-testid="changelist-comment"]`);
       await comment.waitForDisplayed({ timeout: 30000 });
@@ -1810,11 +1824,17 @@ describe("gikli", () => {
         timeoutMsg: "the message was not pre-filled from the comment of the Changelist",
       });
 
-      await $('[data-testid="commit-submit"]').click();
+      // Ctrl+Enter in the message commits, as Commit does, and never pushes.
+      await message.click();
+      await browser.keys([Key.Ctrl, Key.Enter]);
 
       await $(`[data-testid="change"][data-path="${file}"]`).waitForDisplayed({ timeout: 30000, reverse: true });
       assert.equal(runGit(repository, gitconfig, "log", "-1", "--format=%s"), "Add the feature\n");
       assert.equal(await message.getValue(), "Add the feature");
+      // A push after the commit would open the push dialog or say how it went in the panel, once the core answers it.
+      await browser.pause(1000);
+      assert.equal(await $('[data-testid="push-dialog"]').isDisplayed(), false, "Commit and Push did not run");
+      assert.equal(await $('[data-testid="commit-result"]').getText(), "", "Commit and Push did not run");
       await toggleSetting("clear-commit-message-after-commit");
     });
 

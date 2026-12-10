@@ -82,11 +82,17 @@ function schedule(element: HTMLElement, pointer: boolean): void {
 }
 
 function show(element: HTMLElement): void {
-  if (!element.isConnected) {
+  // An element that no longer shows, as a button of a modal dialog that closed during the delay, has nowhere to anchor it.
+  if (!element.isConnected || element.getClientRects().length === 0) {
     return;
   }
   const text = movedTitle ?? element.title;
   const shown = tooltip ?? made();
+  // A modal dialog is drawn over the whole page, so the tooltip of an element in one goes in the dialog, or it would be under it.
+  const layer = element.closest("dialog[open]") ?? document.body;
+  if (shown.parentElement !== layer) {
+    layer.append(shown);
+  }
   shown.textContent = text;
   // Measured where it has the whole window's width, so its size does not depend on where the last one was.
   shown.style.left = "0";
