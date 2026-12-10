@@ -2370,6 +2370,13 @@ describe("gikli", () => {
         await $('[data-testid="commit-submit"]').click();
 
         await browser.waitUntil(() => commitOf("HEAD") !== base, { timeout: 30000, timeoutMsg: "the merge commit was not made" });
+        // The commit stages again what it left out once HEAD has moved, as the last step of its operation. Before that is
+        // over, the cleanup below would take the file out of the index and off the disk, and the app would then stage it
+        // again: the case after this one would find it staged, and fail to stage it once more with no file on disk.
+        await browser.waitUntil(() => git("diff", "--cached", "--name-only", "--", file) === `${file}\n`, {
+          timeout: 30000,
+          timeoutMsg: "what the merge brought was not staged again after the commit",
+        });
         assert.equal(await $('[data-testid="commit-merge-check"]').isDisplayed(), false, "the panel did not ask");
         assert.equal(git("rev-parse", "HEAD^1", "HEAD^2"), `${base}\n${brought}\n`, "the commit is the merge commit");
         assert.equal(git("diff", "--name-only", "HEAD^1", "HEAD"), `${unversioned}\n`, "the commit holds the Unversioned File alone");
