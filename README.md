@@ -32,8 +32,12 @@ terms, `docs/adr/` for the architecture and `docs/product-decisions.md` for sett
   folder to open at launch. The app is also its own askpass program: when git or ssh start it to
   ask the user something, it passes the question to the running app and exits.
 - `ui`: the TypeScript UI. Every string it shows is in `ui/src/strings/en.ts`, and the theme
-  follows the operating system's light or dark setting.
-- `e2e`: the end-to-end smoke test, which launches the app through WebDriver.
+  follows the operating system's light or dark setting. It has no unit tests against the DOM:
+  [ADR-0014](docs/adr/0014-the-ui-is-tested-through-the-core-the-app-and-dom-free-modules.md)
+  says where each behaviour of the UI is tested, in the core, in a DOM-free module of `ui/src`
+  or in the smoke test.
+- `e2e`: the end-to-end smoke test, which launches the app through WebDriver and checks, case by
+  case, what the user sees.
 
 ## Requirements
 
@@ -55,7 +59,7 @@ cargo test --workspace  # core tests, all but one through the application interf
 cargo nextest run --workspace # the core tests as CI runs them, with cargo-nextest (.config/nextest.toml)
 npm run typecheck       # typecheck the UI
 npm run test:e2e-helpers # tests of the smoke test's own helpers, such as how it attaches on Windows CI
-npm run test:e2e        # smoke test: builds the app, launches it, opens a Project
+npm run test:e2e        # smoke test: builds the app, launches it and runs each case
 npm test                # all of the above checks
 npm run test:performance # the two tests of speed, checking their budgets
 ```

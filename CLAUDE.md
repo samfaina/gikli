@@ -26,6 +26,15 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/
 - The review counts as done only once every step ran. When a step cannot run, stop, tell the user which one and why, and ask how to go on.
 - `ui-visual-review` captures with `npm run screenshots` (Windows only): the UI always runs against the real core, with no mock mode, and that script drives the debug build with Playwright over CDP, light and dark. A state the change touches that no scene reaches gets a scene in `e2e/screenshots/scenes.js`. How to run it is in `docs/design/current/README.md`.
 
+## UI tests
+
+There are no unit tests against the DOM. Where a behaviour of the UI is tested depends on what decides it (ADR-0014):
+
+- A rule about git or the domain (what can move where, which actions apply, when an operation is allowed) goes in the core and is tested there, even when only the UI uses it.
+- View logic with many cases, or that depends on the order of asynchronous events (the selection of changes, a tab that closes while a dialog waits), goes in a DOM-free module in `ui/src` that imports only types, with a `*.test.ts` beside it run by `node --test`. Extract it when a change touches it or a bug is found in it, test first; do not extract code the change leaves alone.
+- Everything else is covered by the smoke test (`e2e/smoke.e2e.js`) and `ui-visual-review`. A smoke test case that plays many combinations of one rule means the rule belongs in one of the two places above.
+- An issue that changes `ui/` names in its body where its behaviour is tested: the core, a DOM-free module, the smoke test or the visual review.
+
 ## Linux smoke test
 
 The PR gate runs on Windows only, so a change that fails only on Linux first fails on `main`: a WebKitGTK difference in the UI, or one in the core, as `std::path::absolute` keeping `..` on Unix (#289). The smoke test drives the core through the app, so it catches both. Before opening or updating a PR that changes `crates/`, `src-tauri/`, `ui/` or `e2e/`, run `npm run test:e2e:linux` (in WSL with Docker on Windows; `-- --help` lists its options) until it is green, and give its result in the PR's Testing section. If it cannot run, say so there.
