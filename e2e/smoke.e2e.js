@@ -1620,9 +1620,11 @@ describe("gikli", () => {
       await $(row).waitForDisplayed({ timeout: 30000 });
       // A line above the changes taller than the window pushes them below it, whatever the layout caps it at.
       const belowWindow = await browser.execute((selector) => {
-        const above = document.querySelector('[data-testid="project-folder"]');
+        const above = document.querySelector('[data-testid="repository-root"]');
         above.style.height = "150vh";
         document.querySelector(".window-body").scrollTop = 0;
+        // The changes scroll in their card too, which an earlier case may have left scrolled.
+        above.closest(".changes-column").scrollTop = 0;
         return document.querySelector(selector).getBoundingClientRect().top - window.innerHeight;
       }, row);
       try {
@@ -1633,7 +1635,7 @@ describe("gikli", () => {
         await closeDiff();
       } finally {
         await browser.execute(() => {
-          document.querySelector('[data-testid="project-folder"]').style.removeProperty("height");
+          document.querySelector('[data-testid="repository-root"]').style.removeProperty("height");
         });
       }
     });
@@ -1812,7 +1814,7 @@ describe("gikli", () => {
       await (await idleRefresh()).click();
       await expectChangeIn("Moved", file);
 
-      const tick = (path) => $(`[data-testid="commit-file"][data-path="${path}"] input`);
+      const tick = (path) => $(`[data-testid="change"][data-path="${path}"] [data-testid="commit-tick"]`);
       await browser.waitUntil(async () => (await tick(file).isExisting()) && tick(file).isSelected(), {
         timeout: 30000,
         timeoutMsg: "the file of the Active changelist was not ticked",
@@ -2332,8 +2334,8 @@ describe("gikli", () => {
         await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
         const ticked = async () => {
           const paths = [];
-          for (const item of await $$('[data-testid="commit-file"]')) {
-            if (await item.$("input").isSelected()) {
+          for (const item of await $$('[data-testid="change"]:has([data-testid="commit-tick"])')) {
+            if (await item.$('[data-testid="commit-tick"]').isSelected()) {
               paths.push(await item.getAttribute("data-path"));
             }
           }
@@ -2383,7 +2385,7 @@ describe("gikli", () => {
         fs.writeFileSync(inRepository(unticked), "edited during the merge");
 
         // What the merge brought and the edit come into the Active changelist, and so are ticked.
-        const tick = (path) => $(`[data-testid="commit-file"][data-path="${path}"] input`);
+        const tick = (path) => $(`[data-testid="change"][data-path="${path}"] [data-testid="commit-tick"]`);
         await readChangesAgain();
         for (const path of [file, unticked]) {
           await browser.waitUntil(async () => (await tick(path).isExisting()) && tick(path).isSelected(), {
@@ -2455,15 +2457,15 @@ describe("gikli", () => {
         git("merge", "--quiet", "--no-ff", "--no-commit", "smoke/merge-from");
         fs.writeFileSync(inRepository(unversioned), "new");
 
-        const tick = (path) => $(`[data-testid="commit-file"][data-path="${path}"] input`);
+        const tick = (path) => $(`[data-testid="change"][data-path="${path}"] [data-testid="commit-tick"]`);
         await readChangesAgain();
         await browser.waitUntil(async () => (await tick(file).isExisting()) && (await tick(unversioned).isExisting()), {
           timeout: 30000,
           timeoutMsg: "the panel did not show the merged file and the Unversioned File",
         });
-        // Every change of the Changelists unticked. A click draws the panel again, so each box is looked for anew.
+        // Every change of the Changelists unticked. A read can draw the rows again, so each box is looked for anew.
         const tickedInChangelists = async () => {
-          for (const box of await $$('[data-testid="commit-changelist"] [data-testid="commit-file"] input')) {
+          for (const box of await $$('[data-testid="changelist"] [data-testid="commit-tick"]')) {
             if (await box.isSelected()) {
               return box;
             }
@@ -2534,7 +2536,7 @@ describe("gikli", () => {
         git("add", "--", file);
         const head = commitOf("HEAD");
 
-        const tick = $(`[data-testid="commit-file"][data-path="${file}"] input`);
+        const tick = $(`[data-testid="change"][data-path="${file}"] [data-testid="commit-tick"]`);
         await readChangesAgain();
         // The status area reads again once the watcher tells of the rebase, and that raises the notification that it stopped,
         // above the Project. Shown during a click on the panel, it moves the panel down under the pointer, so the click lands

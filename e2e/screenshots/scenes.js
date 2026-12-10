@@ -179,6 +179,9 @@ async function chooseRepository(page, name) {
   await repositoryView(page, name).waitFor();
 }
 
+/** The size of the window before a step made it narrower, to give it back. */
+let shownSize = null;
+
 /** The paths in acme-web the steps use. */
 const CART = "src/components/cart.ts";
 const STYLES = "styles/main.css";
@@ -724,7 +727,7 @@ export const LAUNCHES = [
         shot: "62-commit-panel-shortcut",
         // By the keyboard, as switching the theme between the two screenshots takes the hover, and the tooltip with it, away.
         run: async ({ page }) => {
-          await testId(page, "commit-previous-messages").focus();
+          await testId(page, "commit-message").focus();
           await page.keyboard.press("Tab");
           await page.locator("#tooltip").waitFor({ state: "visible" });
         },
@@ -736,6 +739,26 @@ export const LAUNCHES = [
         after: async ({ page }) => {
           await testId(page, "commit-amend").uncheck();
           await testId(page, "commit-message").fill("");
+        },
+      },
+      {
+        // Below about 900 px the commit panel goes below the changes.
+        shot: "69-changes-narrow",
+        run: async ({ page }) => {
+          shownSize = page.viewportSize();
+          await page.setViewportSize({ width: 860, height: shownSize.height });
+        },
+      },
+      {
+        // The window at its least size (src-tauri/tauri.conf.json), scrolled to the commit panel.
+        shot: "69-changes-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize({ width: 480, height: 320 });
+          await testId(page, "commit-panel").scrollIntoViewIfNeeded();
+        },
+        after: async ({ page }) => {
+          await page.setViewportSize(shownSize);
+          await page.locator(".window-body").evaluate((body) => body.scrollTo(0, 0));
         },
       },
       {
@@ -886,6 +909,18 @@ export const LAUNCHES = [
         },
       },
       { shot: "82-project-several-repositories-full", oneTheme: "light", fullPage: true, run: async () => {} },
+      {
+        // The header stays in place when another Repository, of a shorter name, comes into view.
+        shot: "82-project-other-repository",
+        run: async ({ page }) => {
+          await chooseRepository(page, "shared-ui");
+          await untilChangesRead(page);
+        },
+        after: async ({ page }) => {
+          await chooseRepository(page, "api");
+          await untilChangesRead(page);
+        },
+      },
       {
         shot: "83-git-prompt",
         run: async ({ page, samples }) => {

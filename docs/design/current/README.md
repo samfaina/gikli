@@ -43,6 +43,7 @@ npm run screenshots -- docs/design/after
 | `80-project-repositories-not-added` | A Project with Repositories found but not added, in the open Repository selector |
 | `81-project-one-added` | One added and two still waiting |
 | `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories stacked in one view; a status bar with one entry per Repository |
+| `82-project-other-repository` | Another Repository of the Project in view: the view header stays where it was |
 | `83-git-prompt` | git asking the user something (askpass: a password) |
 | `84-commit-identity-form` | A commit with no name or email configured |
 | `85-clone-running` | A long operation under way (a clone waiting on a hook), with progress and Cancel |
@@ -71,6 +72,8 @@ npm run screenshots -- docs/design/after
 | `64-staging-mode` | Staging mode (Staged / Unstaged) in place of Changelists |
 | `65-staging-mode-staged-menu`, `66-staging-mode-unstaged-menu` | The menus in Staging mode |
 | `67-two-changelists` | Two Changelists |
+| `69-changes-narrow` | A window under 900 px wide: the commit panel below the changes |
+| `69-changes-least-size` | The window at its least size (480 × 320), scrolled to the commit panel |
 | `70-clean-repository` | A Repository with no changes |
 
 ## Diff

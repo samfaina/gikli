@@ -171,9 +171,22 @@
   --size-count: 18px;
   /* The least height of a screen that takes the room of its view (the diff, the Stashes, a file history), and of the commits of Push. */
   --size-pane-min: 240px;
+  /* The commit panel beside the changes, and its message's least height. */
+  --size-commit-panel: 360px;
+  --size-commit-message-min: 96px;
+  /* The least width of the select of previous messages beside Amend, before it goes on a row of its own. */
+  --size-previous-messages-min: 12em;
+  /* The widest the bullet of a group of changes gets, its name ending in an ellipsis. */
+  --size-group-bullet-max: 240px;
+  /* A station on the line of a group of changes: a ring of the line's colour around the card's. */
+  --size-station: 11px;
   --line-hairline: 1px;
   --line-checkbox: 1.5px;
   --line-outline: 2px;
+  /* The line of a group of changes, its stations' rings, and the dashes of a line not built yet (Unversioned Files). */
+  --line-route: 3px;
+  --route-dash: 5px;
+  --route-gap: 4px;
   --focus-ring: 2px;
   --focus-offset: 2px;
 
