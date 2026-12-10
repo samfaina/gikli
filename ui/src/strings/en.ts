@@ -89,6 +89,7 @@ export const en = {
   pushChangedFiles: "Files the commit changed",
   pushFileChanges: "Changes in the file",
   pushTags: "Push tags",
+  pushTagsChoice: "Tags to push",
   pushTagsAll: "All",
   pushTagsCurrentBranch: "Current Branch",
   pushPushing: "Pushing to {target}…",

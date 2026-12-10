@@ -100,6 +100,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   element<HTMLElement>("push-define-url-label").textContent = t("pushDefineUrl");
   defineButton.textContent = t("pushDefine");
   element<HTMLElement>("push-tags-label").textContent = t("pushTags");
+  tagsChoice.setAttribute("aria-label", t("pushTagsChoice"));
   tagsChoice.replaceChildren(new Option(t("pushTagsAll"), "all"), new Option(t("pushTagsCurrentBranch"), "currentBranch"));
   filesTitle.textContent = t("pushChangedFiles");
   previewTitle.textContent = t("pushFileChanges");

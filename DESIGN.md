@@ -45,6 +45,7 @@ colors:
   warning-ink: "#7d4e00"
   error-bg: "#fde8ea"
   error-ink: "#a1202d"
+  scrim: "rgba(10, 14, 18, 0.4)"
   diff-removed: "#fbe9f1"
   diff-removed-word: "#f1c4d9"
   diff-added: "#e7f4e7"
@@ -96,6 +97,7 @@ colors:
   diff-removed-word-dark: "#5e3049"
   diff-added-dark: "#1f3320"
   diff-added-word-dark: "#2e5430"
+  scrim-dark: "rgba(0, 0, 0, 0.55)"
 typography:
   view-title:
     fontFamily: "Inter, system-ui, sans-serif"
