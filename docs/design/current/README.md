@@ -35,8 +35,11 @@ npm run screenshots -- docs/design/after
 | `00-no-project` | The window with no Project open |
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
-| `11-settings`, `11-settings-git-tested` | Settings, and the result of testing the git path |
-| `12-operation-log` | The operation log (the git commands run) |
+| `11-settings`, `11-settings-git-tested` | Settings over the Project's views, and the result of testing the git path |
+| `11-settings-no-project` | Settings with no Project tab open |
+| `11-settings-save-failed` | A setting that could not be saved, as the settings file is read-only: the error under the header of Settings |
+| `12-operation-log` | The operation log (the git commands run), over the Project's views |
+| `12-operation-log-no-project` | The operation log with no Project tab open |
 | `80-project-repositories-not-added` | A Project with Repositories found but not added, in the open Repository selector |
 | `81-project-one-added` | One added and two still waiting |
 | `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories stacked in one view; a status bar with one entry per Repository |

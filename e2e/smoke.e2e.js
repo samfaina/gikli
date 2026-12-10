@@ -84,8 +84,17 @@ async function showChanges() {
   }
 }
 
-/** Opens the clone form from the + above the views. */
+/**
+ * Opens the clone form from the + above the views, which shows once Settings, the Operation Log or a clone form already open,
+ * which take its room, are left.
+ */
 async function openCloneForm() {
+  for (const close of ["settings-close", "operation-log-close", "clone-close"]) {
+    const button = await $(`[data-testid="${close}"]`);
+    if (await button.isDisplayed()) {
+      await button.click();
+    }
+  }
   await $('[data-testid="add-project"]').click();
   await $('[data-testid="toggle-clone"]').click();
 }
@@ -816,6 +825,52 @@ describe("gikli", () => {
       await browser.pause(500);
       await expectTabInView(clone);
       assert.deepEqual(await openTabs(), [startup, clone], "no tab opened or closed");
+    });
+
+    it("shows Settings and the Operation Log over the Project's views, naming no Project, and goes back where the user was", async () => {
+      const mainItems = ["nav-changes", "open-log", "open-stashes"];
+      const marked = () => Promise.all(mainItems.map(async (item) => (await $(`[data-testid="${item}"]`).getAttribute("aria-current")) === "page"));
+      await chooseTab(clone);
+      await $('[data-testid="open-log"]').click();
+      await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
+
+      await $('[data-testid="toggle-settings"]').click();
+      await $('[data-testid="settings"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await browser.getTitle(), "Settings – gikli");
+      assert.equal(await $('[data-testid="project-tabs"]').isDisplayed(), false, "the strip of tabs gives way to Settings");
+      assert.equal(await $('[data-testid="status-area"]').isDisplayed(), false, "the tab's Status area gives way too");
+      assert.equal(await $('[data-testid="nav-changes"]').isDisplayed(), true, "the views of the Project stay a click away");
+      assert.deepEqual(await marked(), [false, false, false], "no view of the Project is in view");
+
+      // No tab is in view, so the shortcuts of the tabs do nothing.
+      await browser.keys([Key.Ctrl, Key.Tab]);
+      await browser.keys([Key.Ctrl, "1"]);
+      await browser.keys([Key.Ctrl, "w"]);
+      await browser.pause(500);
+      assert.equal(await $('[data-testid="settings"]').isDisplayed(), true, "Settings stay");
+      assert.deepEqual(await openTabs(), [startup, clone], "no tab closed");
+
+      await browser.keys([Key.Escape]);
+      await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
+      await expectTabInView(clone);
+      assert.equal(await browser.getTitle(), "clone – gikli");
+      assert.equal(await $('[data-testid="status-area"]').isDisplayed(), true, "the tab's Status area is back");
+
+      await $('[data-testid="toggle-operation-log"]').click();
+      await $('[data-testid="operation-log"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await browser.getTitle(), "Operation Log – gikli");
+      assert.equal(await $('[data-testid="project-tabs"]').isDisplayed(), false, "the strip of tabs gives way to the Operation Log");
+      await $('[data-testid="operation-log-close"]').click();
+      await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await $('[data-testid="project-tabs"]').isDisplayed(), true, "the strip of tabs is back");
+
+      await $('[data-testid="toggle-settings"]').click();
+      await $('[data-testid="settings"]').waitForDisplayed({ timeout: 30000 });
+      await $('[data-testid="nav-changes"]').click();
+      await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+      await expectTabInView(clone);
+      assert.equal(await browser.getTitle(), "clone – gikli");
+      assert.deepEqual(await marked(), [true, false, false]);
     });
 
     it("closes a tab with its ×, and the tab beside it comes into view", async () => {
@@ -2820,6 +2875,19 @@ describe("gikli", () => {
       for (const action of ["welcome-open-folder", "welcome-clone", "welcome-new-repository"]) {
         assert.equal(await $(`[data-testid="${action}"]`).isDisplayed(), true, `the welcome screen offers ${action}`);
       }
+    });
+
+    it("leaves Settings for the welcome screen with their close button while no tab is open", async () => {
+      await $('[data-testid="toggle-settings"]').click();
+      await $('[data-testid="settings"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await browser.getTitle(), "Settings – gikli");
+      assert.equal(await $('[data-testid="add-project"]').isDisplayed(), false, "the strip gives way to Settings");
+
+      await $('[data-testid="settings-close"]').click();
+
+      await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await browser.getTitle(), "gikli");
+      assert.equal(await $('[data-testid="add-project"]').isDisplayed(), true, "the strip is back");
     });
 
     it("opens a folder from the welcome screen in a new tab", async () => {

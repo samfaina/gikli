@@ -722,6 +722,14 @@ body {
 }
 
 /*
+ * Settings, the Operation Log and the clone form are gikli's, not a Project's: while one shows, the strip of Project tabs gives
+ * way to it, and it takes the strip's room too.
+ */
+.project-strip[hidden] + .window-body {
+  grid-row: 1 / span 2;
+}
+
+/*
  * The foot: the window's strip of the operations no open tab shows, then the dialogs of the tab in view, then
  * the strip of the long operations in its Repositories and its status area.
  */
@@ -1436,13 +1444,23 @@ body {
   margin: 0 var(--space-4) var(--space-4);
 }
 
-/* An error of a choice in the Repository selector, under the notifications of the view in view. */
-.selector-errors {
+/*
+ * An error of a choice in the Repository selector, under the notifications of the view in view; an error of a view of gikli, as
+ * Settings, under its header.
+ */
+.selector-errors,
+.view-messages {
   margin: 0 var(--space-4) var(--space-4);
 }
 
-.selector-errors:empty {
+.selector-errors:empty,
+.view-messages:empty {
   display: none;
+}
+
+/* The error message itself: the area already spaces it from the header and from what follows. */
+.view-messages > .message-error {
+  margin: 0;
 }
 
 .notification {

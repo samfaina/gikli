@@ -23,7 +23,7 @@
       </div>
     </nav>
     <!-- The Project tabs, one for each open Project, and the + that opens, clones or creates one. -->
-    <header class="project-strip">
+    <header id="project-strip" class="project-strip">
       <div id="project-tabs" class="project-tabs" role="tablist" data-testid="project-tabs"></div>
       <button id="add-project" type="button" data-testid="add-project" aria-haspopup="menu" aria-expanded="false" aria-controls="add-project-menu" disabled></button>
       <div id="add-project-menu" class="context-menu" role="menu" data-testid="add-project-menu" tabindex="-1" hidden>
@@ -37,7 +37,9 @@
       <section id="clone-view" class="window-view" aria-labelledby="clone-title" hidden>
         <header class="view-header">
           <h2 id="clone-title" class="view-title"></h2>
+          <button id="clone-close" type="button" data-testid="clone-close"></button>
         </header>
+        <div id="clone-messages" class="view-messages" data-testid="clone-messages" role="alert"></div>
         <form id="clone" class="settings" data-testid="clone" aria-labelledby="clone-title">
           <label id="clone-url-label" for="clone-url"></label>
           <div class="settings-row">
@@ -82,13 +84,17 @@
             <button id="clear-operation-log" class="button-ghost" type="button" data-testid="clear-operation-log"></button>
             <label><input id="operation-log-soft-wrap" type="checkbox" data-testid="operation-log-soft-wrap" /><span id="operation-log-soft-wrap-label"></span></label>
           </div>
+          <button id="operation-log-close" type="button" data-testid="operation-log-close"></button>
         </header>
+        <div id="operation-log-messages" class="view-messages" data-testid="operation-log-messages" role="alert"></div>
         <div id="operation-log-entries" class="operation-log operation-log-entries" data-testid="operation-log-entries" tabindex="0"></div>
       </section>
       <section id="settings" class="window-view" data-testid="settings" aria-labelledby="settings-title" hidden>
         <header class="view-header">
           <h2 id="settings-title" class="view-title"></h2>
+          <button id="settings-close" type="button" data-testid="settings-close"></button>
         </header>
+        <div id="settings-messages" class="view-messages" data-testid="settings-messages" role="alert"></div>
         <div class="settings">
           <p id="git-status" class="git-status" data-testid="git-status"></p>
           <label id="git-path-label" for="git-path"></label>

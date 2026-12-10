@@ -262,6 +262,47 @@ export const LAUNCHES = [
           await chooseToAddProject(page, "toggle-clone");
           await testId(page, "clone-url").focus();
         },
+        after: async ({ page }) => {
+          await testId(page, "clone-close").click();
+          await testId(page, "welcome").waitFor();
+        },
+      },
+      { shot: "11-settings-no-project", run: ({ page }) => toggleSettings(page, true) },
+      {
+        // A setting that cannot be saved, as gikli's settings file is read-only: why shows under the header of Settings.
+        shot: "11-settings-save-failed",
+        run: async ({ page, config }) => {
+          const file = path.join(config, "settings.json");
+          if (!fs.existsSync(file)) {
+            fs.mkdirSync(config, { recursive: true });
+            fs.writeFileSync(file, "{}");
+          }
+          fs.chmodSync(file, 0o444);
+          await testId(page, "use-credential-helper").click();
+          await page.locator(`${byTestId("settings-messages")} .message-error`).waitFor();
+        },
+        after: async ({ page, config }) => {
+          fs.chmodSync(path.join(config, "settings.json"), 0o644);
+          // Saved this time, which takes the error away; and once more, so the setting ends as it started.
+          const setting = testId(page, "use-credential-helper");
+          const checked = await setting.isChecked();
+          await setting.click();
+          await page.locator(`${byTestId("settings-messages")} .message-error`).waitFor({ state: "detached" });
+          await page.waitForFunction((was) => document.querySelector('[data-testid="use-credential-helper"]')?.checked === !was, checked);
+          await setting.click();
+          await page.waitForFunction((was) => document.querySelector('[data-testid="use-credential-helper"]')?.checked === was, checked);
+        },
+      },
+      {
+        shot: "12-operation-log-no-project",
+        run: async ({ page }) => {
+          await testId(page, "toggle-operation-log").click();
+          await testId(page, "operation-log").waitFor();
+        },
+        after: async ({ page }) => {
+          await page.keyboard.press("Escape");
+          await testId(page, "welcome").waitFor();
+        },
       },
     ],
   },

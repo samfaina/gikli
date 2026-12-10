@@ -51,6 +51,11 @@ async function stopApp(app) {
   await exited;
 }
 
+/** The settings folder of the launch at `index`, which its steps may reach as `config`. */
+function configFolder(samples, index) {
+  return path.join(samples.sandbox, `config-${index}`);
+}
+
 /**
  * Launches gikli on `project` (none if undefined), in a settings folder and a WebView2 profile of
  * its own, and connects Playwright to its window. Resolves with the app, the connection and the page.
@@ -60,7 +65,7 @@ async function launch(application, samples, index, project) {
   const env = {
     // The git configuration of the samples alone, so that the developer's does not show.
     ...sandboxGitEnvironment(samples.gitconfig),
-    GIKLI_CONFIG_FOLDER: path.join(samples.sandbox, `config-${index}`),
+    GIKLI_CONFIG_FOLDER: configFolder(samples, index),
     // The samples sit inside gikli's own checkout, which git would otherwise find above the workspace.
     GIT_CEILING_DIRECTORIES: samples.demo,
     // A profile of its own, so that the port is opened even with the developer's gikli running.
@@ -148,9 +153,12 @@ function sampleGit(samples) {
   return git;
 }
 
-/** Runs the steps of `launched` and writes their screenshots into `output`; on a failure, a screenshot of where it stopped. */
-async function runSteps(launched, page, samples, output) {
-  const context = { page, samples, git: sampleGit(samples) };
+/**
+ * Runs the steps of `launched`, the launch at `launchIndex`, and writes their screenshots into `output`; on a failure, a screenshot of
+ * where it stopped.
+ */
+async function runSteps(launched, launchIndex, page, samples, output) {
+  const context = { page, samples, git: sampleGit(samples), config: configFolder(samples, launchIndex) };
   for (const [index, step] of launched.steps.entries()) {
     const name = step.shot ?? `step ${index + 1}`;
     try {
@@ -198,7 +206,7 @@ async function main() {
     console.log(`gikli on ${launched.name}:`);
     const { app, browser, page } = await launch(application, samples, index, launched.project(samples));
     try {
-      await runSteps(launched, page, samples, output);
+      await runSteps(launched, index, page, samples, output);
     } finally {
       await browser.close().catch(() => {});
       await stopApp(app);
