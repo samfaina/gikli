@@ -9,6 +9,7 @@ The UI on the `redesign-ui` branch before the redesign (26/11/2026). The brief (
   - `conflict-demo`: a merge and a rebase that stop on conflicts.
   - `workspace`: a Project with three Repositories.
   - `acme-docs`: a checkout blocked by a local change, of a branch with a twin on the same commit, whose checkouts a hook holds while the steps ask it to.
+  - `long-history`: a branch forked from the second of 36 commits, whose edge the log cuts short, and a remote to fetch it shallow from.
 - **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
 
 ## Taking the set again
@@ -21,7 +22,7 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace` and `acme-docs`. Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs` and `long-history`. Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
 - `e2e/screenshots/scenes.js` holds the steps that bring the app to each screenshot, in the order taken. They find elements by `data-testid`. When the UI moves a control, only the way to reach it there changes.
@@ -96,7 +97,11 @@ npm run screenshots -- docs/design/after
 | `36-log-filtered-by-branch` | The log filtered by a branch |
 | `37-log-text-search` | A text search |
 | `38-log-go-to` | The "Go to hash, branch or tag" field |
+| `39-log-narrow` | The log in a window under about 900 px wide: the graph on top, the branches and the selected merge commit under it |
 | `74-log-during-merge` | The log with a merge under way |
+| `90-log-long-edge-cut` | An edge longer than the log draws whole, cut short: the arrow where it leaves its commit |
+| `90-log-long-edge-cut-end` | The other end of that edge, at the bottom of the log: the arrow into the commit it forked from |
+| `91-log-history-cut` | A shallow Repository: where its history is cut, and Fetch the rest |
 
 ## Branches
 
@@ -111,6 +116,7 @@ npm run screenshots -- docs/design/after
 | `43-branch-deleted-notification` | The notification after a delete, with Restore |
 | `44-unmerged-commits-dialog` | The commits the deleted branch took with it |
 | `45-file-history`, `46-file-history-first-revision` | The history of a file |
+| `47-file-history-narrow` | The history of a file in a window under about 900 px wide: the selected revision under the revisions |
 | `60-blocked-checkout-dialog` | A checkout blocked by local changes |
 | `61-local-commits-dialog` | A checkout of a remote branch that would lose local commits |
 | `68-blocked-merge-dialog` | A merge blocked by local changes |

@@ -162,18 +162,23 @@
             </div>
             <div id="diff-content" class="diff-content" data-testid="diff-content"></div>
           </section>
-          <section id="file-history" class="file-history" data-testid="file-history" hidden>
-            <div class="log-toolbar">
-              <h2 id="file-history-title" class="log-title" data-testid="file-history-title"></h2>
-              <label><span id="file-history-branch-label"></span><select id="file-history-branch" data-testid="file-history-branch"></select></label>
-              <label><span id="file-history-limit-label"></span><input id="file-history-limit" class="file-history-limit" type="number" min="1" step="1" data-testid="file-history-limit" /></label>
-              <button id="file-history-refresh" class="button-ghost" type="button" data-testid="file-history-refresh"></button>
-              <button id="file-history-close" class="button-ghost" type="button" data-testid="file-history-close"></button>
-            </div>
-            <div id="file-history-message" class="log-message" data-testid="file-history-message" role="status"></div>
-            <div class="file-history-body">
-              <div id="file-history-list" class="file-history-list" data-testid="file-history-list" role="listbox" tabindex="0"></div>
-              <aside class="file-history-side">
+          <!-- A file history: its own header on the ground, then the revisions and, beside them, the selected one, each a card. -->
+          <section id="file-history" class="file-history-screen" data-testid="file-history" aria-labelledby="file-history-title" hidden>
+            <header class="view-header">
+              <h2 id="file-history-title" class="view-title file-history-title" data-testid="file-history-title"></h2>
+              <div class="view-actions">
+                <button id="file-history-refresh" class="button-ghost" type="button" data-testid="file-history-refresh"></button>
+                <label><span id="file-history-branch-label"></span><select id="file-history-branch" data-testid="file-history-branch"></select></label>
+                <label><span id="file-history-limit-label"></span><input id="file-history-limit" class="file-history-limit" type="number" min="1" step="1" data-testid="file-history-limit" /></label>
+              </div>
+              <button id="file-history-close" type="button" data-testid="file-history-close"></button>
+            </header>
+            <div class="file-history-layout">
+              <div class="file-history-main">
+                <div id="file-history-message" class="log-message" data-testid="file-history-message" role="status"></div>
+                <div id="file-history-list" class="file-history-list" data-testid="file-history-list" role="listbox" tabindex="0"></div>
+              </div>
+              <aside class="file-history-detail">
                 <div class="log-pane-header">
                   <h3 id="file-history-preview-title"></h3>
                   <button id="file-history-get" type="button" data-testid="file-history-get" disabled></button>
@@ -198,25 +203,25 @@
                 <label><input id="log-long-edges" type="checkbox" data-testid="log-long-edges" /><span id="log-long-edges-label"></span></label>
               </div>
             </header>
-            <!-- The Branches pane first, beside the Navigation bar; then the commits, with the search above them. -->
+            <!-- Three cards: the Branches pane beside the Navigation bar, the graph with the search above it, then the selected commit. -->
             <div class="log-layout">
-              <aside class="log-branches" data-testid="log-branches">
+              <aside class="log-branches" data-testid="log-branches" aria-labelledby="log-branches-title">
                 <div class="log-pane-header">
                   <h3 id="log-branches-title"></h3>
-                  <button id="log-new-branch" class="button-ghost" type="button" data-testid="log-new-branch"></button>
-                  <button id="log-rename-branch" class="button-ghost" type="button" data-testid="log-rename-branch"></button>
-                  <button id="log-delete-branches" class="button-ghost button-danger" type="button" data-testid="log-delete-branches"></button>
-                  <button id="log-go-to-branch" class="button-ghost" type="button" data-testid="log-go-to-branch"></button>
+                  <button id="log-new-branch" type="button" data-testid="log-new-branch"></button>
+                  <button id="log-rename-branch" type="button" data-testid="log-rename-branch"></button>
+                  <button id="log-go-to-branch" type="button" data-testid="log-go-to-branch"></button>
+                  <button id="log-delete-branches" class="button-danger" type="button" data-testid="log-delete-branches"></button>
                 </div>
                 <div id="log-branches-list" class="log-branches-list" data-testid="log-branches-list"></div>
               </aside>
               <div class="log-main">
                 <div class="log-filters">
-                  <input id="log-search" class="log-search" type="search" data-testid="log-search" />
+                  <span id="log-search-field" class="field-with-icon log-search"><input id="log-search" type="search" data-testid="log-search" /></span>
                   <select id="log-search-history" class="log-search-history" data-testid="log-search-history"></select>
-                  <label><input id="log-search-regex" type="checkbox" data-testid="log-search-regex" /><span id="log-search-regex-label"></span></label>
-                  <label><input id="log-search-match-case" type="checkbox" data-testid="log-search-match-case" /><span id="log-search-match-case-label"></span></label>
-                  <input id="log-go-to" class="log-go-to" type="text" list="log-go-to-suggestions" autocomplete="off" data-testid="log-go-to" />
+                  <label class="log-search-option"><input id="log-search-regex" type="checkbox" data-testid="log-search-regex" /><span id="log-search-regex-label"></span></label>
+                  <label class="log-search-option"><input id="log-search-match-case" type="checkbox" data-testid="log-search-match-case" /><span id="log-search-match-case-label"></span></label>
+                  <span id="log-go-to-field" class="field-with-icon log-go-to"><input id="log-go-to" type="text" list="log-go-to-suggestions" autocomplete="off" spellcheck="false" data-testid="log-go-to" /></span>
                   <datalist id="log-go-to-suggestions"></datalist>
                 </div>
                 <div id="log-message" class="log-message" data-testid="log-message" role="status"></div>
@@ -224,22 +229,21 @@
                   <span id="log-history-cut-text"></span>
                   <button id="log-fetch-rest" type="button" data-testid="log-fetch-rest"></button>
                 </div>
-                <div class="log-body">
-                  <div id="log-list" class="log-list" data-testid="log-list" tabindex="0">
-                    <div id="log-rows" class="log-rows" data-testid="log-rows"></div>
-                  </div>
-                  <aside class="log-side">
-                    <section class="log-changes" data-testid="log-changes">
-                      <div class="log-pane-header">
-                        <h3 id="log-changes-title"></h3>
-                        <button id="log-changes-grouping" class="button-ghost" type="button" data-testid="log-changes-grouping"></button>
-                      </div>
-                      <div id="log-changes-content" class="log-changes-content" data-testid="log-changes-content"></div>
-                    </section>
-                    <section id="log-details" class="log-details" data-testid="log-details"></section>
-                  </aside>
+                <div id="log-list" class="log-list" data-testid="log-list" tabindex="0">
+                  <div id="log-rows" class="log-rows" data-testid="log-rows"></div>
                 </div>
               </div>
+              <aside class="log-side" data-testid="log-side">
+                <p id="log-side-empty" class="log-side-empty" data-testid="log-side-empty"></p>
+                <section id="log-details" class="log-details" data-testid="log-details" hidden></section>
+                <section id="log-changes" class="log-changes" data-testid="log-changes" aria-labelledby="log-changes-title" hidden>
+                  <div class="log-pane-header">
+                    <h3 id="log-changes-title"></h3>
+                    <button id="log-changes-grouping" class="button-ghost" type="button" data-testid="log-changes-grouping"></button>
+                  </div>
+                  <div id="log-changes-content" class="log-changes-content" data-testid="log-changes-content"></div>
+                </section>
+              </aside>
             </div>
           </section>
         </div>

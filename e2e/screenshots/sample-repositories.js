@@ -32,6 +32,8 @@ const PASSWORD_PROMPT = "Password for 'https://laura@git.example.com': ";
  * - `workspace`: a Project of three Repositories, with no name or email to commit with;
  * - `projects/acme-docs`: a blocked checkout of a branch with a twin, whose checkouts wait while
  *   {@link HOLD_CHECKOUT} is in `sandbox`;
+ * - `projects/long-history`: a branch forked far down a long history, and a remote to fetch it from
+ *   shallow;
  * - `remote.git`: the remote of acme-web, which is also the one to clone;
  * - `sandbox`: what the app needs around them, as its global git configuration.
  *
@@ -58,6 +60,7 @@ export function createSampleRepositories(demo) {
     conflictDemo: createConflictDemo(path.join(root, "projects", "conflict-demo"), gitconfig),
     workspace: createWorkspace(path.join(root, "workspace"), gitconfig),
     acmeDocs: createAcmeDocs(path.join(root, "projects", "acme-docs"), gitconfig, sandbox),
+    longHistory: createLongHistory(path.join(root, "projects", "long-history"), path.join(root, "long-history.git"), gitconfig),
     clones: path.join(root, "clones"),
   };
   installPasswordPrompt(sandbox, path.join(samples.workspace, "api"), gitconfig);
@@ -251,6 +254,39 @@ function createAcmeDocs(folder, gitconfig, sandbox) {
   docs.git("switch", "--quiet", "main");
   write(folder, { "docs/faq.md": FAQ_MD.replace("# Frequently asked questions", "# Questions and answers") });
   installHoldingPostCheckout(folder, gitconfig, path.join(sandbox, HOLD_CHECKOUT));
+  return folder;
+}
+
+/** How many commits main has in long-history: more than the log draws an edge across whole (`LONG_EDGE`, 30 rows). */
+export const LONG_HISTORY_COMMITS = 36;
+
+/**
+ * long-history: main with {@link LONG_HISTORY_COMMITS} commits, one note a day, and feature/archive, forked from its second commit
+ * and newer than every other, so that its edge down to where it forked spans the whole log. Both are pushed to `remote`, which a
+ * fetch with --depth makes the Repository shallow from.
+ */
+function createLongHistory(folder, remote, gitconfig) {
+  const history = repository(folder, gitconfig);
+  history.git("config", "user.name", ANNA.name);
+  history.git("config", "user.email", ANNA.email);
+  const day = (n) => `2026-02-${String(n).padStart(2, "0")}`;
+  for (let n = 1; n <= LONG_HISTORY_COMMITS; n += 1) {
+    // February has 28 days: the notes after it go on into March.
+    const date = n <= 28 ? day(n) : `2026-03-${String(n - 28).padStart(2, "0")}`;
+    history.commit(`Write the notes of ${date}`, n % 3 === 0 ? MARC : ANNA, `${date}T18:30`, { [`notes/${date}.md`]: `# ${date}\n` });
+    if (n === 2) {
+      history.git("branch", "feature/archive");
+    }
+  }
+  history.git("switch", "--quiet", "feature/archive");
+  history.commit("Archive the first notes", LAURA, "2026-03-09T09:15", { "notes/ARCHIVE.md": "# Archive\n\nThe first notes.\n" });
+  history.git("switch", "--quiet", "main");
+  fs.mkdirSync(remote);
+  git(remote, gitconfig, ["init", "--quiet", "--bare"]);
+  history.git("remote", "add", "origin", remote);
+  history.git("push", "--quiet", "--set-upstream", "origin", "main", "feature/archive");
+  history.git("config", "remote.origin.followRemoteHEAD", "never");
+  history.git("fetch", "--quiet", "origin");
   return folder;
 }
 

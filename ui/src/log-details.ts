@@ -1,6 +1,7 @@
-// Beside the log's commit list: the files the selected commit changed, as a tree or a list and
-// against each parent of a merge, and its details. The core reads both; this draws them.
+// The card beside the log's graph: the details of the selected commit, then the files it changed, as a tree or a list and
+// against each parent of a merge. The core reads both; this draws them.
 
+import { STATUS_LABELS } from "./changes-list";
 import {
   commitChanges,
   commitDetails,
@@ -8,12 +9,14 @@ import {
   settings,
   type ChangeGrouping,
   type ChangeNode,
+  type ChangeStatus,
   type CommitChanges,
   type CommitDetails,
   type Repository,
 } from "./core";
 import { type Elements } from "./dom";
-import { t } from "./strings";
+import { iconButton, labelWithIcon } from "./icons";
+import { t, type StringKey } from "./strings";
 
 /** What the panes need from the log around them. */
 export interface CommitPanesHost {
@@ -38,8 +41,10 @@ export const SHORT_HASH_LENGTH = 8;
 
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-/** The panes beside the commit list, in the elements of index.html that hold them. */
+/** The card beside the commit list, in the elements of index.html that hold it. */
 export function createCommitPanes(element: Elements, host: CommitPanesHost): CommitPanes {
+  const empty = element<HTMLElement>("log-side-empty");
+  const changesSection = element<HTMLElement>("log-changes");
   const changesTitle = element<HTMLElement>("log-changes-title");
   const groupingButton = element<HTMLButtonElement>("log-changes-grouping");
   const changesView = element<HTMLElement>("log-changes-content");
@@ -51,6 +56,7 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
   let latestRead = 0;
 
   changesTitle.textContent = t("logChangedFiles");
+  empty.textContent = t("logSelectCommit");
   groupingButton.addEventListener("click", () => void changeGrouping());
   void settings().then((current) => {
     grouping = current.commitChangesGrouping;
@@ -61,11 +67,19 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
 
   function labelGroupingButton(): void {
     // The button offers the other arrangement.
-    groupingButton.textContent = grouping === "folder" ? t("logShowAsList") : t("logShowAsTree");
+    if (grouping === "folder") {
+      labelWithIcon(groupingButton, "list", t("logShowAsList"));
+    } else {
+      labelWithIcon(groupingButton, "list-tree", t("logShowAsTree"));
+    }
   }
 
+  /** With no commit selected, the card says to select one, and nothing else. */
   function clear(): void {
-    changesView.replaceChildren(note(t("logSelectCommit")));
+    empty.hidden = false;
+    changesSection.hidden = true;
+    detailsView.hidden = true;
+    changesView.replaceChildren();
     detailsView.replaceChildren();
     groupingButton.disabled = true;
   }
@@ -81,7 +95,6 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
   }
 
   async function read(repository: Repository, hash: string, thisRead: number): Promise<void> {
-    groupingButton.disabled = false;
     const [changes, details] = await Promise.allSettled([
       commitChanges(repository, hash),
       commitDetails(repository, hash),
@@ -89,6 +102,11 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
     if (thisRead !== latestRead) {
       return;
     }
+    // Shown once there is something to show, so the card never flashes empty sections.
+    groupingButton.disabled = false;
+    empty.hidden = true;
+    changesSection.hidden = false;
+    detailsView.hidden = false;
     changesView.replaceChildren(
       changes.status === "fulfilled" ? changesContent(repository, changes.value) : host.errorView(changes.reason),
     );
@@ -123,7 +141,12 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
       if (perParent.length > 1 && against.parent !== null) {
         const title = document.createElement("h4");
         title.className = "log-parent-title";
-        title.textContent = t("logAgainstParent", { parent: against.parent.slice(0, SHORT_HASH_LENGTH) });
+        // The hash keeps its Mono face and case in the uppercase label.
+        const hash = document.createElement("span");
+        hash.className = "log-parent-hash";
+        hash.textContent = against.parent.slice(0, SHORT_HASH_LENGTH);
+        const [before, after] = t("logAgainstParent", { parent: "\u0000" }).split("\u0000");
+        title.append(before ?? "", hash, after ?? "");
         content.append(title);
       }
       content.append(
@@ -205,14 +228,13 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
   return { show };
 }
 
-/** A button that shows the history of the file at `path`. */
+/** A button that shows the history of the file at `path`: an icon button, named after the file. */
 export function historyButton(path: string, showHistory: (path: string) => void): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "file-history-button";
   button.dataset.testid = "show-file-history";
-  button.textContent = t("logShowFileHistory");
-  button.title = t("logShowFileHistoryOf", { path });
+  iconButton(button, "history", t("logShowFileHistoryOf", { path }));
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     showHistory(path);
@@ -228,6 +250,27 @@ function field(list: HTMLElement, name: string, value: string | Node): void {
   const description = document.createElement("dd");
   description.append(value);
   list.append(term, description);
+}
+
+/** The letters of the statuses of a changed file, where a list has no room for the word. */
+const STATUS_LETTERS: Record<ChangeStatus, StringKey> = {
+  modified: "statusLetterModified",
+  added: "statusLetterAdded",
+  deleted: "statusLetterDeleted",
+  renamed: "statusLetterRenamed",
+  copied: "statusLetterCopied",
+  untracked: "statusLetterUntracked",
+  ignored: "statusLetterIgnored",
+  conflicted: "statusLetterConflicted",
+};
+
+/** The status of a changed file as a letter in its status color, the word in its tooltip. */
+export function statusLetter(status: ChangeStatus): HTMLElement {
+  const letter = document.createElement("span");
+  letter.className = "change-letter";
+  letter.textContent = t(STATUS_LETTERS[status]);
+  letter.title = t(STATUS_LABELS[status]);
+  return letter;
 }
 
 /** A line of `text` that stands in a pane for what it has nothing of. */
@@ -261,7 +304,7 @@ function nodesView(nodes: ChangeNode[], showHistory: (path: string) => void, inF
       path.textContent =
         node.originalPath === null ? shownPath : t("logRenamedFrom", { path: shownPath, from: node.originalPath });
       path.title = node.path;
-      item.append(path, historyButton(node.path, showHistory));
+      item.append(statusLetter(node.status), path, historyButton(node.path, showHistory));
     }
     list.append(item);
   }

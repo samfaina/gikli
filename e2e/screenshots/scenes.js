@@ -27,6 +27,12 @@ export function screenshotFiles() {
   return LAUNCHES.flatMap((launch) => launch.steps.filter((step) => step.shot !== undefined).flatMap(stepFiles));
 }
 
+/** The size of the window in the screenshots, in CSS pixels at 1×. */
+export const VIEWPORT = { width: 1440, height: 900 };
+
+/** A window under about 900 px wide, where the side columns of a view go under its main one. */
+const NARROW_VIEWPORT = { width: 860, height: 900 };
+
 /** The CSS selector of the element with this data-testid. */
 const byTestId = (id) => `[data-testid="${id}"]`;
 
@@ -491,8 +497,14 @@ export const LAUNCHES = [
       { shot: "32-log-commit-selected", run: ({ page }) => selectCommit(page, "Add the header and the cart") },
       {
         shot: "33-log-commit-changes-flat",
-        run: ({ page }) => testId(page, "log-changes-grouping").click(),
-        after: ({ page }) => testId(page, "log-changes-grouping").click(),
+        run: async ({ page }) => {
+          await testId(page, "log-changes-grouping").click();
+          await untilCount(page, '[data-testid="log-changes-content"] .folder-name', 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "log-changes-grouping").click();
+          await page.locator('[data-testid="log-changes-content"] .folder-name').first().waitFor();
+        },
       },
       {
         shot: "34-log-commit-menu",
@@ -501,8 +513,16 @@ export const LAUNCHES = [
       },
       {
         shot: "35-log-long-edges",
-        run: ({ page }) => testId(page, "log-long-edges").check(),
-        after: ({ page }) => testId(page, "log-long-edges").uncheck(),
+        run: async ({ page }) => {
+          await testId(page, "log-long-edges").check();
+          await page.waitForFunction(() => !document.querySelector('[data-testid="log-long-edges"]')?.disabled);
+          await untilLogRead(page);
+        },
+        after: async ({ page }) => {
+          await testId(page, "log-long-edges").uncheck();
+          await page.waitForFunction(() => !document.querySelector('[data-testid="log-long-edges"]')?.disabled);
+          await untilLogRead(page);
+        },
       },
       {
         shot: "36-log-filtered-by-branch",
@@ -534,6 +554,14 @@ export const LAUNCHES = [
           await page.keyboard.type("v0.2");
         },
         after: ({ page }) => testId(page, "log-go-to").fill(""),
+      },
+      {
+        shot: "39-log-narrow",
+        run: async ({ page }) => {
+          await page.setViewportSize(NARROW_VIEWPORT);
+          await selectCommit(page, "Merge branch 'feature/checkout'");
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
       },
       {
         shot: "40-new-branch-dialog",
@@ -608,7 +636,12 @@ export const LAUNCHES = [
           await testId(page, "file-history-row").nth(1).click();
           await page.waitForFunction(() => document.querySelectorAll('[data-testid="file-history-affected-file"]').length === 3);
         },
+      },
+      {
+        shot: "47-file-history-narrow",
+        run: ({ page }) => page.setViewportSize(NARROW_VIEWPORT),
         after: async ({ page }) => {
+          await page.setViewportSize(VIEWPORT);
           await testId(page, "file-history-close").click();
           await testId(page, "file-history").waitFor({ state: "hidden" });
           if (await testId(page, "log").isVisible()) {
@@ -1006,6 +1039,54 @@ export const LAUNCHES = [
           await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 0);
           await page.locator('[data-testid="notification"][data-kind="hookFailed"]').waitFor();
           await page.waitForTimeout(QUIET);
+        },
+      },
+    ],
+  },
+  {
+    name: "long-history",
+    project: (samples) => samples.longHistory,
+    steps: [
+      {
+        // feature/archive forked from the second commit of a long main: its edge, longer than the log draws whole, is cut short
+        // with an arrow at each end.
+        shot: "90-log-long-edge-cut",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="repository-root"]').waitFor();
+          await openLog(page);
+          await page.locator(`${byTestId("log-rows")} .log-arrow`).first().waitFor();
+        },
+      },
+      {
+        // The other end of the same edge, at the bottom of the log: its arrow comes down into the commit it forked from.
+        shot: "90-log-long-edge-cut-end",
+        run: async ({ page }) => {
+          await testId(page, "log-list").evaluate((list) => {
+            list.scrollTop = list.scrollHeight;
+          });
+          await logRow(page, "Write the notes of 2026-02-01").waitFor();
+          // The rows drawn are those in view and a few around them: the arrow to wait for is any but the one of feature/archive's tip.
+          await page.waitForFunction(() =>
+            [...document.querySelectorAll('[data-testid="log-row"]')].some(
+              (row) => row.querySelector(".log-arrow") !== null && !row.textContent.includes("Archive the first notes"),
+            ),
+          );
+        },
+        after: async ({ page }) => {
+          await testId(page, "log-list").evaluate((list) => {
+            list.scrollTop = 0;
+          });
+        },
+      },
+      {
+        // A shallow Repository: the log marks where its history is cut, and offers to fetch the rest.
+        shot: "91-log-history-cut",
+        run: async ({ page, samples, git }) => {
+          await git(samples.longHistory, "fetch", "--quiet", "--depth", "10", "origin");
+          await testId(page, "log-refresh").click();
+          await testId(page, "log-history-cut").waitFor();
+          await testId(page, "log-history-cut-mark").first().waitFor();
+          await untilLogRead(page);
         },
       },
     ],
