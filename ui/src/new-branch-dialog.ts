@@ -6,6 +6,7 @@ import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { checkoutBlocked, cleanBranchName, createBranch, newBranchPrefixes, type CheckoutTarget, type NewBranchBase, type Repository } from "./core";
 import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
 
 /** What the new branch dialog needs from the window around it. */
@@ -46,7 +47,7 @@ export async function cleanAsTyped(input: HTMLInputElement): Promise<void> {
 }
 
 export function createNewBranchDialog(element: Elements, host: NewBranchDialogHost): NewBranchDialog {
-  const view = element<HTMLElement>("new-branch");
+  const view = element<HTMLDialogElement>("new-branch");
   const title = element<HTMLElement>("new-branch-title");
   const nameInput = element<HTMLInputElement>("new-branch-name");
   const prefixes = element<HTMLDataListElement>("new-branch-prefixes");
@@ -64,21 +65,13 @@ export function createNewBranchDialog(element: Elements, host: NewBranchDialogHo
   element<HTMLElement>("new-branch-check-out-label").textContent = t("newBranchCheckOut");
   createButton.textContent = t("newBranchCreate");
   cancelButton.textContent = t("newBranchCancel");
-  createButton.addEventListener("click", () => void create());
+  const modal = modalDialog(view, forget);
+  view.querySelector("form")!.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void create();
+  });
   cancelButton.addEventListener("click", close);
   nameInput.addEventListener("input", () => void clean());
-  nameInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      void create();
-    }
-  });
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(repository: Repository, base: NewBranchBase, baseName: string): void {
     shown = { repository, base };
@@ -88,17 +81,20 @@ export function createNewBranchDialog(element: Elements, host: NewBranchDialogHo
     checkOutInput.checked = true;
     message.replaceChildren();
     createButton.disabled = false;
-    view.hidden = false;
+    modal.open(cancelButton);
     scheduleSuggestions();
-    nameInput.focus();
   }
 
   function close(): void {
+    modal.close();
+  }
+
+  /** Forgets the branch the dialog was about, once it closed. */
+  function forget(): void {
     shown = null;
     latestLookup += 1;
     window.clearTimeout(suggestionTimer);
     prefixes.replaceChildren();
-    view.hidden = true;
   }
 
   async function clean(): Promise<void> {

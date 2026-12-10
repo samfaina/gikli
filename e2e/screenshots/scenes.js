@@ -263,8 +263,8 @@ export const LAUNCHES = [
           await testId(page, "clone-url").focus();
         },
         after: async ({ page }) => {
-          await testId(page, "clone-close").click();
-          await testId(page, "welcome").waitFor();
+          await testId(page, "cancel-clone").click();
+          await testId(page, "clone-dialog").waitFor({ state: "hidden" });
         },
       },
       { shot: "11-settings-no-project", run: ({ page }) => toggleSettings(page, true) },
@@ -909,6 +909,11 @@ export const LAUNCHES = [
           await api.locator('[data-testid="commit-submit"]').click();
           await api.locator('[data-testid="commit-identity-name"]').waitFor();
         },
+        after: async ({ page }) => {
+          const api = repositoryView(page, "api");
+          await api.locator('[data-testid="commit-identity-cancel"]').click();
+          await api.locator('[data-testid="commit-identity-dialog"]').waitFor({ state: "hidden" });
+        },
       },
       {
         shot: "85-clone-running",
@@ -933,9 +938,9 @@ export const LAUNCHES = [
     project: (samples) => samples.acmeDocs,
     steps: [
       {
-        // The blocked checkout dialog's checkout, cancelled in its post-checkout hook as its tab closes, ended while the cancel's
-        // answer was held: the dialog still says that it runs.
-        shot: "86-closing-tab-checkout-held",
+        // The blocked checkout dialog while its checkout runs, held in its post-checkout hook: the operation's progress, the hook
+        // and Cancel show in the dialog, which holds the window.
+        shot: "86-dialog-checkout-held",
         run: async ({ page, samples }) => {
           await page.locator('[data-testid="repository-root"]').waitFor();
           await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
@@ -946,8 +951,18 @@ export const LAUNCHES = [
           fs.writeFileSync(path.join(samples.sandbox, HOLD_CHECKOUT), "");
           await holdCancels(page, "check_out_over_local_changes");
           await testId(page, "blocked-checkout-save").click();
-          await page.locator('[data-testid="operations"] [data-testid="operation-hook"]').waitFor();
-          await testId(page, "project-tab-close").click();
+          await page.locator('[data-testid="blocked-checkout-dialog"] [data-testid="operations"] [data-testid="operation-hook"]').waitFor();
+          await page.waitForTimeout(QUIET);
+        },
+      },
+      {
+        // The blocked checkout dialog's checkout, cancelled in its post-checkout hook as its tab closes, ended while the cancel's
+        // answer was held: the dialog still says that it runs.
+        shot: "86-closing-tab-checkout-held",
+        run: async ({ page }) => {
+          // The dialog holds the window while its action runs: the user closes the window, which closes the tab, and the steps
+          // click the tab's × behind the dialog instead, as closing the window would end the session.
+          await testId(page, "project-tab-close").dispatchEvent("click");
           await testId(page, "close-tab-dialog").waitFor();
           await testId(page, "close-tab-cancel-operations").click();
           await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
@@ -956,11 +971,13 @@ export const LAUNCHES = [
         },
       },
       {
-        // Another checkout started in the closing tab, so the question comes back once the cancel answers.
+        // Another checkout started in the closing tab, so the question comes back once the cancel answers. It starts behind the
+        // dialog that holds the window.
         shot: "87-close-tab-question-again",
         run: async ({ page }) => {
-          await openBranchSelector(page);
-          await selectorBranch(page, "local", "review/faq").click();
+          await testId(page, "status-branch").first().dispatchEvent("click");
+          await testId(page, "branch-group-local").waitFor();
+          await selectorBranch(page, "local", "review/faq").dispatchEvent("click");
           await untilCount(page, '[data-testid="operations"] [data-testid="operation-hook"]', 1);
           await releaseCancels(page);
           await testId(page, "close-tab-dialog").waitFor();

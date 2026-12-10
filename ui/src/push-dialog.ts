@@ -22,7 +22,7 @@ import {
 import { createDiffPreview } from "./diff-view";
 import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
-import { labelWithIcon } from "./icons";
+import { modalDialog } from "./modal-dialog";
 import { fillCommitRow } from "./listed-commit";
 import { note } from "./log-details";
 import { t } from "./strings";
@@ -31,9 +31,7 @@ import { t } from "./strings";
 export interface PushDialogHost extends ClosingTab {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
-  /** The dialog took the place of the view the user opened it from. */
-  opened(): void;
-  /** The view the user opened it from is back. */
+  /** The dialog closed. */
   closed(): void;
   /** The push or the new remote changed the branches of `repository`. */
   branchesMoved(repository: Repository): void;
@@ -47,7 +45,7 @@ export interface PushDialogHost extends ClosingTab {
 export interface PushDialog {
   /** Shows what a push of the current branch of `repository` would send. */
   open(repository: Repository): void;
-  /** Goes back to the view the user opened it from. */
+  /** Closes the dialog. */
   close(): void;
 }
 
@@ -55,9 +53,8 @@ export interface PushDialog {
 const TARGET_TYPING_PAUSE_MS = 300;
 
 export function createPushDialog(element: Elements, host: PushDialogHost): PushDialog {
-  const view = element<HTMLElement>("push-dialog");
+  const view = element<HTMLDialogElement>("push-dialog");
   const title = element<HTMLElement>("push-title");
-  const closeButton = element<HTMLButtonElement>("push-close");
   const repositoryName = element<HTMLElement>("push-repository");
   const branchName = element<HTMLElement>("push-branch");
   const targetView = element<HTMLElement>("push-target");
@@ -90,7 +87,6 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   let latestFile = 0;
 
   title.textContent = t("pushTitle");
-  labelWithIcon(closeButton, "x", t("pushClose"));
   cancelButton.textContent = t("pushCancel");
   pushButton.textContent = t("pushStart");
   newBadge.textContent = t("pushNewBranch");
@@ -108,10 +104,22 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   filesTitle.textContent = t("pushChangedFiles");
   previewTitle.textContent = t("pushFileChanges");
 
-  closeButton.addEventListener("click", close);
+  const modal = modalDialog(view, forget);
   cancelButton.addEventListener("click", close);
-  pushButton.addEventListener("click", () => void startPush());
+  view.querySelector("form")!.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void startPush();
+  });
   defineButton.addEventListener("click", () => void defineRemote());
+  // Enter in the fields that define a remote defines it, where in the form it would push.
+  for (const input of [defineName, defineUrl]) {
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        void defineRemote();
+      }
+    });
+  }
   remoteSelect.addEventListener("change", () => void read(chosenTarget()));
   targetBranch.addEventListener("input", () => {
     // Until the commits of the typed target are read, Push would still send to the one before.
@@ -125,12 +133,6 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     tagsChoice.disabled = !tagsCheck.checked;
   });
   commitList.addEventListener("keydown", onKey);
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(toShow: Repository): void {
     repository = toShow;
@@ -143,20 +145,24 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     branchName.textContent = "";
     defineName.value = "origin";
     defineUrl.value = "";
-    view.hidden = false;
-    host.opened();
-    void read(null);
+    modal.open(cancelButton);
+    // Push starts on the commits it sends, which the arrow keys go through, rather than on its first field, the remote.
     commitList.focus();
+    void read(null);
   }
 
   function close(): void {
+    modal.close();
+  }
+
+  /** Forgets the push the dialog showed, once it closed. */
+  function forget(): void {
     window.clearTimeout(typingPause);
     repository = null;
     plan = null;
     latestRead += 1;
     select(null);
     commitList.replaceChildren();
-    view.hidden = true;
     host.closed();
   }
 

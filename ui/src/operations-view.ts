@@ -88,6 +88,9 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
       cancelButton.className = "button-ghost";
       cancelButton.dataset.testid = "cancel-operation";
       cancelButton.textContent = t("operationCancel");
+      // Named after its operation, so it is not taken for the Cancel of a dialog it shows in.
+      cancelButton.setAttribute("aria-label", t("operationCancelNamed", { operation: name }));
+      cancelButton.title = t("operationCancelNamed", { operation: name });
       cancelButton.disabled = cancelling.has(id);
       cancelButton.addEventListener("click", () => void cancel(id).catch(report));
       item.append(cancelButton);

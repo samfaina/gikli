@@ -5,6 +5,7 @@
 import { mergeBlocked, mergeOverLocalChanges, type RefLabel, type Repository } from "./core";
 import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
 
 /** The files that block a merge, as the core tells them. */
@@ -28,7 +29,7 @@ export interface BlockedMergeDialog {
 }
 
 export function createBlockedMergeDialog(element: Elements, host: BlockedMergeDialogHost): BlockedMergeDialog {
-  const view = element<HTMLElement>("blocked-merge-dialog");
+  const view = element<HTMLDialogElement>("blocked-merge-dialog");
   const title = element<HTMLElement>("blocked-merge-title");
   const localGroup = element<HTMLElement>("blocked-merge-local");
   const localExplanation = element<HTMLElement>("blocked-merge-local-explanation");
@@ -48,13 +49,15 @@ export function createBlockedMergeDialog(element: Elements, host: BlockedMergeDi
   saveButton.textContent = t("blockedMergeSave");
   cancelButton.textContent = t("blockedMergeCancel");
   saveButton.addEventListener("click", () => void merge());
+  // Escape does what Cancel does, nothing while the action runs.
+  const modal = modalDialog(
+    view,
+    () => {
+      shown = null;
+    },
+    close,
+  );
   cancelButton.addEventListener("click", close);
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(repository: Repository, branch: RefLabel, blocked: BlockedMerge): void {
     shown = { repository, branch };
@@ -67,20 +70,25 @@ export function createBlockedMergeDialog(element: Elements, host: BlockedMergeDi
     list(untrackedFiles, blocked.untrackedFiles);
     localGroup.hidden = blocked.localChanges.length === 0;
     untrackedGroup.hidden = blocked.untrackedFiles.length === 0;
+    // The dialog gives the explanations it shows as its description.
+    view.setAttribute(
+      "aria-describedby",
+      [localGroup.hidden ? null : "blocked-merge-local-explanation", untrackedGroup.hidden ? null : "blocked-merge-untracked-explanation"]
+        .filter((id) => id !== null)
+        .join(" "),
+    );
     // Saving local changes leaves the files git does not track in the way, so only moving them unblocks it.
     actions.hidden = blocked.localChanges.length === 0 || blocked.untrackedFiles.length > 0;
     message.replaceChildren();
     saveButton.disabled = false;
-    view.hidden = false;
-    (actions.hidden ? cancelButton : saveButton).focus();
+    modal.open(actions.hidden ? cancelButton : saveButton);
   }
 
   function close(): void {
     if (busy) {
       return;
     }
-    shown = null;
-    view.hidden = true;
+    modal.close();
   }
 
   async function merge(): Promise<void> {

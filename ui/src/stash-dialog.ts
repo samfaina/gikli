@@ -5,6 +5,7 @@
 import { currentBranch, stash, stashes, type Repository, type StashUnavailable } from "./core";
 import { type ClosingTab } from "./closing-tab";
 import { type Elements } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { t, type StringKey } from "./strings";
 
@@ -29,7 +30,7 @@ export const STASH_UNAVAILABLE_LABELS: Record<StashUnavailable, StringKey> = {
 };
 
 export function createStashDialog(element: Elements, host: StashDialogHost): StashDialog {
-  const view = element<HTMLElement>("stash-dialog");
+  const view = element<HTMLDialogElement>("stash-dialog");
   const title = element<HTMLElement>("stash-dialog-title");
   const repositorySelect = element<HTMLSelectElement>("stash-dialog-repository");
   const branch = element<HTMLElement>("stash-dialog-branch");
@@ -52,21 +53,15 @@ export function createStashDialog(element: Elements, host: StashDialogHost): Sta
   element<HTMLElement>("stash-dialog-include-untracked-label").textContent = t("stashDialogIncludeUntracked");
   stashButton.textContent = t("stashDialogStash");
   cancelButton.textContent = t("stashDialogCancel");
-  stashButton.addEventListener("click", () => void stashChanges());
+  const modal = modalDialog(view, () => {
+    latestChoice += 1;
+  });
+  view.querySelector("form")!.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void stashChanges();
+  });
   cancelButton.addEventListener("click", close);
   repositorySelect.addEventListener("change", () => void showChosen());
-  messageInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      void stashChanges();
-    }
-  });
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(repository: Repository, ofProject: Repository[]): void {
     repositories = ofProject.some((other) => other.root === repository.root) ? ofProject : [repository, ...ofProject];
@@ -75,14 +70,12 @@ export function createStashDialog(element: Elements, host: StashDialogHost): Sta
     messageInput.value = "";
     keepIndexInput.checked = false;
     includeUntrackedInput.checked = false;
-    view.hidden = false;
-    messageInput.focus();
+    modal.open(cancelButton);
     void showChosen();
   }
 
   function close(): void {
-    latestChoice += 1;
-    view.hidden = true;
+    modal.close();
   }
 
   function chosen(): Repository | null {

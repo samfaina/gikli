@@ -4,6 +4,7 @@
 import { cleanBranchName, isFailure, localBranches, renameBranch, type Repository } from "./core";
 import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import { cleanAsTyped } from "./new-branch-dialog";
 import { t } from "./strings";
 
@@ -23,7 +24,7 @@ export interface RenameBranchDialog {
 }
 
 export function createRenameBranchDialog(element: Elements, host: RenameBranchDialogHost): RenameBranchDialog {
-  const view = element<HTMLElement>("rename-branch");
+  const view = element<HTMLDialogElement>("rename-branch");
   const title = element<HTMLElement>("rename-branch-title");
   const nameInput = element<HTMLInputElement>("rename-branch-name");
   const unsetOption = element<HTMLElement>("rename-branch-unset-upstream-option");
@@ -38,21 +39,15 @@ export function createRenameBranchDialog(element: Elements, host: RenameBranchDi
   element<HTMLElement>("rename-branch-name-label").textContent = t("renameBranchName");
   renameButton.textContent = t("renameBranchRename");
   cancelButton.textContent = t("renameBranchCancel");
-  renameButton.addEventListener("click", () => void rename());
+  const modal = modalDialog(view, () => {
+    shown = null;
+  });
+  view.querySelector("form")!.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void rename();
+  });
   cancelButton.addEventListener("click", close);
   nameInput.addEventListener("input", () => void cleanAsTyped(nameInput));
-  nameInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      void rename();
-    }
-  });
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(repository: Repository, name: string): void {
     const current = { repository, name };
@@ -64,9 +59,7 @@ export function createRenameBranchDialog(element: Elements, host: RenameBranchDi
     unsetOption.hidden = true;
     message.replaceChildren();
     renameButton.disabled = false;
-    view.hidden = false;
-    nameInput.select();
-    nameInput.focus();
+    modal.open(cancelButton);
     void showUpstream(current);
   }
 
@@ -86,8 +79,7 @@ export function createRenameBranchDialog(element: Elements, host: RenameBranchDi
   }
 
   function close(): void {
-    shown = null;
-    view.hidden = true;
+    modal.close();
   }
 
   async function rename(): Promise<void> {

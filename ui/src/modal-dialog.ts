@@ -1,36 +1,77 @@
 // The modal dialog, the one way a question or a form opens over the window: a card in the middle of the window over the scrim.
-// It takes the focus, holds it until it closes, as nothing outside it can be reached meanwhile, closes with Escape, and gives
-// the focus back where it was. The shortcuts of the tabs wait while one is open. A form in it starts on the field the user has
-// to fill, and Ctrl+Enter, Cmd+Enter on a Mac, saves it from anywhere in it, unless its primary action is a danger one.
+// It takes the focus, holds it until it closes, as nothing outside it can be reached meanwhile, does on Escape what its safest
+// action does, and gives the focus back where it was. The shortcuts of the tabs wait while one shows. A form in it starts on the
+// field the user has to fill, and Ctrl+Enter, Cmd+Enter on a Mac, saves it from anywhere in it, unless its primary action is a
+// danger one. A dialog of a Project tab shows only while its tab is in view: one that opens, or is open, while its tab is out of
+// view waits for the tab to come back.
 
 import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
 import { shortcutRuns, startingField, takesShortcut } from "./modal-form";
 
-/** The modal dialogs open now, each with what closes it. */
-const openDialogs = new Map<HTMLDialogElement, () => void>();
+/** A modal dialog open, on screen or waiting for its Project tab to come into view. */
+interface OpenDialog {
+  /** What its safest action does, as Escape: it may leave the dialog open, as while its action runs. */
+  dismiss: () => void;
+  /** Takes it off the screen without closing it, as its tab left the view. */
+  setAside: () => void;
+  /** Shows it again, as its tab came back into view. */
+  showAgain: () => void;
+}
+
+/** The modal dialogs open now, on screen or waiting. */
+const openDialogs = new Map<HTMLDialogElement, OpenDialog>();
+
+/** Those of {@link openDialogs} that wait for their Project tab to come into view. */
+const waiting = new Set<HTMLDialogElement>();
 
 /** Forgets the dialogs that left the page while open, as with the tab they were in: they no longer hold anything. */
 function forgetRemoved(): void {
   for (const dialog of [...openDialogs.keys()]) {
     if (!dialog.isConnected) {
       openDialogs.delete(dialog);
+      waiting.delete(dialog);
     }
   }
 }
 
-/** Whether a modal dialog is open, which holds the shortcuts of the tabs. */
+/** Whether a modal dialog shows, which holds the shortcuts of the tabs. One that waits for its tab holds nothing. */
 export function isModalOpen(): boolean {
   forgetRemoved();
-  return openDialogs.size > 0;
+  return [...openDialogs.keys()].some((dialog) => !waiting.has(dialog));
 }
 
-/** Closes every modal dialog open, each as its safest action does, as before the window closes. */
+/** Does what the safest action of every modal dialog open does, as before the window closes. */
 export function closeModals(): void {
   forgetRemoved();
-  for (const close of [...openDialogs.values()]) {
-    close();
+  for (const { dismiss } of [...openDialogs.values()]) {
+    dismiss();
   }
 }
+
+/** Whether `dialog` is out of view, as in a Project tab not in view, or under Settings: it does not show then. */
+function outOfView(dialog: HTMLDialogElement): boolean {
+  return dialog.parentElement?.closest("[hidden]") != null;
+}
+
+/**
+ * Sets aside each dialog on screen whose tab left the view, as a `<dialog>` shown as modal holds the whole window even where it
+ * does not show, and shows again each waiting one whose tab came back.
+ */
+function followTabs(): void {
+  forgetRemoved();
+  for (const [dialog, { setAside, showAgain }] of openDialogs) {
+    if (waiting.has(dialog) && !outOfView(dialog)) {
+      waiting.delete(dialog);
+      showAgain();
+    } else if (!waiting.has(dialog) && outOfView(dialog)) {
+      waiting.add(dialog);
+      setAside();
+    }
+  }
+}
+
+// What shows changes with the `hidden` of the views, as when another tab comes into view.
+new MutationObserver(followTabs).observe(document.documentElement, { attributes: true, attributeFilter: ["hidden"], subtree: true });
 
 /** Puts the focus on `target`, and says whether it took it. */
 function focusOn(target: Element | null): boolean {
@@ -60,6 +101,7 @@ function formStart(dialog: HTMLDialogElement): Field | null {
       reachable: !field.disabled && field.closest("[hidden]") === null,
       required: field.getAttribute("aria-required") === "true",
       empty: field.value === "",
+      autofocus: field.autofocus,
     })),
   );
   return start === null ? null : fields[start]!;
@@ -78,22 +120,29 @@ export interface ModalDialog {
    * Opens the dialog over the window. A form in it starts on its first field that is empty and that saving needs, marked with
    * `aria-required`, or else on its first field, the text in it selected; a dialog with no form, or a form with no field, starts
    * on `focus`, its safest action. When it closes, the focus goes back to what had it before, or, when that cannot take it any
-   * more, as when the rows it was on were drawn again, to what `returnTo` finds then.
+   * more, as when the rows it was on were drawn again, to what `returnTo` finds then. Open already, it only takes the focus again.
    */
   open(focus: HTMLElement, returnTo?: () => HTMLElement | null): void;
   /** Closes the dialog with `returnValue`, giving the focus back at once. */
   close(returnValue?: string): void;
-  /** Whether the dialog is open. */
+  /** Whether the dialog is open, on screen or waiting for its tab to come into view. */
   isOpen(): boolean;
 }
 
 /**
- * Makes `dialog` a modal dialog, which calls `closed` with its return value each time it closes: by {@link ModalDialog.close}
- * or by Escape, which leaves the return value as it was.
+ * Makes `dialog` a modal dialog, which calls `closed` with its return value each time it closes: by {@link ModalDialog.close}, or
+ * by Escape, which leaves the return value as it was. Escape, and closing the window, do what `dismiss` does, the dialog's safest
+ * action, which by default closes it: a dialog can stay open then, as while its action runs.
  */
-export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: string) => void = () => {}): ModalDialog {
+export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: string) => void = () => {}, dismiss?: () => void): ModalDialog {
   /** What had the focus before the dialog opened, and what finds where it goes back when that is gone; null while closed. */
   let opener: { before: Element | null; returnTo: (() => HTMLElement | null) | undefined } | null = null;
+  /** What had the focus in the dialog when it was set aside, which takes it again when the dialog shows again. */
+  let focusedAside: Element | null = null;
+  /** Whether the dialog is being set aside, so that its `close` event does not close it. */
+  let settingAside = false;
+  /** Where the dialog starts when it shows: what {@link ModalDialog.open} was given, until it shows. */
+  let start: HTMLElement | null = null;
 
   /** Ends what opening the dialog started, once whichever way it closed. */
   const finish = (): void => {
@@ -103,18 +152,48 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
     const { before, returnTo } = opener;
     opener = null;
     openDialogs.delete(dialog);
+    waiting.delete(dialog);
+    focusedAside = null;
+    start = null;
     if (!focusOn(before)) {
       focusOn(returnTo?.() ?? null);
     }
     closed(dialog.returnValue);
   };
-  // Escape closes the dialog without a call; the event comes a moment after, as after a call, by when the dialog can have
-  // opened again, for what closing it started.
+  // The event comes a moment after the dialog closed, by when it can have opened again, for what closing it started. A dialog set
+  // aside as its tab left the view stays open.
   dialog.addEventListener("close", () => {
-    if (!dialog.open) {
-      finish();
+    if (settingAside) {
+      settingAside = false;
+      return;
+    }
+    // One that left the page, as with the tab it was in, holds nothing any more.
+    if (dialog.open || waiting.has(dialog) || opener === null || !dialog.isConnected) {
+      return;
+    }
+    // Closed by the browser rather than by `close`, which ends at once: as on a second Escape once the focus left the dialog, as
+    // when the button that had it became disabled while its action runs. It does what Escape does, and shows again when that
+    // keeps it open, with the focus on what in it takes it first.
+    safest();
+    if (opener !== null && !dialog.open && !waiting.has(dialog)) {
+      dialog.showModal();
     }
   });
+  const safest = (): void => (dismiss ?? (() => modal.close()))();
+  // Escape does what the safest action does, which may leave the dialog open, as while its action runs: the browser itself would
+  // close the dialog on a second Escape with no click between, whatever the page says.
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) {
+      event.preventDefault();
+      safest();
+    }
+  });
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    safest();
+  });
+  // A form in the dialog submits itself only, never a form the dialog was placed in, as the commit panel.
+  dialog.addEventListener("submit", (event) => event.stopPropagation());
   // Ctrl+Enter does what a click on the primary action does, from any field or button of the form: nothing while the action is
   // disabled, as during a save. It never reaches the focused button, which could take it for Enter, so with no such action, as
   // in a question or a form whose primary action is a danger one, it does nothing.
@@ -138,40 +217,83 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
     }
   };
 
+  /** Shows the dialog over the window, with the focus where it starts. */
+  const show = (focus: HTMLElement): void => {
+    start = null;
+    dialog.showModal();
+    focusStart(focus);
+  };
+
   const modal: ModalDialog = {
     open(focus, returnTo) {
-      if (dialog.open) {
-        focusStart(focus);
+      if (opener !== null) {
+        if (waiting.has(dialog)) {
+          start = focus;
+        } else {
+          focusStart(focus);
+        }
         return;
       }
       opener = { before: document.activeElement, returnTo };
-      openDialogs.set(dialog, () => modal.close());
-      dialog.showModal();
+      openDialogs.set(dialog, {
+        dismiss: safest,
+        setAside: () => {
+          focusedAside = dialog.contains(document.activeElement) ? document.activeElement : null;
+          if (dialog.open) {
+            settingAside = true;
+            dialog.close();
+          }
+        },
+        showAgain: () => {
+          if (start !== null) {
+            show(start);
+          } else {
+            dialog.showModal();
+            focusOn(focusedAside);
+          }
+          focusedAside = null;
+        },
+      });
       const primary = primaryAction(dialog);
       if (primary !== null && takesShortcut(primary)) {
         announcePrimaryActionShortcut(primary.button);
       }
-      focusStart(focus);
+      // Out of view, it waits for its tab, which it would otherwise hold without showing.
+      if (outOfView(dialog)) {
+        waiting.add(dialog);
+        start = focus;
+        return;
+      }
+      show(focus);
     },
     close(returnValue) {
+      waiting.delete(dialog);
       if (dialog.open) {
         dialog.close(returnValue);
+      } else if (returnValue !== undefined) {
+        dialog.returnValue = returnValue;
       }
       finish();
     },
-    isOpen: () => dialog.open,
+    isOpen: () => opener !== null,
   };
   return modal;
 }
 
 /**
  * A modal dialog made in code, with `card` in it as the card in the middle, `title` as its title and `description`, if
- * given, as what it says. Place `dialog` anywhere in the page: it shows over the window when it opens.
+ * given, as what it says. Place `dialog` anywhere in the page: it shows over the window when it opens. `closed` and `dismiss`
+ * are as {@link modalDialog} takes them.
  */
 export function createModalDialog(
   testId: string,
   card: HTMLElement,
-  { title, description, closed }: { title: HTMLElement; description?: HTMLElement; closed?: (returnValue: string) => void },
+  {
+    title,
+    description,
+    closed,
+    dismiss,
+  }: { title: HTMLElement; description?: HTMLElement; closed?: (returnValue: string) => void; dismiss?: () => void },
 ): ModalDialog & { dialog: HTMLDialogElement } {
   const dialog = document.createElement("dialog");
   dialog.className = "modal";
@@ -186,7 +308,7 @@ export function createModalDialog(
   }
   card.classList.add("modal-dialog");
   dialog.append(card);
-  return { dialog, ...modalDialog(dialog, closed) };
+  return { dialog, ...modalDialog(dialog, closed, dismiss) };
 }
 
 /** Counts the dialogs made in code, so that each title has an identifier of its own. */

@@ -6,6 +6,7 @@
 import { applyStash, cleanBranchName, stashBranch, unstashPlan, type Repository, type Stash, type Unstashed } from "./core";
 import { type ClosingTab } from "./closing-tab";
 import { type Elements } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import { cleanAsTyped } from "./new-branch-dialog";
 import { t } from "./strings";
 
@@ -27,7 +28,7 @@ export interface UnstashDialog {
 }
 
 export function createUnstashDialog(element: Elements, host: UnstashDialogHost): UnstashDialog {
-  const view = element<HTMLElement>("unstash-dialog");
+  const view = element<HTMLDialogElement>("unstash-dialog");
   const title = element<HTMLElement>("unstash-dialog-title");
   const stashLine = element<HTMLElement>("unstash-dialog-stash");
   const warning = element<HTMLElement>("unstash-dialog-warning");
@@ -54,6 +55,10 @@ export function createUnstashDialog(element: Elements, host: UnstashDialogHost):
   applyButton.addEventListener("click", () => void unstash(false));
   popButton.addEventListener("click", () => void unstash(true));
   branchButton.addEventListener("click", () => void branch());
+  const modal = modalDialog(view, () => {
+    latestOpen += 1;
+    shown = null;
+  });
   cancelButton.addEventListener("click", close);
   branchInput.addEventListener("input", () => {
     enable();
@@ -63,12 +68,6 @@ export function createUnstashDialog(element: Elements, host: UnstashDialogHost):
     if (event.key === "Enter") {
       event.preventDefault();
       void branch();
-    }
-  });
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
     }
   });
 
@@ -82,8 +81,7 @@ export function createUnstashDialog(element: Elements, host: UnstashDialogHost):
     restoreIndexInput.checked = false;
     branchInput.value = "";
     enable();
-    view.hidden = false;
-    popButton.focus();
+    modal.open(popButton);
     void unstashPlan(repository, stash.hash).then(
       (plan) => {
         if (thisOpen !== latestOpen) {
@@ -108,9 +106,7 @@ export function createUnstashDialog(element: Elements, host: UnstashDialogHost):
   }
 
   function close(): void {
-    latestOpen += 1;
-    shown = null;
-    view.hidden = true;
+    modal.close();
   }
 
   function enable(): void {

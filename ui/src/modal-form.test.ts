@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { shortcutRuns, startingField, takesShortcut, type FormField, type PrimaryAction } from "./modal-form.ts";
 
 /** A field the user can reach, with text in it and not needed to save, unless `changes` says otherwise. */
-const field = (changes: Partial<FormField> = {}): FormField => ({ reachable: true, required: false, empty: false, ...changes });
+const field = (changes: Partial<FormField> = {}): FormField => ({ reachable: true, required: false, empty: false, autofocus: false, ...changes });
 
 /** A primary action that shows, is enabled and is no danger action, unless `changes` says otherwise. */
 const primary = (changes: Partial<PrimaryAction> = {}): PrimaryAction => ({ shown: true, danger: false, enabled: true, ...changes });
@@ -32,6 +32,19 @@ describe("where a form in a modal dialog starts", () => {
     assert.equal(startingField([field(), field({ reachable: false, required: true, empty: true })]), 0);
     // New Changelist asked for nothing but a description: Name is hidden.
     assert.equal(startingField([field({ reachable: false, required: true, empty: true }), field({ empty: true })]), 1);
+  });
+
+  it("starts on the field marked to start on when no field saving needs is empty", () => {
+    // Stash: the Repository select, then the message, which the user writes first.
+    assert.equal(startingField([field(), field({ empty: true, autofocus: true }), field()]), 1);
+  });
+
+  it("starts on an empty field saving needs before the field marked to start on", () => {
+    assert.equal(startingField([field({ autofocus: true }), field({ required: true, empty: true })]), 1);
+  });
+
+  it("passes over a field marked to start on that the user cannot reach", () => {
+    assert.equal(startingField([field(), field({ reachable: false, autofocus: true })]), 0);
   });
 
   it("starts nowhere when no field can be reached, so the dialog starts on its safest action", () => {

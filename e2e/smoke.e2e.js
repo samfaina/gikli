@@ -85,11 +85,12 @@ async function showChanges() {
 }
 
 /**
- * Opens the clone form from the + above the views, which shows once Settings, the Operation Log or a clone form already open,
- * which take its room, are left.
+ * Opens the clone form from the + above the views, once Settings, the Operation Log or a clone form already open are left: each
+ * takes the room of the +, or holds the window.
  */
 async function openCloneForm() {
-  for (const close of ["settings-close", "operation-log-close", "clone-close"]) {
+  // A clone form left open by the case before holds the window, as a modal dialog does: it opens afresh.
+  for (const close of ["cancel-clone", "settings-close", "operation-log-close"]) {
     const button = await $(`[data-testid="${close}"]`);
     if (await button.isDisplayed()) {
       await button.click();
@@ -439,6 +440,36 @@ async function closeHeldRepository({ workspace, held, hold }) {
     }
   }
   await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
+}
+
+/**
+ * Clicks `selector` in the tab in view from the page itself, behind the modal dialog that holds the window while its action runs,
+ * which WebDriver cannot click through. The user reaches a tab that closes while a dialog's action runs by closing the window,
+ * which closes each tab in turn; WebDriver cannot close the window without ending its session.
+ */
+async function clickBehindModal(selector) {
+  await browser.execute((found) => document.querySelector(found).click(), inTabInView(selector));
+}
+
+/** Clicks the × of the tab of the Project at `folder`, which is in view, behind the modal dialog that holds the window. */
+async function clickCloseTabBehindModal(folder) {
+  await expectTabInView(folder);
+  await browser.execute(
+    (shown) => document.querySelector(`[data-testid="project-tab"][data-folder="${CSS.escape(shown)}"] [data-testid="project-tab-close"]`).click(),
+    folder,
+  );
+}
+
+/**
+ * Picks the local branch `branch` in the branch selector, opened from the status area, behind the modal dialog that holds the
+ * window: see {@link clickBehindModal}.
+ */
+async function pickInBranchSelectorBehindModal(branch) {
+  await clickBehindModal('[data-testid="status-branch"]');
+  await $('[data-testid="branch-selector"]').waitForDisplayed({ timeout: 30000 });
+  const found = `[data-testid="branch-group-local"] [data-testid="branch"][data-name="${branch}"]`;
+  await $(found).waitForExist({ timeout: 30000 });
+  await clickBehindModal(found);
 }
 
 /** Opens the branch selector from the status area, and picks the local branch `branch` in it. */
@@ -1121,22 +1152,26 @@ describe("gikli", () => {
       assert.equal(
         await browser.execute((selector) => {
           window.__e2eClosedDialog = document.querySelector(selector);
-          return window.__e2eClosedDialog?.hidden;
+          return window.__e2eClosedDialog?.open;
         }, inTabInView('[data-testid="blocked-checkout-dialog"]')),
-        false,
+        true,
         "the page keeps the dialog on screen",
       );
       await $('[data-testid="blocked-checkout-save"]').click();
       await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
+      // Escape does nothing while the checkout runs, also the second one, which the browser would take to close the dialog.
+      await browser.keys("Escape");
+      await browser.keys("Escape");
+      assert.equal(await browser.execute(() => window.__e2eClosedDialog.open), true, "Escape leaves the dialog whose checkout runs");
 
-      await clickCloseTab(held);
+      await clickCloseTabBehindModal(held);
 
       await projectTab(held).waitForExist({ timeout: 30000, reverse: true });
       await expectTabInView(workspace);
       await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
       fs.rmSync(hold);
       try {
-        await browser.waitUntil(() => browser.execute(() => window.__e2eClosedDialog.hidden), { timeout: 30000 });
+        await browser.waitUntil(() => browser.execute(() => !window.__e2eClosedDialog.open), { timeout: 30000 });
       } catch {
         const says = await browser.execute(() => window.__e2eClosedDialog.querySelector('[data-testid="blocked-checkout-message"]')?.textContent);
         throw new Error(`the dialog of the closed tab did not close once its checkout ended: it says "${says}"`);
@@ -1228,7 +1263,7 @@ describe("gikli", () => {
       await $('[data-testid="blocked-checkout-save"]').click();
       await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
 
-      await clickCloseTab(repository.held);
+      await clickCloseTabBehindModal(repository.held);
       await $('[data-testid="close-tab-dialog"]').waitForDisplayed({ timeout: 30000 });
       // A read started before the answer ends within the quiet time, before the count starts.
       await new Promise((resolve) => setTimeout(resolve, CLOSED_TAB_QUIET));
@@ -1273,7 +1308,7 @@ describe("gikli", () => {
         await projectTab(held).waitForExist({ timeout: 30000, reverse: true });
         await expectTabInView(startup);
         assert.deepEqual(await openTabs(), [startup], "no other tab opened or closed");
-        await browser.waitUntil(() => browser.execute(() => window.__e2eClosedDialog.hidden), {
+        await browser.waitUntil(() => browser.execute(() => !window.__e2eClosedDialog.open), {
           timeout: 30000,
           timeoutMsg: "the dialog of the closed tab did not close",
         });
@@ -1300,7 +1335,7 @@ describe("gikli", () => {
         const { held, hold } = repository;
         await expectDialogStillRuns();
         // Another long operation starts in its Project while the cancel is held, so the question comes back once it is not.
-        await pickInBranchSelector(TWIN_BRANCH);
+        await pickInBranchSelectorBehindModal(TWIN_BRANCH);
         await browser.waitUntil(async () => (await displayedCount('[data-testid="operations"] [data-testid="operation-hook"]')) === 1, {
           timeout: 30000,
           timeoutMsg: `the checkout of ${TWIN_BRANCH} did not wait on its hook`,
@@ -2741,7 +2776,7 @@ describe("gikli", () => {
           await row.waitForDisplayed({ timeout: 30000 });
           await expectCommitRow(row, newestCommit());
 
-          await $('[data-testid="push-close"]').click();
+          await $('[data-testid="push-cancel"]').click();
           await dialog.waitForDisplayed({ timeout: 30000, reverse: true });
           await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
         } finally {

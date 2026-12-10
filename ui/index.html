@@ -34,37 +34,6 @@
     </header>
     <div id="window-body" class="window-body">
       <p id="git-warning" class="git-status warning" data-testid="git-warning" role="alert" hidden></p>
-      <section id="clone-view" class="window-view" aria-labelledby="clone-title" hidden>
-        <header class="view-header">
-          <h2 id="clone-title" class="view-title"></h2>
-          <button id="clone-close" type="button" data-testid="clone-close"></button>
-        </header>
-        <div id="clone-messages" class="view-messages" data-testid="clone-messages" role="alert"></div>
-        <form id="clone" class="settings" data-testid="clone" aria-labelledby="clone-title">
-          <label id="clone-url-label" for="clone-url"></label>
-          <div class="settings-row">
-            <input id="clone-url" type="text" data-testid="clone-url" spellcheck="false" autocomplete="off" />
-          </div>
-          <fieldset class="settings-row url-forms">
-            <legend id="clone-url-form-label"></legend>
-            <span class="segmented">
-              <label><input id="clone-url-https" type="radio" name="clone-url-form" data-testid="clone-url-https" disabled /><span id="clone-url-https-label"></span></label>
-              <label><input id="clone-url-ssh" type="radio" name="clone-url-form" data-testid="clone-url-ssh" disabled /><span id="clone-url-ssh-label"></span></label>
-            </span>
-          </fieldset>
-          <label id="clone-folder-label" for="clone-folder"></label>
-          <div class="settings-row">
-            <input id="clone-folder" type="text" data-testid="clone-folder" spellcheck="false" autocomplete="off" />
-            <button id="browse-clone-folder" type="button" data-testid="browse-clone-folder"></button>
-          </div>
-          <p id="clone-folder-hint" class="hint"></p>
-          <div class="settings-row clone-actions">
-            <button id="start-clone" class="button-primary" type="submit" data-testid="start-clone" disabled></button>
-            <button id="cancel-clone" class="button-ghost" type="button" data-testid="cancel-clone"></button>
-          </div>
-        </form>
-      </section>
-      <section id="prompts" class="prompts" data-testid="prompts" hidden></section>
       <!-- While no Project tab is open: the three ways to open one, as the + offers them. -->
       <main id="welcome" class="welcome" data-testid="welcome" aria-labelledby="welcome-title" hidden>
         <div class="welcome-content">
@@ -125,6 +94,33 @@
       <!-- Any long operation no open tab shows, as a clone whose tab closed: each other one shows in its tab. -->
       <div id="window-operations" class="operations" data-testid="window-operations" role="status" hidden></div>
     </footer>
+    <!-- The clone form: a URL and the folder to clone it into, which opens the clone in a tab of its own. -->
+    <dialog id="clone-dialog" class="modal" data-testid="clone-dialog" aria-labelledby="clone-title">
+      <form id="clone" class="modal-dialog modal-form" data-testid="clone">
+        <h2 id="clone-title" class="modal-title"></h2>
+        <label class="modal-field"><span id="clone-url-label" class="modal-field-name"></span><input id="clone-url" type="text" data-testid="clone-url" spellcheck="false" autocomplete="off" aria-required="true" /></label>
+        <fieldset class="url-forms">
+          <legend id="clone-url-form-label" class="modal-field-name"></legend>
+          <span class="segmented">
+            <label><input id="clone-url-https" type="radio" name="clone-url-form" data-testid="clone-url-https" disabled /><span id="clone-url-https-label"></span></label>
+            <label><input id="clone-url-ssh" type="radio" name="clone-url-form" data-testid="clone-url-ssh" disabled /><span id="clone-url-ssh-label"></span></label>
+          </span>
+        </fieldset>
+        <div class="modal-field">
+          <label id="clone-folder-label" class="modal-field-name" for="clone-folder"></label>
+          <div class="modal-inline-field">
+            <input id="clone-folder" type="text" data-testid="clone-folder" spellcheck="false" autocomplete="off" aria-required="true" aria-describedby="clone-folder-hint" />
+            <button id="browse-clone-folder" type="button" data-testid="browse-clone-folder"></button>
+          </div>
+          <p id="clone-folder-hint" class="hint"></p>
+        </div>
+        <div id="clone-messages" class="modal-message" data-testid="clone-messages" role="alert"></div>
+        <div class="modal-actions">
+          <button id="cancel-clone" type="button" data-testid="cancel-clone"></button>
+          <button id="start-clone" class="button-primary" type="submit" data-testid="start-clone" disabled></button>
+        </div>
+      </form>
+    </dialog>
     <!-- The question on closing a Project tab while an operation runs in its Project. -->
     <dialog id="close-tab-dialog" class="modal" data-testid="close-tab-dialog" aria-labelledby="close-tab-title" aria-describedby="close-tab-explanation close-tab-operations">
       <div class="modal-dialog">
@@ -142,7 +138,7 @@
       <div class="project-tab-part">
         <!-- The notifications about the Project, which go under the header of the view in view. -->
         <section id="notifications" class="notifications" data-testid="notifications" aria-live="polite" hidden></section>
-        <!-- The Changes view, with what opens over it in its place: the diff, the push dialog and a file history. -->
+        <!-- The Changes view, with what opens over it in its place: the diff and a file history. -->
         <div id="changes-view" class="tab-view" data-view="changes">
           <header id="changes-header" class="view-header">
             <h2 id="changes-title" class="view-title"></h2>
@@ -165,56 +161,6 @@
               <span id="diff-local-label" data-testid="diff-local-label"></span>
             </div>
             <div id="diff-content" class="diff-content" data-testid="diff-content"></div>
-          </section>
-          <section id="push-dialog" class="push-dialog" data-testid="push-dialog" hidden>
-            <div class="log-toolbar">
-              <h2 id="push-title" class="log-title"></h2>
-              <button id="push-close" class="button-ghost" type="button" data-testid="push-close"></button>
-            </div>
-            <ul class="push-tree" data-testid="push-tree">
-              <li>
-                <span id="push-repository" class="push-repository" data-testid="push-repository"></span>
-                <ul>
-                  <li>
-                    <span id="push-branch" class="push-branch" data-testid="push-branch"></span>
-                    <span class="push-arrow" aria-hidden="true">→</span>
-                    <span id="push-target" class="push-target" data-testid="push-target">
-                      <select id="push-remote" data-testid="push-remote"></select>
-                      <span aria-hidden="true">/</span>
-                      <input id="push-target-branch" type="text" spellcheck="false" data-testid="push-target-branch" />
-                      <span id="push-new-branch" class="push-new-branch" data-testid="push-new-branch" hidden></span>
-                    </span>
-                    <span id="push-define-remote" class="push-define-remote" data-testid="push-define-remote" hidden>
-                      <span id="push-define-text"></span>
-                      <label><span id="push-define-name-label"></span><input id="push-define-name" type="text" spellcheck="false" data-testid="push-define-name" /></label>
-                      <label><span id="push-define-url-label"></span><input id="push-define-url" class="push-define-url" type="text" spellcheck="false" data-testid="push-define-url" /></label>
-                      <button id="push-define" type="button" data-testid="push-define"></button>
-                    </span>
-                  </li>
-                </ul>
-              </li>
-            </ul>
-            <div id="push-message" class="log-message" data-testid="push-message" role="status"></div>
-            <div class="file-history-body">
-              <div id="push-commits" class="file-history-list" data-testid="push-commits" role="listbox" tabindex="0"></div>
-              <aside class="file-history-side">
-                <div class="log-pane-header">
-                  <h3 id="push-files-title"></h3>
-                </div>
-                <div id="push-files" class="log-changes-content push-files" data-testid="push-files"></div>
-                <div class="log-pane-header">
-                  <h3 id="push-preview-title"></h3>
-                </div>
-                <div id="push-preview" class="file-history-preview diff-content" data-testid="push-preview"></div>
-              </aside>
-            </div>
-            <div class="push-footer">
-              <label><input id="push-tags" type="checkbox" data-testid="push-tags" /><span id="push-tags-label"></span></label>
-              <select id="push-tags-choice" data-testid="push-tags-choice" disabled></select>
-              <span class="push-footer-gap"></span>
-              <button id="push-cancel" class="button-ghost" type="button" data-testid="push-cancel"></button>
-              <button id="push-start" class="button-primary" type="button" data-testid="push-start" disabled></button>
-            </div>
           </section>
           <section id="file-history" class="file-history" data-testid="file-history" hidden>
             <div class="log-toolbar">
@@ -333,168 +279,228 @@
     </template>
     <template id="project-tab-foot">
       <div class="project-tab-part">
-        <section id="new-branch" class="branch-selector new-branch" data-testid="new-branch" role="dialog" aria-labelledby="new-branch-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="new-branch-title"></h2>
-            <button id="new-branch-cancel" class="button-ghost" type="button" data-testid="new-branch-cancel"></button>
-          </div>
-          <label class="new-branch-name"><span id="new-branch-name-label"></span><input id="new-branch-name" type="text" list="new-branch-prefixes" autocomplete="off" spellcheck="false" data-testid="new-branch-name" /></label>
-          <datalist id="new-branch-prefixes" data-testid="new-branch-prefixes"></datalist>
-          <div class="new-branch-actions">
-            <label><input id="new-branch-check-out" type="checkbox" data-testid="new-branch-check-out" /><span id="new-branch-check-out-label"></span></label>
-            <button id="new-branch-create" class="button-primary" type="button" data-testid="new-branch-create"></button>
-          </div>
-          <div id="new-branch-message" class="new-branch-message" data-testid="new-branch-message" role="status"></div>
-        </section>
-        <section id="pull-dialog" class="branch-selector new-branch" data-testid="pull-dialog" role="dialog" aria-labelledby="pull-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="pull-title"></h2>
-            <button id="pull-cancel" class="button-ghost" type="button" data-testid="pull-cancel"></button>
-          </div>
-          <div class="pull-source">
-            <label class="new-branch-name"><span id="pull-remote-label"></span><select id="pull-remote" data-testid="pull-remote"></select></label>
-            <label class="new-branch-name"><span id="pull-branch-label"></span><input id="pull-branch" type="text" list="pull-branches" autocomplete="off" spellcheck="false" data-testid="pull-branch" /></label>
+        <!-- The dialogs of the tab, each a modal dialog that shows over the window while the tab is in view. -->
+        <dialog id="new-branch" class="modal" data-testid="new-branch" aria-labelledby="new-branch-title">
+          <form class="modal-dialog modal-form">
+            <h2 id="new-branch-title" class="modal-title"></h2>
+            <label class="modal-field"><span id="new-branch-name-label" class="modal-field-name"></span><input id="new-branch-name" type="text" list="new-branch-prefixes" autocomplete="off" spellcheck="false" aria-required="true" data-testid="new-branch-name" /></label>
+            <datalist id="new-branch-prefixes" data-testid="new-branch-prefixes"></datalist>
+            <label class="modal-check"><input id="new-branch-check-out" type="checkbox" data-testid="new-branch-check-out" /><span id="new-branch-check-out-label"></span></label>
+            <div id="new-branch-message" class="modal-message" data-testid="new-branch-message" role="status"></div>
+            <div class="modal-actions">
+              <button id="new-branch-cancel" type="button" data-testid="new-branch-cancel"></button>
+              <button id="new-branch-create" class="button-primary" type="submit" data-testid="new-branch-create"></button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="pull-dialog" class="modal" data-testid="pull-dialog" aria-labelledby="pull-title">
+          <form class="modal-dialog modal-form">
+            <h2 id="pull-title" class="modal-title"></h2>
+            <div class="modal-fields">
+              <label class="modal-field"><span id="pull-remote-label" class="modal-field-name"></span><select id="pull-remote" data-testid="pull-remote"></select></label>
+              <label class="modal-field"><span id="pull-branch-label" class="modal-field-name"></span><input id="pull-branch" type="text" list="pull-branches" autocomplete="off" spellcheck="false" aria-required="true" data-testid="pull-branch" /></label>
+            </div>
             <datalist id="pull-branches" data-testid="pull-branches"></datalist>
-          </div>
-          <div class="new-branch-actions">
             <div id="pull-options" class="pull-options" data-testid="pull-options"></div>
-            <button id="pull-start" class="button-primary" type="button" data-testid="pull-start" disabled></button>
+            <div id="pull-message" class="modal-message" data-testid="pull-message" role="status"></div>
+            <div class="modal-actions">
+              <button id="pull-cancel" type="button" data-testid="pull-cancel"></button>
+              <button id="pull-start" class="button-primary" type="submit" data-testid="pull-start" disabled></button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="blocked-checkout-dialog" class="modal" data-testid="blocked-checkout-dialog" aria-labelledby="blocked-checkout-title">
+          <div class="modal-dialog modal-dialog-medium">
+            <h2 id="blocked-checkout-title" class="modal-title"></h2>
+            <div id="blocked-checkout-local" class="blocked-checkout-group" data-testid="blocked-checkout-local">
+              <p id="blocked-checkout-local-explanation"></p>
+              <ul id="blocked-checkout-local-files" class="blocked-checkout-files" data-testid="blocked-checkout-local-files"></ul>
+            </div>
+            <div id="blocked-checkout-untracked" class="blocked-checkout-group" data-testid="blocked-checkout-untracked">
+              <p id="blocked-checkout-untracked-explanation"></p>
+              <ul id="blocked-checkout-untracked-files" class="blocked-checkout-files" data-testid="blocked-checkout-untracked-files"></ul>
+            </div>
+            <div id="blocked-checkout-message" class="modal-message" data-testid="blocked-checkout-message" role="status"></div>
+            <div class="modal-actions">
+              <button id="blocked-checkout-cancel" type="button" data-testid="blocked-checkout-cancel"></button>
+              <span id="blocked-checkout-actions" class="modal-actions-group">
+                <button id="blocked-checkout-discard" class="button-danger" type="button" data-testid="blocked-checkout-discard"></button>
+                <button id="blocked-checkout-save" class="button-primary" type="button" data-testid="blocked-checkout-save"></button>
+              </span>
+            </div>
           </div>
-          <div id="pull-message" class="new-branch-message" data-testid="pull-message" role="status"></div>
-        </section>
-        <section id="blocked-checkout-dialog" class="branch-selector new-branch" data-testid="blocked-checkout-dialog" role="dialog" aria-labelledby="blocked-checkout-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="blocked-checkout-title"></h2>
-            <button id="blocked-checkout-cancel" class="button-ghost" type="button" data-testid="blocked-checkout-cancel"></button>
+        </dialog>
+        <dialog id="blocked-merge-dialog" class="modal" data-testid="blocked-merge-dialog" aria-labelledby="blocked-merge-title">
+          <div class="modal-dialog">
+            <h2 id="blocked-merge-title" class="modal-title"></h2>
+            <div id="blocked-merge-local" class="blocked-checkout-group" data-testid="blocked-merge-local">
+              <p id="blocked-merge-local-explanation"></p>
+              <ul id="blocked-merge-local-files" class="blocked-checkout-files" data-testid="blocked-merge-local-files"></ul>
+            </div>
+            <div id="blocked-merge-untracked" class="blocked-checkout-group" data-testid="blocked-merge-untracked">
+              <p id="blocked-merge-untracked-explanation"></p>
+              <ul id="blocked-merge-untracked-files" class="blocked-checkout-files" data-testid="blocked-merge-untracked-files"></ul>
+            </div>
+            <div id="blocked-merge-message" class="modal-message" data-testid="blocked-merge-message" role="status"></div>
+            <div class="modal-actions">
+              <button id="blocked-merge-cancel" type="button" data-testid="blocked-merge-cancel"></button>
+              <span id="blocked-merge-actions" class="modal-actions-group">
+                <button id="blocked-merge-save" class="button-primary" type="button" data-testid="blocked-merge-save"></button>
+              </span>
+            </div>
           </div>
-          <div id="blocked-checkout-local" class="blocked-checkout-group" data-testid="blocked-checkout-local">
-            <p id="blocked-checkout-local-explanation"></p>
-            <ul id="blocked-checkout-local-files" class="blocked-checkout-files" data-testid="blocked-checkout-local-files"></ul>
+        </dialog>
+        <dialog id="local-commits-dialog" class="modal" data-testid="local-commits-dialog" aria-labelledby="local-commits-title" aria-describedby="local-commits-explanation">
+          <div class="modal-dialog modal-dialog-medium">
+            <h2 id="local-commits-title" class="modal-title"></h2>
+            <p id="local-commits-explanation"></p>
+            <div id="local-commits-message" class="modal-message" data-testid="local-commits-message" role="status"></div>
+            <div class="modal-actions">
+              <button id="local-commits-cancel" type="button" data-testid="local-commits-cancel"></button>
+              <button id="local-commits-drop" class="button-danger" type="button" data-testid="local-commits-drop"></button>
+              <button id="local-commits-rebase" class="button-primary" type="button" data-testid="local-commits-rebase"></button>
+            </div>
           </div>
-          <div id="blocked-checkout-untracked" class="blocked-checkout-group" data-testid="blocked-checkout-untracked">
-            <p id="blocked-checkout-untracked-explanation"></p>
-            <ul id="blocked-checkout-untracked-files" class="blocked-checkout-files" data-testid="blocked-checkout-untracked-files"></ul>
+        </dialog>
+        <dialog id="rejected-push-dialog" class="modal" data-testid="rejected-push-dialog" aria-labelledby="rejected-push-title" aria-describedby="rejected-push-explanation">
+          <div class="modal-dialog">
+            <h2 id="rejected-push-title" class="modal-title"></h2>
+            <p id="rejected-push-explanation"></p>
+            <label class="modal-check"><input id="rejected-push-remember" type="checkbox" data-testid="rejected-push-remember" /><span id="rejected-push-remember-label"></span></label>
+            <div id="rejected-push-message" class="modal-message" data-testid="rejected-push-message" role="status"></div>
+            <div class="modal-actions">
+              <button id="rejected-push-cancel" type="button" data-testid="rejected-push-cancel"></button>
+              <button id="rejected-push-merge" type="button" data-testid="rejected-push-merge"></button>
+              <button id="rejected-push-rebase" type="button" data-testid="rejected-push-rebase"></button>
+            </div>
           </div>
-          <div id="blocked-checkout-actions" class="new-branch-actions">
-            <button id="blocked-checkout-save" class="button-primary" type="button" data-testid="blocked-checkout-save"></button>
-            <button id="blocked-checkout-discard" class="button-danger" type="button" data-testid="blocked-checkout-discard"></button>
+        </dialog>
+        <dialog id="rename-branch" class="modal" data-testid="rename-branch" aria-labelledby="rename-branch-title">
+          <form class="modal-dialog modal-form">
+            <h2 id="rename-branch-title" class="modal-title"></h2>
+            <label class="modal-field"><span id="rename-branch-name-label" class="modal-field-name"></span><input id="rename-branch-name" type="text" autocomplete="off" spellcheck="false" aria-required="true" data-testid="rename-branch-name" /></label>
+            <label id="rename-branch-unset-upstream-option" class="modal-check"><input id="rename-branch-unset-upstream" type="checkbox" data-testid="rename-branch-unset-upstream" /><span id="rename-branch-unset-upstream-label"></span></label>
+            <div id="rename-branch-message" class="modal-message" data-testid="rename-branch-message" role="status"></div>
+            <div class="modal-actions">
+              <button id="rename-branch-cancel" type="button" data-testid="rename-branch-cancel"></button>
+              <button id="rename-branch-rename" class="button-primary" type="submit" data-testid="rename-branch-rename"></button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="stash-dialog" class="modal" data-testid="stash-dialog" aria-labelledby="stash-dialog-title">
+          <form class="modal-dialog modal-form">
+            <h2 id="stash-dialog-title" class="modal-title"></h2>
+            <label class="modal-field"><span id="stash-dialog-repository-label" class="modal-field-name"></span><select id="stash-dialog-repository" data-testid="stash-dialog-repository"></select></label>
+            <p id="stash-dialog-branch" class="hint" data-testid="stash-dialog-branch"></p>
+            <label class="modal-field"><span id="stash-dialog-message-label" class="modal-field-name"></span><input id="stash-dialog-message" type="text" autocomplete="off" spellcheck="false" autofocus data-testid="stash-dialog-message" /></label>
+            <div class="modal-checks">
+              <label class="modal-check"><input id="stash-dialog-keep-index" type="checkbox" data-testid="stash-dialog-keep-index" /><span id="stash-dialog-keep-index-label"></span></label>
+              <label class="modal-check"><input id="stash-dialog-include-untracked" type="checkbox" data-testid="stash-dialog-include-untracked" /><span id="stash-dialog-include-untracked-label"></span></label>
+            </div>
+            <div id="stash-dialog-status" class="modal-message" data-testid="stash-dialog-status" role="status"></div>
+            <div class="modal-actions">
+              <button id="stash-dialog-cancel" type="button" data-testid="stash-dialog-cancel"></button>
+              <button id="stash-dialog-stash" class="button-primary" type="submit" data-testid="stash-dialog-stash"></button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="unstash-dialog" class="modal" data-testid="unstash-dialog" aria-labelledby="unstash-dialog-title" aria-describedby="unstash-dialog-stash">
+          <div class="modal-dialog modal-form">
+            <h2 id="unstash-dialog-title" class="modal-title"></h2>
+            <p id="unstash-dialog-stash" data-testid="unstash-dialog-stash"></p>
+            <p id="unstash-dialog-warning" class="message-warning" data-testid="unstash-dialog-warning" role="status" hidden></p>
+            <label class="modal-check"><input id="unstash-dialog-restore-index" type="checkbox" data-testid="unstash-dialog-restore-index" /><span id="unstash-dialog-restore-index-label"></span></label>
+            <div class="modal-inline-field">
+              <label class="modal-field"><span id="unstash-dialog-branch-label" class="modal-field-name"></span><input id="unstash-dialog-branch" type="text" autocomplete="off" spellcheck="false" data-testid="unstash-dialog-branch" /></label>
+              <button id="unstash-dialog-create-branch" type="button" data-testid="unstash-dialog-create-branch" disabled></button>
+            </div>
+            <div id="unstash-dialog-status" class="modal-message" data-testid="unstash-dialog-status" role="status"></div>
+            <div class="modal-actions">
+              <button id="unstash-dialog-cancel" type="button" data-testid="unstash-dialog-cancel"></button>
+              <button id="unstash-dialog-pop" type="button" data-testid="unstash-dialog-pop"></button>
+              <button id="unstash-dialog-apply" class="button-primary" type="button" data-testid="unstash-dialog-apply"></button>
+            </div>
           </div>
-          <div id="blocked-checkout-message" class="new-branch-message" data-testid="blocked-checkout-message" role="status"></div>
-        </section>
-        <section id="blocked-merge-dialog" class="branch-selector new-branch" data-testid="blocked-merge-dialog" role="dialog" aria-labelledby="blocked-merge-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="blocked-merge-title"></h2>
-            <button id="blocked-merge-cancel" class="button-ghost" type="button" data-testid="blocked-merge-cancel"></button>
+        </dialog>
+        <dialog id="delete-branches" class="modal" data-testid="delete-branches" aria-labelledby="delete-branches-title">
+          <div class="modal-dialog modal-form">
+            <h2 id="delete-branches-title" class="modal-title"></h2>
+            <ul id="delete-branches-list" class="delete-branches-list" data-testid="delete-branches-list"></ul>
+            <div id="delete-branches-message" class="modal-message" data-testid="delete-branches-message" role="status"></div>
+            <div class="modal-actions">
+              <button id="delete-branches-cancel" type="button" data-testid="delete-branches-cancel"></button>
+              <button id="delete-branches-delete" class="button-danger button-primary" type="button" data-testid="delete-branches-delete"></button>
+            </div>
           </div>
-          <div id="blocked-merge-local" class="blocked-checkout-group" data-testid="blocked-merge-local">
-            <p id="blocked-merge-local-explanation"></p>
-            <ul id="blocked-merge-local-files" class="blocked-checkout-files" data-testid="blocked-merge-local-files"></ul>
+        </dialog>
+        <dialog id="conflicts" class="modal" data-testid="conflicts" aria-labelledby="conflicts-title">
+          <div class="modal-dialog modal-dialog-wide">
+            <h2 id="conflicts-title" class="modal-title"></h2>
+            <ul id="conflicts-list" class="conflicts-list" data-testid="conflicts-list"></ul>
+            <div id="conflicts-message" class="modal-message" data-testid="conflicts-message" role="status"></div>
+            <div class="modal-actions">
+              <button id="conflicts-close" type="button" data-testid="conflicts-close"></button>
+            </div>
           </div>
-          <div id="blocked-merge-untracked" class="blocked-checkout-group" data-testid="blocked-merge-untracked">
-            <p id="blocked-merge-untracked-explanation"></p>
-            <ul id="blocked-merge-untracked-files" class="blocked-checkout-files" data-testid="blocked-merge-untracked-files"></ul>
+        </dialog>
+        <dialog id="unmerged-commits" class="modal" data-testid="unmerged-commits" aria-labelledby="unmerged-commits-title">
+          <div class="modal-dialog modal-dialog-wide">
+            <h2 id="unmerged-commits-title" class="modal-title"></h2>
+            <ul id="unmerged-commits-list" class="unmerged-commits-list" data-testid="unmerged-commits-list"></ul>
+            <div class="modal-actions">
+              <button id="unmerged-commits-close" type="button" data-testid="unmerged-commits-close"></button>
+            </div>
           </div>
-          <div id="blocked-merge-actions" class="new-branch-actions">
-            <button id="blocked-merge-save" class="button-primary" type="button" data-testid="blocked-merge-save"></button>
+        </dialog>
+        <dialog id="push-dialog" class="modal" data-testid="push-dialog" aria-labelledby="push-title">
+          <form class="modal-dialog modal-dialog-wide push-dialog">
+          <h2 id="push-title" class="modal-title"></h2>
+          <ul class="push-tree" data-testid="push-tree">
+            <li>
+              <span id="push-repository" class="push-repository" data-testid="push-repository"></span>
+              <ul>
+                <li>
+                  <span id="push-branch" class="push-branch" data-testid="push-branch"></span>
+                  <span class="push-arrow" aria-hidden="true">→</span>
+                  <span id="push-target" class="push-target" data-testid="push-target">
+                    <select id="push-remote" data-testid="push-remote"></select>
+                    <span aria-hidden="true">/</span>
+                    <input id="push-target-branch" type="text" spellcheck="false" data-testid="push-target-branch" />
+                    <span id="push-new-branch" class="push-new-branch" data-testid="push-new-branch" hidden></span>
+                  </span>
+                  <span id="push-define-remote" class="push-define-remote" data-testid="push-define-remote" hidden>
+                    <span id="push-define-text"></span>
+                    <label><span id="push-define-name-label"></span><input id="push-define-name" type="text" spellcheck="false" data-testid="push-define-name" /></label>
+                    <label><span id="push-define-url-label"></span><input id="push-define-url" class="push-define-url" type="text" spellcheck="false" data-testid="push-define-url" /></label>
+                    <button id="push-define" type="button" data-testid="push-define"></button>
+                  </span>
+                </li>
+              </ul>
+            </li>
+          </ul>
+          <div class="file-history-body push-body">
+            <div id="push-commits" class="file-history-list" data-testid="push-commits" role="listbox" tabindex="0"></div>
+            <aside class="file-history-side">
+              <div class="log-pane-header">
+                <h3 id="push-files-title"></h3>
+              </div>
+              <div id="push-files" class="log-changes-content push-files" data-testid="push-files"></div>
+              <div class="log-pane-header">
+                <h3 id="push-preview-title"></h3>
+              </div>
+              <div id="push-preview" class="file-history-preview diff-content" data-testid="push-preview"></div>
+            </aside>
           </div>
-          <div id="blocked-merge-message" class="new-branch-message" data-testid="blocked-merge-message" role="status"></div>
-        </section>
-        <section id="local-commits-dialog" class="branch-selector new-branch" data-testid="local-commits-dialog" role="dialog" aria-labelledby="local-commits-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="local-commits-title"></h2>
-            <button id="local-commits-cancel" class="button-ghost" type="button" data-testid="local-commits-cancel"></button>
+          <div id="push-message" class="modal-message" data-testid="push-message" role="status"></div>
+          <div class="modal-actions">
+            <label class="modal-check"><input id="push-tags" type="checkbox" data-testid="push-tags" /><span id="push-tags-label"></span></label>
+            <select id="push-tags-choice" data-testid="push-tags-choice" disabled></select>
+            <span class="push-footer-gap"></span>
+            <button id="push-cancel" type="button" data-testid="push-cancel"></button>
+            <button id="push-start" class="button-primary" type="submit" data-testid="push-start" disabled></button>
           </div>
-          <p id="local-commits-explanation" class="rejected-push-explanation"></p>
-          <div class="new-branch-actions">
-            <button id="local-commits-drop" class="button-danger" type="button" data-testid="local-commits-drop"></button>
-            <button id="local-commits-rebase" class="button-primary" type="button" data-testid="local-commits-rebase"></button>
-          </div>
-          <div id="local-commits-message" class="new-branch-message" data-testid="local-commits-message" role="status"></div>
-        </section>
-        <section id="rejected-push-dialog" class="branch-selector new-branch" data-testid="rejected-push-dialog" role="dialog" aria-labelledby="rejected-push-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="rejected-push-title"></h2>
-            <button id="rejected-push-cancel" class="button-ghost" type="button" data-testid="rejected-push-cancel"></button>
-          </div>
-          <p id="rejected-push-explanation" class="rejected-push-explanation"></p>
-          <div class="new-branch-actions">
-            <label><input id="rejected-push-remember" type="checkbox" data-testid="rejected-push-remember" /><span id="rejected-push-remember-label"></span></label>
-            <button id="rejected-push-merge" type="button" data-testid="rejected-push-merge"></button>
-            <button id="rejected-push-rebase" type="button" data-testid="rejected-push-rebase"></button>
-          </div>
-          <div id="rejected-push-message" class="new-branch-message" data-testid="rejected-push-message" role="status"></div>
-        </section>
-        <section id="rename-branch" class="branch-selector new-branch" data-testid="rename-branch" role="dialog" aria-labelledby="rename-branch-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="rename-branch-title"></h2>
-            <button id="rename-branch-cancel" class="button-ghost" type="button" data-testid="rename-branch-cancel"></button>
-          </div>
-          <label class="new-branch-name"><span id="rename-branch-name-label"></span><input id="rename-branch-name" type="text" autocomplete="off" spellcheck="false" data-testid="rename-branch-name" /></label>
-          <div class="new-branch-actions">
-            <label id="rename-branch-unset-upstream-option"><input id="rename-branch-unset-upstream" type="checkbox" data-testid="rename-branch-unset-upstream" /><span id="rename-branch-unset-upstream-label"></span></label>
-            <button id="rename-branch-rename" class="button-primary" type="button" data-testid="rename-branch-rename"></button>
-          </div>
-          <div id="rename-branch-message" class="new-branch-message" data-testid="rename-branch-message" role="status"></div>
-        </section>
-        <section id="stash-dialog" class="branch-selector new-branch" data-testid="stash-dialog" role="dialog" aria-labelledby="stash-dialog-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="stash-dialog-title"></h2>
-            <button id="stash-dialog-cancel" class="button-ghost" type="button" data-testid="stash-dialog-cancel"></button>
-          </div>
-          <label class="new-branch-name"><span id="stash-dialog-repository-label"></span><select id="stash-dialog-repository" data-testid="stash-dialog-repository"></select></label>
-          <p id="stash-dialog-branch" class="hint" data-testid="stash-dialog-branch"></p>
-          <label class="new-branch-name"><span id="stash-dialog-message-label"></span><input id="stash-dialog-message" type="text" autocomplete="off" spellcheck="false" data-testid="stash-dialog-message" /></label>
-          <div class="new-branch-actions">
-            <label><input id="stash-dialog-keep-index" type="checkbox" data-testid="stash-dialog-keep-index" /><span id="stash-dialog-keep-index-label"></span></label>
-            <label><input id="stash-dialog-include-untracked" type="checkbox" data-testid="stash-dialog-include-untracked" /><span id="stash-dialog-include-untracked-label"></span></label>
-            <button id="stash-dialog-stash" class="button-primary" type="button" data-testid="stash-dialog-stash"></button>
-          </div>
-          <div id="stash-dialog-status" class="new-branch-message" data-testid="stash-dialog-status" role="status"></div>
-        </section>
-        <section id="unstash-dialog" class="branch-selector new-branch" data-testid="unstash-dialog" role="dialog" aria-labelledby="unstash-dialog-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="unstash-dialog-title"></h2>
-            <button id="unstash-dialog-cancel" class="button-ghost" type="button" data-testid="unstash-dialog-cancel"></button>
-          </div>
-          <p id="unstash-dialog-stash" class="hint" data-testid="unstash-dialog-stash"></p>
-          <p id="unstash-dialog-warning" class="new-branch-message" data-testid="unstash-dialog-warning" role="status" hidden></p>
-          <div class="new-branch-actions">
-            <label><input id="unstash-dialog-restore-index" type="checkbox" data-testid="unstash-dialog-restore-index" /><span id="unstash-dialog-restore-index-label"></span></label>
-            <button id="unstash-dialog-apply" class="button-primary" type="button" data-testid="unstash-dialog-apply"></button>
-            <button id="unstash-dialog-pop" type="button" data-testid="unstash-dialog-pop"></button>
-          </div>
-          <label class="new-branch-name"><span id="unstash-dialog-branch-label"></span><input id="unstash-dialog-branch" type="text" autocomplete="off" spellcheck="false" data-testid="unstash-dialog-branch" /></label>
-          <div class="new-branch-actions">
-            <button id="unstash-dialog-create-branch" type="button" data-testid="unstash-dialog-create-branch" disabled></button>
-          </div>
-          <div id="unstash-dialog-status" class="new-branch-message" data-testid="unstash-dialog-status" role="status"></div>
-        </section>
-        <section id="delete-branches" class="branch-selector new-branch" data-testid="delete-branches" role="dialog" aria-labelledby="delete-branches-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="delete-branches-title"></h2>
-            <button id="delete-branches-cancel" class="button-ghost" type="button" data-testid="delete-branches-cancel"></button>
-          </div>
-          <ul id="delete-branches-list" class="delete-branches-list" data-testid="delete-branches-list"></ul>
-          <div class="new-branch-actions">
-            <button id="delete-branches-delete" class="button-danger button-primary" type="button" data-testid="delete-branches-delete"></button>
-          </div>
-          <div id="delete-branches-message" class="new-branch-message" data-testid="delete-branches-message" role="status"></div>
-        </section>
-        <section id="conflicts" class="branch-selector new-branch" data-testid="conflicts" role="dialog" aria-labelledby="conflicts-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="conflicts-title"></h2>
-            <button id="conflicts-close" class="button-ghost" type="button" data-testid="conflicts-close"></button>
-          </div>
-          <ul id="conflicts-list" class="conflicts-list" data-testid="conflicts-list"></ul>
-          <div id="conflicts-message" class="new-branch-message" data-testid="conflicts-message" role="status"></div>
-        </section>
-        <section id="unmerged-commits" class="branch-selector new-branch" data-testid="unmerged-commits" role="dialog" aria-labelledby="unmerged-commits-title" hidden>
-          <div class="branch-selector-header">
-            <h2 id="unmerged-commits-title"></h2>
-            <button id="unmerged-commits-close" class="button-ghost" type="button" data-testid="unmerged-commits-close"></button>
-          </div>
-          <ul id="unmerged-commits-list" class="unmerged-commits-list" data-testid="unmerged-commits-list"></ul>
-        </section>
+          </form>
+        </dialog>
         <section id="branch-selector" class="branch-selector" data-testid="branch-selector" role="dialog" aria-labelledby="branch-selector-title" hidden>
           <div class="branch-selector-header">
             <h2 id="branch-selector-title"></h2>

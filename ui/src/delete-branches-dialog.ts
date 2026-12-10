@@ -5,6 +5,7 @@
 import { currentBranch, deleteBranches, localBranches, type Repository } from "./core";
 import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
 
 /** What the delete dialog needs from the window around it. */
@@ -25,7 +26,7 @@ export interface DeleteBranchesDialog {
 }
 
 export function createDeleteBranchesDialog(element: Elements, host: DeleteBranchesDialogHost): DeleteBranchesDialog {
-  const view = element<HTMLElement>("delete-branches");
+  const view = element<HTMLDialogElement>("delete-branches");
   const title = element<HTMLElement>("delete-branches-title");
   const list = element<HTMLUListElement>("delete-branches-list");
   const message = element<HTMLElement>("delete-branches-message");
@@ -36,15 +37,13 @@ export function createDeleteBranchesDialog(element: Elements, host: DeleteBranch
 
   deleteButton.textContent = t("deleteBranchesDelete");
   cancelButton.textContent = t("deleteBranchesCancel");
+  const modal = modalDialog(view, () => {
+    shown = null;
+  });
+  // A question rather than a form, as its action is a danger one: Enter on a branch deletes nothing, and only Delete does.
   deleteButton.addEventListener("click", () => void remove());
   cancelButton.addEventListener("click", close);
   list.addEventListener("change", showTicked);
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(repository: Repository, ticked: string | null): void {
     const current = { repository };
@@ -54,7 +53,7 @@ export function createDeleteBranchesDialog(element: Elements, host: DeleteBranch
     list.replaceChildren();
     message.replaceChildren();
     deleteButton.disabled = true;
-    view.hidden = false;
+    modal.open(cancelButton);
     void listBranches(current, ticked);
   }
 
@@ -107,8 +106,7 @@ export function createDeleteBranchesDialog(element: Elements, host: DeleteBranch
   }
 
   function close(): void {
-    shown = null;
-    view.hidden = true;
+    modal.close();
   }
 
   async function remove(): Promise<void> {

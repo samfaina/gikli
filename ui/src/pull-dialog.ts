@@ -6,6 +6,7 @@
 import { pull, pullPlan, type PullOptions, type PullPlan, type Repository } from "./core";
 import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import { t, type StringKey } from "./strings";
 
 /** What the pull dialog needs from the window around it. */
@@ -48,7 +49,7 @@ const CONTRADICTIONS: [OptionName, OptionName][] = [
 ];
 
 export function createPullDialog(element: Elements, host: PullDialogHost): PullDialog {
-  const view = element<HTMLElement>("pull-dialog");
+  const view = element<HTMLDialogElement>("pull-dialog");
   const title = element<HTMLElement>("pull-title");
   const remoteSelect = element<HTMLSelectElement>("pull-remote");
   const branchInput = element<HTMLInputElement>("pull-branch");
@@ -86,25 +87,21 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
     }),
   );
 
+  const modal = modalDialog(view, () => {
+    repository = null;
+    plan = null;
+    latestRead += 1;
+  });
   cancelButton.addEventListener("click", close);
-  pullButton.addEventListener("click", () => void startPull());
+  view.querySelector("form")!.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void startPull();
+  });
   remoteSelect.addEventListener("change", () => {
     listBranches();
     allowPull();
   });
   branchInput.addEventListener("input", allowPull);
-  branchInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      void startPull();
-    }
-  });
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(toShow: Repository): void {
     repository = toShow;
@@ -120,15 +117,12 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
     allowOptions();
     message.textContent = t("pullReading");
     pullButton.disabled = true;
-    view.hidden = false;
+    modal.open(cancelButton);
     void read(toShow);
   }
 
   function close(): void {
-    repository = null;
-    plan = null;
-    latestRead += 1;
-    view.hidden = true;
+    modal.close();
   }
 
   async function read(shown: Repository): Promise<void> {

@@ -8,16 +8,23 @@ export interface FormField {
   /** Whether saving needs it filled, as its `aria-required` says. */
   required: boolean;
   empty: boolean;
+  /** Whether the form marks it, with `autofocus`, as the one the user fills first. */
+  autofocus: boolean;
 }
 
 /**
  * The field a form starts on, by its place among `fields`: the first the user can reach that is empty and that saving needs,
- * or else the first the user can reach. Null when there is none, and the dialog starts on its safest action.
+ * or else the first the user can reach that the form marks to start on, or else the first the user can reach. Null when there
+ * is none, and the dialog starts on its safest action.
  */
 export function startingField(fields: readonly FormField[]): number | null {
   const needed = fields.findIndex(({ reachable, required, empty }) => reachable && required && empty);
   if (needed !== -1) {
     return needed;
+  }
+  const marked = fields.findIndex(({ reachable, autofocus }) => reachable && autofocus);
+  if (marked !== -1) {
+    return marked;
   }
   const first = fields.findIndex(({ reachable }) => reachable);
   return first === -1 ? null : first;

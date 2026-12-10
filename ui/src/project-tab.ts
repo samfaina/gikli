@@ -187,7 +187,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   const stashesSection = element<HTMLElement>("stashes");
   const fileHistorySection = element<HTMLElement>("file-history");
   const diffSection = element<HTMLElement>("diff");
-  const pushSection = element<HTMLElement>("push-dialog");
   const changesActions = element<HTMLElement>("changes-actions");
   element<HTMLElement>("changes-title").textContent = t("changesTitle");
   const notificationsView = element<HTMLElement>("notifications");
@@ -730,10 +729,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     errorView,
     settled,
     pushRejected: (repository, target, tags, pushed) => rejectedPushDialog.open(repository, target, tags, pushed),
-    opened: () => cover(pushSection, "changes"),
     closed: () => {
       screenOn.push = null;
-      uncover(pushSection);
     },
     branchesMoved: whileOpen((repository) => statusArea.refresh(repository.root)),
   });
@@ -746,6 +743,51 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     ({ operation }) => operation.kind !== "clone" && shownRepositories.has(operation.repository.root),
     describeRunning,
   );
+  const stopFollowingModals = followModals();
+
+  /**
+   * Keeps the strip of the long operations where the user can reach it: in the modal dialog of the tab opened last while one shows,
+   * above its actions, as everything behind a modal dialog is out of reach, so that the operation a dialog's action runs shows its
+   * progress and its Cancel there; and above the status area once none shows. Returns what stops it, as when the tab closes.
+   */
+  function followModals(): () => void {
+    const home = operationsStrip.nextElementSibling;
+    /** The modal dialogs of the tab that show, in the order they opened. */
+    const shown: HTMLDialogElement[] = [];
+    const place = (): void => {
+      const top = shown.at(-1);
+      const card = top?.querySelector<HTMLElement>(".modal-dialog");
+      if (card === undefined || card === null) {
+        if (operationsStrip.nextElementSibling !== home) {
+          foot.insertBefore(operationsStrip, home);
+        }
+        return;
+      }
+      const actions = [...card.children].find((child) => child.classList.contains("modal-actions")) ?? null;
+      if (operationsStrip.parentElement !== card || operationsStrip.nextElementSibling !== actions) {
+        card.insertBefore(operationsStrip, actions);
+      }
+    };
+    const observer = new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (!(target instanceof HTMLDialogElement) || !target.classList.contains("modal")) {
+          continue;
+        }
+        const at = shown.indexOf(target);
+        if (at !== -1) {
+          shown.splice(at, 1);
+        }
+        if (target.open) {
+          shown.push(target);
+        }
+      }
+      place();
+    });
+    for (const part of [body, foot]) {
+      observer.observe(part, { attributes: true, attributeFilter: ["open"], subtree: true });
+    }
+    return () => observer.disconnect();
+  }
 
   /** What `operation` does, naming its Repository only where the Project holds several. */
   function describeRunning(operation: LongOperation): string {
@@ -827,6 +869,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     logView.close();
     stashesView.close();
     stopShowingOperations();
+    stopFollowingModals();
     for (const { repository } of shownRepositories.values()) {
       if (!start.shownElsewhere(repository.root)) {
         void unwatchChanges(repository);
@@ -1090,7 +1133,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     changesColumn.append(form.view, selection.form, selection.rollbackForm, selection.menu, watching, changes, features);
     const body = document.createElement("div");
     body.className = "repository-body";
-    body.append(changesColumn, commitPanel.view);
+    body.append(changesColumn, commitPanel.view, ...commitPanel.dialogs);
     section.append(line("repository-root", t("repositoryRoot", { root: repository.root })), body);
     void showUnavailableFeatures(repository, features);
 
