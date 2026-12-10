@@ -21,10 +21,12 @@ import {
   type StashDiffBase,
   type Stashes,
 } from "./core";
+import { STATUS_LABELS } from "./changes-list";
 import { createDiffPreview } from "./diff-view";
 import { type Elements } from "./dom";
 import { labelWithIcon } from "./icons";
 import { cell } from "./listed-commit";
+import { stepSelection } from "./list-step";
 import { note } from "./log-details";
 import { STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
 import { t } from "./strings";
@@ -71,6 +73,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   const message = element<HTMLElement>("stashes-message");
   const list = element<HTMLElement>("stashes-list");
   const files = element<HTMLElement>("stashes-files");
+  const filesTitle = element<HTMLElement>("stashes-files-title");
   const previewTitle = element<HTMLElement>("stashes-preview-title");
   const preview = element<HTMLElement>("stashes-preview");
 
@@ -91,7 +94,8 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   dropButton.textContent = t("stashesDrop");
   clearButton.textContent = t("stashesClear");
   labelWithIcon(refreshButton, "refresh-cw", t("stashesRefresh"));
-  element<HTMLElement>("stashes-files-title").textContent = t("stashesFiles");
+  filesTitle.textContent = t("stashesFiles");
+  list.setAttribute("aria-label", t("stashesTitle"));
   previewTitle.textContent = t("stashesPreview");
   newButton.addEventListener("click", () => {
     if (repository !== null) {
@@ -105,7 +109,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   againstSelect.addEventListener("change", () => void changeAgainst());
   list.addEventListener("keydown", onKey);
   view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && event.target === list) {
+    if (event.key === "Escape" && (event.target === list || files.contains(event.target as Node))) {
       event.preventDefault();
       close();
     }
@@ -164,6 +168,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
         listed = null;
         message.replaceChildren(host.errorView(error));
         list.replaceChildren();
+        markEmpty(true);
         select(null);
       }
       return;
@@ -172,12 +177,14 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
       return;
     }
     const same = listed !== null && listed.unavailable === read.unavailable && sameStashes(listed.entries, read.entries);
-    message.textContent =
-      read.unavailable !== null
-        ? t(STASH_UNAVAILABLE_LABELS[read.unavailable])
-        : read.entries.length === 0
-          ? t("stashesEmpty")
-          : "";
+    if (read.unavailable !== null) {
+      message.replaceChildren(emptyNote(t(STASH_UNAVAILABLE_LABELS[read.unavailable])));
+    } else if (read.entries.length === 0) {
+      message.replaceChildren(emptyNote(t("stashesEmpty"), t("stashesEmptyHint")));
+    } else {
+      message.replaceChildren();
+    }
+    markEmpty(read.entries.length === 0);
     if (same && selected !== null) {
       // The stashes are as they were: the rows stay, and only the diff, which may compare with a
       // local file that changed, is read again.
@@ -190,6 +197,31 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     select(read.entries.find((stash) => stash.hash === selected?.hash) ?? read.entries[0] ?? null);
   }
 
+  /**
+   * Marks the view as holding no stash to show, as when there are none or they could not be read: the list then takes the room
+   * with what it says, and the files and the diff, which there are none of, give way to it.
+   */
+  function markEmpty(empty: boolean): void {
+    view.toggleAttribute("data-empty", empty);
+  }
+
+  /** What the list says in place of stashes: `text`, and under it `hint`, if given, on what to do. */
+  function emptyNote(text: string, hint?: string): HTMLElement {
+    const content = document.createElement("div");
+    content.className = "stashes-empty";
+    const said = document.createElement("p");
+    said.className = "stashes-empty-text";
+    said.textContent = text;
+    content.append(said);
+    if (hint !== undefined) {
+      const more = document.createElement("p");
+      more.className = "hint";
+      more.textContent = hint;
+      content.append(more);
+    }
+    return content;
+  }
+
   /** The stash actions are there only when the Repository can stash and has something to act on. */
   function enableActions(): void {
     const available = listed !== null && listed.unavailable === null;
@@ -197,6 +229,8 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     unstashButton.disabled = !available || selected === null;
     dropButton.disabled = !available || selected === null;
     clearButton.disabled = !available || (listed?.entries.length ?? 0) === 0;
+    // With no stash there is nothing to compare.
+    againstSelect.disabled = !available || (listed?.entries.length ?? 0) === 0;
     const reason = listed?.unavailable ?? null;
     const why = reason === null ? "" : t(STASH_UNAVAILABLE_LABELS[reason]);
     for (const button of [newButton, unstashButton, dropButton, clearButton]) {
@@ -207,14 +241,14 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   function drawRows(read: Stashes): void {
     const rows = read.entries.map((stash, index) => {
       const row = document.createElement("div");
-      row.className = "file-history-row stashes-row";
+      row.className = "stashes-row";
       row.dataset.testid = "stashes-row";
       row.dataset.index = String(index);
       row.setAttribute("role", "option");
       row.append(
-        cell("log-hash", stash.name, stash.hash),
-        cell("log-subject", stash.message),
-        cell("log-date", dates.format(new Date(stash.createdAt * 1000))),
+        cell("stash-name", stash.name, stash.hash),
+        cell("stash-subject", stash.message),
+        cell("stash-date", dates.format(new Date(stash.createdAt * 1000))),
       );
       row.addEventListener("click", () => {
         select(stash);
@@ -240,13 +274,11 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
       void drop();
       return;
     }
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
-      return;
+    const to = stepSelection(selected === null ? -1 : entries.indexOf(selected), event.key, entries.length);
+    if (to !== null) {
+      event.preventDefault();
+      select(entries[to] ?? null);
     }
-    event.preventDefault();
-    const from = selected === null ? -1 : entries.indexOf(selected);
-    const to = Math.min(Math.max(from + (event.key === "ArrowDown" ? 1 : -1), 0), entries.length - 1);
-    select(entries[to] ?? null);
   }
 
   /** Selects `stash`, listing the files it holds and showing the diff of the file selected in it. */
@@ -265,15 +297,20 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
         row.scrollIntoView({ block: "nearest" });
       }
     }
+    // The files are drawn again: the focus goes back to them once they are, if it was on them.
+    const filesHadFocus = files.contains(document.activeElement);
+    if (filesHadFocus) {
+      list.focus();
+    }
     files.replaceChildren();
     showFile(null);
     enableActions();
     if (stash !== null && repository !== null) {
-      void listFiles(repository, stash, thisSelection);
+      void listFiles(repository, stash, thisSelection, filesHadFocus);
     }
   }
 
-  async function listFiles(shown: Repository, stash: Stash, thisSelection: number): Promise<void> {
+  async function listFiles(shown: Repository, stash: Stash, thisSelection: number, focus: boolean): Promise<void> {
     let group: ChangeGroup;
     try {
       group = await stashFiles(shown, stash.hash);
@@ -286,43 +323,77 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     if (thisSelection !== latestSelection) {
       return;
     }
-    files.replaceChildren(filesView(group));
-    const path = group.changes.find((change) => change.path === selectedPath)?.path ?? group.changes[0]?.path ?? null;
-    showFile(path);
+    const { view: drawn, paths } = filesView(group);
+    files.replaceChildren(drawn);
+    // The file shown first is the one shown before, else the top row.
+    showFile(paths.find((path) => path === selectedPath) ?? paths[0] ?? null);
+    if (focus && document.activeElement === list) {
+      drawn.focus();
+    }
   }
 
-  /** The files of the stash, each of which shows its diff when clicked. */
-  function filesView(group: ChangeGroup): HTMLElement {
+  /**
+   * The files of the stash, each with its status in words, as a list to choose from: a click or the arrow keys show a file's
+   * diff.
+   */
+  function filesView(group: ChangeGroup): { view: HTMLElement; paths: string[] } {
     if (group.changes.length === 0) {
-      return note(t("stashesNoFiles"));
+      return { view: note(t("stashesNoFiles")), paths: [] };
     }
     const listedFiles = document.createElement("ul");
+    listedFiles.className = "stashes-files-list";
+    listedFiles.setAttribute("role", "listbox");
+    listedFiles.setAttribute("aria-labelledby", filesTitle.id);
+    listedFiles.tabIndex = 0;
+    const paths: string[] = [];
     const add = (nodes: ChangeNode[]): void => {
       for (const node of nodes) {
         if (node.kind === "folder") {
           add(node.children);
           continue;
         }
+        paths.push(node.path);
         const item = document.createElement("li");
-        item.className = "change";
+        item.className = "change stash-file";
         item.dataset.status = node.status;
         item.dataset.testid = "stashes-file";
         item.dataset.path = node.path;
-        item.textContent = node.originalPath === null ? node.path : t("logRenamedFrom", { path: node.path, from: node.originalPath });
-        item.addEventListener("click", () => showFile(node.path));
+        item.setAttribute("role", "option");
+        const status = document.createElement("span");
+        status.className = "change-status";
+        status.textContent = t(STATUS_LABELS[node.status]);
+        const shown = node.originalPath === null ? node.path : t("logRenamedFrom", { path: node.path, from: node.originalPath });
+        item.append(status, cell("change-path", shown));
+        item.addEventListener("click", () => {
+          showFile(node.path, true);
+          listedFiles.focus();
+        });
         listedFiles.append(item);
       }
     };
     add(group.nodes);
-    return listedFiles;
+    listedFiles.addEventListener("keydown", (event) => {
+      const to = stepSelection(selectedPath === null ? -1 : paths.indexOf(selectedPath), event.key, paths.length);
+      if (to !== null) {
+        event.preventDefault();
+        showFile(paths[to] ?? null, true);
+      }
+    });
+    return { view: listedFiles, paths };
   }
 
   /** Shows the diff of the file at `path` in the selected stash, or nothing. */
-  function showFile(path: string | null): void {
+  function showFile(path: string | null, reveal = false): void {
     selectedPath = path;
     const thisFile = ++latestFile;
     for (const item of files.querySelectorAll<HTMLElement>("[data-testid=stashes-file]")) {
-      item.classList.toggle("file-history-this-file", item.dataset.path === path);
+      const isSelected = item.dataset.path === path;
+      item.classList.toggle("selected", isSelected);
+      item.setAttribute("aria-selected", String(isSelected));
+      // Only a choice of the user scrolls the list to the file, never a read of the stashes again.
+      if (isSelected && reveal) {
+        item.scrollIntoView({ block: "nearest" });
+      }
     }
     merge?.destroy();
     merge = null;

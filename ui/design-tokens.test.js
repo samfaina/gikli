@@ -82,7 +82,7 @@ function contrast(first, second) {
 const TEXT_ON = {
   "--ink": ["--ground", "--panel", "--panel-hover", "--field", "--field-press", "--selection", "--row-current", "--accent-wash", "--warning-bg"],
   "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--selection", "--row-current"],
-  "--ink-faint": ["--ground", "--panel", "--field", "--selection", "--row-current"],
+  "--ink-faint": ["--ground", "--panel", "--panel-hover", "--field", "--selection", "--row-current"],
   "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
   "--on-accent": ["--accent", "--accent-hover", "--accent-press"],
   "--on-danger": ["--danger", "--danger-hover"],
@@ -94,7 +94,7 @@ const TEXT_ON = {
   "--panel": ["--ink", "--ink-muted"],
 };
 for (const status of ["modified", "added", "deleted", "renamed", "copied", "untracked", "ignored", "conflicted"]) {
-  TEXT_ON[`--status-${status}`] = [...(TEXT_ON[`--status-${status}`] ?? []), "--panel", "--selection", "--row-current"];
+  TEXT_ON[`--status-${status}`] = [...(TEXT_ON[`--status-${status}`] ?? []), "--panel", "--panel-hover", "--selection", "--row-current"];
 }
 for (const lane of [1, 2, 3, 4, 5, 6, 7]) {
   // A remote-tracking ref is an outlined bullet with lane-colored text on the card.

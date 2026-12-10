@@ -2876,7 +2876,7 @@ describe("gikli", () => {
         const row = $('[data-testid="stashes-row"]');
         await row.waitForDisplayed({ timeout: 30000 });
         // Not getText: WebKitWebDriver answers "" for an element with overflow: hidden, as a cell of a row is.
-        assert.match(await row.$(".log-subject").getProperty("textContent"), /: Smoke stash$/);
+        assert.match(await row.$(".stash-subject").getProperty("textContent"), /: Smoke stash$/);
         await $(`[data-testid="stashes-file"][data-path="${file}"]`).waitForDisplayed({ timeout: 30000 });
         await $('[data-testid="stashes-preview"] .cm-mergeView').waitForExist({ timeout: 30000 });
 

@@ -36,6 +36,8 @@ npm run screenshots -- docs/design/after
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
 | `11-settings`, `11-settings-git-tested` | Settings over the Project's views, and the result of testing the git path |
+| `11-settings-git-missing` | The result of testing a path where there is no git |
+| `11-settings-git-path-unsaved` | A path to git typed and not saved, kept when the user leaves Settings and comes back |
 | `11-settings-no-project` | Settings with no Project tab open |
 | `11-settings-save-failed` | A setting that could not be saved, as the settings file is read-only: the error under the header of Settings |
 | `12-operation-log` | The operation log (the git commands run), over the Project's views |
@@ -121,6 +123,8 @@ npm run screenshots -- docs/design/after
 |---|---|
 | `50-stash-dialog` | Making a stash |
 | `51-stashes` | The stashes view, with files and a diff |
+| `51-stashes-narrow` | The stashes view in a window 860 px wide: the files above the diff |
+| `51-stashes-empty` | The stashes view of a Repository with no stashes |
 | `52-unstash-dialog` | Applying or popping a stash |
 | `53-pull-dialog` | Pull |
 | `54-push-dialog` | Push: the commits it will send, their files and a diff |
