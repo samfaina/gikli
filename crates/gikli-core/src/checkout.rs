@@ -373,8 +373,8 @@ pub(crate) fn follow(
 
 /// Whether the rebase of the local branch `branch` of `repository`, which a checkout that rebases
 /// the local commits runs, is complete, though git may still keep it as in progress, as
-/// [`rebase::kept_once_complete`] tells: HEAD is on the branch, and the rebase git keeps, if any,
-/// is the one of that branch, complete.
+/// [`rebase::kept_complete`] tells: HEAD is on the branch, and the rebase git keeps, if any, is
+/// the one of that branch, complete.
 pub(crate) fn rebase_complete(
     runner: &GitRunner,
     repository: &Repository,
@@ -383,10 +383,8 @@ pub(crate) fn rebase_complete(
     if sync::head_branch(runner, repository)?.as_deref() != Some(branch) {
         return Ok(false);
     }
-    if !in_progress::is_rebasing(&in_progress::git_dir(runner, repository)?) {
-        return Ok(true);
-    }
-    rebase::kept_once_complete(runner, repository)
+    let git_dir = in_progress::git_dir(runner, repository)?;
+    Ok(!in_progress::is_rebasing(&git_dir) || rebase::kept_complete(&git_dir, Some(branch)))
 }
 
 /// The files with uncommitted changes that a checkout of `revision` would overwrite, by path, of
