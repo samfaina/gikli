@@ -1732,7 +1732,9 @@ describe("gikli", () => {
       const field = $('[data-testid="changelist-form-comment"]');
       await field.waitForDisplayed({ timeout: 30000 });
       assert.equal(await focusedTestId(), "changelist-form-comment");
-      await browser.keys([..."Add the feature", Key.Enter]);
+      // WebKitWebDriver drops characters typed one key at a time, so the text goes in with setValue.
+      await field.setValue("Add the feature");
+      await browser.keys([Key.Enter]);
       assert.equal(await field.getValue(), "Add the feature\n");
       assert.equal(await $('[data-testid="changelist-form"]').isDisplayed(), true, "Enter adds a line and saves nothing");
       await browser.keys([Key.Backspace]);
