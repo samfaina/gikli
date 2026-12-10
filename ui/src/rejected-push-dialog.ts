@@ -5,6 +5,7 @@
 import { updateAndPush, type PushTags, type PushTarget, type Repository, type UpdateMethod } from "./core";
 import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
 
 /** What the rejected push dialog needs from the window around it. */
@@ -26,7 +27,7 @@ export interface RejectedPushDialog {
 }
 
 export function createRejectedPushDialog(element: Elements, host: RejectedPushDialogHost): RejectedPushDialog {
-  const view = element<HTMLElement>("rejected-push-dialog");
+  const view = element<HTMLDialogElement>("rejected-push-dialog");
   const title = element<HTMLElement>("rejected-push-title");
   const explanation = element<HTMLElement>("rejected-push-explanation");
   const rememberCheck = element<HTMLInputElement>("rejected-push-remember");
@@ -43,15 +44,12 @@ export function createRejectedPushDialog(element: Elements, host: RejectedPushDi
   rebaseButton.textContent = t("rejectedPushRebase");
   cancelButton.textContent = t("rejectedPushCancel");
 
+  const modal = modalDialog(view, () => {
+    pending = null;
+  });
   cancelButton.addEventListener("click", close);
   mergeButton.addEventListener("click", () => void update("merge"));
   rebaseButton.addEventListener("click", () => void update("rebase"));
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(repository: Repository, target: PushTarget, tags: PushTags, pushed?: () => void): void {
     pending = { repository, target, tags, pushed };
@@ -65,13 +63,11 @@ export function createRejectedPushDialog(element: Elements, host: RejectedPushDi
     rememberCheck.checked = false;
     message.textContent = "";
     allowChoice(true);
-    view.hidden = false;
-    mergeButton.focus();
+    modal.open(mergeButton);
   }
 
   function close(): void {
-    pending = null;
-    view.hidden = true;
+    modal.close();
   }
 
   function allowChoice(allowed: boolean): void {

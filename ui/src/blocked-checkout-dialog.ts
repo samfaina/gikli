@@ -7,6 +7,7 @@ import { confirm } from "@tauri-apps/plugin-dialog";
 import { checkOutOverLocalChanges, checkoutBlocked, type CheckoutTarget, type OverLocalChanges, type Repository } from "./core";
 import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
 
 /** The files that block a checkout, as the core tells them. */
@@ -30,7 +31,7 @@ export interface BlockedCheckoutDialog {
 }
 
 export function createBlockedCheckoutDialog(element: Elements, host: BlockedCheckoutDialogHost): BlockedCheckoutDialog {
-  const view = element<HTMLElement>("blocked-checkout-dialog");
+  const view = element<HTMLDialogElement>("blocked-checkout-dialog");
   const title = element<HTMLElement>("blocked-checkout-title");
   const localGroup = element<HTMLElement>("blocked-checkout-local");
   const localExplanation = element<HTMLElement>("blocked-checkout-local-explanation");
@@ -53,13 +54,15 @@ export function createBlockedCheckoutDialog(element: Elements, host: BlockedChec
   cancelButton.textContent = t("blockedCheckoutCancel");
   saveButton.addEventListener("click", () => void checkOut({ kind: "saveAndRestore" }));
   discardButton.addEventListener("click", () => void discard());
+  // Escape does what Cancel does, nothing while the action runs.
+  const modal = modalDialog(
+    view,
+    () => {
+      shown = null;
+    },
+    close,
+  );
   cancelButton.addEventListener("click", close);
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(repository: Repository, target: CheckoutTarget, blocked: BlockedCheckout): void {
     shown = { repository, target, blocked };
@@ -72,20 +75,25 @@ export function createBlockedCheckoutDialog(element: Elements, host: BlockedChec
     list(untrackedFiles, blocked.untrackedFiles);
     localGroup.hidden = blocked.localChanges.length === 0;
     untrackedGroup.hidden = blocked.untrackedFiles.length === 0;
+    // The dialog gives the explanations it shows as its description.
+    view.setAttribute(
+      "aria-describedby",
+      [localGroup.hidden ? null : "blocked-checkout-local-explanation", untrackedGroup.hidden ? null : "blocked-checkout-untracked-explanation"]
+        .filter((id) => id !== null)
+        .join(" "),
+    );
     // Saving or discarding local changes leaves the files git does not track in the way, so only moving them unblocks it.
     actions.hidden = blocked.localChanges.length === 0 || blocked.untrackedFiles.length > 0;
     message.replaceChildren();
     allowChoice(true);
-    view.hidden = false;
-    (actions.hidden ? cancelButton : saveButton).focus();
+    modal.open(actions.hidden ? cancelButton : saveButton);
   }
 
   function close(): void {
     if (busy) {
       return;
     }
-    shown = null;
-    view.hidden = true;
+    modal.close();
   }
 
   function allowChoice(allowed: boolean): void {

@@ -14,6 +14,7 @@ import {
 } from "./core";
 import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import type { StringKey } from "./strings";
 import { t } from "./strings";
 
@@ -48,7 +49,7 @@ const SIDE_CHANGES: Record<SideChange, StringKey> = {
 };
 
 export function createConflictsDialog(element: Elements, host: ConflictsDialogHost): ConflictsDialog {
-  const view = element<HTMLElement>("conflicts");
+  const view = element<HTMLDialogElement>("conflicts");
   const title = element<HTMLElement>("conflicts-title");
   const list = element<HTMLUListElement>("conflicts-list");
   const message = element<HTMLElement>("conflicts-message");
@@ -57,13 +58,8 @@ export function createConflictsDialog(element: Elements, host: ConflictsDialogHo
   let shown: Shown | null = null;
 
   closeButton.textContent = t("conflictsClose");
+  const modal = modalDialog(view, forget);
   closeButton.addEventListener("click", close);
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(repository: Repository): void {
     const project = host.project();
@@ -80,18 +76,21 @@ export function createConflictsDialog(element: Elements, host: ConflictsDialogHo
     title.title = repository.root;
     list.replaceChildren();
     message.replaceChildren();
-    view.hidden = false;
-    closeButton.focus();
+    modal.open(closeButton);
     void read(current);
   }
 
   function close(): void {
+    modal.close();
+  }
+
+  /** Leaves the files still in conflict so, once the dialog closed: the core raises the notification that brings it back. */
+  function forget(): void {
     const current = shown;
     if (current === null) {
       return;
     }
     shown = null;
-    view.hidden = true;
     closeConflicts(current.project, current.repository).catch(() => {
       // Without the notification the conflicts still show as a group in the changes view, with the way to resolve them.
     });

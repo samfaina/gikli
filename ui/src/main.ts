@@ -59,7 +59,7 @@ import { createCloneTab, type CloneTab } from "./clone-tab";
 import { createCloseTabDialog } from "./close-tab-dialog";
 import { element, folderName, hasShortcutKey, isMac, line } from "./dom";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
-import { closeModals, isModalOpen } from "./modal-dialog";
+import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog } from "./modal-dialog";
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
 import { installTooltips } from "./tooltip";
 import { describeError, errorView } from "./failures";
@@ -78,7 +78,7 @@ const projectStrip = element<HTMLElement>("project-strip");
 const tabStrip = element<HTMLElement>("project-tabs");
 const windowBody = element<HTMLElement>("window-body");
 const windowFoot = element<HTMLElement>("window-foot");
-const cloneView = element<HTMLElement>("clone-view");
+const cloneDialog = element<HTMLDialogElement>("clone-dialog");
 const cloneMessages = element<HTMLElement>("clone-messages");
 const clonePanel = element<HTMLFormElement>("clone");
 const cloneUrlInput = element<HTMLInputElement>("clone-url");
@@ -102,7 +102,6 @@ const operationLogMessages = element<HTMLElement>("operation-log-messages");
 const operationLogEntries = element<HTMLElement>("operation-log-entries");
 const softWrapInput = element<HTMLInputElement>("operation-log-soft-wrap");
 const clearOperationLogButton = element<HTMLButtonElement>("clear-operation-log");
-const promptsView = element<HTMLElement>("prompts");
 const useCredentialHelperInput = element<HTMLInputElement>("use-credential-helper");
 const cloneSubmodulesInput = element<HTMLInputElement>("clone-submodules-recursively");
 const diffLocalSideEditableInput = element<HTMLInputElement>("diff-local-side-editable");
@@ -146,7 +145,6 @@ saveGitPathButton.textContent = t("saveGitPath");
 element<HTMLElement>("operation-log-title").textContent = t("operationLog");
 element<HTMLElement>("operation-log-soft-wrap-label").textContent = t("softWrap");
 clearOperationLogButton.textContent = t("clearOperationLog");
-promptsView.setAttribute("aria-label", t("promptsTitle"));
 element<HTMLElement>("use-credential-helper-label").textContent = t("useCredentialHelper");
 element<HTMLElement>("use-credential-helper-hint").textContent = t("useCredentialHelperHint");
 element<HTMLElement>("clone-submodules-recursively-label").textContent = t("cloneSubmodulesRecursively");
@@ -162,7 +160,6 @@ element<HTMLElement>("staging-mode-label").textContent = t("stagingMode");
 element<HTMLElement>("staging-mode-hint").textContent = t("stagingModeHint");
 iconButton(element<HTMLButtonElement>("settings-close"), "x", t("closeSettings"));
 iconButton(element<HTMLButtonElement>("operation-log-close"), "x", t("closeOperationLog"));
-iconButton(element<HTMLButtonElement>("clone-close"), "x", t("closeClone"));
 
 /**
  * An open Project tab: the views of its Project, and the tab that shows its name in the strip. The tab of a clone shows the clone
@@ -236,14 +233,13 @@ const navigationBar = createNavigationBar((view) => void showView(view));
 /** The question on closing a tab while long operations run in its Project. */
 const closeQuestion = createCloseTabDialog();
 
-/** A view of gikli, which belongs to no Project: Settings, the Operation Log, or the clone form. */
-type WindowView = "operation-log" | "settings" | "clone";
+/** A view of gikli, which belongs to no Project: Settings or the Operation Log. */
+type WindowView = "operation-log" | "settings";
 
 /** The window title while each view of gikli shows. */
 const WINDOW_VIEW_TITLES: Record<WindowView, StringKey> = {
   "operation-log": "operationLogWindowTitle",
   settings: "settingsWindowTitle",
-  clone: "cloneWindowTitle",
 };
 
 /**
@@ -256,12 +252,12 @@ let windowView: WindowView | null = null;
 let viewRequest = 0;
 
 /**
- * Shows `view`: one of the Project's, or the Operation Log, Settings or the clone form, which are gikli's and are laid over the
+ * Shows `view`: one of the Project's, or the Operation Log or Settings, which are gikli's and are laid over the
  * Project's views. While one of those shows, nothing on screen names a Project or belongs to one: the strip of tabs and the foot
  * of the tab in view give way to it, and the window title names it. Settings show once they are read, so what they show is what
  * is saved.
  */
-async function showView(view: View | "clone"): Promise<void> {
+async function showView(view: View): Promise<void> {
   const request = ++viewRequest;
   if (view === "settings" && windowView !== "settings") {
     try {
@@ -274,9 +270,8 @@ async function showView(view: View | "clone"): Promise<void> {
       return;
     }
   }
-  windowView = view === "operation-log" || view === "settings" || view === "clone" ? view : null;
+  windowView = view === "operation-log" || view === "settings" ? view : null;
   settingsPanel.hidden = windowView !== "settings";
-  cloneView.hidden = windowView !== "clone";
   // Settings say what is wrong with git themselves.
   gitWarning.hidden = windowView === "settings" || !gitStatus.classList.contains("warning");
   operationLogPanel.hidden = windowView !== "operation-log";
@@ -308,7 +303,7 @@ async function showView(view: View | "clone"): Promise<void> {
  * screen while no tab is open. The focus, when it was in the view, goes to the tab in view, or to the + without one.
  */
 async function leaveWindowView(): Promise<void> {
-  const shown = windowView === "settings" ? settingsPanel : windowView === "operation-log" ? operationLogPanel : windowView === "clone" ? cloneView : null;
+  const shown = windowView === "settings" ? settingsPanel : windowView === "operation-log" ? operationLogPanel : null;
   if (shown === null) {
     return;
   }
@@ -319,21 +314,14 @@ async function leaveWindowView(): Promise<void> {
   }
 }
 
-for (const id of ["settings-close", "operation-log-close", "clone-close"]) {
+for (const id of ["settings-close", "operation-log-close"]) {
   element<HTMLButtonElement>(id).addEventListener("click", () => void leaveWindowView());
 }
 
 // Escape leaves a view of gikli too, from anywhere in the window, unless what has the focus took it first, as a modal dialog
-// over the view does, or a prompt, which is no part of the view.
+// over the view does, a prompt included.
 window.addEventListener("keydown", (event) => {
-  if (
-    event.key !== "Escape" ||
-    event.defaultPrevented ||
-    event.isComposing ||
-    windowView === null ||
-    isModalOpen() ||
-    (event.target instanceof Node && promptsView.contains(event.target))
-  ) {
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || windowView === null || isModalOpen()) {
     return;
   }
   event.preventDefault();
@@ -342,8 +330,7 @@ window.addEventListener("keydown", (event) => {
 
 /** Marks in the Navigation bar the view in view. */
 function markView(): void {
-  // The clone form has no item of its own in the bar.
-  navigationBar.mark(windowView === "clone" ? null : (windowView ?? projectOf(active)?.view ?? null));
+  navigationBar.mark(windowView ?? projectOf(active)?.view ?? null);
 }
 
 // Closing the window closes each tab in turn, as closing the tab does, and stops at the first tab that stays: one whose diff edits
@@ -526,10 +513,13 @@ async function newRepositoryFromDialog(): Promise<void> {
   }
 }
 
-/** Shows the clone form, with the focus on its URL. */
+/** The clone form, in a modal dialog over the window. What the user typed stays until a clone of it starts. */
+const cloneModal = modalDialog(cloneDialog);
+
+/** Opens the clone form, with the focus on the first of its URL and its folder that is empty. */
 async function openCloneForm(): Promise<void> {
-  await showView("clone");
-  cloneUrlInput.focus();
+  cloneMessages.replaceChildren();
+  cloneModal.open(cancelCloneButton);
 }
 
 /** Makes `id` a button of the welcome screen that does `act`: its icon, its name and a line on what it does. */
@@ -545,8 +535,7 @@ function welcomeAction(id: string, iconName: IconName, name: StringKey, hint: St
   button.addEventListener("click", () => void act());
 }
 
-// Cancel leaves the clone form as its close button does.
-cancelCloneButton.addEventListener("click", () => void leaveWindowView());
+cancelCloneButton.addEventListener("click", () => cloneModal.close());
 
 // The + offers Open Folder…, Clone… and New Repository… in a menu under it, which the arrow keys go through.
 addProjectButton.addEventListener("click", () => {
@@ -631,14 +620,25 @@ async function clone(url: string, folder: string): Promise<void> {
   } catch (error) {
     cloning = false;
     updateStartClone();
-    // Why it could not start shows under the header of the clone form, unless the user left it meanwhile.
-    reportIn("clone", error);
+    // Why it could not start shows in the clone form, unless the user closed it meanwhile.
+    if (cloneModal.isOpen()) {
+      cloneMessages.replaceChildren(errorView(error));
+    } else {
+      report(error);
+    }
+    return;
+  }
+  // Closed meanwhile, the clone was cancelled before it started.
+  if (!cloneModal.isOpen()) {
+    cloning = false;
+    updateStartClone();
     return;
   }
   cloneMessages.replaceChildren();
+  // The tab takes the place of the clone form, and the focus.
+  cloneModal.close();
   const tab = createCloneTab(destination, { operations, place: placeTab, close: () => void closeTab(open) });
   const open = addTab(null, tab);
-  // The tab takes the place of the clone form, and the focus.
   chooseTab(open, "changes");
   open.choose.focus();
   let project: Project;
@@ -707,7 +707,7 @@ async function becomeProject(open: OpenTab, clone: CloneTab, project: Project): 
     projectOf(other)?.kept();
     projectOf(other)?.show(project);
     if (inView) {
-      // Settings, the Operation Log or the clone form, if one shows, stay.
+      // Settings or the Operation Log, if one shows, stays.
       chooseTab(other, windowView ?? projectOf(other)?.view ?? "changes");
       if (hadFocus) {
         other.choose.focus();
@@ -815,7 +815,7 @@ function handleCoreEvent(event: CoreEvent): void {
       raisedNotifications.set(event.payload.id, event.payload);
       const open = tabOf(event.payload.project);
       projectOf(open)?.handle(event);
-      // Its tab marks it until the user brings the Project's views into view: Settings, the Operation Log or the clone form may
+      // Its tab marks it until the user brings the Project's views into view: Settings or the Operation Log may
       // hide them in the tab in view too.
       if (open !== undefined && (open !== active || windowView !== null)) {
         open.unread.add(event.payload.id);
@@ -1130,7 +1130,7 @@ function markTab(open: OpenTab, again = false): void {
 }
 
 /** Brings `open` into view, on `view`, or on the view the user left it on, even from Settings. */
-function chooseTab(open: OpenTab, view: View | "clone" = projectOf(open)?.view ?? "changes"): void {
+function chooseTab(open: OpenTab, view: View = projectOf(open)?.view ?? "changes"): void {
   active = open;
   for (const other of openTabs) {
     const shown = other === open;
@@ -1224,7 +1224,7 @@ function removeTab(open: OpenTab): void {
   active = null;
   const next = openTabs[index] ?? openTabs[index - 1];
   if (next !== undefined) {
-    // Settings, the Operation Log or the clone form, if one shows, stay.
+    // Settings or the Operation Log, if one shows, stays.
     chooseTab(next, windowView ?? projectOf(next)?.view ?? "changes");
     if (hadFocus) {
       next.choose.focus();
@@ -1498,8 +1498,11 @@ function showSoftWrap(softWrap: boolean): void {
   operationLogEntries.classList.toggle("soft-wrap", softWrap);
 }
 
-/** The prompts this window shows, by id. A view stays in place while others come and go, so what the user is typing survives. */
-const shownPrompts = new Map<number, HTMLElement>();
+/**
+ * The prompts this window shows, by id, each in a modal dialog of its own over whatever shows, a dialog whose action waits on it
+ * included. A dialog stays in place while others come and go, so what the user is typing survives.
+ */
+const shownPrompts = new Map<number, ReturnType<typeof createModalDialog>>();
 
 /** The prompts closed since this window started listening, so a late read does not bring them back. */
 const closedPrompts = new Set<number>();
@@ -1508,18 +1511,18 @@ function showPrompt(prompt: Prompt): void {
   if (closedPrompts.has(prompt.id) || shownPrompts.has(prompt.id)) {
     return;
   }
-  const view = promptView(prompt);
-  shownPrompts.set(prompt.id, view);
-  promptsView.append(view);
-  promptsView.hidden = false;
-  view.querySelector<HTMLElement>("input, button")?.focus();
+  const { modal, focus } = promptDialog(prompt);
+  shownPrompts.set(prompt.id, modal);
+  document.body.append(modal.dialog);
+  modal.open(focus);
 }
 
 function closePrompt(id: number): void {
   closedPrompts.add(id);
-  shownPrompts.get(id)?.remove();
+  const modal = shownPrompts.get(id);
   shownPrompts.delete(id);
-  promptsView.hidden = shownPrompts.size === 0;
+  modal?.close();
+  modal?.dialog.remove();
 }
 
 const PROMPT_TITLES: Record<PromptKind, StringKey> = {
@@ -1530,10 +1533,15 @@ const PROMPT_TITLES: Record<PromptKind, StringKey> = {
   other: "promptOther",
 };
 
-/** A prompt with what it takes to answer it. The answer goes to the core and stays nowhere here. */
-function promptView(prompt: Prompt): HTMLElement {
-  const view = document.createElement("form");
-  view.className = "prompt";
+/**
+ * A prompt in a modal dialog, with what it takes to answer it, and where the dialog starts. The answer goes to the core and stays
+ * nowhere here. Escape does what Cancel does, or Do Not Connect for a host key; the dialog closes once the core says the prompt
+ * is closed.
+ */
+function promptDialog(prompt: Prompt): { modal: ReturnType<typeof createModalDialog>; focus: HTMLElement } {
+  const asksText = prompt.kind !== "hostKey";
+  const view = document.createElement(asksText ? "form" : "div");
+  view.classList.add("modal-form");
   view.dataset.testid = "prompt";
   view.dataset.kind = prompt.kind;
   const title = document.createElement("h2");
@@ -1542,7 +1550,12 @@ function promptView(prompt: Prompt): HTMLElement {
   question.className = "prompt-text";
   question.dataset.testid = "prompt-text";
   question.textContent = prompt.text;
+  let answered = false;
   const respond = async (response: () => Promise<void>): Promise<void> => {
+    if (answered) {
+      return;
+    }
+    answered = true;
     view.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input").forEach((control) => {
       control.disabled = true;
     });
@@ -1561,16 +1574,13 @@ function promptView(prompt: Prompt): HTMLElement {
     made.addEventListener("click", () => void respond(response));
     return made;
   };
-  const actions = document.createElement("div");
-  actions.className = "notification-actions";
-  if (prompt.kind === "hostKey") {
+  if (!asksText) {
     // Not trusting comes first, so it has the focus: a stray Enter must not trust a key.
-    actions.append(
-      button("prompt-reject", "promptRejectHostKey", () => answerPrompt(prompt.id, "no")),
-      button("prompt-accept", "promptAcceptHostKey", () => answerPrompt(prompt.id, "yes")),
-    );
-    view.append(title, question, actions);
-    return view;
+    const reject = button("prompt-reject", "promptRejectHostKey", () => answerPrompt(prompt.id, "no"));
+    const accept = button("prompt-accept", "promptAcceptHostKey", () => answerPrompt(prompt.id, "yes"));
+    view.append(title, question, modalActions(reject, accept));
+    const modal = createModalDialog("prompt-dialog", view, { title, description: question, dismiss: () => void respond(() => answerPrompt(prompt.id, "no")) });
+    return { modal, focus: reject };
   }
   const input = document.createElement("input");
   input.type = prompt.kind === "username" ? "text" : "password";
@@ -1588,20 +1598,22 @@ function promptView(prompt: Prompt): HTMLElement {
   submit.className = "button-primary";
   submit.textContent = t("promptAnswer");
   const cancel = button("prompt-cancel", "promptCancel", () => cancelPrompt(prompt.id));
-  cancel.className = "button-ghost";
-  actions.append(submit, cancel);
   const notKept = document.createElement("p");
   notKept.className = "hint";
   notKept.textContent = t("promptNotKept");
-  view.append(title, question, input, notKept, actions);
-  return view;
+  // The hint sits under the field, as a field's parts do.
+  const field = document.createElement("div");
+  field.className = "modal-field";
+  field.append(input, notKept);
+  view.append(title, question, field, modalActions(cancel, submit));
+  const modal = createModalDialog("prompt-dialog", view, { title, description: question, dismiss: () => void respond(() => cancelPrompt(prompt.id)) });
+  return { modal, focus: cancel };
 }
 
 /** The message area under the header of each view of gikli. */
 const WINDOW_VIEW_MESSAGES: Record<WindowView, HTMLElement> = {
   "operation-log": operationLogMessages,
   settings: settingsMessages,
-  clone: cloneMessages,
 };
 
 /**

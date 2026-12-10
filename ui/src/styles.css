@@ -371,13 +371,11 @@ input[type="checkbox"]:disabled:checked {
 
 /* Every working area: a rounded card on the ground. */
 .settings,
-.prompts,
 .project,
 .diff,
 .log-branches,
 .log-main,
 .file-history,
-.push-dialog,
 .operation-log {
   margin: 0 var(--space-4) var(--space-4);
   border-radius: var(--radius-xl);
@@ -601,6 +599,95 @@ input[type="checkbox"]:disabled:checked {
   margin: 0;
 }
 
+/* A medium dialog, for a question whose three actions say much, so they stay on one row: the blocked checkout, the local commits. */
+.modal-dialog-medium {
+  max-width: var(--size-dialog-medium);
+}
+
+/* A wide dialog, for a list whose rows say much: the commits of Push, the files in conflict. */
+.modal-dialog-wide {
+  max-width: var(--size-dialog-wide);
+}
+
+/* Two fields side by side, as Pull's remote and branch, which stack when the card is narrow. */
+.modal-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--size-field-min), 1fr));
+  gap: var(--space-5);
+}
+
+/* Checkboxes in a row, which wrap. */
+.modal-checks {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-6);
+}
+
+/* A field with a button after it, as a folder to Browse… for. */
+.modal-inline-field {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+
+.modal-inline-field > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* What the dialog says of its action: that it runs, or why it failed. It takes no room while it says nothing. */
+.modal-message {
+  color: var(--ink-muted);
+}
+
+.modal-message:empty {
+  display: none;
+}
+
+.modal-message > .message-error {
+  color: var(--error-ink);
+}
+
+/* A warning in place, as what keeps a stash from applying cleanly. */
+.message-warning {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--warning-bg);
+  color: var(--warning-ink);
+}
+
+/* Actions that show or hide together, among the others. */
+.modal-actions-group {
+  display: contents;
+}
+
+/*
+ * The long operations of the tab, in the dialog open over it while one runs: its progress and its Cancel, a section of the card
+ * outlined in `rule`, so the track of each bar shows on it.
+ */
+.modal-dialog > .operations {
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+  border: var(--line-hairline) solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: none;
+  box-shadow: none;
+}
+
+/* In the card's width, what an operation does takes a line of its own, and its bar, the hook and Cancel the line under it. */
+.modal-dialog > .operations .operation {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
+
+.modal-dialog > .operations .operation > span:first-child {
+  flex: 1 0 100%;
+}
+
+.modal-dialog > .operations .operation progress {
+  flex: 1 1 0;
+}
+
 /* The actions at the bottom right, the primary one last. */
 .modal-actions {
   display: flex;
@@ -730,7 +817,7 @@ body {
 }
 
 /*
- * The foot: the window's strip of the operations no open tab shows, then the dialogs of the tab in view, then
+ * The foot: the window's strip of the operations no open tab shows, then the branch selector of the tab in view, then
  * the strip of the long operations in its Repositories and its status area.
  */
 .window-foot {
@@ -1279,7 +1366,7 @@ body {
   margin: 0 var(--space-4) var(--space-4);
 }
 
-/* ------------------------------------------------------------------ Settings and clone */
+/* ------------------------------------------------------------------ Settings */
 
 .settings {
   padding: var(--space-6);
@@ -1319,57 +1406,25 @@ body {
   font: var(--type-body);
 }
 
-/* The choice between the HTTPS and SSH forms of the URL to clone. */
+/* The choice between the HTTPS and SSH forms of the URL to clone, its name above it as a field's. */
 .url-forms {
-  margin: var(--space-4) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
   padding: 0;
   border: 0;
 }
 
 .url-forms legend {
-  float: left;
-  margin-right: var(--space-4);
+  margin-bottom: var(--space-2);
   padding: 0;
-  font: var(--type-body-strong);
-  line-height: var(--size-control);
-}
-
-.settings .url-forms label {
-  display: inline-flex;
-  margin: 0;
-  font: var(--type-body);
-  font-weight: var(--weight-medium);
-}
-
-.clone-actions {
-  margin-top: var(--space-5);
 }
 
 /* ------------------------------------------------------------------ Prompts */
 
-/* What git or ssh asks the user: the operation waits for the answer. */
-.prompts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  padding: var(--space-6);
-}
-
-.prompt {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.prompt h2 {
-  margin: 0;
-  font: var(--type-title);
-}
-
-.prompt p {
-  margin: 0;
-}
-
+/* What git or ssh asks the user, in a modal dialog: the operation waits for the answer. */
 .prompt-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2017,9 +2072,9 @@ body {
   font-weight: var(--weight-strong);
 }
 
-/* ------------------------------------------------------------------ Dialogs at the foot */
+/* ------------------------------------------------------------------ Branch selector */
 
-/* The branch selector and the dialogs open above the status area, and scroll within themselves. */
+/* The branch selector opens above the status area, and scrolls within itself. */
 .branch-selector {
   display: flex;
   flex-direction: column;
@@ -2075,57 +2130,22 @@ body {
   overflow: auto;
 }
 
-.new-branch-name {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.new-branch-name input {
-  flex: 1;
-}
-
-.new-branch-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-4);
-}
-
-.new-branch-actions > label {
-  margin-right: auto;
-}
-
-.pull-source {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4) var(--space-6);
-}
-
-.pull-source .new-branch-name {
-  flex: 1;
-  min-width: 12em;
-}
-
+/* Pull's options, git's own flags in Mono, which wrap. */
 .pull-options {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
-  margin-right: auto;
+  column-gap: var(--space-6);
 }
 
 .pull-option {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  min-height: var(--size-row);
   font: var(--type-mono);
 }
 
-.new-branch-message:empty {
-  display: none;
-}
-
+/* The lists of the dialogs: the branches to delete, the commits a deleted branch took away, the files in conflict. */
 .delete-branches-list,
 .unmerged-commits-list,
 .conflicts-list {
@@ -2137,6 +2157,9 @@ body {
 }
 
 .delete-branches-list label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   min-height: var(--size-row);
 }
 
@@ -2744,23 +2767,37 @@ details[open] > .branch-directory-name::before {
   cursor: pointer;
 }
 
-/* The push dialog: the tree of Repository, current branch and target, then the commits it sends. */
+/*
+ * The push dialog, a wide modal dialog as tall as the window lets it: the tree of Repository, current branch and target, then the
+ * commits it sends beside what each changed, in an outlined box that takes the room left.
+ */
 .push-dialog {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-height: var(--size-pane-min);
+  height: 100%;
   overflow: hidden;
-}
-
-.push-dialog[hidden] {
-  display: none;
 }
 
 .push-tree {
   margin: 0;
-  padding: var(--space-4) var(--space-6);
+  padding: 0;
   list-style: none;
+}
+
+.push-body {
+  min-height: var(--size-pane-min);
+  border: var(--line-hairline) solid var(--rule);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+/* The commits take more room than what the selected one changed, so their subjects can be read. */
+.push-body .file-history-side {
+  flex-basis: 40%;
+}
+
+/* The diff of the file sits in the outlined box, so it is outlined too, never raised as a card in the card. */
+.push-body .file-history-preview {
+  border: var(--line-hairline) solid var(--rule);
+  box-shadow: none;
 }
 
 .push-tree ul {
@@ -2820,9 +2857,10 @@ details[open] > .branch-directory-name::before {
   font: var(--type-small);
 }
 
+/* The subject takes most of the room, so the user can tell the commits apart: the author gets what is left of a quarter. */
 .push-commit {
   display: grid;
-  grid-template-columns: 80px minmax(0, 1fr) minmax(0, 220px) 110px;
+  grid-template-columns: 80px minmax(0, 3fr) minmax(0, 1fr) 110px;
   align-items: center;
   gap: var(--space-4);
   padding: 0 var(--space-6);
@@ -2843,14 +2881,7 @@ details[open] > .branch-directory-name::before {
   cursor: default;
 }
 
-.push-footer {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-6);
-  border-top: var(--line-hairline) solid var(--rule);
-}
-
+/* Push tags and what it sends go first among the actions, at the left. */
 .push-footer-gap {
   flex: 1 1 auto;
 }
@@ -2882,10 +2913,6 @@ details[open] > .branch-directory-name::before {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-.rejected-push-explanation {
-  margin: 0;
 }
 
 .blocked-checkout-group {

@@ -24,6 +24,7 @@ import {
   type Repository,
 } from "./core";
 import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
+import { createModalDialog, modalActions, modalCheck, modalField } from "./modal-dialog";
 import { t } from "./strings";
 
 /** What the panel needs from the view of the Repository around it. */
@@ -50,6 +51,8 @@ export interface CommitPanelHost {
 
 export interface CommitPanel {
   view: HTMLElement;
+  /** The modal dialogs the panel opens, to place beside it rather than in it, so that the panel's styles do not reach them. */
+  dialogs: HTMLElement[];
   /** The changes were read again and are now `changeSet`. */
   drawn(changeSet: ChangeSet): void;
 }
@@ -107,7 +110,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
   const identity = identityForm(host.repository, host.errorView, () => void commit());
   const warning = warningForm(() => void commitUnlessMergeLeavesOut());
   const mergeCheck = mergeCheckForm(host.describeChange, () => void commit());
-  view.append(title, files, amendLabel, messageLabel, previousMessages, identity.view, warning.view, mergeCheck.view, result, submit, submitAndPush);
+  view.append(title, files, amendLabel, messageLabel, previousMessages, warning.view, mergeCheck.view, result, submit, submitAndPush);
 
   let ticked = new Set<string>();
   /** The files of the Active changelist the last time, so that one the user unticked is told from one that just came in. */
@@ -482,7 +485,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     void commitUnlessWarned();
   });
   // Ctrl+Enter, Cmd+Enter on a Mac, anywhere in the panel does what Commit does, never Commit and Push; nothing while Commit is
-  // disabled. The form of the commit identity takes Enter for its own button, which goes on with the commit.
+  // disabled. The form of the commit identity, a modal dialog beside the panel, takes it for its own Save and Commit.
   announcePrimaryActionShortcut(submit);
   view.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || !isPrimaryActionShortcut(event)) {
@@ -533,6 +536,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
   void loadPreviousMessages();
   return {
     view,
+    dialogs: [identity.view],
     drawn: (changeSet) => {
       const active = changeSet.changelists.find((list) => list.active);
       const activePaths = new Set((active?.group.changes ?? []).map((change) => change.path));
@@ -636,34 +640,29 @@ function mergeCheckForm(
   };
 }
 
-/** A question of the form that asks for the name or email git is missing. */
-interface IdentityField {
-  label: HTMLLabelElement;
-  input: HTMLInputElement;
-}
-
-/** A form that asks for the name or email git is missing, saves them and goes on with the commit. */
+/** A form that asks for the name or email git is missing, in a modal dialog, saves them and goes on with the commit. */
 function identityForm(
   repository: Repository,
   errorView: CommitPanelHost["errorView"],
   saved: () => void,
 ): { view: HTMLElement; ask: (nameMissing: boolean, emailMissing: boolean) => void; close: () => void } {
-  const view = document.createElement("div");
-  view.className = "changelist-form";
-  view.dataset.testid = "commit-identity";
-  view.hidden = true;
+  const form = document.createElement("form");
+  form.className = "modal-form";
+  form.dataset.testid = "commit-identity";
+  const title = document.createElement("h2");
+  title.textContent = t("commitIdentityTitle");
   const explanation = document.createElement("p");
   explanation.textContent = t("commitIdentityExplanation");
 
-  const field = (testId: string, text: string): IdentityField => {
+  const field = (testId: string, text: string): { label: HTMLLabelElement; input: HTMLInputElement } => {
     const input = document.createElement("input");
     input.type = "text";
     input.autocomplete = "off";
     input.spellcheck = false;
     input.dataset.testid = testId;
-    const label = document.createElement("label");
-    label.append(document.createTextNode(text), input);
-    return { label, input };
+    // The commit needs what git is missing, so the form starts on the first one empty.
+    input.setAttribute("aria-required", "true");
+    return { label: modalField(text, input), input };
   };
   const name = field("commit-identity-name", t("commitIdentityName"));
   const email = field("commit-identity-email", t("commitIdentityEmail"));
@@ -671,28 +670,37 @@ function identityForm(
   const everywhere = document.createElement("input");
   everywhere.type = "checkbox";
   everywhere.dataset.testid = "commit-identity-everywhere";
-  const everywhereLabel = document.createElement("label");
-  everywhereLabel.className = "changelist-form-check";
-  everywhereLabel.append(everywhere, document.createTextNode(t("commitIdentityEverywhere")));
 
   const message = document.createElement("div");
+  message.className = "modal-message";
   message.dataset.testid = "commit-identity-message";
+  message.setAttribute("role", "alert");
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.dataset.testid = "commit-identity-cancel";
+  cancel.textContent = t("commitIdentityCancel");
   const save = document.createElement("button");
-  save.type = "button";
+  save.type = "submit";
   save.className = "button-primary";
   save.dataset.testid = "commit-identity-save";
   save.textContent = t("commitIdentitySave");
-  view.append(explanation, name.label, email.label, everywhereLabel, message, save);
+  form.append(title, explanation, name.label, email.label, modalCheck(everywhere, t("commitIdentityEverywhere")), message, modalActions(cancel, save));
+  const modal = createModalDialog("commit-identity-dialog", form, { title, description: explanation });
 
-  const close = (): void => {
-    view.hidden = true;
-  };
-  save.addEventListener("click", async () => {
-    const answerTo = ({ label, input }: IdentityField): string | null => (label.hidden ? null : input.value);
+  const close = (): void => modal.close();
+  cancel.addEventListener("click", close);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const answerTo = ({ label, input }: { label: HTMLLabelElement; input: HTMLInputElement }): string | null =>
+      label.hidden ? null : input.value;
     save.disabled = true;
-    message.replaceChildren();
+    message.textContent = "";
     try {
       await setCommitIdentity(repository, answerTo(name), answerTo(email), everywhere.checked);
+      // Closed meanwhile, the commit was cancelled: the name and email are saved, and nothing is committed.
+      if (!modal.isOpen()) {
+        return;
+      }
       close();
       saved();
     } catch (error) {
@@ -702,24 +710,15 @@ function identityForm(
     }
   });
 
-  // The fields are inside the form of the panel, where Enter would try the commit again.
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      save.click();
-    }
-  });
-
   return {
-    view,
+    view: modal.dialog,
     close,
     ask: (nameMissing, emailMissing) => {
       name.label.hidden = !nameMissing;
       email.label.hidden = !emailMissing;
       everywhere.checked = true;
       message.textContent = "";
-      view.hidden = false;
-      (nameMissing ? name.input : email.input).focus();
+      modal.open(cancel);
     },
   };
 }

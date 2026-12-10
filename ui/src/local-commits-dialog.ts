@@ -6,6 +6,7 @@ import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { checkOutRemoteBranch, checkoutBlocked, localCommitsWouldBeLost, type CheckoutTarget, type LocalCommits, type Repository } from "./core";
 import { type ClosingTab } from "./closing-tab";
 import { folderName, type Elements } from "./dom";
+import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
 
 /** The local commits a checkout of a remote branch would lose, as the core tells them. */
@@ -31,7 +32,7 @@ export interface LocalCommitsDialog {
 }
 
 export function createLocalCommitsDialog(element: Elements, host: LocalCommitsDialogHost): LocalCommitsDialog {
-  const view = element<HTMLElement>("local-commits-dialog");
+  const view = element<HTMLDialogElement>("local-commits-dialog");
   const title = element<HTMLElement>("local-commits-title");
   const explanation = element<HTMLElement>("local-commits-explanation");
   const dropButton = element<HTMLButtonElement>("local-commits-drop");
@@ -47,13 +48,15 @@ export function createLocalCommitsDialog(element: Elements, host: LocalCommitsDi
   cancelButton.textContent = t("localCommitsCancel");
   dropButton.addEventListener("click", () => void checkOut("drop"));
   rebaseButton.addEventListener("click", () => void checkOut("rebase"));
+  // Escape does what Cancel does, nothing while the action runs.
+  const modal = modalDialog(
+    view,
+    () => {
+      shown = null;
+    },
+    close,
+  );
   cancelButton.addEventListener("click", close);
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(repository: Repository, lost: LostLocalCommits): void {
     shown = { repository, lost };
@@ -68,16 +71,14 @@ export function createLocalCommitsDialog(element: Elements, host: LocalCommitsDi
     });
     message.replaceChildren();
     allowChoice(true);
-    view.hidden = false;
-    rebaseButton.focus();
+    modal.open(rebaseButton);
   }
 
   function close(): void {
     if (busy) {
       return;
     }
-    shown = null;
-    view.hidden = true;
+    modal.close();
   }
 
   function allowChoice(allowed: boolean): void {
