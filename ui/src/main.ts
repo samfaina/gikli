@@ -74,10 +74,12 @@ const cloneButton = element<HTMLButtonElement>("toggle-clone");
 const cancelCloneButton = element<HTMLButtonElement>("cancel-clone");
 const addProjectButton = element<HTMLButtonElement>("add-project");
 const addProjectMenu = element<HTMLElement>("add-project-menu");
+const projectStrip = element<HTMLElement>("project-strip");
 const tabStrip = element<HTMLElement>("project-tabs");
 const windowBody = element<HTMLElement>("window-body");
 const windowFoot = element<HTMLElement>("window-foot");
 const cloneView = element<HTMLElement>("clone-view");
+const cloneMessages = element<HTMLElement>("clone-messages");
 const clonePanel = element<HTMLFormElement>("clone");
 const cloneUrlInput = element<HTMLInputElement>("clone-url");
 const cloneUrlHttpsInput = element<HTMLInputElement>("clone-url-https");
@@ -90,11 +92,13 @@ const gitWarning = element<HTMLElement>("git-warning");
 const welcomeView = element<HTMLElement>("welcome");
 const welcomeMessages = element<HTMLElement>("welcome-messages");
 const settingsPanel = element<HTMLElement>("settings");
+const settingsMessages = element<HTMLElement>("settings-messages");
 const gitPathInput = element<HTMLInputElement>("git-path");
 const testGitButton = element<HTMLButtonElement>("test-git");
 const saveGitPathButton = element<HTMLButtonElement>("save-git-path");
 const gitTestResult = element<HTMLElement>("git-test-result");
 const operationLogPanel = element<HTMLElement>("operation-log");
+const operationLogMessages = element<HTMLElement>("operation-log-messages");
 const operationLogEntries = element<HTMLElement>("operation-log-entries");
 const softWrapInput = element<HTMLInputElement>("operation-log-soft-wrap");
 const clearOperationLogButton = element<HTMLButtonElement>("clear-operation-log");
@@ -156,6 +160,9 @@ element<HTMLElement>("auto-update-if-push-rejected-label").textContent = t("auto
 element<HTMLElement>("add-cherry-picked-from-for-protected-branches-label").textContent = t("addCherryPickedFromForProtectedBranches");
 element<HTMLElement>("staging-mode-label").textContent = t("stagingMode");
 element<HTMLElement>("staging-mode-hint").textContent = t("stagingModeHint");
+iconButton(element<HTMLButtonElement>("settings-close"), "x", t("closeSettings"));
+iconButton(element<HTMLButtonElement>("operation-log-close"), "x", t("closeOperationLog"));
+iconButton(element<HTMLButtonElement>("clone-close"), "x", t("closeClone"));
 
 /**
  * An open Project tab: the views of its Project, and the tab that shows its name in the strip. The tab of a clone shows the clone
@@ -229,23 +236,39 @@ const navigationBar = createNavigationBar((view) => void showView(view));
 /** The question on closing a tab while long operations run in its Project. */
 const closeQuestion = createCloseTabDialog();
 
-/** The window's own view in place of the Project's, or null while the Project's views, or the start message, show. */
-let windowView: "operation-log" | "settings" | "clone" | null = null;
+/** A view of gikli, which belongs to no Project: Settings, the Operation Log, or the clone form. */
+type WindowView = "operation-log" | "settings" | "clone";
+
+/** The window title while each view of gikli shows. */
+const WINDOW_VIEW_TITLES: Record<WindowView, StringKey> = {
+  "operation-log": "operationLogWindowTitle",
+  settings: "settingsWindowTitle",
+  clone: "cloneWindowTitle",
+};
+
+/**
+ * The view of gikli laid over the Project's views, or null while the Project's views, the tab of a clone, or the welcome screen
+ * show.
+ */
+let windowView: WindowView | null = null;
 
 /** Tells the latest view the user asked for from one an earlier request was still loading. */
 let viewRequest = 0;
 
 /**
- * Shows `view`: one of the Project's, or the Operation Log, Settings or the clone form, which take the place of the Project's
- * views. Settings show once they are read, so what they show is what is saved.
+ * Shows `view`: one of the Project's, or the Operation Log, Settings or the clone form, which are gikli's and are laid over the
+ * Project's views. While one of those shows, nothing on screen names a Project or belongs to one: the strip of tabs and the foot
+ * of the tab in view give way to it, and the window title names it. Settings show once they are read, so what they show is what
+ * is saved.
  */
 async function showView(view: View | "clone"): Promise<void> {
   const request = ++viewRequest;
   if (view === "settings" && windowView !== "settings") {
     try {
       await loadSettings();
+      settingsMessages.replaceChildren();
     } catch (error) {
-      report(error);
+      settingsMessages.replaceChildren(errorView(error));
     }
     if (request !== viewRequest) {
       return;
@@ -258,6 +281,16 @@ async function showView(view: View | "clone"): Promise<void> {
   gitWarning.hidden = windowView === "settings" || !gitStatus.classList.contains("warning");
   operationLogPanel.hidden = windowView !== "operation-log";
   welcomeView.hidden = windowView !== null || active !== null || !started;
+  projectStrip.hidden = windowView !== null;
+  if (active !== null) {
+    active.tab.foot.hidden = windowView !== null;
+  }
+  document.title =
+    windowView !== null
+      ? t(WINDOW_VIEW_TITLES[windowView])
+      : active !== null
+        ? t("windowTitle", { name: folderName(active.tab.folder) })
+        : t("appTitle");
   if (windowView === "operation-log") {
     operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
   }
@@ -269,6 +302,43 @@ async function showView(view: View | "clone"): Promise<void> {
   }
   markView();
 }
+
+/**
+ * Leaves the view of gikli that shows for where the user was: the Project that was in view, on the view it was on, or the welcome
+ * screen while no tab is open. The focus, when it was in the view, goes to the tab in view, or to the + without one.
+ */
+async function leaveWindowView(): Promise<void> {
+  const shown = windowView === "settings" ? settingsPanel : windowView === "operation-log" ? operationLogPanel : windowView === "clone" ? cloneView : null;
+  if (shown === null) {
+    return;
+  }
+  const hadFocus = shown.contains(document.activeElement);
+  await showView(projectOf(active)?.view ?? "changes");
+  if (hadFocus) {
+    (active?.choose ?? addProjectButton).focus();
+  }
+}
+
+for (const id of ["settings-close", "operation-log-close", "clone-close"]) {
+  element<HTMLButtonElement>(id).addEventListener("click", () => void leaveWindowView());
+}
+
+// Escape leaves a view of gikli too, from anywhere in the window, unless what has the focus took it first, as a modal dialog
+// over the view does, or a prompt, which is no part of the view.
+window.addEventListener("keydown", (event) => {
+  if (
+    event.key !== "Escape" ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    windowView === null ||
+    isModalOpen() ||
+    (event.target instanceof Node && promptsView.contains(event.target))
+  ) {
+    return;
+  }
+  event.preventDefault();
+  void leaveWindowView();
+});
 
 /** Marks in the Navigation bar the view in view. */
 function markView(): void {
@@ -331,15 +401,24 @@ softWrapInput.addEventListener("change", async () => {
   try {
     const saved = await setOperationLogSoftWrap(softWrapInput.checked);
     showSoftWrap(saved.operationLogSoftWrap);
+    operationLogMessages.replaceChildren();
   } catch (error) {
     softWrapInput.checked = !softWrapInput.checked;
-    report(error);
+    reportIn("operation-log", error);
   } finally {
     softWrapInput.disabled = false;
   }
 });
 
-clearOperationLogButton.addEventListener("click", () => void clearOperationLog());
+// Why the log could not be cleared shows under its header, until the next action there succeeds.
+clearOperationLogButton.addEventListener("click", async () => {
+  try {
+    await clearOperationLog();
+    operationLogMessages.replaceChildren();
+  } catch (error) {
+    reportIn("operation-log", error);
+  }
+});
 
 /** Shows in the Settings view the settings as they are saved now. */
 async function loadSettings(): Promise<void> {
@@ -370,6 +449,8 @@ testGitButton.addEventListener("click", async () => {
   gitTestResult.textContent = t("testingGit");
   try {
     gitTestResult.textContent = describeGit(await testGit(path));
+  } catch (error) {
+    gitTestResult.textContent = describeError(error);
   } finally {
     testGitButton.disabled = false;
   }
@@ -382,6 +463,7 @@ saveGitPathButton.addEventListener("click", async () => {
     const git = await setGitPath(path === "" ? null : path);
     showGit(git);
     gitTestResult.textContent = t("gitPathSaved", { result: describeGit(git) });
+    settingsMessages.replaceChildren();
   } catch (error) {
     gitTestResult.textContent = describeError(error);
   } finally {
@@ -463,17 +545,8 @@ function welcomeAction(id: string, iconName: IconName, name: StringKey, hint: St
   button.addEventListener("click", () => void act());
 }
 
-cancelCloneButton.addEventListener("click", async () => {
-  await closeClone();
-  addProjectButton.focus();
-});
-
-/** Leaves the clone form for the view it took the place of. */
-async function closeClone(): Promise<void> {
-  if (windowView === "clone") {
-    await showView(projectOf(active)?.view ?? "changes");
-  }
-}
+// Cancel leaves the clone form as its close button does.
+cancelCloneButton.addEventListener("click", () => void leaveWindowView());
 
 // The + offers Open Folder…, Clone… and New Repository… in a menu under it, which the arrow keys go through.
 addProjectButton.addEventListener("click", () => {
@@ -558,9 +631,11 @@ async function clone(url: string, folder: string): Promise<void> {
   } catch (error) {
     cloning = false;
     updateStartClone();
-    report(error);
+    // Why it could not start shows under the header of the clone form, unless the user left it meanwhile.
+    reportIn("clone", error);
     return;
   }
+  cloneMessages.replaceChildren();
   const tab = createCloneTab(destination, { operations, place: placeTab, close: () => void closeTab(open) });
   const open = addTab(null, tab);
   // The tab takes the place of the clone form, and the focus.
@@ -632,7 +707,8 @@ async function becomeProject(open: OpenTab, clone: CloneTab, project: Project): 
     projectOf(other)?.kept();
     projectOf(other)?.show(project);
     if (inView) {
-      chooseTab(other);
+      // Settings, the Operation Log or the clone form, if one shows, stay.
+      chooseTab(other, windowView ?? projectOf(other)?.view ?? "changes");
       if (hadFocus) {
         other.choose.focus();
       }
@@ -673,15 +749,19 @@ void start()
     }
   });
 
-/** Saves a setting when the user changes `input`, with what `save` says was saved. When it fails, `input` goes back. */
+/**
+ * Saves a setting when the user changes `input`, with what `save` says was saved. When it fails, `input` goes back, and why shows
+ * under the header of Settings until the next action there succeeds.
+ */
 function saveOnChange(input: HTMLInputElement, save: (checked: boolean) => Promise<boolean>, saved?: (checked: boolean) => void): void {
   input.addEventListener("change", async () => {
     input.disabled = true;
     try {
       input.checked = await save(input.checked);
+      settingsMessages.replaceChildren();
     } catch (error) {
       input.checked = !input.checked;
-      report(error);
+      reportIn("settings", error);
     } finally {
       input.disabled = false;
       saved?.(input.checked);
@@ -1064,7 +1144,6 @@ function chooseTab(open: OpenTab, view: View | "clone" = projectOf(open)?.view ?
     }
   }
   open.strip.scrollIntoView({ block: "nearest", inline: "nearest" });
-  document.title = t("windowTitle", { name: folderName(open.tab.folder) });
   // A clone has no views of a Project yet.
   navigationBar.showProjectViews(open.tab.kind === "project");
   void showView(view);
@@ -1152,7 +1231,6 @@ function removeTab(open: OpenTab): void {
     }
     return;
   }
-  document.title = t("appTitle");
   navigationBar.showProjectViews(false);
   void showView(windowView ?? "changes");
   if (hadFocus) {
@@ -1279,7 +1357,8 @@ function tabShortcut(event: KeyboardEvent): OpenTab | "close" | null {
 }
 
 // The shortcuts of the tabs work wherever the focus is, so the window takes them before the views do; a modal dialog, as the
-// question on closing a tab or a form, holds them while it is open. A held Ctrl+W closes one tab, not one for each repeat.
+// question on closing a tab or a form, holds them while it is open, and they do nothing while a view of gikli, as Settings, shows,
+// as no tab is in view then. A held Ctrl+W closes one tab, not one for each repeat.
 window.addEventListener(
   "keydown",
   (event) => {
@@ -1289,7 +1368,7 @@ window.addEventListener(
     }
     event.preventDefault();
     event.stopPropagation();
-    if (isModalOpen()) {
+    if (isModalOpen() || windowView !== null) {
       return;
     }
     if (shortcut === "close") {
@@ -1516,6 +1595,25 @@ function promptView(prompt: Prompt): HTMLElement {
   notKept.textContent = t("promptNotKept");
   view.append(title, question, input, notKept, actions);
   return view;
+}
+
+/** The message area under the header of each view of gikli. */
+const WINDOW_VIEW_MESSAGES: Record<WindowView, HTMLElement> = {
+  "operation-log": operationLogMessages,
+  settings: settingsMessages,
+  clone: cloneMessages,
+};
+
+/**
+ * Reports an error of an action of the view of gikli `view`: under its header, until the next action there succeeds, while it
+ * still shows; once the user left it, as the action ended, where any other error goes.
+ */
+function reportIn(view: WindowView, error: unknown): void {
+  if (windowView === view) {
+    WINDOW_VIEW_MESSAGES[view].replaceChildren(errorView(error));
+  } else {
+    report(error);
+  }
 }
 
 /**
