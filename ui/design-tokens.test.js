@@ -102,7 +102,8 @@ const TEXT_ON = {
   "--ink-faint": ["--ground", "--panel", "--field", "--selection", "--row-current"],
   "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
   "--on-accent": ["--accent", "--accent-hover", "--accent-press"],
-  "--on-danger": ["--danger", "--danger-hover"],
+  // The bullet of the Conflicts group in Changes is filled with the colour of a conflict.
+  "--on-danger": ["--danger", "--danger-hover", "--status-conflicted"],
   // The markers of a conflict block in a diff sit on the lines it tints as added,
   // and a special character in a diff on the lines it tints (the diff draws no word tints yet).
   "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground", "--diff-added", "--diff-removed"],
