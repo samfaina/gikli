@@ -55,10 +55,18 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
   button.setAttribute("aria-expanded", "false");
   const name = document.createElement("span");
   name.className = "repository-selector-name";
+  // The names of the Project's other Repositories, unseen in the same place as the one in view: the button is as wide as the
+  // widest, so the title and the actions after it stay where they are when the user chooses another.
+  const sizers = document.createElement("span");
+  sizers.className = "repository-selector-sizers";
+  sizers.setAttribute("aria-hidden", "true");
+  const label = document.createElement("span");
+  label.className = "repository-selector-label";
+  label.append(name, sizers);
   const count = document.createElement("span");
   count.className = "repository-selector-count";
   count.dataset.testid = "repository-selector-count";
-  button.append(icon("folder-git-2"), name, count, icon("chevron-down"));
+  button.append(icon("folder-git-2"), label, count, icon("chevron-down"));
 
   const menu = document.createElement("div");
   menu.id = `repository-selector-menu-${created}`;
@@ -132,6 +140,14 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     view.hidden = !needsSelector(project);
     const shownName = inView === null ? t("repositorySelectorNone") : pathInProject(project.folder, inView.root);
     name.textContent = shownName;
+    // No Repository too, which shows while none is in view.
+    sizers.replaceChildren(
+      ...[t("repositorySelectorNone"), ...project.repositories.map((repository) => pathInProject(project.folder, repository.root))].map((text) => {
+        const sizer = document.createElement("span");
+        sizer.textContent = text;
+        return sizer;
+      }),
+    );
     const found = project.unregisteredRepositories.length;
     count.hidden = found === 0;
     count.textContent = String(found);

@@ -1,4 +1,5 @@
-// The panel next to the changes where the user commits a Changelist or selected files. It blocks nothing: the changes stay in reach while it is open.
+// The panel next to the changes where the user commits the files ticked in their rows, as in JetBrains IDEs: it holds amend, the
+// message and the commit actions, and does not list the files again. It blocks nothing: the changes stay in reach while it is open.
 // While a revert is in progress, it starts from the inverse commit: the files the reverted commit changed ticked, and the automatic message.
 // While a merge is in progress, it asks before a commit that leaves any change out of the merge commit.
 
@@ -23,6 +24,7 @@ import {
   type PushTarget,
   type Repository,
 } from "./core";
+import type { CommitTicks } from "./commit-ticks";
 import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
 import { createModalDialog, modalActions, modalCheck, modalField } from "./modal-dialog";
 import { t } from "./strings";
@@ -30,6 +32,10 @@ import { t } from "./strings";
 /** What the panel needs from the view of the Repository around it. */
 export interface CommitPanelHost {
   repository: Repository;
+  /** The files the commit takes, which the rows of the changes tick. */
+  ticks: CommitTicks;
+  /** The panel changed which files are ticked, as for a revert, so the rows show it. */
+  ticksChanged(): void;
   /** The folder of the Project shown, whose tab shows the notifications of a commit, as of an amend. */
   project(): string | null;
   /** What to say about a change besides its path. */
@@ -53,43 +59,44 @@ export interface CommitPanel {
   view: HTMLElement;
   /** The modal dialogs the panel opens, to place beside it rather than in it, so that the panel's styles do not reach them. */
   dialogs: HTMLElement[];
-  /** The changes were read again and are now `changeSet`. */
+  /** The changes were read again and are now `changeSet`, with the ticks already following them. */
   drawn(changeSet: ChangeSet): void;
+  /** The user ticked or unticked files in the rows. */
+  ticked(): void;
 }
 
-/** The files the panel shows under one heading. */
-interface FileGroup {
-  /** Tells this group's checkbox from the others, when the panel is drawn again. */
-  key: string;
-  testId: string;
-  name: string;
-  changes: Change[];
-}
-
-/** Lets the user tick files, with the Active changelist ticked to begin with, and commit them. */
+/** Commits the files ticked in the rows of the changes, or the Staged changes in Staging mode. */
 export function createCommitPanel(host: CommitPanelHost): CommitPanel {
+  const { ticks } = host;
   const view = document.createElement("form");
-  view.className = "changelist-form commit-panel";
+  view.className = "commit-panel";
   view.dataset.testid = "commit-panel";
   view.setAttribute("aria-label", t("commitTitle"));
   const title = document.createElement("h3");
   title.textContent = t("commitTitle");
-  const files = document.createElement("div");
-  files.className = "commit-files";
+  // What Commit takes, in a word, as the rows that tick it can be scrolled out of sight.
+  const summary = document.createElement("p");
+  summary.className = "commit-summary";
+  summary.dataset.testid = "commit-summary";
+  // Ticking a row says nothing of itself to a screen reader: what Commit takes now is read out.
+  summary.setAttribute("aria-live", "polite");
+  const heading = document.createElement("div");
+  heading.className = "commit-heading";
+  heading.append(title, summary);
 
   const amend = document.createElement("input");
   amend.type = "checkbox";
   amend.dataset.testid = "commit-amend";
   const amendLabel = document.createElement("label");
-  amendLabel.className = "changelist-form-check";
+  amendLabel.className = "commit-check";
   amendLabel.append(amend, document.createTextNode(t("commitAmend")));
 
   const message = document.createElement("textarea");
   message.dataset.testid = "commit-message";
   message.rows = 4;
   message.spellcheck = false;
-  const messageLabel = document.createElement("label");
-  messageLabel.append(document.createTextNode(t("commitMessage")), message);
+  message.setAttribute("aria-label", t("commitMessage"));
+  message.placeholder = t("commitMessage");
 
   const previousMessages = document.createElement("select");
   previousMessages.dataset.testid = "commit-previous-messages";
@@ -110,13 +117,14 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
   const identity = identityForm(host.repository, host.errorView, () => void commit());
   const warning = warningForm(() => void commitUnlessMergeLeavesOut());
   const mergeCheck = mergeCheckForm(host.describeChange, () => void commit());
-  view.append(title, files, amendLabel, messageLabel, previousMessages, warning.view, mergeCheck.view, result, submit, submitAndPush);
+  const options = document.createElement("div");
+  options.className = "commit-options";
+  options.append(amendLabel, previousMessages);
+  const buttons = document.createElement("div");
+  buttons.className = "commit-actions";
+  buttons.append(submit, submitAndPush);
+  view.append(heading, options, message, warning.view, mergeCheck.view, result, buttons);
 
-  let ticked = new Set<string>();
-  /** The files of the Active changelist the last time, so that one the user unticked is told from one that just came in. */
-  let shownActivePaths = new Set<string>();
-  /** The Active changelist the ticks started from. */
-  let activeId: string | null = null;
   let shownChanges: ChangeSet | null = null;
   let committing = false;
   /** Whether the commit the user asked for is Commit and push, so the push follows it. */
@@ -134,7 +142,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
 
   const updateSubmit = (): void => {
     const staging = shownChanges?.staging ?? null;
-    const nothingToCommit = staging !== null ? staging.staged.changes.length === 0 && !staging.merging : ticked.size === 0;
+    const nothingToCommit = staging !== null ? staging.staged.changes.length === 0 && !staging.merging : ticks.paths().length === 0;
     submit.disabled = committing || nothingToCommit || message.value.trim() === "";
     submit.textContent = t(amend.checked ? "commitSubmitAmend" : "commitSubmit");
     submitAndPush.disabled = submit.disabled;
@@ -178,7 +186,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
       return;
     }
     // Staging mode commits no Changelist, so no comment of one starts the message.
-    const paths = shownChanges.staging !== null ? [] : [...ticked].sort();
+    const paths = shownChanges.staging !== null ? [] : ticks.paths();
     const askedFor = JSON.stringify([amend.checked, paths, shownChanges.changelists.map((list) => [list.id, list.comment])]);
     // The last commit can change whenever the changes are read again, so an amend asks each time.
     if (askedFor === prefilledFor && !amend.checked) {
@@ -201,108 +209,33 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     }
   }
 
-  const tickBox = (key: string, checked: boolean, toggled: (checked: boolean) => void): HTMLInputElement => {
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.dataset.tick = key;
-    box.checked = checked;
-    box.addEventListener("change", () => toggled(box.checked));
-    return box;
-  };
-
-  const setTicked = (path: string, checked: boolean): void => {
-    if (checked) {
-      ticked.add(path);
-    } else {
-      ticked.delete(path);
+  /** Puts `text` in the summary, which is read out only when it changes. */
+  const say = (text: string): void => {
+    if (summary.textContent !== text) {
+      summary.textContent = text;
     }
   };
 
-  const groupView = (group: FileGroup): HTMLElement => {
-    const section = document.createElement("div");
-    section.dataset.testid = group.testId;
-    section.dataset.name = group.name;
-    const paths = group.changes.map((change) => change.path);
-    const tickedPaths = paths.filter((path) => ticked.has(path));
-    const box = tickBox(group.key, tickedPaths.length === paths.length, (checked) => {
-      paths.forEach((path) => setTicked(path, checked));
-      draw();
-    });
-    box.indeterminate = tickedPaths.length > 0 && tickedPaths.length < paths.length;
-    const heading = document.createElement("label");
-    heading.className = "changelist-form-check commit-group";
-    heading.append(box, document.createTextNode(group.name));
-    section.append(heading);
-    for (const change of group.changes) {
-      const fileBox = tickBox(`file:${change.path}`, ticked.has(change.path), (checked) => {
-        setTicked(change.path, checked);
-        draw();
-      });
-      const row = document.createElement("label");
-      row.className = "changelist-form-check commit-file";
-      row.dataset.testid = "commit-file";
-      row.dataset.path = change.path;
-      row.append(fileBox, document.createTextNode(t("commitFile", { path: change.path, description: host.describeChange(change) })));
-      section.append(row);
-    }
-    return section;
-  };
-
-  /** What a commit in Staging mode takes: the Staged changes, which nothing here can change. */
-  const stagedView = (changes: Change[]): HTMLElement => {
-    const section = document.createElement("div");
-    section.dataset.testid = "commit-staged";
-    const heading = document.createElement("div");
-    heading.className = "changelist-form-check commit-group";
-    heading.textContent = t("stagedChanges");
-    section.append(heading);
-    for (const change of changes) {
-      const row = document.createElement("div");
-      row.className = "changelist-form-check commit-file";
-      row.dataset.testid = "commit-file";
-      row.dataset.path = change.path;
-      row.textContent = t("commitFile", { path: change.path, description: host.describeChange(change) });
-      section.append(row);
-    }
-    return section;
-  };
-
-  /** Draws the files, keeping the focus on the checkbox that had it. */
+  /** Says what Commit takes, then updates the buttons and the message for it. */
   function draw(): void {
     if (shownChanges === null) {
       return;
     }
     if (shownChanges.staging !== null) {
-      const staged = shownChanges.staging.staged.changes;
-      if (staged.length === 0) {
-        const none = document.createElement("p");
-        none.textContent = t("commitNothingStaged");
-        files.replaceChildren(none);
-      } else {
-        files.replaceChildren(stagedView(staged));
-      }
-      updateSubmit();
-      void prefillMessage();
-      return;
-    }
-    const focused = files.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.tick : undefined;
-    const groups: FileGroup[] = shownChanges.changelists.map((list) => ({
-      key: `changelist:${list.id}`,
-      testId: "commit-changelist",
-      name: list.name,
-      changes: list.group.changes,
-    }));
-    groups.push({ key: "unversioned", testId: "commit-unversioned", name: t("unversionedFiles"), changes: shownChanges.unversionedFiles.changes });
-    const shown = groups.filter((group) => group.changes.length > 0);
-    if (shown.length === 0) {
-      const none = document.createElement("p");
-      none.textContent = t("commitNothing");
-      files.replaceChildren(none);
+      const staged = shownChanges.staging.staged.changes.length;
+      say(staged === 0 ? t("commitNothingStaged") : staged === 1 ? t("commitStagedOne") : t("commitStagedMany", { count: String(staged) }));
     } else {
-      files.replaceChildren(...shown.map(groupView));
-    }
-    if (focused !== undefined) {
-      [...files.querySelectorAll<HTMLElement>("input")].find((box) => box.dataset.tick === focused)?.focus();
+      const tickable = shownChanges.changelists.some((list) => list.group.changes.length > 0) || shownChanges.unversionedFiles.changes.length > 0;
+      const count = ticks.paths().length;
+      say(
+        !tickable
+          ? t("commitNothing")
+          : count === 0
+            ? t("commitNothingTicked")
+            : count === 1
+              ? t("commitTickedOne")
+              : t("commitTickedMany", { count: String(count) }),
+      );
     }
     updateSubmit();
     void prefillMessage();
@@ -375,7 +308,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
       return [];
     }
     const changes = shownChanges.changelists.flatMap((list) => list.group.changes);
-    const leftOut = changes.filter((change) => !ticked.has(change.path));
+    const leftOut = changes.filter((change) => !ticks.has(change.path));
     if (leftOut.length === 0 || leftOut.length === changes.length) {
       return [];
     }
@@ -402,8 +335,8 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
             : commitStaged(project, host.repository, message.value));
         } else {
           await (amend.checked
-            ? amendLastCommit(project, host.repository, [...ticked], message.value)
-            : commitFiles(project, host.repository, [...ticked], message.value));
+            ? amendLastCommit(project, host.repository, ticks.paths(), message.value)
+            : commitFiles(project, host.repository, ticks.paths(), message.value));
         }
       } catch (error) {
         if (!isFailure(error) || error.kind !== "nextRevertFailed") {
@@ -517,8 +450,8 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
         return;
       }
       revertShown = prepared.commit;
-      const listed = listedPaths(shownChanges);
-      ticked = new Set(prepared.paths.filter((path) => listed.has(path)));
+      ticks.only(prepared.paths);
+      host.ticksChanged();
       amend.checked = false;
       message.value = prepared.message;
       prefilled = message.value;
@@ -538,31 +471,12 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     view,
     dialogs: [identity.view],
     drawn: (changeSet) => {
-      const active = changeSet.changelists.find((list) => list.active);
-      const activePaths = new Set((active?.group.changes ?? []).map((change) => change.path));
-      const listed = listedPaths(changeSet);
-      if (active !== undefined && active.id !== activeId) {
-        activeId = active.id;
-        ticked = new Set(activePaths);
-      } else {
-        // What comes into the Active changelist is ticked, and what leaves it is not.
-        [...activePaths].filter((path) => !shownActivePaths.has(path)).forEach((path) => setTicked(path, true));
-        [...shownActivePaths].filter((path) => !activePaths.has(path)).forEach((path) => setTicked(path, false));
-        ticked = new Set([...ticked].filter((path) => listed.has(path)));
-      }
-      shownActivePaths = activePaths;
       shownChanges = changeSet;
       draw();
       void followRevert();
     },
+    ticked: draw,
   };
-}
-
-/** The paths of the files the panel can tick in `changeSet`: those of the Changelists and the Unversioned Files. */
-function listedPaths(changeSet: ChangeSet): Set<string> {
-  return new Set(
-    [...changeSet.changelists.flatMap((list) => list.group.changes), ...changeSet.unversionedFiles.changes].map((change) => change.path),
-  );
 }
 
 /** A form that asks before a commit, with `content` above its buttons, and lets the user commit anyway or leave it. */

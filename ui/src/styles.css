@@ -378,7 +378,6 @@ input[type="checkbox"]:disabled:checked {
 
 /* Every working area: a rounded card on the ground. */
 .settings,
-.project,
 .diff,
 .log-branches,
 .log-main,
@@ -1271,6 +1270,33 @@ body {
   color: var(--ink-muted);
 }
 
+/*
+ * The Repository in view, with the names of the Project's other Repositories unseen in the same cell: the button is as wide as
+ * the widest of them, up to its most, so what follows it in the header stays where it is when another is chosen.
+ */
+.repository-selector-label {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-columns: minmax(0, max-content);
+  min-width: 0;
+  text-align: start;
+}
+
+.repository-selector-sizers {
+  display: contents;
+}
+
+.repository-selector-name,
+.repository-selector-sizers > span {
+  grid-area: 1 / 1;
+}
+
+.repository-selector-sizers > span {
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
 .repository-selector-name,
 .repository-selector-path {
   min-width: 0;
@@ -1358,6 +1384,20 @@ body {
   gap: var(--space-2);
 }
 
+/* The options of Changes, after the actions of the Repository in view. */
+.view-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin-left: var(--space-4);
+}
+
+.view-options label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .view-actions > label {
   margin-left: var(--space-4);
 }
@@ -1438,29 +1478,6 @@ body {
 .prompt-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-/* ------------------------------------------------------------------ Project */
-
-.project {
-  padding: var(--space-5) var(--space-6);
-}
-
-.project p {
-  margin: 0 0 var(--space-3);
-  overflow-wrap: anywhere;
-}
-
-/* Where the Project and each Repository are: metadata under the view's own title. */
-.project [data-testid="project-folder"],
-.project [data-testid="repository-root"] {
-  color: var(--ink-muted);
-  font: var(--type-small);
-}
-
-/* In Changes, what the view says with no Repository lines up with the Project's folder above it. */
-.project .view-empty {
-  padding: 0;
 }
 
 .unavailable-features {
@@ -1557,190 +1574,303 @@ body {
 
 /* ------------------------------------------------------------------ Changes */
 
-/* The changes, and beside them the panel that commits them. In a narrow window the panel goes below. */
+/*
+ * The changes of the Repository in view as a card, and the commit panel as a card beside it, both as high as the window lets
+ * them, each scrolling on its own. Below about 900 px the panel goes below the changes, and the view scrolls as a whole.
+ * A name cut with an ellipsis is clipped with `overflow: clip`, not `hidden`: WebKitWebDriver reads no text in an element
+ * that is a scroll container, so the smoke test on Linux would find the names empty.
+ */
+.project {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: var(--size-pane-min);
+  margin: 0 var(--space-4) var(--space-4);
+}
+
+.project[hidden],
+.repository[hidden] {
+  display: none;
+}
+
+.project p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* What Changes says with no Repository, on a card of its own. */
+.project .view-empty {
+  border-radius: var(--radius-xl);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
+}
+
+.repository {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .repository-body {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-5);
+  flex: 1 1 0;
+  gap: var(--space-4);
+  min-height: 0;
+}
+
+.changes-column,
+.commit-panel {
+  border-radius: var(--radius-xl);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
 }
 
 .changes-column {
-  flex: 1 1 320px;
+  flex: 1 1 0;
   min-width: 0;
+  padding: var(--space-4) var(--space-2);
+  overflow: auto;
 }
 
-.view-options {
-  display: flex;
-  gap: var(--space-6);
-  margin-left: var(--space-4);
+/* Where the Repository is, quiet metadata at the top of its changes, lined up with the names of their groups. */
+.changes-column [data-testid="repository-root"] {
+  margin: 0 0 var(--space-4);
+  padding: 0 var(--space-5);
+  overflow: clip;
+  color: var(--ink-muted);
+  font: var(--type-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.change-group {
-  margin: 0 0 var(--space-5);
+.changes-column [data-testid="message"] {
+  padding: 0 var(--space-5);
+  color: var(--ink-muted);
+}
+
+.changes-column > .message-error {
+  margin: 0 var(--space-2) var(--space-4);
+}
+
+@media (max-width: 900px) {
+  .project,
+  .repository,
+  .repository-body {
+    flex: 1 0 auto;
+    min-height: 0;
+  }
+
+  .repository-body {
+    flex-direction: column;
+  }
+
+  .changes-column,
+  .commit-panel {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+/* A group of changes: a header that names it with a line bullet, then its files as the stations along its line. */
+.change-group + .change-group,
+.change-group + .changes-empty,
+.changes-empty + .change-group {
+  margin-top: var(--space-5);
+}
+
+.change-group.drop-target {
   border-radius: var(--radius-md);
+  outline: var(--focus-ring) dashed var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring));
 }
 
+/* The box of the group, in the column of the stations, then its bullet over the boxes of its files. */
 .change-group-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-3);
   min-height: var(--size-control);
-  padding: var(--space-1) 0;
+  padding: 0 var(--space-2) 0 var(--space-5);
 }
 
+.change-tick-space {
+  flex: none;
+  width: var(--size-checkbox);
+}
+
+/* The name of a group as a line bullet: filled in its lane for a Changelist, outlined for a line not built yet. */
 .change-group-name {
-  margin-right: var(--space-2);
-  font: var(--type-body-strong);
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: var(--size-group-bullet-max);
+  height: var(--size-bullet);
+  padding: 0 var(--space-3);
+  overflow: clip;
+  border: var(--line-outline) solid var(--label-lane);
+  border-radius: var(--radius-pill);
+  background: var(--label-lane);
+  color: var(--on-lane);
+  font: var(--type-bullet);
+  line-height: calc(var(--size-bullet) - 2 * var(--line-outline));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change-group[data-bullet="outlined"] .change-group-name {
+  background: var(--panel);
+  color: var(--label-lane);
+}
+
+.change-group[data-bullet="conflicts"] .change-group-name {
+  color: var(--on-danger);
+}
+
+.change-group[data-bullet="neutral"] .change-group-name {
+  color: var(--panel);
+}
+
+.change-group[data-bullet="neutral-outlined"] .change-group-name {
+  background: var(--panel);
+  color: var(--ink);
 }
 
 .changelist-active {
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--accent-wash);
-  color: var(--accent);
+  color: var(--ink-muted);
   font: var(--type-small);
   font-weight: var(--weight-strong);
+}
+
+.change-group-count {
+  color: var(--ink-faint);
+  font: var(--type-small);
 }
 
 .changelist-note {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: clip;
   color: var(--ink-muted);
   font: var(--type-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+/* The comment, which becomes the commit message: on lines of its own under the bullet. */
 .changelist-comment {
+  flex: 1 0 100%;
+  padding: 0 0 var(--space-2) calc(var(--size-checkbox) + var(--space-3));
   white-space: pre-wrap;
-}
-
-.change-group.drop-target {
-  outline: var(--focus-ring) dashed var(--accent);
-  outline-offset: var(--space-1);
-}
-
-/* A form inside a card: the commit panel and what it asks before a commit. Outlined, as a card never sits in a card. */
-.changelist-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0 0 var(--space-5);
-  padding: var(--space-5) var(--space-6);
-  border: var(--line-hairline) solid var(--rule);
-  border-radius: var(--radius-xl);
-  background: var(--panel);
-}
-
-.changelist-form[hidden],
-.changelist-form label[hidden] {
-  display: none;
-}
-
-.changelist-form h3 {
-  margin: 0;
-  font: var(--type-body-strong);
-}
-
-.changelist-form p {
-  margin: 0;
-}
-
-.changelist-form label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.changelist-form label.changelist-form-check {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: var(--size-row);
-}
-
-.changelist-form button {
-  align-self: flex-start;
-}
-
-.commit-panel {
-  position: sticky;
-  top: var(--space-4);
-  flex: 0 1 320px;
-  min-width: 240px;
-}
-
-.commit-panel.changelist-form {
-  margin: 0;
-}
-
-.commit-panel button {
-  align-self: stretch;
-  min-height: var(--size-control-large);
-}
-
-.commit-files {
-  max-height: 40vh;
-  overflow-y: auto;
   overflow-wrap: anywhere;
 }
 
-.changelist-form label.commit-group {
-  font-weight: var(--weight-strong);
+.change-group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-left: auto;
 }
 
-.changelist-form label.commit-file {
-  padding-left: var(--space-indent);
-}
-
-/* The files a rollback would discard, which scroll when they are many, so the actions stay in sight. */
-.rollback-files {
-  max-height: 40vh;
-  overflow-y: auto;
-}
-
-.changes {
+/*
+ * The rows of a group. Each is as high as the next, so the line is placed by them: from the middle of the row of the first
+ * file to that of the last, under the boxes of the header and the folders. It sits over the rows' tints, under the stations.
+ */
+.change-list .changes {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.changes .changes {
-  padding-left: var(--space-indent);
+.change-group > .changes {
+  position: relative;
+  isolation: isolate;
 }
 
-/* A changed file: its status written in its status color, then its path. */
-.changes li.change {
+.change-group > .changes.has-line::before {
+  position: absolute;
+  z-index: 1;
+  top: calc((var(--line-from) + 0.5) * var(--size-row));
+  left: calc(var(--space-5) + (var(--size-checkbox) - var(--line-route)) / 2);
+  width: var(--line-route);
+  height: calc((var(--line-to) - var(--line-from)) * var(--size-row));
+  border-radius: var(--radius-pill);
+  background: var(--label-lane);
+  content: "";
+}
+
+/* A line not built yet: Unversioned Files, and the ignored files. */
+.change-group > .changes.has-line.dashed::before {
+  border-radius: 0;
+  background: repeating-linear-gradient(
+    var(--label-lane) 0 var(--route-dash),
+    transparent var(--route-dash) calc(var(--route-dash) + var(--route-gap))
+  );
+}
+
+/* A file and a folder: past the column of the stations, a level of the tree in by each folder above them. */
+.change-list li.change,
+.change-folder-row {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
-  padding: 0 var(--space-3);
+  gap: var(--space-3);
+  height: var(--size-row);
+  padding: 0 var(--space-5) 0 calc(var(--space-5) + var(--size-checkbox) + var(--space-3) + var(--depth, 0) * var(--space-indent));
+}
+
+.change-list li.change {
+  position: relative;
   border-radius: var(--radius-sm);
 }
 
-.change-folder > .folder-name {
-  display: flex;
-  align-items: center;
-  min-height: var(--size-row);
-  padding: 0 var(--space-3);
-  color: var(--ink-muted);
+.change-station {
+  position: absolute;
+  z-index: 2;
+  top: calc((var(--size-row) - var(--size-station)) / 2);
+  left: calc(var(--space-5) + (var(--size-checkbox) - var(--size-station)) / 2);
+  width: var(--size-station);
+  height: var(--size-station);
+  border: var(--line-route) solid var(--label-lane);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
 }
 
-.change-folder.has-changes > .folder-name {
-  color: var(--status-modified);
-  font-weight: var(--weight-strong);
+.folder-name {
+  min-width: 0;
+  overflow: clip;
+  color: var(--ink-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.change-status {
-  flex: 0 0 6em;
+.change-folder.has-changes > .change-folder-row .folder-name {
   color: var(--ink-muted);
-  font: var(--type-small);
   font-weight: var(--weight-medium);
 }
 
+/* A changed file: its path, what else there is to say about it, then its status at the right, both in its status colour. */
 .change-path {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.change-list .change-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change-status {
+  flex: none;
+  margin-left: auto;
+  padding-left: var(--space-4);
+  font: var(--type-small);
+  font-weight: var(--weight-medium);
 }
 
 .change[data-status="modified"] :is(.change-path, .change-status, .change-letter) {
@@ -1788,9 +1918,19 @@ body {
   user-select: none;
 }
 
-/* A staged change is marked on the row itself, as a file can be on both sides. */
+/* A staged change is marked on the row itself, as a file can be on both sides: Lucide's check before its status. */
+.change[data-side="staged"] .change-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .change[data-side="staged"] .change-status::before {
-  content: "\2713\00a0";
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+  background: currentColor;
+  content: "";
+  mask: var(--check-mark) center / 100% no-repeat;
 }
 
 .change[data-side="staged"] .change-path {
@@ -1801,6 +1941,119 @@ body {
   color: var(--ink-faint);
   font: var(--type-small);
   overflow-wrap: anywhere;
+}
+
+/* A form inside a card: what the commit panel asks before a commit. Outlined, as a card never sits in a card. */
+.changelist-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+  border: var(--line-hairline) solid var(--rule);
+  border-radius: var(--radius-xl);
+  background: var(--panel);
+}
+
+.changelist-form[hidden] {
+  display: none;
+}
+
+.changelist-form p {
+  margin: 0;
+}
+
+.changelist-form button {
+  align-self: flex-start;
+}
+
+/*
+ * The commit panel: what Commit takes, amend and the previous messages, the message, which takes the room left, then the
+ * commit actions. The files it takes are ticked in the rows of the changes, not listed here.
+ */
+.commit-panel {
+  display: flex;
+  flex: 0 0 var(--size-commit-panel);
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5) var(--space-6);
+  overflow: auto;
+}
+
+.commit-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.commit-heading h3 {
+  margin: 0;
+  font: var(--type-body-strong);
+}
+
+.commit-panel .commit-summary {
+  color: var(--ink-muted);
+  font: var(--type-small);
+}
+
+.commit-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.commit-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--size-row);
+}
+
+/* The previous messages take the rest of Amend's row, so the row ends where the message and the buttons do. */
+.commit-options select {
+  flex: 1 1 var(--size-previous-messages-min);
+  min-width: 0;
+}
+
+.commit-options select[hidden] {
+  display: none;
+}
+
+.commit-panel textarea {
+  flex: 1 1 auto;
+  min-height: var(--size-commit-message-min);
+  resize: none;
+}
+
+@media (max-width: 900px) {
+  .commit-panel textarea {
+    flex: none;
+    resize: vertical;
+  }
+}
+
+.commit-panel [data-testid="commit-result"]:empty {
+  display: none;
+}
+
+.commit-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.commit-actions button {
+  min-height: var(--size-control-large);
+}
+
+/* The files a rollback would discard, which scroll when they are many, so the actions stay in sight. */
+.rollback-files {
+  max-height: 40vh;
+  overflow-y: auto;
 }
 
 /* ------------------------------------------------------------------ Diff */
