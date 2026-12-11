@@ -174,6 +174,8 @@
   --size-count: 18px;
   /* The least height of a screen that takes the room of its view (the diff, the Stashes, a file history), and of the commits of Push. */
   --size-pane-min: 240px;
+  /* The mark in a diff's gutter beside each changed line. */
+  --size-change-mark: 3px;
   /* The side cards of the Log: the Branches pane at its left, the selected commit at its right. */
   --size-log-branches: 220px;
   --size-log-side: 340px;

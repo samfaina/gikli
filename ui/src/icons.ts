@@ -14,6 +14,7 @@ const ICONS = {
   "chevron-left": '<path d="m15 18-6-6 6-6"/>',
   "chevron-right": '<path d="m9 18 6-6-6-6"/>',
   "chevron-up": '<path d="m18 15-6-6-6 6"/>',
+  "chevrons-up-down": '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
   "cloud-download": '<path d="M12 21v-8"/><path d="M5 16.748A7 7 0 1115.71 9h1.79a4.5 4.5 0 011.5 8.742"/><path d="m9 18 3 3 3-3"/>',
   "file-diff":
     '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M9 10h6"/><path d="M12 13V7"/><path d="M9 17h6"/>',

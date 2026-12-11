@@ -5,7 +5,7 @@
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { Change, MergeView, diff as diffOfEdit } from "@codemirror/merge";
-import { Compartment, EditorState, RangeSetBuilder, StateEffect, StateField, Text, type Extension } from "@codemirror/state";
+import { EditorState, RangeSetBuilder, StateEffect, StateField, Text, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, drawSelection, highlightSpecialChars, keymap, lineNumbers, type DecorationSet } from "@codemirror/view";
 
 import {
@@ -20,8 +20,9 @@ import {
   type StagingSide,
   type TextDiff,
 } from "./core";
+import { diffTheme } from "./diff-theme";
 import { hasShortcutKey, isMac, type Elements } from "./dom";
-import { type IconName, labelWithIcon } from "./icons";
+import { type IconName, icon, iconButton, labelWithIcon } from "./icons";
 import { t, type StringKey } from "./strings";
 
 /** What the diff view needs from the window around it. */
@@ -93,7 +94,7 @@ class CollapsedLines extends WidgetType {
     const marker = document.createElement("div");
     marker.className = "cm-collapsedLines";
     marker.dataset.testid = "diff-collapsed-lines";
-    marker.textContent = t("diffUnchangedLines", { count: String(this.count) });
+    marker.append(icon("chevrons-up-down"), document.createTextNode(t("diffUnchangedLines", { count: String(this.count) })));
     marker.addEventListener("click", this.expand);
     return marker;
   }
@@ -136,6 +137,69 @@ function collapsedLines(regions: LineRange[], expand: (index: number) => void): 
   });
 }
 
+/** Sets the conflict blocks of the local side, as the core found them in the file as it is now. */
+const setConflicts = StateEffect.define<LineRange[]>();
+
+/** A conflict block in the editor: where its first line and its last line start. */
+interface ConflictBlock {
+  first: number;
+  last: number;
+}
+
+/** The blocks of `ranges`, lines of `doc` counted from 0. */
+function blocksIn(doc: Text, ranges: LineRange[]): ConflictBlock[] {
+  return ranges
+    .filter((range) => range.start < range.end && range.end <= doc.lines)
+    .map((range) => ({ first: doc.line(range.start + 1).from, last: doc.line(range.end).from }));
+}
+
+/** The lines of `blocks` in `doc`, each outlined as a part of its block, the first and the last as its markers. */
+function conflictDecorations(doc: Text, blocks: ConflictBlock[]): DecorationSet {
+  const outlined = new RangeSetBuilder<Decoration>();
+  for (const block of blocks) {
+    const first = doc.lineAt(block.first).number;
+    const last = doc.lineAt(block.last).number;
+    for (let number = first; number <= last; number++) {
+      const classes = ["cm-conflict"];
+      if (number === first) {
+        classes.push("cm-conflict-first");
+      }
+      if (number === last) {
+        classes.push("cm-conflict-last");
+      }
+      const start = doc.line(number).from;
+      outlined.add(start, start, Decoration.line({ class: classes.join(" ") }));
+    }
+  }
+  return outlined.finish();
+}
+
+/**
+ * Outlines the conflict blocks of the local side, `ranges` at first. Each block follows the user's edits from its first line to its
+ * last, the lines typed into it included, until {@link setConflicts} sets them again; one whose last line goes above its first goes.
+ */
+function conflictBlocks(ranges: LineRange[]): Extension {
+  const field = StateField.define<ConflictBlock[]>({
+    create: (state) => blocksIn(state.doc, ranges),
+    update(blocks, transaction) {
+      let updated = blocks;
+      if (transaction.docChanged) {
+        // A line typed in front of a marker goes above the block, so the marker keeps its line.
+        updated = blocks
+          .map(({ first, last }) => ({ first: transaction.changes.mapPos(first, 1), last: transaction.changes.mapPos(last, 1) }))
+          .filter(({ first, last }) => first <= last);
+      }
+      for (const effect of transaction.effects) {
+        if (effect.is(setConflicts)) {
+          updated = blocksIn(transaction.state.doc, effect.value);
+        }
+      }
+      return updated;
+    },
+  });
+  return [field, EditorView.decorations.compute([field], (state) => conflictDecorations(state.doc, state.field(field)))];
+}
+
 /** The position in `doc` where the line `line`, counted from 0, starts, or its end past the last line. */
 function positionOfLine(doc: Text, line: number): number {
   return line < doc.lines ? doc.line(line + 1).from : doc.length;
@@ -171,7 +235,7 @@ export function createDiffPreview(parent: HTMLElement, text: TextDiff): MergeVie
     lineNumbers(),
     highlightSpecialChars(),
     EditorState.readOnly.of(true),
-    EditorView.darkTheme.of(window.matchMedia("(prefers-color-scheme: dark)").matches),
+    diffTheme,
   ];
   const merge: MergeView = new MergeView({
     parent,
@@ -187,6 +251,9 @@ export function createDiffPreview(parent: HTMLElement, text: TextDiff): MergeVie
 export function createDiffView(element: Elements, host: DiffViewHost): DiffView {
   const section = element<HTMLElement>("diff");
   const title = element<HTMLElement>("diff-title");
+  const conflictTag = element<HTMLElement>("diff-conflict");
+  conflictTag.textContent = t("diffConflict");
+  conflictTag.title = t("diffConflictTooltip");
   const message = element<HTMLElement>("diff-message");
   const headLabel = element<HTMLElement>("diff-head-label");
   const localLabel = element<HTMLElement>("diff-local-label");
@@ -208,7 +275,10 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
   setUpButton("diff-previous-file", "diffPreviousFile", "shortcutPreviousFile", () => void moveToFile("previous"), "chevron-left");
   setUpButton("diff-next-file", "diffNextFile", "shortcutNextFile", () => void moveToFile("next"), "chevron-right");
   setUpButton("diff-save", "diffSave", "shortcutSave", () => void saveEdits(), "save");
-  setUpButton("diff-close", "diffClose", "shortcutClose", () => void close(), "x");
+  const closeButton = element<HTMLButtonElement>("diff-close");
+  iconButton(closeButton, "x", t("diffClose"));
+  closeButton.title = t("diffWithShortcut", { action: t("diffClose"), shortcut: t("shortcutClose") });
+  closeButton.addEventListener("click", () => void close());
 
   section.addEventListener("keydown", (event) => {
     const withModifier = hasShortcutKey(event);
@@ -230,15 +300,6 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
     }
   });
 
-  /** CodeMirror picks its colors for the theme the operating system follows. */
-  const dark = window.matchMedia("(prefers-color-scheme: dark)");
-  const darkTheme = new Compartment();
-  dark.addEventListener("change", () => {
-    if (shown?.merge != null) {
-      dispatchOnBothSides(shown.merge, darkTheme.reconfigure(EditorView.darkTheme.of(dark.matches)));
-    }
-  });
-
   let shown: Shown | null = null;
   /** Counts the files asked for: a read for an earlier one no longer counts, whatever it was for. */
   let lastOpen = 0;
@@ -246,6 +307,22 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
   let lastRefresh = 0;
   /** The save running, so that nothing else starts from what it is about to change. */
   let saving: Promise<boolean> | null = null;
+
+  /** Titles the diff with the file at `path`, its folder quieter than its name, and where it was moved from. */
+  function showTitle(path: string, originalPath: string | null): void {
+    const slash = path.lastIndexOf("/") + 1;
+    const folder = document.createElement("span");
+    folder.className = "diff-title-folder";
+    folder.textContent = path.slice(0, slash);
+    const parts: Node[] = [folder, document.createTextNode(path.slice(slash))];
+    if (originalPath !== null) {
+      const from = document.createElement("span");
+      from.className = "diff-title-from";
+      from.textContent = t("diffMovedFrom", { original: originalPath });
+      parts.push(document.createTextNode(" "), from);
+    }
+    title.replaceChildren(...parts);
+  }
 
   function hasEdits(): boolean {
     return shown?.merge != null && !shown.merge.b.state.doc.eq(shown.savedLocal);
@@ -308,7 +385,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
       lineNumbers(),
       highlightSpecialChars(),
       drawSelection(),
-      darkTheme.of(EditorView.darkTheme.of(dark.matches)),
+      diffTheme,
     ];
     const merge: MergeView = new MergeView({
       parent: content,
@@ -317,6 +394,8 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
         extensions: [
           shared,
           EditorState.readOnly.of(true),
+          // Each editor is named by the label over its side, which says what it holds.
+          EditorView.contentAttributes.of({ "aria-labelledby": headLabel.id }),
           collapsedLines(text.collapsed.map((region) => region.head), expand),
         ],
       },
@@ -325,6 +404,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
         extensions: [
           shared,
           EditorState.readOnly.of(text.localReadOnly !== null),
+          EditorView.contentAttributes.of({ "aria-labelledby": localLabel.id }),
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           EditorView.updateListener.of((update) => {
@@ -333,6 +413,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
             }
           }),
           collapsedLines(text.collapsed.map((region) => region.local), expand),
+          conflictBlocks(text.conflicts),
         ],
       },
       highlightChanges: false,
@@ -367,13 +448,13 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
       return;
     }
     const { diff } = shown;
-    title.textContent =
-      diff.originalPath === null ? diff.path : t("diffTitleMoved", { path: diff.path, original: diff.originalPath });
+    showTitle(diff.path, diff.originalPath);
     previousFileButton.disabled = diff.previousFile === null;
     nextFileButton.disabled = diff.nextFile === null;
     saveButton.hidden = diff.content.kind !== "text" || diff.content.localReadOnly !== null;
     saveButton.disabled = !hasEdits();
     const text = diff.content.kind === "text" ? diff.content : null;
+    conflictTag.hidden = text === null || text.conflicts.length === 0;
     const headSideMissing = text !== null && text.head === null;
     if (diff.side === "unstaged") {
       headLabel.textContent = t(headSideMissing ? "diffIndexSideMissing" : "diffIndexSide");
@@ -444,7 +525,8 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
         // Nothing to go back from, so the error shows in the view of the file asked for.
         section.hidden = false;
         host.opened();
-        title.textContent = path;
+        showTitle(path, null);
+        conflictTag.hidden = true;
         content.replaceChildren();
         headLabel.textContent = "";
         localLabel.textContent = "";
@@ -486,6 +568,10 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
       // The editors stay as they are, with the user's cursor and undo history, and already show this text.
       file.diff = saved;
       file.savedLocal = edited;
+      // The core counted the blocks in the text saved; what the user typed meanwhile keeps the blocks it moved.
+      if (merge.b.state.doc.eq(edited)) {
+        merge.b.dispatch({ effects: setConflicts.of(saved.content.kind === "text" ? saved.content.conflicts : []) });
+      }
       message.replaceChildren();
       if (saved.content.kind === "text" && saved.content.differences.length === 0) {
         say(t("diffNoDifferences"));
@@ -552,6 +638,8 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
       }
       if (sameEditors(shown.diff, fresh)) {
         shown.diff = fresh;
+        // The file may have left the conflicts, or come into them, with the same text.
+        shown.merge?.b.dispatch({ effects: setConflicts.of(fresh.content.kind === "text" ? fresh.content.conflicts : []) });
         updateControls();
       } else {
         show(fresh, file.side, true);

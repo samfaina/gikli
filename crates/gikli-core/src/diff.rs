@@ -69,6 +69,9 @@ pub struct TextDiff {
     /// The unchanged lines the view hides, with [`CONTEXT_LINES`] lines left around each
     /// difference, from the top of the file down. Nothing is hidden without differences.
     pub collapsed: Vec<UnchangedRegion>,
+    /// The lines of the local side that hold a conflict, each from the `<<<<<<<` line git wrote
+    /// to its `>>>>>>>` line, from the top of the file down. Empty unless the file is in conflict.
+    pub conflicts: Vec<LineRange>,
 }
 
 /// Why the local side of a diff cannot be edited.
@@ -289,10 +292,26 @@ fn file_diff(
     path: &str,
     original_path: Option<PathBuf>,
     side: Option<StagingSide>,
-    content: DiffContent,
+    mut content: DiffContent,
     (previous_file, next_file): (Option<PathBuf>, Option<PathBuf>),
     settings: &Settings,
 ) -> FileDiff {
+    if let DiffContent::Text(text) = &mut content
+        && changes.is_conflicted(Path::new(path))
+    {
+        text.conflicts = text
+            .local
+            .as_deref()
+            .map(conflict_blocks)
+            .unwrap_or_default();
+        // Each side of a conflict is read whole: the side that matches HEAD is not hidden as unchanged.
+        let conflicts = &text.conflicts;
+        text.collapsed.retain(|region| {
+            conflicts
+                .iter()
+                .all(|block| region.local.end <= block.start || block.end <= region.local.start)
+        });
+    }
     FileDiff {
         repository: changes.repository.clone(),
         path: PathBuf::from(path),
@@ -695,6 +714,7 @@ impl<'a> ComparedFile<'a> {
             local_read_only,
             differences: comparison.differences.clone(),
             collapsed,
+            conflicts: Vec::new(),
         }))
     }
 
@@ -878,6 +898,41 @@ fn line_count(text: Option<&str>) -> usize {
     })
 }
 
+/// How long git writes a conflict marker, unless the `conflict-marker-size` attribute says otherwise.
+const CONFLICT_MARKER_SIZE: usize = 7;
+
+/// Whether `line` is a conflict marker of `marker`, as git writes them: the marker, then the end of
+/// the line or a space and what git names that side with.
+fn is_marker(line: &str, marker: char) -> bool {
+    let mut rest = line.chars();
+    rest.by_ref()
+        .take(CONFLICT_MARKER_SIZE)
+        .filter(|found| *found == marker)
+        .count()
+        == CONFLICT_MARKER_SIZE
+        && matches!(rest.next(), None | Some(' '))
+}
+
+/// The conflict blocks git wrote into `text`, from the top down: each from its `<<<<<<<` line to
+/// its `>>>>>>>` line.
+fn conflict_blocks(text: &str) -> Vec<LineRange> {
+    let mut blocks = Vec::new();
+    let mut start = None;
+    for (index, line) in text.split('\n').enumerate() {
+        if is_marker(line, '<') {
+            start = Some(index);
+        } else if is_marker(line, '>')
+            && let Some(first) = start.take()
+        {
+            blocks.push(LineRange {
+                start: first,
+                end: index + 1,
+            });
+        }
+    }
+    blocks
+}
+
 /// A line on each side, where the same unchanged lines start.
 #[derive(Clone, Copy)]
 struct SameLine {
@@ -993,4 +1048,39 @@ fn line_range(field: &[u8]) -> Option<LineRange> {
         start,
         end: start + count,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lines(start: usize, end: usize) -> LineRange {
+        LineRange { start, end }
+    }
+
+    #[test]
+    fn a_conflict_block_runs_from_its_first_marker_to_its_last() {
+        let text = "server:\n<<<<<<< HEAD\n  port: 9090\n=======\n  port: 8443\n>>>>>>> feature/tls\nlogging:\n";
+        assert_eq!(conflict_blocks(text), vec![lines(1, 6)]);
+    }
+
+    #[test]
+    fn a_marker_left_alone_while_the_user_resolves_makes_no_block() {
+        let text = [
+            "<<<<<<< HEAD",
+            "kept",
+            ">>>>>>>> not a marker, one character too long",
+            "<<<<<<< HEAD",
+            "ours",
+            "||||||| base",
+            "base",
+            "=======",
+            "theirs",
+            ">>>>>>> other",
+            "=======",
+            ">>>>>>> other",
+        ]
+        .join("\n");
+        assert_eq!(conflict_blocks(&text), vec![lines(3, 10)]);
+    }
 }

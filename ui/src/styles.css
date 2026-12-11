@@ -378,7 +378,7 @@ input[type="checkbox"]:disabled:checked {
 
 /* Every working area: a rounded card on the ground. */
 .settings,
-.diff,
+.diff-card,
 .log-branches,
 .log-main,
 .log-side,
@@ -2058,57 +2058,109 @@ body {
 
 /* ------------------------------------------------------------------ Diff */
 
-/* The side-by-side diff takes the room the changes view leaves in the window. */
+/*
+ * The side-by-side diff takes the room of the Changes view: a header on the ground as a view has, then a card with the
+ * two sides. The editors' own look is the CodeMirror theme in diff-theme.ts.
+ */
 .diff {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
   min-height: var(--size-pane-min);
-  overflow: hidden;
 }
 
 .diff[hidden] {
   display: none;
 }
 
-.diff-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-5) var(--space-3) var(--space-6);
-  border-bottom: var(--line-hairline) solid var(--rule);
-}
-
+/* The file's path: its name in the View title style, its folder and where it was moved from quieter. */
 .diff-title {
-  flex: 1 1 200px;
   min-width: 0;
-  margin: 0;
-  font: var(--type-title);
   overflow-wrap: anywhere;
 }
 
+.diff-title-folder,
+.diff-title-from {
+  color: var(--ink-muted);
+  font-weight: var(--weight-medium);
+}
+
+/* Says, beside the title, that the file is in conflict. */
+.diff-tag {
+  display: inline-flex;
+  align-items: center;
+  height: var(--size-bullet);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--error-bg);
+  color: var(--error-ink);
+  font: var(--type-small);
+  font-weight: var(--weight-strong);
+}
+
+.diff-tag[hidden] {
+  display: none;
+}
+
+.diff-card {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* What the diff says about the file, or why it could not do what the user asked, above the two sides. */
 .diff-message:not(:empty) {
-  padding: var(--space-3) var(--space-6);
+  padding: var(--space-4) var(--space-6);
   border-bottom: var(--line-hairline) solid var(--rule);
+  color: var(--ink-muted);
 }
 
 .diff-message p {
   margin: 0 0 var(--space-3);
 }
 
+.diff-message > .message-error + button {
+  margin-top: var(--space-3);
+}
+
+/* What each side holds, over it: HEAD (or the index) at the left, the local file at the right. */
 .diff-sides {
   display: flex;
   border-bottom: var(--line-hairline) solid var(--rule);
   color: var(--ink-muted);
   font: var(--type-small);
+  font-weight: var(--weight-medium);
 }
 
-.diff-sides span {
+.diff-side {
+  display: flex;
   flex: 1 1 0;
+  align-items: center;
+  gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-2) var(--space-6);
+  min-height: var(--size-control);
+  padding: var(--space-2) var(--space-5);
   overflow-wrap: anywhere;
+}
+
+.diff-side + .diff-side {
+  border-left: var(--line-hairline) solid var(--rule);
+}
+
+/* The local side holds edits not saved yet: said in its words, and marked with a dot as a Project tab marks its Project. */
+.diff[data-edited="true"] .diff-side-local {
+  color: var(--warning-ink);
+}
+
+.diff[data-edited="true"] .diff-side-local::before {
+  content: "";
+  flex: none;
+  width: var(--size-marker);
+  height: var(--size-marker);
+  border-radius: var(--radius-pill);
+  background: currentColor;
 }
 
 .diff-content {
@@ -2120,80 +2172,33 @@ body {
 .diff-content .cm-mergeView {
   height: 100%;
   overflow: auto;
+  /* Its gutters stack within it, under the focus ring. */
+  isolation: isolate;
 }
 
-.diff-content .cm-editor {
-  background: var(--panel);
-  color: var(--ink);
-  font: var(--type-mono);
+/*
+ * While one of the editors has the focus, the ring goes inside the room they scroll in, which stays on screen, over the editors
+ * that would hide an outline, and with the card's corners at its foot.
+ */
+.diff-content {
+  position: relative;
 }
 
-.diff-content .cm-scroller {
-  font: inherit;
+.diff-card .diff-content {
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
 }
 
-.diff-content .cm-editor.cm-focused {
-  outline: none;
+.diff-content:has(.cm-focused)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: var(--focus-ring) solid var(--accent);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
-.diff-content .cm-gutters {
-  border-right: var(--line-hairline) solid var(--rule);
-  background: var(--panel);
-  color: var(--ink-faint);
-}
-
-.diff-content .cm-activeLine,
-.diff-content .cm-activeLineGutter {
-  background: transparent;
-}
-
-.diff-content .cm-cursor {
-  border-left-color: var(--ink);
-}
-
-.diff-content .cm-selectionBackground,
-.diff-content .cm-focused .cm-selectionBackground {
-  background: var(--selection);
-}
-
-/* What the change removed, on the left, and added, on the right. */
-.diff-content .cm-merge-a .cm-changedLine,
-.diff-content .cm-deletedChunk {
-  background: var(--diff-removed);
-}
-
-.diff-content .cm-merge-b .cm-changedLine,
-.diff-content .cm-inlineChangedLine {
-  background: var(--diff-added);
-}
-
-.diff-content .cm-merge-a .cm-changedText,
-.diff-content .cm-deletedChunk .cm-deletedText {
-  background: var(--diff-removed-word);
-}
-
-.diff-content .cm-merge-b .cm-changedText {
-  background: var(--diff-added-word);
-}
-
-.diff-content .cm-merge-a .cm-changeGutter {
-  background: var(--status-deleted);
-}
-
-.diff-content .cm-merge-b .cm-changeGutter {
-  background: var(--status-added);
-}
-
-.diff-content .cm-merge-spacer {
-  background: var(--field);
-}
-
-.diff-content .cm-collapsedLines {
-  padding: var(--space-1) var(--space-6);
-  background: var(--field);
-  color: var(--ink-muted);
-  font: var(--type-small);
-  cursor: pointer;
+.diff-content .cm-mergeViewEditor + .cm-mergeViewEditor {
+  border-left: var(--line-hairline) solid var(--rule);
 }
 
 /* ------------------------------------------------------------------ Operation log */

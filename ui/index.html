@@ -145,22 +145,28 @@
             <div id="changes-actions" class="view-actions"></div>
           </header>
           <main id="project" class="project" data-testid="project"></main>
-          <section id="diff" class="diff" data-testid="diff" hidden>
-            <div class="diff-toolbar">
-              <h2 id="diff-title" class="diff-title" data-testid="diff-title"></h2>
-              <button id="diff-previous-difference" class="button-ghost" type="button" data-testid="diff-previous-difference"></button>
-              <button id="diff-next-difference" class="button-ghost" type="button" data-testid="diff-next-difference"></button>
-              <button id="diff-previous-file" class="button-ghost" type="button" data-testid="diff-previous-file"></button>
-              <button id="diff-next-file" class="button-ghost" type="button" data-testid="diff-next-file"></button>
-              <button id="diff-save" type="button" data-testid="diff-save"></button>
-              <button id="diff-close" class="button-ghost" type="button" data-testid="diff-close"></button>
+          <!-- The diff: a header on the ground as a view has, then a card with the two sides. -->
+          <section id="diff" class="diff" data-testid="diff" aria-labelledby="diff-title" hidden>
+            <header class="view-header">
+              <h2 id="diff-title" class="view-title diff-title" data-testid="diff-title"></h2>
+              <span id="diff-conflict" class="diff-tag" data-testid="diff-conflict" hidden></span>
+              <div class="view-actions">
+                <button id="diff-previous-difference" class="button-ghost" type="button" data-testid="diff-previous-difference"></button>
+                <button id="diff-next-difference" class="button-ghost" type="button" data-testid="diff-next-difference"></button>
+                <button id="diff-previous-file" class="button-ghost" type="button" data-testid="diff-previous-file"></button>
+                <button id="diff-next-file" class="button-ghost" type="button" data-testid="diff-next-file"></button>
+                <button id="diff-save" class="button-primary" type="button" data-testid="diff-save"></button>
+              </div>
+              <button id="diff-close" type="button" data-testid="diff-close"></button>
+            </header>
+            <div class="diff-card">
+              <div id="diff-message" class="diff-message" data-testid="diff-message" role="status"></div>
+              <div class="diff-sides">
+                <span id="diff-head-label" class="diff-side" data-testid="diff-head-label"></span>
+                <span id="diff-local-label" class="diff-side diff-side-local" data-testid="diff-local-label"></span>
+              </div>
+              <div id="diff-content" class="diff-content" data-testid="diff-content"></div>
             </div>
-            <div id="diff-message" class="diff-message" data-testid="diff-message" role="status"></div>
-            <div class="diff-sides">
-              <span id="diff-head-label" data-testid="diff-head-label"></span>
-              <span id="diff-local-label" data-testid="diff-local-label"></span>
-            </div>
-            <div id="diff-content" class="diff-content" data-testid="diff-content"></div>
           </section>
           <!-- A file history: its own header on the ground, then the revisions and, beside them, the selected one, each a card. -->
           <section id="file-history" class="file-history-screen" data-testid="file-history" aria-labelledby="file-history-title" hidden>
