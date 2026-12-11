@@ -8,6 +8,7 @@
 // The steps reach elements by their data-testid, which the redesign keeps (docs/design/BRIEF.md).
 // When a change of the UI moves a control, only the way to reach it here changes.
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -135,6 +136,21 @@ async function toggleSettings(page, open) {
     await showChanges(page);
     await testId(page, "settings").waitFor({ state: "hidden" });
   }
+}
+
+/** The size of the window before a step narrowed it, to give it back after. */
+let wideViewport = null;
+
+/** The git on the PATH of the machine that takes the screenshots, as a path to test in Settings. */
+function gitOnPath() {
+  return execFileSync("where", ["git"], { encoding: "utf8" }).split(/\r?\n/)[0].trim();
+}
+
+/** Types `text` as the path to git in Settings, tests it, and waits for the result in the tone `tone`. */
+async function testGitPath(page, text, tone) {
+  await testId(page, "git-path").fill(text);
+  await testId(page, "test-git").click();
+  await page.locator(`${byTestId("git-test-result")}[data-tone="${tone}"]`).waitFor();
 }
 
 /** Opens the log from the Navigation bar, and waits for it to be read. */
@@ -421,12 +437,28 @@ export const LAUNCHES = [
       },
       { shot: "11-settings", run: ({ page }) => toggleSettings(page, true) },
       {
+        // The git on the PATH, tested: gikli can use it.
         shot: "11-settings-git-tested",
+        run: ({ page }) => testGitPath(page, gitOnPath(), "info"),
+      },
+      {
+        // A path where there is no git, tested: a warning says so.
+        shot: "11-settings-git-missing",
+        run: ({ page }) => testGitPath(page, "C:\\no-git-here\\git.exe", "warning"),
+      },
+      {
+        // The path typed and not saved stays when the user leaves Settings and comes back, and Settings say it is not saved.
+        shot: "11-settings-git-path-unsaved",
         run: async ({ page }) => {
-          await testId(page, "test-git").click();
-          await page.waitForFunction(() => document.querySelector('[data-testid="git-test-result"]')?.textContent !== "");
+          await page.keyboard.press("Escape");
+          await testId(page, "settings").waitFor({ state: "hidden" });
+          await toggleSettings(page, true);
+          await page.locator(`${byTestId("git-test-result")}[data-tone="warning"]`).waitFor();
         },
-        after: ({ page }) => toggleSettings(page, false),
+        after: async ({ page }) => {
+          await testId(page, "git-path").fill("");
+          await toggleSettings(page, false);
+        },
       },
       {
         shot: "12-operation-log",
@@ -705,6 +737,17 @@ export const LAUNCHES = [
         },
       },
       {
+        // In a window narrower than about 900 px, the files of the stash go above its diff.
+        shot: "51-stashes-narrow",
+        run: async ({ page }) => {
+          wideViewport = page.viewportSize();
+          await page.setViewportSize({ width: 860, height: wideViewport.height });
+        },
+        after: async ({ page }) => {
+          await page.setViewportSize(wideViewport);
+        },
+      },
+      {
         shot: "52-unstash-dialog",
         run: async ({ page }) => {
           await testId(page, "stashes-unstash").click();
@@ -886,6 +929,18 @@ export const LAUNCHES = [
           await testId(page, "commit-panel").waitFor();
           await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
           await untilChangesRead(page);
+        },
+      },
+      {
+        // A Repository with no stashes: the list says so, and how to make one.
+        shot: "51-stashes-empty",
+        run: async ({ page }) => {
+          await testId(page, "open-stashes").click();
+          await page.locator(`${byTestId("stashes")}[data-empty] .stashes-empty`).waitFor();
+        },
+        after: async ({ page }) => {
+          await showChanges(page);
+          await testId(page, "stashes").waitFor({ state: "hidden" });
         },
       },
       {

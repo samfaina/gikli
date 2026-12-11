@@ -50,7 +50,7 @@
         <header class="view-header">
           <h2 id="operation-log-title" class="view-title"></h2>
           <div class="view-actions">
-            <button id="clear-operation-log" class="button-ghost" type="button" data-testid="clear-operation-log"></button>
+            <button id="clear-operation-log" class="button-ghost button-danger" type="button" data-testid="clear-operation-log"></button>
             <label><input id="operation-log-soft-wrap" type="checkbox" data-testid="operation-log-soft-wrap" /><span id="operation-log-soft-wrap-label"></span></label>
           </div>
           <button id="operation-log-close" type="button" data-testid="operation-log-close"></button>
@@ -64,29 +64,55 @@
           <button id="settings-close" type="button" data-testid="settings-close"></button>
         </header>
         <div id="settings-messages" class="view-messages" data-testid="settings-messages" role="alert"></div>
-        <div class="settings">
-          <p id="git-status" class="git-status" data-testid="git-status"></p>
-          <label id="git-path-label" for="git-path"></label>
-          <div class="settings-row">
-            <input id="git-path" type="text" data-testid="git-path" spellcheck="false" autocomplete="off" />
-            <button id="test-git" type="button" data-testid="test-git"></button>
-            <button id="save-git-path" class="button-primary" type="button" data-testid="save-git-path"></button>
+        <!-- The settings, in groups, in a card that scrolls under the header. -->
+        <div class="settings" data-testid="settings-groups">
+          <div class="settings-content">
+            <section class="settings-group" aria-labelledby="settings-git-title">
+              <div class="settings-group-header">
+                <h3 id="settings-git-title" class="settings-group-title"></h3>
+                <p id="git-status" class="git-status" data-testid="git-status"></p>
+              </div>
+              <div class="settings-field">
+                <label id="git-path-label" class="settings-field-name" for="git-path"></label>
+                <div class="settings-inline-field">
+                  <input id="git-path" type="text" data-testid="git-path" spellcheck="false" autocomplete="off" aria-describedby="git-path-hint" />
+                  <button id="test-git" type="button" data-testid="test-git"></button>
+                  <button id="save-git-path" class="button-primary" type="button" data-testid="save-git-path"></button>
+                </div>
+                <p id="git-path-hint" class="hint"></p>
+              </div>
+              <p id="git-test-result" class="git-test-result" data-testid="git-test-result" role="status"></p>
+              <label class="settings-check"><input id="use-credential-helper" type="checkbox" data-testid="use-credential-helper" aria-describedby="use-credential-helper-hint" /><span id="use-credential-helper-label"></span></label>
+              <p id="use-credential-helper-hint" class="hint settings-check-hint"></p>
+              <label class="settings-check"><input id="clone-submodules-recursively" type="checkbox" data-testid="clone-submodules-recursively" /><span id="clone-submodules-recursively-label"></span></label>
+            </section>
+            <section class="settings-group" aria-labelledby="settings-commit-title">
+              <div class="settings-group-header">
+                <h3 id="settings-commit-title" class="settings-group-title"></h3>
+              </div>
+              <label class="settings-check"><input id="staging-mode" type="checkbox" data-testid="staging-mode" aria-describedby="staging-mode-hint" /><span id="staging-mode-label"></span></label>
+              <p id="staging-mode-hint" class="hint settings-check-hint"></p>
+              <label class="settings-check"><input id="warn-on-unusual-commit-state" type="checkbox" data-testid="warn-on-unusual-commit-state" /><span id="warn-on-unusual-commit-state-label"></span></label>
+              <label class="settings-check"><input id="clear-commit-message-after-commit" type="checkbox" data-testid="clear-commit-message-after-commit" /><span id="clear-commit-message-after-commit-label"></span></label>
+              <label class="settings-check"><input id="add-cherry-picked-from-for-protected-branches" type="checkbox" data-testid="add-cherry-picked-from-for-protected-branches" /><span id="add-cherry-picked-from-for-protected-branches-label"></span></label>
+            </section>
+            <section class="settings-group" aria-labelledby="settings-push-title">
+              <div class="settings-group-header">
+                <h3 id="settings-push-title" class="settings-group-title"></h3>
+              </div>
+              <label class="settings-check"><input id="show-push-dialog-for-commit-and-push" type="checkbox" data-testid="show-push-dialog-for-commit-and-push" /><span id="show-push-dialog-for-commit-and-push-label"></span></label>
+              <!-- Only while the one above is on: under it, in line with its text. -->
+              <label class="settings-check settings-check-nested"><input id="show-push-dialog-only-for-protected-branches" type="checkbox" data-testid="show-push-dialog-only-for-protected-branches" /><span id="show-push-dialog-only-for-protected-branches-label"></span></label>
+              <label class="settings-check"><input id="auto-update-if-push-rejected" type="checkbox" data-testid="auto-update-if-push-rejected" /><span id="auto-update-if-push-rejected-label"></span></label>
+            </section>
+            <section class="settings-group" aria-labelledby="settings-diff-title">
+              <div class="settings-group-header">
+                <h3 id="settings-diff-title" class="settings-group-title"></h3>
+              </div>
+              <label class="settings-check"><input id="diff-local-side-editable" type="checkbox" data-testid="diff-local-side-editable" /><span id="diff-local-side-editable-label"></span></label>
+              <label class="settings-check"><input id="go-to-next-file-after-last-change" type="checkbox" data-testid="go-to-next-file-after-last-change" /><span id="go-to-next-file-after-last-change-label"></span></label>
+            </section>
           </div>
-          <p id="git-path-hint" class="hint"></p>
-          <p id="git-test-result" class="git-test-result" data-testid="git-test-result" role="status"></p>
-          <label class="settings-check"><input id="use-credential-helper" type="checkbox" data-testid="use-credential-helper" /><span id="use-credential-helper-label"></span></label>
-          <p id="use-credential-helper-hint" class="hint"></p>
-          <label class="settings-check"><input id="clone-submodules-recursively" type="checkbox" data-testid="clone-submodules-recursively" /><span id="clone-submodules-recursively-label"></span></label>
-          <label class="settings-check"><input id="diff-local-side-editable" type="checkbox" data-testid="diff-local-side-editable" /><span id="diff-local-side-editable-label"></span></label>
-          <label class="settings-check"><input id="go-to-next-file-after-last-change" type="checkbox" data-testid="go-to-next-file-after-last-change" /><span id="go-to-next-file-after-last-change-label"></span></label>
-          <label class="settings-check"><input id="warn-on-unusual-commit-state" type="checkbox" data-testid="warn-on-unusual-commit-state" /><span id="warn-on-unusual-commit-state-label"></span></label>
-          <label class="settings-check"><input id="clear-commit-message-after-commit" type="checkbox" data-testid="clear-commit-message-after-commit" /><span id="clear-commit-message-after-commit-label"></span></label>
-          <label class="settings-check"><input id="show-push-dialog-for-commit-and-push" type="checkbox" data-testid="show-push-dialog-for-commit-and-push" /><span id="show-push-dialog-for-commit-and-push-label"></span></label>
-          <label class="settings-check"><input id="show-push-dialog-only-for-protected-branches" type="checkbox" data-testid="show-push-dialog-only-for-protected-branches" /><span id="show-push-dialog-only-for-protected-branches-label"></span></label>
-          <label class="settings-check"><input id="auto-update-if-push-rejected" type="checkbox" data-testid="auto-update-if-push-rejected" /><span id="auto-update-if-push-rejected-label"></span></label>
-          <label class="settings-check"><input id="add-cherry-picked-from-for-protected-branches" type="checkbox" data-testid="add-cherry-picked-from-for-protected-branches" /><span id="add-cherry-picked-from-for-protected-branches-label"></span></label>
-          <label class="settings-check"><input id="staging-mode" type="checkbox" data-testid="staging-mode" /><span id="staging-mode-label"></span></label>
-          <p id="staging-mode-hint" class="hint"></p>
         </div>
       </section>
     </div>
@@ -267,20 +293,25 @@
                 <label><span id="stashes-against-label"></span><select id="stashes-against" data-testid="stashes-against"></select></label>
               </div>
             </header>
-            <div class="file-history stashes-card">
-              <div id="stashes-message" class="log-message" data-testid="stashes-message" role="status"></div>
-              <div class="file-history-body">
-                <div id="stashes-list" class="file-history-list" data-testid="stashes-list" role="listbox" tabindex="0"></div>
-                <aside class="file-history-side">
+            <!-- The stashes, newest first; under them, the files of the one selected beside the diff of the file selected. -->
+            <div class="stashes-layout">
+              <div class="stashes-list-card">
+                <div id="stashes-message" class="stashes-message" data-testid="stashes-message" role="status"></div>
+                <div id="stashes-list" class="stashes-list" data-testid="stashes-list" role="listbox" tabindex="0"></div>
+              </div>
+              <div class="stashes-details" data-testid="stashes-details">
+                <section class="stashes-files-pane" aria-labelledby="stashes-files-title">
                   <div class="log-pane-header">
                     <h3 id="stashes-files-title"></h3>
                   </div>
-                  <div id="stashes-files" class="log-changes-content" data-testid="stashes-files"></div>
+                  <div id="stashes-files" class="stashes-files" data-testid="stashes-files"></div>
+                </section>
+                <section class="stashes-diff-pane" aria-labelledby="stashes-preview-title">
                   <div class="log-pane-header">
                     <h3 id="stashes-preview-title" data-testid="stashes-preview-title"></h3>
                   </div>
-                  <div id="stashes-preview" class="file-history-preview diff-content" data-testid="stashes-preview"></div>
-                </aside>
+                  <div id="stashes-preview" class="stashes-preview diff-content" data-testid="stashes-preview"></div>
+                </section>
               </div>
             </div>
           </section>

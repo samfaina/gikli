@@ -58,6 +58,7 @@ import {
 import { createCloneTab, type CloneTab } from "./clone-tab";
 import { createCloseTabDialog } from "./close-tab-dialog";
 import { element, folderName, hasShortcutKey, isMac, line } from "./dom";
+import { gitPathOnOpen } from "./git-path-draft";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
 import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog } from "./modal-dialog";
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
@@ -138,6 +139,10 @@ welcomeAction("welcome-open-folder", "folder-open", "openFolder", "welcomeOpenFo
 welcomeAction("welcome-clone", "hard-drive-download", "cloneRepository", "welcomeCloneHint", openCloneForm);
 welcomeAction("welcome-new-repository", "folder-plus", "newRepository", "welcomeNewRepositoryHint", newRepositoryFromDialog);
 element<HTMLElement>("settings-title").textContent = t("settings");
+element<HTMLElement>("settings-git-title").textContent = t("settingsGroupGit");
+element<HTMLElement>("settings-commit-title").textContent = t("settingsGroupCommit");
+element<HTMLElement>("settings-push-title").textContent = t("settingsGroupPush");
+element<HTMLElement>("settings-diff-title").textContent = t("settingsGroupDiff");
 element<HTMLElement>("git-path-label").textContent = t("gitPathLabel");
 element<HTMLElement>("git-path-hint").textContent = t("gitPathHint");
 gitPathInput.placeholder = t("gitPathPlaceholder");
@@ -408,10 +413,18 @@ clearOperationLogButton.addEventListener("click", async () => {
   }
 });
 
-/** Shows in the Settings view the settings as they are saved now. */
+/** The saved path to git the field showed the last time Settings filled it, or null before they first opened. */
+let gitPathShownSaved: string | null = null;
+
+/**
+ * Shows in the Settings view the settings as they are saved now, except a path to git the user typed and did not save, which
+ * stays until it is saved or cleared, so leaving Settings does not lose it.
+ */
 async function loadSettings(): Promise<void> {
   const current = await settings();
-  gitPathInput.value = current.gitPath ?? "";
+  const gitPath = gitPathOnOpen({ typed: gitPathInput.value, shownSaved: gitPathShownSaved, saved: current.gitPath });
+  gitPathInput.value = gitPath.value;
+  gitPathShownSaved = current.gitPath ?? "";
   useCredentialHelperInput.checked = current.useCredentialHelper;
   cloneSubmodulesInput.checked = current.cloneSubmodulesRecursively;
   diffLocalSideEditableInput.checked = current.diffLocalSideEditable;
@@ -424,21 +437,52 @@ async function loadSettings(): Promise<void> {
   autoUpdateIfPushRejectedInput.checked = current.autoUpdateIfPushRejected;
   addCherryPickedFromInput.checked = current.addCherryPickedFromForProtectedBranches;
   stagingModeInput.checked = current.stagingMode;
-  gitTestResult.textContent = "";
+  showGitTestResult(gitPath.unsaved ? t("gitPathNotSaved") : "", gitPath.unsaved ? "warning" : null);
+}
+
+/**
+ * Says what came of testing or saving the path to git, in `tone`: info for a git gikli can use, warning for one it cannot, error
+ * for a test or a save that failed; with no tone, a note in the muted ink, as while the test runs.
+ */
+function showGitTestResult(text: string, tone: "info" | "warning" | "error" | null): void {
+  gitTestResult.textContent = text;
+  if (tone === null) {
+    delete gitTestResult.dataset.tone;
+  } else {
+    gitTestResult.dataset.tone = tone;
+  }
+}
+
+/** What came of testing the git at a path, in the words of Settings, where the user tested it. */
+function describeTestedGit(git: GitCheck): string {
+  switch (git.status) {
+    case "ready":
+      return t("gitTestWorks", { result: describeGit(git) });
+    case "missing":
+      return t("gitTestMissing", { executable: git.executable });
+    default:
+      return describeGit(git);
+  }
+}
+
+/** The tone that says whether gikli can use `git`. */
+function gitTone(git: GitCheck): "info" | "warning" {
+  return git.status === "ready" ? "info" : "warning";
 }
 
 testGitButton.addEventListener("click", async () => {
   const path = gitPathInput.value.trim();
   if (path === "") {
-    gitTestResult.textContent = t("gitPathEmpty");
+    showGitTestResult(t("gitPathEmpty"), null);
     return;
   }
   testGitButton.disabled = true;
-  gitTestResult.textContent = t("testingGit");
+  showGitTestResult(t("testingGit"), null);
   try {
-    gitTestResult.textContent = describeGit(await testGit(path));
+    const git = await testGit(path);
+    showGitTestResult(describeTestedGit(git), gitTone(git));
   } catch (error) {
-    gitTestResult.textContent = describeError(error);
+    showGitTestResult(describeError(error), "error");
   } finally {
     testGitButton.disabled = false;
   }
@@ -449,11 +493,12 @@ saveGitPathButton.addEventListener("click", async () => {
   saveGitPathButton.disabled = true;
   try {
     const git = await setGitPath(path === "" ? null : path);
+    gitPathShownSaved = path;
     showGit(git);
-    gitTestResult.textContent = t("gitPathSaved", { result: describeGit(git) });
+    showGitTestResult(t("gitPathSaved", { result: describeGit(git) }), gitTone(git));
     settingsMessages.replaceChildren();
   } catch (error) {
-    gitTestResult.textContent = describeError(error);
+    showGitTestResult(describeError(error), "error");
   } finally {
     saveGitPathButton.disabled = false;
   }
@@ -1466,10 +1511,15 @@ function logEntryView(entry: OperationLogEntry): HTMLElement {
   view.dataset.testid = "log-entry";
   const failed = !entry.cancelled && (entry.error !== null || entry.exitCode !== 0);
   view.classList.toggle("failed", failed);
+  // The folder on a line of its own, so the command starts at the left edge however long the folder's path is.
+  const folder = document.createElement("p");
+  folder.className = "log-folder";
+  folder.textContent = entry.folder;
+  folder.title = entry.folder;
   const command = document.createElement("pre");
   command.className = "log-command";
-  command.textContent = t("operationLogCommand", { folder: entry.folder, args: entry.args.join(" ") });
-  view.append(command);
+  command.textContent = t("operationLogCommand", { args: entry.args.join(" ") });
+  view.append(folder, command);
   const output = entry.stdout + entry.stderr;
   if (output !== "") {
     const text = document.createElement("pre");

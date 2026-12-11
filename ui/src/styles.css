@@ -383,6 +383,8 @@ input[type="checkbox"]:disabled:checked {
 .log-main,
 .log-side,
 .file-history,
+.stashes-list-card,
+.stashes-details,
 .file-history-main,
 .file-history-detail,
 .operation-log {
@@ -1403,8 +1405,9 @@ body {
 }
 
 .git-status {
-  margin: 0 0 var(--space-5);
+  margin: 0;
   color: var(--ink-muted);
+  overflow-wrap: anywhere;
 }
 
 /* When git is missing or too old, the line is a warning banner, in Settings and over every view. */
@@ -1418,29 +1421,82 @@ body {
 
 /* ------------------------------------------------------------------ Settings */
 
+/* Settings: a card that takes the room under the header and scrolls inside it, so the header stays in place. */
 .settings {
+  flex: 1 1 0;
+  min-height: var(--size-pane-min);
+  overflow: auto;
+}
+
+/* The groups of settings, no wider than reads well, their text in line with the title above the card. */
+.settings-content {
+  max-width: var(--size-settings);
   padding: var(--space-6);
 }
 
-.settings label {
-  display: block;
-  margin-bottom: var(--space-3);
-  font: var(--type-body-strong);
+/* A group: its title, then its settings, a hairline between one group and the next. */
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: var(--space-6) 0;
+  border-top: var(--line-hairline) solid var(--rule);
 }
 
-.settings-row {
+.settings-group:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-group:last-child {
+  padding-bottom: 0;
+}
+
+/* The title of a group; in the Git group, the git in use after it, or a warning on a line of its own when gikli cannot use it. */
+.settings-group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-self: stretch;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.settings-group-title {
+  margin: 0;
+  font: var(--type-title);
+}
+
+.settings-group-header .git-status.warning {
+  flex-basis: 100%;
+}
+
+/* A field: its name above it, the field with its buttons on its row, then a hint under it. */
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-2);
+}
+
+.settings-field-name {
+  color: var(--ink-muted);
+  font: var(--type-small);
+}
+
+.settings-inline-field {
   display: flex;
   align-items: center;
   gap: var(--space-4);
 }
 
-.settings input:not([type="checkbox"], [type="radio"]) {
-  flex: 1;
+.settings-inline-field input {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.settings p {
-  margin: var(--space-3) 0 0;
-  overflow-wrap: anywhere;
+.settings-field .hint {
+  margin: 0;
 }
 
 .hint {
@@ -1448,12 +1504,62 @@ body {
   font: var(--type-small);
 }
 
-.settings .settings-check {
+/* What came of testing or saving the path to git: in its tone, a message in place; with none, a note. */
+.git-test-result {
+  align-self: stretch;
+  margin: var(--space-4) 0 0;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.git-test-result:empty {
+  display: none;
+}
+
+.git-test-result[data-tone] {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+}
+
+.git-test-result[data-tone="info"] {
+  background: var(--info-bg);
+  color: var(--info-ink);
+}
+
+.git-test-result[data-tone="warning"] {
+  background: var(--warning-bg);
+  color: var(--warning-ink);
+}
+
+.git-test-result[data-tone="error"] {
+  background: var(--error-bg);
+  color: var(--error-ink);
+}
+
+/* A setting to turn on or off: the checkbox, then its text, in a row. */
+.settings-check {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin: var(--space-5) 0 0;
-  font: var(--type-body);
+  min-height: var(--size-row);
+}
+
+.settings-check:has(input:disabled) {
+  color: var(--ink-faint);
+}
+
+.settings-group > .git-test-result + .settings-check {
+  margin-top: var(--space-4);
+}
+
+/* The hint of a setting, and a setting that applies only while the one above it is on, in line with that one's text. */
+.settings-check-hint,
+.settings-check-nested {
+  padding-left: calc(var(--size-checkbox) + var(--space-3));
+}
+
+.settings-check-hint {
+  margin: 0 0 var(--space-2);
 }
 
 /* The choice between the HTTPS and SSH forms of the URL to clone, its name above it as a field's. */
@@ -2203,18 +2309,17 @@ body {
 
 /* ------------------------------------------------------------------ Operation log */
 
-/* The read-only log of git commands and their output: a card that takes the room under the view header, and scrolls. */
+/* The read-only log of git commands and their output: a card that takes the room under the view header, and scrolls inside. */
 .operation-log-entries {
   flex: 1 1 0;
   min-height: var(--size-pane-min);
-  padding: var(--space-3) var(--space-6);
+  padding: var(--space-2) var(--space-6);
   overflow: auto;
-  font: var(--type-mono);
 }
 
 .operation-log-entries pre {
   margin: 0;
-  font: inherit;
+  font: var(--type-mono);
   white-space: pre;
 }
 
@@ -2228,13 +2333,38 @@ body {
   color: var(--ink-muted);
 }
 
+/* While the log is empty, a note says so. */
+.operation-log-entries > p {
+  padding: var(--space-4) 0;
+}
+
+/* An entry: the folder git ran in, the command, what git wrote, and how it ended when it did not end well. */
 .log-entry {
-  padding: var(--space-2) 0;
+  padding: var(--space-4) 0;
   border-bottom: var(--line-hairline) solid var(--row-rule);
 }
 
+.log-entry:last-child {
+  border-bottom: 0;
+}
+
+.log-folder {
+  overflow: hidden;
+  font: var(--type-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .log-command {
-  color: var(--accent);
+  color: var(--ink);
+}
+
+.log-output {
+  color: var(--ink-muted);
+}
+
+.log-result {
+  color: var(--ink-muted);
 }
 
 .log-entry.failed .log-result {
@@ -2774,7 +2904,8 @@ details[open] > .branch-directory-name::before {
 /* The selected commit is marked by more than a tint: a hairline of the accent around it. */
 .log-row.selected,
 .file-history-row.selected,
-.push-commit.selected {
+.push-commit.selected,
+.stashes-row.selected {
   outline: var(--line-hairline) solid var(--accent);
   outline-offset: calc(-1 * var(--line-hairline));
 }
@@ -3244,13 +3375,219 @@ li.change:hover > .file-history-button {
   padding-left: 0;
 }
 
-/* The stashes tab: a stash's name, what git says of it, and when it was made. */
-.stashes-row {
-  grid-template-columns: 90px minmax(0, 1fr) 130px;
+/* ------------------------------------------------------------------ Stashes */
+
+/* The stashes in a card under the header; under it a card with the files of the one selected beside the diff of one of them. */
+.stashes-layout {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.stashes [data-testid="stashes-file"] {
-  cursor: pointer;
+/* The list takes the room its stashes need, up to a third of the view, and scrolls past that; never less than a row. */
+.stashes-list-card {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  max-height: 34%;
+  min-height: calc(var(--size-row) + 2 * var(--space-2));
+  overflow: hidden;
+}
+
+.stashes-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--space-2) 0;
+  overflow: auto;
+}
+
+/* With no rows it takes no room, and keeps the focus, so the keys of the view still reach it. */
+.stashes-list:empty {
+  flex: 0 0 auto;
+  padding: 0;
+}
+
+/* A stash: its name, what git says of it, and when it was made. */
+.stashes-row {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--space-5);
+  min-height: var(--size-row);
+  padding: 0 var(--space-6);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.stashes-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stashes-row:hover {
+  background: var(--panel-hover);
+}
+
+.stashes-row.selected {
+  background: var(--selection);
+}
+
+.stash-name {
+  color: var(--ink-faint);
+  font: var(--type-mono);
+}
+
+.stash-date {
+  color: var(--ink-muted);
+}
+
+.stashes-message:empty {
+  display: none;
+}
+
+.stashes-message > .message-error {
+  margin: var(--space-4) var(--space-4) 0;
+}
+
+/* With no stash to show, the list takes the room, and what it says sits in the middle of it; an error stays at its top. */
+.stashes[data-empty] .stashes-list-card {
+  flex: 1 1 0;
+  max-height: none;
+}
+
+.stashes-message:has(> .stashes-empty) {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.stashes[data-empty] .stashes-details {
+  display: none;
+}
+
+.stashes-empty {
+  padding: var(--space-8);
+  text-align: center;
+}
+
+.stashes-empty p {
+  margin: 0;
+}
+
+.stashes-empty-text {
+  font: var(--type-body-strong);
+}
+
+.stashes-empty .hint {
+  margin-top: var(--space-2);
+}
+
+/* The files of the stash selected, and beside them the diff of the one selected. */
+.stashes-details {
+  display: flex;
+  flex: 1 1 0;
+  min-height: var(--size-pane-min);
+  overflow: hidden;
+}
+
+.stashes-files-pane,
+.stashes-diff-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+}
+
+.stashes-files-pane {
+  flex: 0 0 var(--size-stash-files);
+  border-right: var(--line-hairline) solid var(--rule);
+}
+
+.stashes-diff-pane {
+  flex: 1 1 0;
+}
+
+.stashes-diff-pane h3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stashes-files {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.stashes-files-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A file of the stash: its status in words, then its path, in its status colour. */
+.stash-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--size-row);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.stash-file .change-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stash-file:hover {
+  background: var(--panel-hover);
+}
+
+.stash-file.selected {
+  background: var(--selection);
+}
+
+.stashes-list:focus-visible .stashes-row.selected,
+.stashes-files-list:focus-visible .stash-file.selected {
+  outline: var(--focus-ring) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+.stashes-list:focus-visible,
+.stashes-files-list:focus-visible {
+  outline: none;
+}
+
+/* The diff sits in the card, so it is outlined, never raised as a card in the card. */
+.stashes-preview {
+  border: var(--line-hairline) solid var(--rule);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+/* In a narrow window the files go above the diff, as the side columns of a view go below its main one. */
+@media (max-width: 900px) {
+  .stashes-details {
+    flex-direction: column;
+  }
+
+  .stashes-files-pane {
+    flex: 0 1 auto;
+    max-height: 40%;
+    border-right: 0;
+    border-bottom: var(--line-hairline) solid var(--rule);
+  }
+
+  .stashes-files {
+    flex: 0 1 auto;
+  }
 }
 
 /*
