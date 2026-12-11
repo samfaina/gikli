@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { before, describe, it } from "node:test";
 
-import { createSampleRepositories, HOLD_CHECKOUT } from "./sample-repositories.js";
+import { createSampleRepositories, HOLD_CHECKOUT, LONG_HISTORY_COMMITS } from "./sample-repositories.js";
 import { runGit } from "../sandbox-git.js";
 
 /** The sample repositories, created once in a temporary folder removed when the tests end. */
@@ -159,6 +159,25 @@ describe("workspace", () => {
       const repository = path.join(samples.workspace, name);
       assert.equal(hasConfig(repository, "user.name") || hasConfig(repository, "user.email"), false, `${name} has none`);
     }
+  });
+});
+
+describe("long-history", () => {
+  it("has feature/archive, the newest commit, forked from the second commit of a main longer than an edge the log draws whole", () => {
+    const { longHistory } = samples;
+    assert.equal(git(longHistory, "symbolic-ref", "--short", "HEAD"), "main\n");
+    assert.equal(git(longHistory, "rev-list", "--count", "main"), `${LONG_HISTORY_COMMITS}\n`);
+    assert.ok(LONG_HISTORY_COMMITS > 30 + 2, "the edge of feature/archive spans more than LONG_EDGE rows");
+    assert.equal(git(longHistory, "rev-list", "--count", "main..feature/archive"), "1\n");
+    assert.equal(git(longHistory, "rev-list", "--count", "feature/archive..main"), `${LONG_HISTORY_COMMITS - 2}\n`);
+    const newest = git(longHistory, "log", "--all", "--max-count=1", "--format=%s");
+    assert.equal(newest, "Archive the first notes\n");
+  });
+
+  it("has both branches on its remote, which a fetch with --depth makes it shallow from", () => {
+    const { longHistory } = samples;
+    assert.deepEqual(sortedLines(git(longHistory, "branch", "--remotes", "--format=%(refname:short)")), ["origin/feature/archive", "origin/main"]);
+    assert.equal(git(longHistory, "rev-parse", "--is-shallow-repository"), "false\n");
   });
 });
 

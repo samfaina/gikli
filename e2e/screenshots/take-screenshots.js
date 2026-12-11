@@ -21,12 +21,9 @@ import { hasExited, waitForDevTools } from "../attach.js";
 import { runGitPastIndexLock, sandboxGitEnvironment } from "../sandbox-git.js";
 import { targetDirectory } from "../target-directory.js";
 import { createSampleRepositories } from "./sample-repositories.js";
-import { LAUNCHES, stepFiles, THEMES } from "./scenes.js";
+import { LAUNCHES, stepFiles, THEMES, VIEWPORT } from "./scenes.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-
-/** The size of the window in the screenshots, in CSS pixels at 1×. */
-const VIEWPORT = { width: 1440, height: 900 };
 
 /** How long a step waits for what it expects before it fails. */
 const STEP_TIMEOUT = 30000;

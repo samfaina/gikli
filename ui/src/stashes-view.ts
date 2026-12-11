@@ -363,7 +363,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
         status.className = "change-status";
         status.textContent = t(STATUS_LABELS[node.status]);
         const shown = node.originalPath === null ? node.path : t("logRenamedFrom", { path: node.path, from: node.originalPath });
-        item.append(status, cell("change-path", shown));
+        item.append(cell("change-path", shown), status);
         item.addEventListener("click", () => {
           showFile(node.path, true);
           listedFiles.focus();

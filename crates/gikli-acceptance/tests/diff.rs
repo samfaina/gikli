@@ -1330,3 +1330,74 @@ fn a_link_that_became_a_file_is_one_difference() {
     assert_eq!(text.differences, vec![difference(lines(0, 1), lines(0, 3))]);
     assert_eq!(repository.git(&["show", "HEAD:link"]), "elsewhere.txt");
 }
+
+#[test]
+fn a_conflicted_file_shows_where_git_wrote_its_conflicts() {
+    let sandbox = Sandbox::new();
+    let repository = sandbox.repository("app");
+    repository.write("config.yml", "server:\n  port: 8080\nlogging: warn\n");
+    repository.commit_all("Base");
+    repository.git(&["switch", "--quiet", "--create", "other"]);
+    repository.write("config.yml", "server:\n  port: 8443\nlogging: warn\n");
+    repository.commit_all("Theirs");
+    repository.git(&["switch", "--quiet", "main"]);
+    repository.write("config.yml", "server:\n  port: 9090\nlogging: warn\n");
+    repository.commit_all("Ours");
+    assert!(!repository.git_succeeds(&["merge", "--quiet", "other"]));
+
+    let diff = read_diff(&sandbox.gikli(), &repository, "config.yml");
+
+    let text = text_of(&diff);
+    assert_eq!(
+        text.local.as_deref(),
+        Some(
+            "server:\n<<<<<<< HEAD\n  port: 9090\n=======\n  port: 8443\n>>>>>>> other\nlogging: warn\n"
+        )
+    );
+    assert_eq!(text.conflicts, vec![lines(1, 6)]);
+}
+
+#[test]
+fn a_file_not_in_conflict_has_no_conflicts_whatever_it_holds() {
+    let sandbox = Sandbox::new();
+    let repository = sandbox.repository("app");
+    repository.write("notes.txt", "one\n");
+    repository.commit_all("Initial commit");
+    repository.write(
+        "notes.txt",
+        "<<<<<<< HEAD\none\n=======\ntwo\n>>>>>>> other\n",
+    );
+
+    let diff = read_diff(&sandbox.gikli(), &repository, "notes.txt");
+
+    assert_eq!(text_of(&diff).conflicts, vec![]);
+}
+
+#[test]
+fn the_lines_of_a_conflict_are_never_collapsed() {
+    let sandbox = Sandbox::new();
+    let repository = sandbox.repository("app");
+    let side = |name: &str| {
+        file_of(
+            &(0..20)
+                .map(|line| format!("{name} {line}"))
+                .collect::<Vec<_>>(),
+        )
+    };
+    repository.write("long.txt", &side("base"));
+    repository.commit_all("Base");
+    repository.git(&["switch", "--quiet", "--create", "other"]);
+    repository.write("long.txt", &side("theirs"));
+    repository.commit_all("Theirs");
+    repository.git(&["switch", "--quiet", "main"]);
+    repository.write("long.txt", &side("ours"));
+    repository.commit_all("Ours");
+    assert!(!repository.git_succeeds(&["merge", "--quiet", "other"]));
+
+    let diff = read_diff(&sandbox.gikli(), &repository, "long.txt");
+
+    let text = text_of(&diff);
+    // HEAD's 20 lines are the first half of the one block, which runs over the whole file.
+    assert_eq!(text.conflicts, vec![lines(0, 43)]);
+    assert_eq!(text.collapsed, vec![]);
+}
