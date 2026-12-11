@@ -11,6 +11,7 @@ import {
   branches as readBranches,
   checkOutRevision,
   checkoutBlocked,
+  currentBranch,
   type CheckoutTarget,
   endLogRead,
   fetchAll,
@@ -26,6 +27,8 @@ import {
   settings,
   setShowLongEdges,
   type BranchNode,
+  type Branches,
+  type CurrentBranch,
   type GraphArrow,
   type GraphLine,
   type LogCursor,
@@ -37,8 +40,10 @@ import {
   type TextSearch,
 } from "./core";
 import { type Elements } from "./dom";
-import { labelWithIcon } from "./icons";
+import { icon, iconButton, labelWithIcon } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
+import { LANE_WIDTH, laneCenter, linePath, type NodePlace } from "./log-graph";
+import { shownLabels } from "./log-labels";
 import { t } from "./strings";
 
 /** What the log view needs from the window around it. */
@@ -84,18 +89,23 @@ export interface LogView {
 const PAGE_SIZE = 200;
 /** Commits to a page read on the way to a commit further down, such as the parent an arrow leads to. */
 const SEARCH_PAGE_SIZE = 5000;
-/** The height of a row in pixels. */
-const ROW_HEIGHT = 26;
+/** The height of a row in pixels: --size-row. */
+const ROW_HEIGHT = 28;
 /** Rows drawn beyond each end of the view, and how close to the end the next page is asked for. */
 const ROWS_BEYOND_VIEW = 30;
-/** The width of a lane of the graph in pixels. */
-const LANE_WIDTH = 14;
 /** The number of lane colors in the tokens: --lane-1 to --lane-7. */
 const LANE_COLORS = 7;
 /** How far an arrow of a cut edge stays from the edge of its row, in pixels. */
-const ARROW_GAP = 4;
+const ARROW_GAP = 3;
 /** The length of the sides of an arrowhead, in pixels. */
 const ARROWHEAD = 4;
+/** The width of a line of the graph, in pixels: --line-graph. */
+const GRAPH_LINE = 3;
+/** The radius of a station, to the middle of its 3 px ring: 14 px across in all. */
+const STATION_RADIUS = 5.5;
+/** The width and height of the capsule of an interchange, a merge commit, to the middle of its ring: 18 × 14 px in all. */
+const INTERCHANGE_WIDTH = 15;
+const INTERCHANGE_HEIGHT = 11;
 /** How long the user stops typing a revision before the names that match are looked up, in milliseconds. */
 const SUGGESTION_DELAY = 150;
 const SVG = "http://www.w3.org/2000/svg";
@@ -146,6 +156,10 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   let listed: BranchGroups = { local: [], remote: [] };
   /** The searches the user ran, newest first, as the recent searches list them. */
   let searches: TextSearch[] = [];
+  /** What HEAD is on, as the branches pane read it: its branch's bullet takes HEAD's place. Null until read. */
+  let current: CurrentBranch | null = null;
+  /** The read of where HEAD is, which the first page of the log waits for, so HEAD shows folded from the start. Never fails. */
+  let headRead: Promise<void> = Promise.resolve();
   let suggestionTimer: number | undefined;
 
   const panes = createCommitPanes(element, {
@@ -210,7 +224,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   element<HTMLElement>("log-search-regex-label").textContent = t("logSearchRegex");
   element<HTMLElement>("log-search-match-case-label").textContent = t("logSearchMatchCase");
   element<HTMLElement>("log-branches-title").textContent = t("logBranchesTitle");
-  labelWithIcon(newBranchButton, "plus", t("logNewBranch"));
+  // Icon buttons in the narrow pane: the action in their name, what it acts on in their tooltip.
+  iconButton(newBranchButton, "plus", t("logNewBranch"));
   newBranchButton.title = t("logNewBranchTitle");
   newBranchButton.addEventListener("click", () => {
     if (repository !== null) {
@@ -218,31 +233,34 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       host.newBranch(repository, base, chosen === null ? "HEAD" : chosen.name);
     }
   });
-  renameBranchButton.textContent = t("logRenameBranch");
+  iconButton(renameBranchButton, "pencil", t("logRenameBranch"));
   renameBranchButton.title = t("logRenameBranchTitle");
   renameBranchButton.addEventListener("click", () => {
     if (repository !== null && chosen?.kind === "local") {
       host.renameBranch(repository, chosen.name);
     }
   });
-  deleteBranchesButton.textContent = t("logDeleteBranches");
+  iconButton(deleteBranchesButton, "trash-2", t("logDeleteBranches"));
   deleteBranchesButton.title = t("logDeleteBranchesTitle");
   deleteBranchesButton.addEventListener("click", () => {
     if (repository !== null) {
       host.deleteBranches(repository, chosen?.kind === "local" ? chosen.name : null);
     }
   });
-  goToBranchButton.textContent = t("logGoToBranch");
+  iconButton(goToBranchButton, "locate", t("logGoToBranch"));
   goToBranchButton.title = t("logGoToBranchTitle");
   goToBranchButton.addEventListener("click", () => {
     if (chosen !== null) {
       void goToBranchTip(chosen);
     }
   });
-  searchInput.placeholder = t("logSearch");
+  element<HTMLElement>("log-search-field").prepend(icon("search"));
+  element<HTMLElement>("log-go-to-field").prepend(icon("locate"));
+  // The placeholder is short, so it fits beside the options; the field's name says it all.
+  searchInput.placeholder = t("logSearchPlaceholder");
   searchInput.setAttribute("aria-label", t("logSearch"));
   searchHistory.setAttribute("aria-label", t("logRecentSearches"));
-  goToInput.placeholder = t("logGoTo");
+  goToInput.placeholder = t("logGoToPlaceholder");
   goToInput.setAttribute("aria-label", t("logGoTo"));
   element<HTMLElement>("log-history-cut-text").textContent = t("logHistoryCut");
   fetchRestButton.textContent = t("logFetchRest");
@@ -287,6 +305,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     filter = { branches: [], text: null };
     chosen = null;
     listed = { local: [], remote: [] };
+    current = null;
     drawBranches();
     labelFetchButton();
     searchInput.value = "";
@@ -299,6 +318,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     void settings().then((current) => {
       longEdgesInput.checked = current.showLongEdges;
     });
+    headRead = readHead(toShow);
     void listBranches(toShow);
     void listSearches();
     void startOver();
@@ -339,9 +359,25 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   /** Reads the log again, and the branches it can be filtered by, which may have changed. */
   function refresh(): void {
     if (repository !== null) {
+      headRead = readHead(repository);
       void listBranches(repository);
     }
     void startOver();
+  }
+
+  /**
+   * Reads which branch HEAD is on in `shown`, for its bullet to take HEAD's place. Without it, HEAD keeps a bullet of its own
+   * until the branches pane is read.
+   */
+  async function readHead(shown: Repository): Promise<void> {
+    try {
+      const read = await currentBranch(shown);
+      if (repository === shown) {
+        current = read;
+      }
+    } catch {
+      // listBranches says why, in the branches pane.
+    }
   }
 
   /**
@@ -349,14 +385,16 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
    * keeping the one chosen. Each local branch says how far it is from its upstream.
    */
   async function listBranches(shown: Repository): Promise<void> {
-    let read: BranchGroups;
+    let read: BranchGroups & Pick<Branches, "current">;
     try {
       read = await readBranches(shown, "");
     } catch (error) {
       // Without the branches, the pane offers every branch only, and says why.
       if (repository === shown) {
         listed = { local: [], remote: [] };
+        current = null;
         drawBranches(host.errorView(error));
+        draw();
       }
       return;
     }
@@ -364,6 +402,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       return;
     }
     listed = read;
+    current = read.current;
     const labels = [...labelsOf(listed.local), ...labelsOf(listed.remote)];
     const kept = chosen;
     const gone = kept !== null && !labels.some((label) => sameLabel(label, kept));
@@ -372,6 +411,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
     drawBranches();
     labelFetchButton();
+    // HEAD folds into its branch's bullet, now that the log knows which branch it is on.
+    draw();
     if (gone) {
       // The log was filtered by the branch, as when the user deleted or renamed it: it shows every branch
       // again. Not startOver alone, which would read the log filtered by the branch that is gone.
@@ -661,7 +702,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     latestRead += 1;
     const thisRead = latestRead;
     try {
-      const page = await readLog(shown, shownFilter, after, count);
+      // The first page waits for where HEAD is, a quick read, not for the whole branches pane.
+      const [page] = await Promise.all([readLog(shown, shownFilter, after, count), after === null ? headRead : null]);
       if (thisRead !== latestRead) {
         endReadOf(page.next);
         return false;
@@ -841,7 +883,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     list.style.setProperty("--log-graph-width", `${columns * LANE_WIDTH}px`);
     list.style.setProperty("--log-row-height", `${ROW_HEIGHT}px`);
     rowsView.replaceChildren(
-      ...rows.slice(start, end).map((row, index) => rowView(row, start + index, columns, selection.has(row.hash))),
+      ...rows.slice(start, end).map((row, index) => rowView(row, start + index, columns, selection.has(row.hash), current)),
     );
     if (next !== null && reading === null && end + ROWS_BEYOND_VIEW >= rows.length) {
       void readPage(next);
@@ -866,7 +908,7 @@ function columnsOf(row: LogRow): number {
   return Math.max(graph.column, ...lines, ...arrows) + 1;
 }
 
-function rowView(row: LogRow, index: number, columns: number, selected: boolean): HTMLElement {
+function rowView(row: LogRow, index: number, columns: number, selected: boolean, current: CurrentBranch | null): HTMLElement {
   const view = document.createElement("div");
   view.className = "log-row";
   view.classList.toggle("current-branch", row.onCurrentBranch);
@@ -884,7 +926,7 @@ function rowView(row: LogRow, index: number, columns: number, selected: boolean)
   }
   view.append(
     graphView(row, columns),
-    summaryView(row),
+    summaryView(row, current),
     author,
     cell("log-date", dates.format(new Date(row.committedAt * 1000))),
     cell("log-hash", row.hash.slice(0, SHORT_HASH_LENGTH)),
@@ -892,13 +934,15 @@ function rowView(row: LogRow, index: number, columns: number, selected: boolean)
   return view;
 }
 
-/** The labels of the references on `row`'s commit, then its subject. */
-function summaryView(row: LogRow): HTMLElement {
+/** The bullets of the references on `row`'s commit, HEAD folded into the bullet of its branch, `current`, then its subject. */
+function summaryView(row: LogRow, current: CurrentBranch | null): HTMLElement {
   const summary = document.createElement("span");
   summary.className = "log-summary";
-  for (const label of row.labels) {
+  for (const { label, head } of shownLabels(row.labels, current)) {
+    const onHead = head && label.kind !== "head";
     const chip = cell(`log-label log-label-${label.kind}`, label.name);
-    chip.title = label.name;
+    chip.classList.toggle("log-label-on-head", onHead);
+    chip.title = onHead ? t("logHeadBranch", { branch: label.name }) : label.name;
     summary.append(chip);
   }
   summary.append(cell("log-subject", row.subject));
@@ -912,73 +956,87 @@ function cell(className: string, text: string): HTMLElement {
   return span;
 }
 
-/** The middle of the lane in `column`. */
-function laneCenter(column: number): number {
-  return column * LANE_WIDTH + LANE_WIDTH / 2;
-}
-
-/** The graph of `row`, as wide as `columns` lanes. */
+/** The graph of `row`, as wide as `columns` lanes: its lines, then its station over them. */
 function graphView(row: LogRow, columns: number): SVGElement {
   const graph = document.createElementNS(SVG, "svg");
   graph.classList.add("log-graph");
   graph.setAttribute("width", String(columns * LANE_WIDTH));
   graph.setAttribute("height", String(ROW_HEIGHT));
   const middle = ROW_HEIGHT / 2;
+  const node: NodePlace = { column: row.graph.column, y: middle };
   for (const line of row.graph.above) {
-    graph.append(lineView(line, 0, middle));
+    graph.append(lineView(line, 0, middle, node));
   }
   for (const line of row.graph.below) {
-    graph.append(lineView(line, middle, ROW_HEIGHT));
+    graph.append(lineView(line, middle, ROW_HEIGHT, node));
   }
-  const nodeColumn = row.graph.column;
   for (const arrow of row.graph.arrowsUp) {
-    graph.append(arrowView(arrow, nodeColumn, middle, ARROW_GAP, t("logGoToChild")));
+    graph.append(arrowView(arrow, node, ARROW_GAP, t("logGoToChild")));
   }
   for (const arrow of row.graph.arrowsDown) {
-    graph.append(arrowView(arrow, nodeColumn, middle, ROW_HEIGHT - ARROW_GAP, t("logGoToParent")));
+    graph.append(arrowView(arrow, node, ROW_HEIGHT - ARROW_GAP, t("logGoToParent")));
   }
   if (row.historyCut) {
-    graph.append(cutView(nodeColumn, middle));
+    graph.append(cutView(node));
   }
-  const node = document.createElementNS(SVG, "circle");
-  node.classList.add(laneColor(nodeColumn));
-  node.setAttribute("cx", String(laneCenter(nodeColumn)));
-  node.setAttribute("cy", String(middle));
-  node.setAttribute("r", "4");
-  graph.append(node);
+  graph.append(stationView(row, node));
   return graph;
 }
 
+/**
+ * The station of `row`'s commit at `node`: a ring filled with the card, or a capsule for an interchange, a merge commit;
+ * filled in its lane where HEAD is.
+ */
+function stationView(row: LogRow, node: NodePlace): SVGElement {
+  const x = laneCenter(node.column);
+  let station: SVGElement;
+  if (row.parents.length > 1) {
+    station = document.createElementNS(SVG, "rect");
+    station.setAttribute("x", String(x - INTERCHANGE_WIDTH / 2));
+    station.setAttribute("y", String(node.y - INTERCHANGE_HEIGHT / 2));
+    station.setAttribute("width", String(INTERCHANGE_WIDTH));
+    station.setAttribute("height", String(INTERCHANGE_HEIGHT));
+    station.setAttribute("rx", String(INTERCHANGE_HEIGHT / 2));
+  } else {
+    station = document.createElementNS(SVG, "circle");
+    station.setAttribute("cx", String(x));
+    station.setAttribute("cy", String(node.y));
+    station.setAttribute("r", String(STATION_RADIUS));
+  }
+  station.classList.add("log-station", laneColor(node.column));
+  station.classList.toggle("log-station-head", row.labels.some((label) => label.kind === "head"));
+  return station;
+}
+
 /** `line`, from the height `top` to the height `bottom`, in the color of the branch it belongs to: the one further right. */
-function lineView(line: GraphLine, top: number, bottom: number): SVGElement {
-  const view = document.createElementNS(SVG, "line");
+function lineView(line: GraphLine, top: number, bottom: number, node: NodePlace): SVGElement {
+  const view = document.createElementNS(SVG, "path");
   view.classList.add(laneColor(Math.max(line.from, line.to)));
-  view.setAttribute("x1", String(laneCenter(line.from)));
-  view.setAttribute("y1", String(top));
-  view.setAttribute("x2", String(laneCenter(line.to)));
-  view.setAttribute("y2", String(bottom));
+  view.setAttribute("d", linePath(line, top, bottom, node));
   return view;
 }
 
 /**
- * The arrow of a cut edge: a line from the node in `nodeColumn`, at the height `middle`, to the
- * arrow's column at the height `end`, with its head there. A click on it goes to the commit at the
- * other end.
+ * The arrow of a cut edge: a line from `node` to the arrow's column at the height `end`, the top or the bottom of the row,
+ * with its head there. A click on it goes to the commit at the other end.
  */
-function arrowView(arrow: GraphArrow, nodeColumn: number, middle: number, end: number, label: string): SVGElement {
+function arrowView(arrow: GraphArrow, node: NodePlace, end: number, label: string): SVGElement {
   const group = document.createElementNS(SVG, "g");
-  group.classList.add("log-arrow", laneColor(Math.max(nodeColumn, arrow.column)));
+  group.classList.add("log-arrow", laneColor(Math.max(node.column, arrow.column)));
   group.dataset.target = arrow.target;
   const titleView = document.createElementNS(SVG, "title");
   titleView.textContent = label;
   const x = laneCenter(arrow.column);
-  const shaft = document.createElementNS(SVG, "line");
-  shaft.setAttribute("x1", String(laneCenter(nodeColumn)));
-  shaft.setAttribute("y1", String(middle));
-  shaft.setAttribute("x2", String(x));
-  shaft.setAttribute("y2", String(end));
+  const up = end < node.y;
+  const shaft = document.createElementNS(SVG, "path");
+  shaft.setAttribute(
+    "d",
+    up
+      ? linePath({ from: arrow.column, to: node.column }, end, node.y, node)
+      : linePath({ from: node.column, to: arrow.column }, node.y, end, node),
+  );
   // The head points away from the node: up at the top of the row, down at the bottom.
-  const back = end < middle ? end + ARROWHEAD : end - ARROWHEAD;
+  const back = up ? end + ARROWHEAD : end - ARROWHEAD;
   const head = document.createElementNS(SVG, "polyline");
   head.setAttribute("points", `${x - ARROWHEAD},${back} ${x},${end} ${x + ARROWHEAD},${back}`);
   group.append(titleView, shaft, head);
@@ -986,20 +1044,22 @@ function arrowView(arrow: GraphArrow, nodeColumn: number, middle: number, end: n
 }
 
 /**
- * The mark of a history cut at the node in `nodeColumn`, at the height `middle`: a dashed line down
- * from the node that ends in a cross stroke, where the parents the Repository lacks would be.
+ * The mark of a history cut at `node`: a short line down from the node that ends in a cross stroke, where the parents the
+ * Repository lacks would be.
  */
-function cutView(nodeColumn: number, middle: number): SVGElement {
+function cutView(node: NodePlace): SVGElement {
   const group = document.createElementNS(SVG, "g");
-  group.classList.add("log-cut", laneColor(nodeColumn));
+  group.classList.add("log-cut", laneColor(node.column));
   group.dataset.testid = "log-history-cut-mark";
   const titleView = document.createElementNS(SVG, "title");
   titleView.textContent = t("logHistoryCutHere");
-  const x = laneCenter(nodeColumn);
-  const end = ROW_HEIGHT - ARROW_GAP;
+  const x = laneCenter(node.column);
+  // From under the station's ring, which would hide it, to the foot of the row: the column is free below a cut.
+  const start = node.y + STATION_RADIUS + GRAPH_LINE / 2;
+  const end = ROW_HEIGHT - 1;
   const stub = document.createElementNS(SVG, "line");
   stub.setAttribute("x1", String(x));
-  stub.setAttribute("y1", String(middle));
+  stub.setAttribute("y1", String(start));
   stub.setAttribute("x2", String(x));
   stub.setAttribute("y2", String(end));
   const cross = document.createElementNS(SVG, "polyline");

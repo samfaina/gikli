@@ -22,9 +22,9 @@ import {
 } from "./core";
 import { createDiffPreview } from "./diff-view";
 import { type Elements } from "./dom";
-import { labelWithIcon } from "./icons";
+import { iconButton, labelWithIcon } from "./icons";
 import { cell, fillCommitRow } from "./listed-commit";
-import { note, SHORT_HASH_LENGTH } from "./log-details";
+import { note, SHORT_HASH_LENGTH, statusLetter } from "./log-details";
 import { t } from "./strings";
 
 /** What the file history needs from the window around it. */
@@ -73,7 +73,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
   element<HTMLElement>("file-history-branch-label").textContent = t("fileHistoryBranch");
   element<HTMLElement>("file-history-limit-label").textContent = t("fileHistoryRowLimit");
   labelWithIcon(refreshButton, "refresh-cw", t("fileHistoryRefresh"));
-  labelWithIcon(closeButton, "x", t("fileHistoryClose"));
+  iconButton(closeButton, "x", t("fileHistoryClose"));
   getButton.textContent = t("fileHistoryGet");
   getButton.title = t("fileHistoryGetHint");
   previewTitle.textContent = t("fileHistoryPreview");
@@ -307,7 +307,11 @@ function filesView(changes: CommitChanges | undefined, path: string): HTMLElemen
       item.dataset.status = node.status;
       item.dataset.testid = "file-history-affected-file";
       item.classList.toggle("file-history-this-file", node.path === path);
-      item.textContent = node.originalPath === null ? node.path : t("logRenamedFrom", { path: node.path, from: node.originalPath });
+      const shown = document.createElement("span");
+      shown.className = "change-path";
+      shown.textContent = node.originalPath === null ? node.path : t("logRenamedFrom", { path: node.path, from: node.originalPath });
+      shown.title = node.path;
+      item.append(statusLetter(node.status), shown);
       listed.append(item);
     }
   };

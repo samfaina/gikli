@@ -179,7 +179,8 @@ button:disabled {
   background: transparent;
 }
 
-.button-ghost.button-danger:not(:disabled) {
+.button-ghost.button-danger:not(:disabled),
+.button-icon.button-danger:not(:disabled) {
   color: var(--status-conflicted);
 }
 
@@ -249,8 +250,14 @@ select {
   background-size: var(--size-icon);
 }
 
+/* The clear button of a search field: Lucide's x in ink-muted, in place of the engine's own. */
 input[type="search"]::-webkit-search-cancel-button {
+  width: var(--size-icon);
+  height: var(--size-icon);
+  appearance: none;
+  background: var(--ink-muted);
   cursor: default;
+  mask: var(--clear-mark) center / contain no-repeat;
 }
 
 /* ------------------------------------------------------------------ Checkbox */
@@ -374,7 +381,10 @@ input[type="checkbox"]:disabled:checked {
 .diff,
 .log-branches,
 .log-main,
+.log-side,
 .file-history,
+.file-history-main,
+.file-history-detail,
 .operation-log {
   margin: 0 var(--space-4) var(--space-4);
   border-radius: var(--radius-xl);
@@ -1863,15 +1873,15 @@ body {
   font-weight: var(--weight-medium);
 }
 
-.change[data-status="modified"] :is(.change-path, .change-status) {
+.change[data-status="modified"] :is(.change-path, .change-status, .change-letter) {
   color: var(--status-modified);
 }
 
-.change[data-status="added"] :is(.change-path, .change-status) {
+.change[data-status="added"] :is(.change-path, .change-status, .change-letter) {
   color: var(--status-added);
 }
 
-.change[data-status="deleted"] :is(.change-path, .change-status) {
+.change[data-status="deleted"] :is(.change-path, .change-status, .change-letter) {
   color: var(--status-deleted);
 }
 
@@ -1879,23 +1889,23 @@ body {
   text-decoration: line-through;
 }
 
-.change[data-status="renamed"] :is(.change-path, .change-status) {
+.change[data-status="renamed"] :is(.change-path, .change-status, .change-letter) {
   color: var(--status-renamed);
 }
 
-.change[data-status="copied"] :is(.change-path, .change-status) {
+.change[data-status="copied"] :is(.change-path, .change-status, .change-letter) {
   color: var(--status-copied);
 }
 
-.change[data-status="untracked"] :is(.change-path, .change-status) {
+.change[data-status="untracked"] :is(.change-path, .change-status, .change-letter) {
   color: var(--status-untracked);
 }
 
-.change[data-status="ignored"] :is(.change-path, .change-status) {
+.change[data-status="ignored"] :is(.change-path, .change-status, .change-letter) {
   color: var(--status-ignored);
 }
 
-.change[data-status="conflicted"] :is(.change-path, .change-status) {
+.change[data-status="conflicted"] :is(.change-path, .change-status, .change-letter) {
   color: var(--status-conflicted);
   font-weight: var(--weight-strong);
 }
@@ -2497,7 +2507,9 @@ details[open] > .branch-directory-name::before {
   outline-offset: calc(-1 * var(--focus-ring));
 }
 
-.branch-item.chosen {
+/* The chosen branch keeps its tint under the pointer, as a selected row of the log does. */
+.branch-item.chosen,
+.branch-item.chosen:hover:not(:disabled) {
   background: var(--selection);
   font-weight: var(--weight-strong);
 }
@@ -2518,9 +2530,10 @@ details[open] > .branch-directory-name::before {
 
 /* ------------------------------------------------------------------ Log */
 
-/* The log takes the room the window leaves under its header. */
+/* The log, and the stashes, take the room the window leaves under their header. */
 .log,
-.stashes {
+.stashes,
+.file-history-screen {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -2529,113 +2542,43 @@ details[open] > .branch-directory-name::before {
 }
 
 .log[hidden],
-.stashes[hidden] {
+.stashes[hidden],
+.file-history-screen[hidden] {
   display: none;
 }
 
-/* The Branches pane beside the Navigation bar, then the commits with the search above them, each a card. */
+/*
+ * Three cards side by side: the Branches pane beside the Navigation bar, the graph with the search above it, and the selected
+ * commit. Below about 900 px the graph takes the width, and the two side cards go under it.
+ */
 .log-layout {
-  display: flex;
+  display: grid;
   flex: 1 1 0;
-  min-height: 0;
-}
-
-.log-main {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-}
-
-/* The header of a view: its title, then its actions. */
-.log-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-5) var(--space-3) var(--space-6);
-  border-bottom: var(--line-hairline) solid var(--rule);
-}
-
-.log-toolbar label {
-  margin-right: var(--space-4);
-}
-
-.log-title {
-  flex: 1;
-  margin: 0;
-  overflow: hidden;
-  font: var(--type-title);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.log-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  grid-template-columns: var(--size-log-branches) minmax(0, 1fr) var(--size-log-side);
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--space-4);
-  padding: var(--space-3) var(--space-6);
-  border-bottom: var(--line-hairline) solid var(--rule);
-}
-
-.log-search {
-  flex: 1 1 240px;
-}
-
-.log-search-history {
-  flex: 0 1 180px;
-}
-
-.log-go-to {
-  flex: 0 1 220px;
-}
-
-/* The commit list, and beside it what the selected commit changed and its details. */
-.log-body {
-  display: flex;
-  flex: 1 1 0;
   min-height: 0;
+  padding: 0 var(--space-4) var(--space-4);
 }
 
-/* The branches pane, before the commits: a card of its own, beside the Navigation bar. */
-.log-branches {
-  display: flex;
-  flex: 0 0 220px;
-  flex-direction: column;
-  min-width: 0;
-  margin-right: 0;
-  padding: var(--space-4) var(--space-4);
+.log-layout > *,
+.file-history-layout > * {
+  margin: 0;
 }
 
-.log-branches-list {
-  flex: 1 1 0;
-  min-height: 0;
-  margin-top: var(--space-2);
-  overflow: auto;
+@media (max-width: 900px) {
+  .log-layout {
+    grid-template-columns: var(--size-log-branches) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .log-main {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
 }
 
-.log-side {
-  display: flex;
-  flex: 0 0 360px;
-  flex-direction: column;
-  min-width: 0;
-  border-left: var(--line-hairline) solid var(--rule);
-}
-
-.log-changes,
-.log-details {
-  flex: 1 1 0;
-  min-height: 0;
-  padding: var(--space-4) var(--space-5);
-  overflow: auto;
-}
-
-.log-details {
-  border-top: var(--line-hairline) solid var(--rule);
-}
-
+/* The heading of a pane: its title, then its actions at the right. */
 .log-pane-header {
   display: flex;
   align-items: center;
@@ -2645,97 +2588,103 @@ details[open] > .branch-directory-name::before {
 
 .log-pane-header h3 {
   flex: 1;
+  min-width: 0;
   margin: 0;
   font: var(--type-body-strong);
 }
 
-/* The branches pane is narrow: its buttons go on lines of their own under the title. */
-.log-branches .log-pane-header {
-  flex-wrap: wrap;
-  gap: var(--space-2);
+/* The Branches pane: its title and icon buttons, then every branch, the local ones and the remote ones. */
+.log-branches {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-3) var(--space-3) var(--space-4);
 }
 
+/* The title lines up with the names of the branches under it. */
 .log-branches .log-pane-header h3 {
-  flex-basis: 100%;
+  padding-left: var(--space-3);
 }
 
-.log-side-note {
-  color: var(--ink-muted);
+.log-branches-list {
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: var(--space-2);
+  overflow: auto;
 }
 
-.log-changes-content ul {
-  margin: 0;
-  padding-left: var(--space-indent);
-  list-style: none;
+.log-branches-list > .branch-item {
+  min-height: var(--size-row);
 }
 
-.log-changes-content > div > ul {
-  padding-left: 0;
+/* LOCAL and REMOTE line up with the names of the rows, as the pane's title does. */
+.log-branches-list .branch-group h4 {
+  padding-left: var(--space-3);
 }
 
-.log-changes-content li {
+/* The graph card: the search, go-to and their options above the commits. */
+.log-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  container: log-graph / inline-size;
+}
+
+.log-filters {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4);
+  border-bottom: var(--line-hairline) solid var(--rule);
+}
+
+/* A field with an icon inside it, before what the user types: the search and go-to. */
+.field-with-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.field-with-icon > .icon {
+  position: absolute;
+  left: var(--space-4);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.field-with-icon > input {
+  flex: 1;
+  width: 0;
+  padding-left: calc(var(--space-4) + var(--size-icon) + var(--space-3));
+}
+
+/* The search takes most of the room the bar has, Go to the rest; they wrap onto two lines in a narrow card. */
+.log-search {
+  flex: 3 1 var(--size-log-search);
+}
+
+.log-search-history {
+  flex: none;
+  /* As wide as its label, and no wider for a long search it lists. */
+  max-width: var(--size-log-search-history-max);
+}
+
+.log-search-option {
   white-space: nowrap;
 }
 
-.log-changes-content .folder-name {
-  color: var(--ink-muted);
+.log-go-to {
+  flex: 1 1 var(--size-log-go-to);
+  max-width: var(--size-log-go-to-max);
 }
 
-.log-message-text {
-  margin: 0 0 var(--space-4);
-  font: var(--type-body);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.log-details dl {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-2) var(--space-4);
-  margin: 0;
-}
-
-.log-details dt {
-  color: var(--ink-muted);
-}
-
-.log-details dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.log-details .log-hash-value {
-  font: var(--type-mono);
-}
-
-/* A hash in a message, or a parent, that leads to its commit. */
-.log-commit-link {
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  border-radius: var(--radius-xs);
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: var(--space-1);
-  cursor: pointer;
-}
-
-.log-commit-link:hover:not(:disabled),
-.log-commit-link:active:not(:disabled) {
-  background: none;
-  color: var(--accent-hover);
-}
-
-.log-branch-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
+/* What the log has to say in place of commits, or of a search: that it reads, finds nothing, or failed. */
 .log-message:not(:empty) {
   padding: var(--space-4) var(--space-6);
   color: var(--ink-muted);
@@ -2744,14 +2693,17 @@ details[open] > .branch-directory-name::before {
 /* The offer to fetch the rest of a cut history. */
 .log-history-cut:not([hidden]) {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
+  border-bottom: var(--line-hairline) solid var(--rule);
   color: var(--ink-muted);
 }
 
 .log-list {
   flex: 1 1 0;
+  min-height: 0;
   overflow: auto;
 }
 
@@ -2759,18 +2711,40 @@ details[open] > .branch-directory-name::before {
   position: relative;
 }
 
+/* A commit: its graph, its bullets and subject, then who wrote it, when, and its hash. */
 .log-row {
   position: absolute;
   right: 0;
   left: 0;
   display: grid;
-  grid-template-columns: minmax(0, var(--log-graph-width)) minmax(0, 1fr) 160px 130px 80px;
+  grid-template-columns: minmax(0, var(--log-graph-width)) minmax(0, 1fr) var(--size-log-author) var(--size-log-date) var(--size-log-hash);
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-5);
   height: var(--log-row-height);
   min-height: 0;
-  padding: 0 var(--space-6);
+  padding: 0 var(--space-5) 0 var(--space-4);
   white-space: nowrap;
+}
+
+/* A narrow graph card keeps the subject readable: the hash goes first, then the author. */
+@container log-graph (max-width: 640px) {
+  .log-row {
+    grid-template-columns: minmax(0, var(--log-graph-width)) minmax(0, 1fr) var(--size-log-author) var(--size-log-date);
+  }
+
+  .log-row > .log-hash {
+    display: none;
+  }
+}
+
+@container log-graph (max-width: 480px) {
+  .log-row {
+    grid-template-columns: minmax(0, var(--log-graph-width)) minmax(0, 1fr) var(--size-log-date);
+  }
+
+  .log-row > .log-author {
+    display: none;
+  }
 }
 
 .log-row > span {
@@ -2818,6 +2792,11 @@ details[open] > .branch-directory-name::before {
   text-overflow: ellipsis;
 }
 
+/* The bullets give up their room before the subject does; HEAD's, or the one of its branch, keeps it. */
+.log-label:not(.log-label-on-head, .log-label-head) {
+  flex-shrink: 4;
+}
+
 /* A ref as a line bullet: a local branch filled in its lane's color, a remote one outlined in it, a tag outlined in ink. */
 .log-label {
   flex: 0 1 auto;
@@ -2833,13 +2812,20 @@ details[open] > .branch-directory-name::before {
   white-space: nowrap;
 }
 
+/* The branch HEAD is on keeps its bullet whole, as it comes first. */
+.log-label-on-head {
+  flex-shrink: 0;
+}
+
 .log-label-head,
 .log-label-local {
   background: var(--label-lane, var(--lane-1));
   color: var(--on-lane);
 }
 
+/* HEAD on no branch of its commit, detached, is a bullet of its own in ink. */
 .log-label-head {
+  flex-shrink: 0;
   border-color: var(--ink);
   background: var(--ink);
   color: var(--panel);
@@ -2876,22 +2862,32 @@ details[open] > .branch-directory-name::before {
   font: var(--type-mono);
 }
 
+/* The graph, as a transit map: each lane a line in its color, each commit a station on it. */
 .log-graph {
   display: block;
-  overflow: hidden;
+  overflow: visible;
 }
 
+.log-graph path,
 .log-graph line,
 .log-graph polyline {
   fill: none;
-  stroke-width: var(--line-outline);
+  stroke: currentColor;
+  stroke-width: var(--line-graph);
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-/* A station: a ring in the lane's color, filled with the card. */
-.log-graph circle {
+/* A station: a ring in the lane's color, filled with the card; a merge commit is an interchange, a capsule. */
+.log-graph .log-station {
   fill: var(--panel);
-  stroke-width: var(--line-outline);
+  stroke: currentColor;
+  stroke-width: var(--line-graph);
+}
+
+/* Where HEAD is, the station is filled in its lane. */
+.log-graph .log-station-head {
+  fill: currentColor;
 }
 
 /* The arrows of a cut edge go to the commit at its other end. */
@@ -2900,25 +2896,183 @@ details[open] > .branch-directory-name::before {
 }
 
 .log-graph .log-arrow polyline {
-  fill: none;
+  stroke-width: var(--line-outline);
 }
 
-/* Where the history is cut: a dashed stub under the node, crossed at its end. */
+/* Where the history is cut: a short stub under the node, crossed at its end. */
 .log-graph .log-cut line {
-  stroke-dasharray: 2 2;
+  stroke-width: var(--line-outline);
 }
 
-.log-graph .log-lane-1 { stroke: var(--lane-1); }
-.log-graph .log-lane-2 { stroke: var(--lane-2); }
-.log-graph .log-lane-3 { stroke: var(--lane-3); }
-.log-graph .log-lane-4 { stroke: var(--lane-4); }
-.log-graph .log-lane-5 { stroke: var(--lane-5); }
-.log-graph .log-lane-6 { stroke: var(--lane-6); }
-.log-graph .log-lane-7 { stroke: var(--lane-7); }
+.log-graph .log-lane-1 { color: var(--lane-1); }
+.log-graph .log-lane-2 { color: var(--lane-2); }
+.log-graph .log-lane-3 { color: var(--lane-3); }
+.log-graph .log-lane-4 { color: var(--lane-4); }
+.log-graph .log-lane-5 { color: var(--lane-5); }
+.log-graph .log-lane-6 { color: var(--lane-6); }
+.log-graph .log-lane-7 { color: var(--lane-7); }
+
+/* The card of the selected commit: its message and details, then the files it changed. It scrolls as one. */
+.log-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  overflow: auto;
+}
+
+/* With no commit selected, the card says to select one, in its middle. */
+.log-side-empty {
+  margin: auto;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.log-side-empty[hidden] {
+  display: none;
+}
+
+.log-details {
+  padding: 0 var(--space-1) var(--space-5);
+  border-bottom: var(--line-hairline) solid var(--rule);
+}
+
+.log-changes {
+  padding-top: var(--space-4);
+}
+
+/* What stands in a pane for what it has nothing of. */
+.log-side-note {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.log-changes-content ul {
+  margin: 0;
+  padding-left: var(--space-indent);
+  list-style: none;
+}
+
+.log-changes-content > div > ul {
+  padding-left: 0;
+}
+
+.log-changes-content li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-changes-content .folder-name {
+  color: var(--ink-muted);
+}
+
+/* A file the commit changed: its status as a letter, its name, and a button to its history, in a row. */
+.log-side .log-changes-content li.change,
+.file-history-detail .log-changes-content li.change {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--size-row);
+}
+
+.log-side .log-changes-content .folder-name {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-row);
+}
+
+.log-side .change-path,
+.file-history-detail .change-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change-letter {
+  flex: none;
+  width: var(--size-icon);
+  font: var(--type-mono);
+  font-weight: var(--weight-strong);
+  text-align: center;
+}
+
+.log-parent-title:first-child {
+  margin-top: 0;
+}
+
+.log-parent-hash {
+  font: var(--type-mono);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* The message of the commit: its subject as a title, then its body. */
+.log-message-text {
+  margin: 0 0 var(--space-5);
+  font: var(--type-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log-message-text::first-line {
+  font: var(--type-title);
+}
+
+.log-details dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+
+.log-details dt {
+  color: var(--ink-muted);
+}
+
+.log-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.log-details .log-hash-value {
+  color: var(--ink-muted);
+  font: var(--type-mono);
+}
+
+/* A hash in a message, or a parent, that leads to its commit. */
+.log-commit-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+  cursor: pointer;
+}
+
+.log-commit-link:hover:not(:disabled),
+.log-commit-link:active:not(:disabled) {
+  background: none;
+  color: var(--accent-hover);
+}
+
+.log-branch-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
 
 /* ------------------------------------------------------------------ File history, stashes and push */
 
-/* File history: the revisions of one file, and beside them the selected one's changes and files. */
+/* A list beside the selected item's changes and files, as the Stashes view and the push dialog lay them out; the file history
+   screen has its own layout, further down. */
 .file-history {
   display: flex;
   flex: 1 1 0;
@@ -2949,7 +3103,8 @@ details[open] > .branch-directory-name::before {
 
 .file-history-row {
   display: grid;
-  grid-template-columns: 80px minmax(0, 1fr) minmax(0, 220px) 130px 110px;
+  /* The subject takes twice the room of the path, which is the same file on most rows. */
+  grid-template-columns: var(--size-log-hash) minmax(0, 2fr) minmax(0, 1fr) var(--size-log-author) var(--size-log-date);
   align-items: center;
   gap: var(--space-4);
   padding: 0 var(--space-6);
@@ -3003,12 +3158,85 @@ details[open] > .branch-directory-name::before {
   font-weight: var(--weight-strong);
 }
 
-/* Shows the history of a file, from its row. */
-.file-history-button {
-  min-height: var(--size-bullet);
-  margin-left: var(--space-4);
-  padding: 0 var(--space-3);
-  font: var(--type-small);
+/* Shows the history of a file, from its row: a quiet icon button, which the row's hover or its focus brings out. */
+.file-history-button.button-icon {
+  flex: none;
+  width: var(--size-tab-close);
+  height: var(--size-tab-close);
+  min-height: var(--size-tab-close);
+  color: var(--ink-faint);
+}
+
+.file-history-button .icon {
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+}
+
+li.change:hover > .file-history-button {
+  color: var(--ink-muted);
+}
+
+/*
+ * A file history, over the view it opened from: its own header on the ground, then the revisions and, beside them, the
+ * selected one, each a card. Below about 900 px the selected one goes under the revisions.
+ */
+.file-history-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-history-layout {
+  display: grid;
+  flex: 1 1 0;
+  /* Halves: the revisions need their five columns, and the diff its two sides. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-height: 0;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+@media (max-width: 900px) {
+  .file-history-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+.file-history-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding-top: var(--space-2);
+  overflow: hidden;
+}
+
+.file-history-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-4) var(--space-5);
+}
+
+/* The preview sits in the card, outlined, never raised as a card of its own. */
+.file-history-detail .file-history-preview {
+  border: var(--line-hairline) solid var(--rule);
+  box-shadow: none;
+}
+
+.file-history-detail .log-changes-content {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.file-history-detail .log-changes-content ul {
+  padding-left: 0;
 }
 
 /* The stashes tab: a stash's name, what git says of it, and when it was made. */
