@@ -6,11 +6,11 @@ argument-hint: "[#ticket] [--confirm]"
 
 # File follow-ups
 
-Turn what an implementation left open into settled outcomes, so nothing waits on the user to ask and nothing waits on the user to triage. Every candidate leaves this skill in exactly one of these outcomes: **fixed here**, **filed with a final state** (`ready-for-agent` or `ready-for-human`), **parked** as `someday`, or **dropped**. Every issue filed also leaves with its dependencies linked and its place in the roadmap set, so the development route stays readable as follow-ups pile up.
+Turn what an implementation left open into settled outcomes, so nothing waits on the user to ask and nothing waits on the user to triage. Every candidate leaves this skill in exactly one of these outcomes: **fixed here**, **filed with a final state** (`ready-for-agent` or `ready-for-human`), **parked** as `someday` (unconfirmed bugs only), or **dropped** and listed in the report. Every issue filed also leaves with its dependencies linked and its place in the roadmap set, so the development route stays readable as follow-ups pile up.
 
 **Never file `needs-triage`.** That state is for issues that come from outside. You hold the full context of this session; deciding later costs more than deciding now.
 
-**Mode.** Without `--confirm`, never stop to wait for the user: decide by the rules below and report. With `--confirm`, show the plan and wait for approval before creating anything (step 8), and ask in place when step 2 says so.
+**Mode.** Without `--confirm`, never stop to wait for the user, except for unfinished work of the ticket (step 2): decide by the rules below and report. With `--confirm`, show the plan and wait for approval before creating anything (step 8), and ask in place when step 2 says so.
 
 ## 0. Read the repo's rules
 
@@ -20,7 +20,7 @@ Make sure the `someday` label exists. Create it only if it is missing, so an exi
 
 ```
 gh label list --search someday --json name --jq '.[].name' | grep -qx someday \
-  || gh label create someday --description "Parked: no decision pending, no urgency"
+  || gh label create someday --description "Parked: waits on the maintainer to promote or close it; no agent picks it up"
 ```
 
 Work out three things:
@@ -43,6 +43,10 @@ A **candidate** is anything this session left undone that someone may still want
 Done when every source above has been read back from this session and each candidate is written down in one line.
 
 ## 2. Filter and settle
+
+**Unfinished work of the ticket** is a candidate that a step of the calling skill, `CLAUDE.md` or the ticket's acceptance criteria required within this ticket, such as a scene for a state the change touches or `DESIGN.md` updated for a changed token. It is never a follow-up, whatever its size: do it on this branch now. If it cannot be done here, stop and tell the user which step and why.
+
+**Drop** a candidate this branch did not cause, one that was already so before the ticket, unless it is a bug (step 3 tries to reproduce it) or puts the user's work at risk (data lost, or written where the user did not mean to). A redesign redraws a view; the problems the view already had are not its follow-ups.
 
 **Drop** a candidate when it is already fixed on this branch, too small to be worth an issue, or already tracked. Search the tracker for open and closed issues on the same concept (`gh issue list --state all --search "<terms>"`) before keeping it. When an open issue already tracks it and this session found new evidence, add that evidence as a comment on the existing issue, then drop the candidate.
 
@@ -70,23 +74,26 @@ For each candidate whose scope is unclear, write the concrete scope you would bu
 
 ## 5. Classify
 
-Give each survivor one category label (`bug` or `enhancement`), any area label the tracker already has that fits (such as `ui`), and one state label from this table. Apply the first row that matches.
+Give each survivor one category label (`bug` or `enhancement`), any area label the tracker already has that fits (such as `ui`), and one outcome from this table. Apply the first row that matches.
 
-| State | When |
+| Outcome | When |
 |---|---|
 | **`ready-for-human`** | A decision is pending (a contradiction from step 2, a product or design choice from step 4); **or** the work needs outside access, real devices, credentials or hands-on judgement; **or** it touches a protected path or red zone; **or** it is a reproduced bug at generation 2 or later. |
-| **`someday`** | An unconfirmed bug; an enhancement with no decision pending and no urgency; an enhancement that does not serve the route's goal (step 6); **or** anything not covered above that is generation 2 or later, or that would push the open follow-up count past the cap. |
+| **`someday`** | An unconfirmed bug. |
+| **dropped** | An enhancement with no decision pending and no urgency; an enhancement that does not serve the route's goal (step 6); **or** anything not covered above that is generation 2 or later, or that would push the open follow-up count past the cap. |
 | **`ready-for-agent`** | All of these hold: the behaviour is clear, acceptance criteria can be written that an agent can check (unit, e2e or visual checks through `ui-visual-review` count), it agrees with `DESIGN.md` and the ADRs, it needs no outside access, and none of the rows above matched. |
 
 Reproduced bugs at generation 1 are exempt from the queue cap.
 
-**When torn, pick `someday`, never `needs-triage`.** Pick `ready-for-human` only when there is a real decision or a real manual task for the user.
+The cap limits what is filed: a candidate past it is dropped, never parked. The report's dropped list is where the user rescues one.
+
+**When torn, drop an enhancement and park a bug as `someday`; never `needs-triage`.** Pick `ready-for-human` only when there is a real decision or a real manual task for the user.
 
 ## 6. Plan dependencies and placement
 
 Decide this for every survivor except `someday` ones, which get no links. Write the plan down before creating anything.
 
-**Placement in the route.** If the ticket has a parent (step 0) and the survivor serves the parent's goal, plan to add it as a sub-issue of that parent. If it does not serve that goal, it is off-route: an off-route enhancement goes to `someday` (go back to step 5); an off-route bug keeps its state and gets no parent.
+**Placement in the route.** If the ticket has a parent (step 0) and the survivor serves the parent's goal, plan to add it as a sub-issue of that parent. If it does not serve that goal, it is off-route: an off-route enhancement is dropped (go back to step 5); an off-route bug keeps its state and gets no parent.
 
 **Blocked by.** Issue A is blocked by issue B only when A cannot be done or verified without B's change:
 
@@ -161,7 +168,7 @@ Without a ticket number, write `Found while working on <branch>.` and treat the 
 
 **`ready-for-human`, manual work**: what exactly the user has to do, why an agent can't, and how to check that it's done.
 
-**`someday`**: what was seen, why it was parked (unconfirmed, no urgency, off-route, generation limit or queue cap) and, for unconfirmed bugs, what you tried in step 3.
+**`someday`**: what was seen, what you tried in step 3 to reproduce it, and what would confirm it.
 
 ## 8. Confirm (only with `--confirm`)
 
@@ -189,6 +196,6 @@ If the branch already has an open PR (`gh pr view --json number,body`), append a
 
 ## 10. Report
 
-Write the report as a table of every issue created: number, title, labels, parent, "blocked by" links, and the one-line reason for its state label. Then list the links added to existing issues, the links left out because they would close a cycle, the candidates fixed here (each with its commit), and the candidates dropped in step 2 (each with its reason), so the user can rescue one.
+Write the report as a table of every issue created: number, title, labels, parent, "blocked by" links, and the one-line reason for its state label. Then list the links added to existing issues, the links left out because they would close a cycle, the candidates fixed here (each with its commit), and every candidate dropped in step 2 or step 5 (each with what was seen and its reason, in a line or two), so the user can rescue one.
 
-If the branch has an open PR, post the report as a PR comment (`gh pr comment <number> --body-file <file>`), since no one may be reading this session. Otherwise, give it in the reply.
+Post the report where it outlives this session, since no one may be reading it: as a PR comment if the branch has an open PR (`gh pr comment <number> --body-file <file>`), otherwise as a comment on the ticket (`gh issue comment <ticket> --body-file <file>`). Give it in the reply too.
