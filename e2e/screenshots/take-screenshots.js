@@ -1,4 +1,4 @@
-// Takes the screenshots of the UI listed in docs/design/current/README.md, light and dark, into a
+// Takes the screenshots of the UI listed in docs/design/after/README.md, light and dark, into a
 // folder: `npm run screenshots -- <folder>`. See that README.
 //
 // It makes the sample repositories again, builds the app in debug, and drives it with Playwright

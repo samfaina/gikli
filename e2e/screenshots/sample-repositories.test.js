@@ -1,4 +1,4 @@
-// Tests of the sample repositories the screenshots show, against what docs/design/current/README.md
+// Tests of the sample repositories the screenshots show, against what docs/design/after/README.md
 // says of them, on real repositories (ADR-0006).
 
 import assert from "node:assert/strict";

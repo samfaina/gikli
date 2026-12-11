@@ -24,7 +24,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/
 - When a task adds or changes a token or component, update `DESIGN.md` in the same change.
 - Every change to `ui/` gets a whole `ui-visual-review` before code-review, every step of it, also when it changes only behaviour (what shows when) and no style. Tickets that change `ui/` are implemented with `/implement-ui`, which runs it; work done another way runs it all the same. Work that leaves `ui/` alone (the core, tests, docs) needs none.
 - The review counts as done only once every step ran. When a step cannot run, stop, tell the user which one and why, and ask how to go on.
-- `ui-visual-review` captures with `npm run screenshots` (Windows only): the UI always runs against the real core, with no mock mode, and that script drives the debug build with Playwright over CDP, light and dark. A state the change touches that no scene reaches gets a scene in `e2e/screenshots/scenes.js`. How to run it is in `docs/design/current/README.md`.
+- `ui-visual-review` captures with `npm run screenshots` (Windows only): the UI always runs against the real core, with no mock mode, and that script drives the debug build with Playwright over CDP, light and dark. A state the change touches that no scene reaches gets a scene in `e2e/screenshots/scenes.js`. How to run it is in `docs/design/after/README.md`, which holds the screenshots it keeps up to date.
 
 ## UI tests
 

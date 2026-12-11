@@ -1,4 +1,4 @@
-// The screenshots of the UI, and how to bring the app to each. docs/design/current/README.md says
+// The screenshots of the UI, and how to bring the app to each. docs/design/after/README.md says
 // what each one shows.
 //
 // The app is launched once for each Project, in LAUNCHES, and each launch takes its screenshots in
@@ -157,6 +157,8 @@ async function testGitPath(page, text, tone) {
 async function openLog(page) {
   await testId(page, "open-log").click();
   await untilLogRead(page);
+  // The Branches pane is read apart from the commits, and may come after them.
+  await page.locator(`${byTestId("log-branches-list")} ${byTestId("branch")}`).first().waitFor();
 }
 
 /** Leaves the log for the Changes view. The log stays as it is, for when a step comes back to it. */
@@ -752,6 +754,8 @@ export const LAUNCHES = [
         run: async ({ page }) => {
           await testId(page, "stashes-unstash").click();
           await testId(page, "unstash-dialog").waitFor();
+          // The warning about the uncommitted changes of acme-web comes once the dialog has read them.
+          await testId(page, "unstash-dialog-warning").waitFor();
         },
         after: async ({ page }) => {
           await testId(page, "unstash-dialog-cancel").click();
@@ -1121,6 +1125,25 @@ export const LAUNCHES = [
           fs.rmSync(path.join(samples.sandbox, ASK_IN_POST_CHECKOUT), { force: true });
         },
       },
+      {
+        // Three Project tabs, the last clone in view, with no changes: workspace is marked for its uncommitted changes (a ring).
+        // The first clone, cancelled in its post-checkout hook once git had cloned, ended as a Project too.
+        shot: "92-project-tabs",
+        run: async ({ page }) => {
+          await untilCount(page, byTestId("project-tab"), 3);
+          await untilCount(page, '[data-testid="project-tab-marker"][data-marker="changes"]', 1);
+          await untilChangesRead(page);
+        },
+      },
+      {
+        // The + at the end of the tabs, open: the three ways to open a Project in a new tab.
+        shot: "92-add-project-menu",
+        run: async ({ page }) => {
+          await testId(page, "add-project").click();
+          await testId(page, "add-project-menu").waitFor();
+        },
+        after: ({ page }) => closeMenu(page, "add-project-menu"),
+      },
     ],
   },
   {
@@ -1146,14 +1169,20 @@ export const LAUNCHES = [
         },
       },
       {
-        // The blocked checkout dialog's checkout, cancelled in its post-checkout hook as its tab closes, ended while the cancel's
-        // answer was held: the dialog still says that it runs.
-        shot: "86-closing-tab-checkout-held",
+        // The question on closing a tab while its checkout runs: cancel the operation and close, or keep the tab.
+        shot: "86-close-tab-question",
         run: async ({ page }) => {
           // The dialog holds the window while its action runs: the user closes the window, which closes the tab, and the steps
           // click the tab's × behind the dialog instead, as closing the window would end the session.
           await testId(page, "project-tab-close").dispatchEvent("click");
           await testId(page, "close-tab-dialog").waitFor();
+        },
+      },
+      {
+        // The blocked checkout dialog's checkout, cancelled in its post-checkout hook as its tab closes, ended while the cancel's
+        // answer was held: the dialog still says that it runs.
+        shot: "86-closing-tab-checkout-held",
+        run: async ({ page }) => {
           await testId(page, "close-tab-cancel-operations").click();
           await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
           await page.waitForFunction(() => window.__screenshotsCancelsSent > 0 && window.__screenshotsNotedAnswers > 0);

@@ -1,4 +1,4 @@
-// The sample repositories the screenshots of the UI show, as docs/design/current/README.md
+// The sample repositories the screenshots of the UI show, as docs/design/after/README.md
 // describes them. Every run makes them again from nothing, the same each time: the same commits,
 // authors and dates, so that two sets of screenshots compare side by side.
 

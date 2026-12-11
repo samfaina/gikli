@@ -1,0 +1,187 @@
+# Screenshots of the UI
+
+The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every screen of `../current/`, which holds the UI before it, and over the screens the redesign added (marked *New* below). This is the set that `npm run screenshots` keeps up to date: a change to `ui/` takes it again here. What the review of the pairs found is under [Review against the UI before](#review-against-the-ui-before).
+
+- **How they were taken:** a debug build (`tauri build --debug --no-bundle`) on Windows 11 (WebView2), driven with Playwright over CDP. The viewport is 1440×900 at 1×.
+- **Themes:** every screen is taken in light (`.light.png`) and in dark (`.dark.png`). The app follows the system theme. Here the theme was forced with `prefers-color-scheme`.
+- **Data:** sample repositories made for the purpose:
+  - `acme-web`: branches, a merge, tags, a remote with one commit the local branch lacks and two it has that the remote lacks, a stash and local changes.
+  - `conflict-demo`: a merge and a rebase that stop on conflicts.
+  - `workspace`: a Project with three Repositories.
+  - `acme-docs`: a checkout blocked by a local change, of a branch with a twin on the same commit, whose checkouts a hook holds while the steps ask it to.
+  - `long-history`: a branch forked from the second of 36 commits, whose edge the log cuts short, and a remote to fetch it shallow from.
+- **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
+
+## Taking the set again
+
+One command takes every screenshot below, light and dark, into the folder given to it:
+
+```sh
+npm run screenshots -- docs/design/after
+```
+
+- It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
+- It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs` and `long-history`. Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
+- Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
+- `e2e/screenshots/scenes.js` holds the steps that bring the app to each screenshot, in the order taken. They find elements by `data-testid`. When the UI moves a control, only the way to reach it there changes.
+- If a step fails, the command stops and names that step. It also leaves `failed-<screenshot>.png` in the folder, showing where the app was.
+- The samples are the same on every run: commits, dates and, in one time zone, hashes, since the dates are written in local time. The paths are those of the checkout where the command ran. The hashes and the stash date differ from the set in `../current/`, most of which was taken before the command existed.
+- `e2e/screenshots/scenes.test.js` checks that the steps take every screenshot of this folder and that this folder holds every screenshot of `../current/`.
+
+## Startup and Project
+
+| Screenshot | What it shows |
+|---|---|
+| `00-no-project` | The window with no Project open: the welcome screen |
+| `92-project-tabs` | *New.* Three Project tabs, two of them clones: the one in view, and `workspace` marked for its uncommitted changes (a ring). The spinner of a running operation shows in `85-clone-running` and `86-dialog-checkout-held` |
+| `92-add-project-menu` | *New.* The + at the end of the tabs, open: Open Folder…, Clone… and New Repository… |
+| `09-clone-form-empty` | The clone form, empty |
+| `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
+| `11-settings`, `11-settings-git-tested` | Settings over the Project's views, and the result of testing the git path |
+| `11-settings-git-missing` | The result of testing a path where there is no git |
+| `11-settings-git-path-unsaved` | A path to git typed and not saved, kept when the user leaves Settings and comes back |
+| `11-settings-no-project` | Settings with no Project tab open |
+| `11-settings-save-failed` | A setting that could not be saved, as the settings file is read-only: the error under the header of Settings |
+| `12-operation-log` | The operation log (the git commands run), over the Project's views |
+| `12-operation-log-no-project` | The operation log with no Project tab open |
+| `80-project-repositories-not-added` | A Project with Repositories found but not added, in the open Repository selector |
+| `81-project-one-added` | One added and two still waiting |
+| `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories added: the one the Repository selector chose in view, and the Status area of that one alone. Before the redesign they were stacked in one page that scrolled, which `-full` showed whole; now the page does not scroll, so `-full` is the same as the window |
+| `82-project-other-repository` | Another Repository of the Project in view: the view header stays where it was |
+| `83-git-prompt` | git asking the user something (askpass: a password), its title naming the Project it comes from, as a Repository of the workspace asks |
+| `84-commit-identity-form` | A commit with no name or email configured |
+| `85-clone-running` | A long operation under way (a clone waiting on a hook), with progress and Cancel |
+| `85-clone-prompt` | A clone's hook asking for a passphrase: the Prompt's title names the folder the clone goes into, over its tab |
+| `86-dialog-checkout-held` | A dialog whose action runs: the blocked checkout dialog, its checkout held by a hook, with the operation's progress, the hook and Cancel in it |
+| `86-close-tab-question` | *New.* The question on closing a tab while an operation runs in its Project: Keep Tab, or Cancel Operation and Close |
+| `86-closing-tab-checkout-held` | A tab closing, its operations cancelled: the blocked checkout dialog, whose checkout already ended, still says that it runs |
+| `87-close-tab-question-again` | The question on closing a tab, back because another checkout started in the closing tab |
+| `88-kept-tab-checkout-cancelled` | The tab kept: its checkout, cancelled in its post-checkout hook once HEAD moved, is done, and a notification says the hook did not finish |
+| `89-hook-failed-notification` | A checkout whose post-checkout hook failed once HEAD moved: done, with a notification that shows what git and the hook wrote |
+
+## Local changes and commit
+
+| Screenshot | What it shows |
+|---|---|
+| `01-changes` | The main view: the active Changelist, Unversioned Files and the commit panel |
+| `02-changes-flat` | The same list, not grouped by folder |
+| `03-change-context-menu` | The context menu of a change |
+| `04-move-to-changelist-form` | Moving to another Changelist |
+| `05-rollback-form` | Confirming a Rollback |
+| `06-unversioned-context-menu` | The menu of an unversioned file |
+| `07-new-changelist-form` | A new Changelist |
+| `07-new-changelist-form-shortcut` | The tooltip of a form's primary action, which names its shortcut (Ctrl+Enter) |
+| `08-changes-ignored-files` | With the ignored files shown |
+| `62-commit-panel-message` | The commit panel with a message |
+| `62-commit-panel-shortcut` | The tooltip of Commit, which names its shortcut (Ctrl+Enter) |
+| `63-commit-panel-amend` | Amending the last commit |
+| `64-staging-mode` | Staging mode (Staged / Unstaged) in place of Changelists |
+| `65-staging-mode-staged-menu`, `66-staging-mode-unstaged-menu` | The menus in Staging mode |
+| `67-two-changelists` | Two Changelists |
+| `69-changes-narrow` | A window under 900 px wide: the commit panel below the changes |
+| `69-changes-least-size` | The window at its least size (480 × 320), scrolled to the commit panel |
+| `70-clean-repository` | A Repository with no changes |
+
+## Diff
+
+| Screenshot | What it shows |
+|---|---|
+| `20-diff-modified-file` | A side-by-side diff (HEAD / Local) with the unchanged lines folded |
+| `21-diff-with-unsaved-edit` | The local side edited and not saved |
+| `22-diff-next-file` | The next file |
+| `23-diff-new-file`, `24-diff-deleted-file` | A new file and a deleted file |
+| `25-diff-moved-file` | A moved file, whose title says where it came from, in a Project of several Repositories |
+| `26-diff-save-failed` | Edits that could not be saved, as the file changed on disk: the error and Discard My Edits… |
+| `73-diff-conflicted-file` | A file in conflict, with its conflict blocks outlined |
+
+## Log (history)
+
+| Screenshot | What it shows |
+|---|---|
+| `30-log` | The log with its graph, the branches pane, the changed files and the details |
+| `31-log-merge-commit-selected` | A merge commit selected (the changes against each parent) |
+| `32-log-commit-selected` | An ordinary commit selected |
+| `33-log-commit-changes-flat` | The changed files as a flat list |
+| `34-log-commit-menu` | The context menu of a commit |
+| `35-log-long-edges` | The "Show long edges" option |
+| `36-log-filtered-by-branch` | The log filtered by a branch |
+| `37-log-text-search` | A text search |
+| `38-log-go-to` | The "Go to hash, branch or tag" field |
+| `39-log-narrow` | The log in a window under about 900 px wide: the graph on top, the branches and the selected merge commit under it |
+| `74-log-during-merge` | The log with a merge under way |
+| `90-log-long-edge-cut` | An edge longer than the log draws whole, cut short: the arrow where it leaves its commit |
+| `90-log-long-edge-cut-end` | The other end of that edge, at the bottom of the log: the arrow into the commit it forked from |
+| `91-log-history-cut` | A shallow Repository: where its history is cut, and Fetch the rest |
+
+## Branches
+
+| Screenshot | What it shows |
+|---|---|
+| `13-branch-selector` | The branch selector (from the status bar) |
+| `14-branch-selector-menu` | The menu of a branch: Check Out / Merge into Current |
+| `15-branch-selector-search` | A search in the selector |
+| `40-new-branch-dialog` | A new branch |
+| `41-rename-branch-dialog` | Renaming a branch |
+| `42-delete-branches-dialog` | Deleting branches |
+| `43-branch-deleted-notification` | The notification after a delete, with Restore |
+| `44-unmerged-commits-dialog` | The commits the deleted branch took with it |
+| `45-file-history`, `46-file-history-first-revision` | The history of a file |
+| `47-file-history-narrow` | The history of a file in a window under about 900 px wide: the selected revision under the revisions |
+| `60-blocked-checkout-dialog` | A checkout blocked by local changes |
+| `61-local-commits-dialog` | A checkout of a remote branch that would lose local commits |
+| `68-blocked-merge-dialog` | A merge blocked by local changes |
+
+## Stash and remotes
+
+| Screenshot | What it shows |
+|---|---|
+| `50-stash-dialog` | Making a stash |
+| `51-stashes` | The stashes view, with files and a diff |
+| `51-stashes-narrow` | The stashes view in a window 860 px wide: the files above the diff |
+| `51-stashes-empty` | The stashes view of a Repository with no stashes |
+| `52-unstash-dialog` | Applying or popping a stash |
+| `53-pull-dialog` | Pull |
+| `54-push-dialog` | Push: the commits it will send, their files and a diff |
+| `55-rejected-push-dialog` | A rejected push: Merge / Rebase |
+
+## Conflicts and operations left half done
+
+| Screenshot | What it shows |
+|---|---|
+| `71-merge-conflicts-dialog` | The conflicts dialog (Accept Yours / Theirs / Mark Resolved) |
+| `72-merge-in-progress` | A merge left half done: the notification, the Conflicts group and the status bar with Commit Merge / Abort |
+| `75-rebase-stopped` | A stopped rebase: the notifications and Continue / Skip / Abort |
+
+## Review against the UI before
+
+Every pair of `../current/` and this folder was reviewed side by side, light and dark, against `../../../DESIGN.md` and `../BRIEF.md` (#216). The screens added during the redesign, which have no screenshot from before it, were reviewed on their own.
+
+**Fixed with the review:**
+
+- A selected change lost its selection tint while the pointer was on it (`03`, `06`, `65`, `66`, `67`).
+- At the window's least size the two capsules of the Navigation bar ran into each other (`69-changes-least-size`).
+- On a banner of several lines, the icon and the buttons sat in its middle instead of beside its first line (`89`).
+- The indeterminate progress band spent part of each run off the track, so the bar looked stalled (`86`, `88`).
+- The fields with suggestions (Go to, Pull's Branch) showed the engine's triangle instead of Lucide's chevron (`38`, `53`).
+- The Stash dialog named the Repository by its whole path, cut at the end (`50`).
+- The clone form's title wrote "repository" in lower case (`09`, `10`).
+- The steps took `30-log` before the Branches pane was read, and `52-unstash-dialog` before its warning showed.
+
+**Left for the maintainer, as they go against `DESIGN.md`:**
+
+- The Tabular Rule sets `tabular-nums` on the root, and Inter then draws the hyphen at the width of a figure: "acme - docs", "post - checkout" in every text that inherits it (`11`, `42`, `43`, `80`, `85`, `86`…). Fields and buttons, whose `font` shorthand resets it, draw it as it should be.
+- The diff's actions follow its title, so Next File and Save move with the length of the path, and a click on Next File can land on Save (`22`).
+- A lane colour follows the column, not the branch: `main` is green in `30` and orange in `91`, and `feature/dark-mode` changes colour once the Log is filtered by it (`36`).
+- `lane-2`, the second Changelist's colour, is close to `status-untracked`, so its bullet and stations look like those of Unversioned Files (`67`).
+- `ink-faint` is so close to `ink-muted` that a disabled ghost or icon button looks enabled (Previous File in `24` and `73`, the Branches pane's icons).
+- In dark, fields hardly stand out from `panel`, and context menus take the fill of the card under them (`01`, `03`, `34`).
+- The file history's two cards are of equal width, which leaves the revisions half empty and the diff narrow (`45`–`47`); Settings is one card the width of the view whose groups stop at 720 px (`11`).
+- In a dialog whose action runs, the Cancel of the operation sits beside the dialog's own Cancel, which does nothing then and looks enabled (`86`).
+
+**Recorded as issues:**
+
+- Decisions for the maintainer, from the list above: a branch's lane colour (#389), dark fields and overlays (#390), the widths of the file history and Settings cards (#391), and the actions of an Operation in progress, with Abort (#392). Already open: the tabular hyphen (#279), the diff's actions (#359), a disabled control's colour (#376), the second Changelist's colour (#364), and the inert Cancel of a busy dialog (#313).
+- Work: the push dialog's diff, too narrow to read (#393), and screenshots left with a hover, or with nothing to show in `35-log-long-edges` (#394). Already open: the Operation Log's leading options (#370), stale commit details after a branch is deleted (#377), the Repository by its whole path in notifications (#281), what the commit panel waits for (#368), the settings' errors in the system's words (#374), the Repositories out of view in the selector (#294), the Changes view's path line (#365), and paths wrapped at a hyphen (#287).
+- The smaller findings of the review are listed in the report on #216.

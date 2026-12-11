@@ -720,6 +720,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     stashDialog.open(
       repository,
       current.repositories.filter((shown) => shownRepositories.has(shown.root)),
+      folder,
     );
   }
 

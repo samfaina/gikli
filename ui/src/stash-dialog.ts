@@ -6,6 +6,7 @@ import { currentBranch, stash, stashes, type Repository, type StashUnavailable }
 import { type ClosingTab } from "./closing-tab";
 import { type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
+import { pathInProject } from "./operations-view";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { t, type StringKey } from "./strings";
 
@@ -18,8 +19,11 @@ export interface StashDialogHost extends ClosingTab {
 }
 
 export interface StashDialog {
-  /** Opens the dialog on `repository`, one of the `repositories` of the Project the user can choose from. */
-  open(repository: Repository, repositories: Repository[]): void;
+  /**
+   * Opens the dialog on `repository`, one of the `repositories` of the Project at `folder` the user can choose from, each named
+   * by its path in that folder.
+   */
+  open(repository: Repository, repositories: Repository[], folder: string): void;
   /** Closes the dialog. */
   close(): void;
 }
@@ -63,9 +67,9 @@ export function createStashDialog(element: Elements, host: StashDialogHost): Sta
   cancelButton.addEventListener("click", close);
   repositorySelect.addEventListener("change", () => void showChosen());
 
-  function open(repository: Repository, ofProject: Repository[]): void {
+  function open(repository: Repository, ofProject: Repository[], folder: string): void {
     repositories = ofProject.some((other) => other.root === repository.root) ? ofProject : [repository, ...ofProject];
-    repositorySelect.replaceChildren(...repositories.map((other, index) => new Option(other.root, String(index))));
+    repositorySelect.replaceChildren(...repositories.map((other, index) => new Option(pathInProject(folder, other.root), String(index))));
     repositorySelect.value = String(repositories.findIndex((other) => other.root === repository.root));
     messageInput.value = "";
     keepIndexInput.checked = false;
