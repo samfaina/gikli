@@ -51,10 +51,14 @@ import {
   changelistButton,
   changelistForm,
   focusChangeRow,
+  focusTick,
+  showTicks,
+  tickFocus,
   STATUS_LABELS,
   type ChangelistActions,
 } from "./changes-list";
 import { createCommitPanel } from "./commit-panel";
+import { createCommitTicks } from "./commit-ticks";
 import { createConflictsDialog } from "./conflicts-dialog";
 import { createDeleteBranchesDialog } from "./delete-branches-dialog";
 import { createDiffView } from "./diff-view";
@@ -966,7 +970,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     }
     const shown = project.repositories.map((repository) => shownRepositories.get(repository.root)!);
     projectView.replaceChildren(
-      line("project-folder", t("projectFolder", { folder: project.folder })),
       noRepository.changes,
       ...shown.map(({ section }) => section),
     );
@@ -1101,8 +1104,12 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         openFileHistory(repository, path);
       },
     });
+    // Which files the commit takes, ticked in the rows and read by the panel.
+    const ticks = createCommitTicks();
     const commitPanel = createCommitPanel({
       repository,
+      ticks,
+      ticksChanged: () => showTicks(changes, ticks),
       project: () => folder,
       describeChange,
       committed: () => void refreshChanges(),
@@ -1128,13 +1135,16 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     headerActions.append(fetchButton, pullButton, pushButton, stashButton, newChangelist, refresh);
     const watching = document.createElement("div");
     const features = document.createElement("div");
+    // The changes as a card, and the commit panel as a card beside it.
     const changesColumn = document.createElement("div");
     changesColumn.className = "changes-column";
-    changesColumn.append(form.view, selection.form, selection.rollbackForm, selection.menu, watching, changes, features);
+    const root = line("repository-root", t("repositoryRoot", { root: repository.root }));
+    root.title = repository.root;
+    changesColumn.append(form.view, selection.form, selection.rollbackForm, selection.menu, root, watching, changes, features);
     const body = document.createElement("div");
     body.className = "repository-body";
     body.append(changesColumn, commitPanel.view, ...commitPanel.dialogs);
-    section.append(line("repository-root", t("repositoryRoot", { root: repository.root })), body);
+    section.append(body);
     void showUnavailableFeatures(repository, features);
 
     const actions: ChangelistActions = {
@@ -1162,6 +1172,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       stageTracked: () => void runChangelistAction(() => stageTracked(repository)),
       openDiff: (path, side) => void diffView.open(repository, path, side),
       resolveConflicts: () => conflictsDialog.open(repository),
+      ticks,
+      ticked: () => commitPanel.ticked(),
     };
     // One read at a time: a request while one runs reads once more when it ends, so requests from
     // the watcher and the button never pile up.
@@ -1182,15 +1194,20 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
             note(uncommitted, repository.root, hasUncommittedChanges(changeSet));
             const found = JSON.stringify(changeSet);
             if (found !== drawnChanges) {
-              // The row the user was on stays theirs when the rows are drawn again.
+              // The row, or the box of a folder or a group, the user was on stays theirs when the rows are drawn again.
+              const focusedBox = changes.contains(document.activeElement) ? tickFocus(document.activeElement as HTMLElement) : null;
               const focused = changes.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.path : undefined;
+              ticks.drawn(changeSet);
               changes.replaceChildren(changeList(changeSet, actions));
+              showTicks(changes, ticks);
               // Changelists are not what Staging mode shows, so there is nothing to add one to.
               newChangelist.hidden = changeSet.staging !== null;
               selection.drawn(changeSet);
               commitPanel.drawn(changeSet);
               drawnChanges = found;
-              if (focused !== undefined) {
+              if (focusedBox !== null) {
+                focusTick(changes, focusedBox);
+              } else if (focused !== undefined) {
                 focusChangeRow(changes, focused);
               }
             }

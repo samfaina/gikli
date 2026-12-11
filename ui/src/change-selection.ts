@@ -115,7 +115,8 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
 
   changes.addEventListener("click", (event) => {
     const row = rowAt(event.target);
-    if (row === null) {
+    // The box of a row ticks the file for the commit, and leaves the selection as it is.
+    if (row === null || (event.target instanceof HTMLInputElement && event.target.type === "checkbox")) {
       return;
     }
     if (groupOf(row) !== selectedGroup) {

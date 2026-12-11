@@ -85,7 +85,8 @@ const TEXT_ON = {
   "--ink-faint": ["--ground", "--panel", "--field", "--selection", "--row-current"],
   "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
   "--on-accent": ["--accent", "--accent-hover", "--accent-press"],
-  "--on-danger": ["--danger", "--danger-hover"],
+  // The bullet of the Conflicts group in Changes is filled with the colour of a conflict.
+  "--on-danger": ["--danger", "--danger-hover", "--status-conflicted"],
   "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground"],
   "--on-lane": ["--lane-1", "--lane-2", "--lane-3", "--lane-4", "--lane-5", "--lane-6", "--lane-7"],
   "--info-ink": ["--info-bg"],
