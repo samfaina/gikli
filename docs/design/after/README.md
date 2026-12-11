@@ -180,4 +180,8 @@ Every pair of `../current/` and this folder was reviewed side by side, light and
 - The file history's two cards are of equal width, which leaves the revisions half empty and the diff narrow (`45`–`47`); Settings is one card the width of the view whose groups stop at 720 px (`11`).
 - In a dialog whose action runs, the Cancel of the operation sits beside the dialog's own Cancel, which does nothing then and looks enabled (`86`).
 
-**Recorded as issues:** what the review found outside these, filed with the label `ui` and linked to #216.
+**Recorded as issues:**
+
+- Decisions for the maintainer, from the list above: a branch's lane colour (#389), dark fields and overlays (#390), the widths of the file history and Settings cards (#391), and the actions of an Operation in progress, with Abort (#392). Already open: the tabular hyphen (#279), the diff's actions (#359), a disabled control's colour (#376), the second Changelist's colour (#364), and the inert Cancel of a busy dialog (#313).
+- Work: the push dialog's diff, too narrow to read (#393), and screenshots left with a hover, or with nothing to show in `35-log-long-edges` (#394). Already open: the Operation Log's leading options (#370), stale commit details after a branch is deleted (#377), the Repository by its whole path in notifications (#281), what the commit panel waits for (#368), the settings' errors in the system's words (#374), the Repositories out of view in the selector (#294), the Changes view's path line (#365), and paths wrapped at a hyphen (#287).
+- The smaller findings of the review are listed in the report on #216.
