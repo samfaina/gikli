@@ -901,6 +901,12 @@ body {
   width: min(100%, var(--size-welcome));
 }
 
+/* What an action offered with a failure did, once done, in its place: a plain note. */
+.message-note {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
 .welcome-messages:empty {
   display: none;
 }
@@ -945,6 +951,123 @@ body {
 .welcome-action-hint {
   color: var(--ink-muted);
   font: var(--type-small);
+}
+
+/* ------------------------------------------------------------------ Recent Projects */
+
+/*
+ * The Projects opened last, newest first: in the menu of the +, above its three actions, and on the welcome screen, a card above
+ * its three. Each row opens its Project, with its folder name and, after it, its whole path; then a quiet icon button takes it out.
+ */
+.recent-projects .group-header {
+  margin-top: var(--space-2);
+  padding: 0 var(--space-4);
+}
+
+.recent-projects-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-project {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.recent-projects .recent-project-open {
+  flex: 1;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: var(--space-4);
+  min-width: 0;
+  min-height: var(--size-row);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-weight: inherit;
+  text-align: left;
+}
+
+.recent-project-name {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-project-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font: var(--type-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-projects .recent-project-remove.button-icon {
+  flex: none;
+  width: var(--size-tab-close);
+  height: var(--size-tab-close);
+  min-height: var(--size-tab-close);
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  color: var(--ink-faint);
+}
+
+.recent-project-remove .icon {
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+}
+
+.recent-project:hover > .recent-project-remove.button-icon {
+  color: var(--ink-muted);
+}
+
+.recent-projects .recent-project-remove.button-icon:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+/* In the menu of the +, a hairline parts them from the three actions under them. The menu scrolls when the window is too short. */
+.add-project-menu {
+  max-width: var(--size-dialog);
+  max-height: calc(100vh - var(--size-strip) - var(--space-4));
+  overflow-y: auto;
+}
+
+.add-project-menu .recent-projects {
+  margin-bottom: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--line-hairline) solid var(--rule);
+}
+
+/*
+ * On the welcome screen, a card; its rows tint as the rows of a list do, and their text starts where the text of the action cards
+ * under it does.
+ */
+.welcome-recent-projects {
+  padding: var(--space-2);
+  border-radius: var(--radius-xl);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
+}
+
+.welcome-recent-projects .group-header,
+.welcome-recent-projects .recent-project-open {
+  padding-inline: var(--space-5);
+}
+
+.welcome-recent-projects .recent-project-open:hover:not(:disabled) {
+  background: var(--panel-hover);
+}
+
+.welcome-recent-projects .recent-project-open:active:not(:disabled) {
+  background: var(--field);
 }
 
 /* ------------------------------------------------------------------ Clone tab */

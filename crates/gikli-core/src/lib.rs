@@ -162,6 +162,9 @@ pub struct Gikli {
     prompts: Option<PromptBridge>,
 }
 
+/// How many Recent Projects gikli offers at most.
+const RECENT_PROJECTS: usize = 10;
+
 /// The oldest git gikli works with.
 pub const MINIMUM_GIT_VERSION: GitVersion = GitVersion::new(2, 34, 0);
 
@@ -1163,31 +1166,26 @@ impl Gikli {
 
     /// Opens `folder` as a Project. The first time, gikli registers the Repository the folder is
     /// in. Every time, it offers the Repositories it finds at or inside the folder that are
-    /// neither registered nor ignored, and deletes the Backups of its Repositories saved more than
-    /// 30 days ago.
+    /// neither registered nor ignored, deletes the Backups of its Repositories saved more than
+    /// 30 days ago, and puts the Project first among the Recent Projects.
     pub fn open_project(&self, folder: &Path) -> Result<Project, Failure> {
         let place = self.project_folder(folder)?;
         place.ensure_can_open()?;
-        let (remembered, opened_before) = {
-            let mut projects = lock(&self.projects);
-            match projects.remembered(&place.folder) {
-                Some(remembered) => (remembered.clone(), true),
-                None => {
-                    let remembered = RememberedProject::first_open(place.toplevel.as_ref().ok());
-                    if !remembered.repositories.is_empty() {
-                        projects.remember(place.folder.clone(), remembered.clone());
-                        // Remembered on a best-effort basis: when the registry cannot be saved,
-                        // the next start registers the same Repository again.
-                        let _ = projects.save(&self.projects_file);
-                    }
-                    (remembered, false)
-                }
-            }
-        };
+        let remembered = lock(&self.projects).remembered(&place.folder).cloned();
+        let opened_before = remembered.is_some();
+        let remembered = remembered
+            .unwrap_or_else(|| RememberedProject::first_open(place.toplevel.as_ref().ok()));
         let project = place.project(&remembered)?;
         // A folder opened before keeps opening, even when the user ignored all it holds.
         if !opened_before && project.holds_nothing() {
             return Err(place.nothing_to_open());
+        }
+        {
+            let mut projects = lock(&self.projects);
+            projects.opened(place.folder.clone(), remembered, now_in_milliseconds());
+            // Remembered on a best-effort basis: when the registry cannot be saved, the Project
+            // opens all the same, and the next start registers the same Repository again.
+            let _ = projects.save(&self.projects_file);
         }
         for repository in &project.repositories {
             // Best-effort: a Repository whose git cannot run keeps its Backups until next time.
@@ -1457,6 +1455,8 @@ impl Gikli {
                 .cloned()
                 .unwrap_or_else(|| RememberedProject::first_open(place.toplevel.as_ref().ok()));
             change(&mut remembered);
+            // A choice of the user's makes the Project's next opening no longer its first.
+            remembered.awaits_registration = false;
             let mut changed = projects.clone();
             changed.remember(place.folder.clone(), remembered.clone());
             changed
@@ -1468,6 +1468,38 @@ impl Gikli {
             remembered
         };
         place.project(&remembered)
+    }
+
+    /// The folders of the Recent Projects, the one opened last first, up to 10: the Projects that
+    /// opened in a tab, except those open in one now and those the user took out. No folder is
+    /// looked at, so one that is gone, or on a drive that is not there, is listed all the same.
+    pub fn recent_projects(&self) -> Vec<PathBuf> {
+        let recent = lock(&self.projects).recent();
+        let tabs = lock(&self.tabs);
+        recent
+            .into_iter()
+            .filter(|folder| !tabs.shows(folder))
+            .take(RECENT_PROJECTS)
+            .collect()
+    }
+
+    /// Takes the Project at `folder`, as [`Self::recent_projects`] lists it, out of the Recent
+    /// Projects, until it opens again. gikli keeps its registered and ignored Repositories, and
+    /// does not look at the folder, so one that is gone can be taken out too. When it cannot be
+    /// saved, nothing changes.
+    pub fn remove_recent_project(&self, folder: &Path) -> Result<(), Failure> {
+        let mut projects = lock(&self.projects);
+        let mut changed = projects.clone();
+        if !changed.take_out_of_recent(folder) {
+            return Ok(());
+        }
+        changed
+            .save(&self.projects_file)
+            .map_err(|error| Failure::ProjectNotSaved {
+                message: error.to_string(),
+            })?;
+        *projects = changed;
+        Ok(())
     }
 
     /// Which Project tab shows the Project at `folder`, as [`Project::folder`] gives it: the tab
@@ -5164,6 +5196,15 @@ fn usable(check: GitCheck) -> Result<(PathBuf, GitSource, GitVersion), Failure> 
         GitCheck::Unrecognized { .. } => Err(Failure::GitUnrecognized),
         GitCheck::Missing { .. } | GitCheck::NotFound { .. } => Err(Failure::GitNotFound),
     }
+}
+
+/// The milliseconds since the Unix epoch, by the system's clock.
+fn now_in_milliseconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 /// The absolute form of `path`, with links resolved. A folder under `\\wsl$` keeps that form

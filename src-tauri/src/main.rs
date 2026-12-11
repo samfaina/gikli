@@ -361,6 +361,18 @@ fn tab_closed(gikli: State<'_, Gikli>, tab: u64) {
     gikli.tab_closed(tab);
 }
 
+/// The folders of the Recent Projects, the one opened last first, without those open in a tab.
+#[tauri::command]
+fn recent_projects(gikli: State<'_, Gikli>) -> Vec<PathBuf> {
+    gikli.recent_projects()
+}
+
+/// Takes the Project at `folder` out of the Recent Projects, until it opens again.
+#[tauri::command]
+fn remove_recent_project(gikli: State<'_, Gikli>, folder: PathBuf) -> Result<(), Failure> {
+    gikli.remove_recent_project(&folder)
+}
+
 #[tauri::command(async)]
 fn read_changes(gikli: State<'_, Gikli>, repository: Repository) -> Result<ChangeSet, Failure> {
     gikli.read_changes(&repository)
@@ -1288,6 +1300,8 @@ fn main() {
             cancel_operation,
             tab_for_project,
             tab_closed,
+            recent_projects,
+            remove_recent_project,
             read_changes,
             set_active_changelist,
             create_changelist,

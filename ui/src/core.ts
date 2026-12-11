@@ -968,6 +968,19 @@ export function tabClosed(tab: number): Promise<void> {
   return invoke("tab_closed", { tab });
 }
 
+/**
+ * The folders of the Recent Projects, the one opened last first, up to 10, without those open in a tab. The core looks at none of
+ * the folders, so one that is gone is listed all the same.
+ */
+export function recentProjects(): Promise<string[]> {
+  return invoke("recent_projects");
+}
+
+/** Takes the Project at `folder` out of the Recent Projects, until it opens again. Rejects with a {@link Failure}. */
+export function removeRecentProject(folder: string): Promise<void> {
+  return invoke("remove_recent_project", { folder });
+}
+
 /** Reads the uncommitted changes of `repository`, sorted into its Changelists; calling it again refreshes them. Rejects with a {@link Failure}. */
 export function readChanges(repository: Repository): Promise<ChangeSet> {
   return invoke("read_changes", { repository });

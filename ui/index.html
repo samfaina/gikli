@@ -26,7 +26,12 @@
     <header id="project-strip" class="project-strip">
       <div id="project-tabs" class="project-tabs" role="tablist" data-testid="project-tabs"></div>
       <button id="add-project" type="button" data-testid="add-project" aria-haspopup="menu" aria-expanded="false" aria-controls="add-project-menu" disabled></button>
-      <div id="add-project-menu" class="context-menu" role="menu" data-testid="add-project-menu" tabindex="-1" hidden>
+      <div id="add-project-menu" class="context-menu add-project-menu" role="menu" data-testid="add-project-menu" tabindex="-1" hidden>
+        <!-- The Recent Projects, above the three ways to open one; with none, nothing. -->
+        <div id="recent-projects-menu" class="recent-projects" role="group" aria-labelledby="recent-projects-menu-title" data-testid="recent-projects-menu" hidden>
+          <h3 id="recent-projects-menu-title" class="group-header" role="presentation"></h3>
+          <div class="recent-projects-list"></div>
+        </div>
         <button id="open-folder" type="button" role="menuitem" data-testid="open-folder"></button>
         <button id="toggle-clone" type="button" role="menuitem" data-testid="toggle-clone"></button>
         <button id="new-repository" type="button" role="menuitem" data-testid="new-repository"></button>
@@ -34,11 +39,15 @@
     </header>
     <div id="window-body" class="window-body">
       <p id="git-warning" class="git-status warning" data-testid="git-warning" role="alert" hidden></p>
-      <!-- While no Project tab is open: the three ways to open one, as the + offers them. -->
+      <!-- While no Project tab is open: the Recent Projects and the three ways to open one, as the + offers them. -->
       <main id="welcome" class="welcome" data-testid="welcome" aria-labelledby="welcome-title" hidden>
         <div class="welcome-content">
-          <div id="welcome-messages" class="welcome-messages" data-testid="welcome-messages"></div>
+          <div id="welcome-messages" class="welcome-messages" data-testid="welcome-messages" role="alert"></div>
           <h2 id="welcome-title" class="view-title"></h2>
+          <section id="welcome-recent-projects" class="recent-projects welcome-recent-projects" aria-labelledby="welcome-recent-projects-title" data-testid="welcome-recent-projects" hidden>
+            <h3 id="welcome-recent-projects-title" class="group-header"></h3>
+            <ul class="recent-projects-list"></ul>
+          </section>
           <div class="welcome-actions">
             <button id="welcome-open-folder" class="welcome-action" type="button" data-testid="welcome-open-folder"></button>
             <button id="welcome-clone" class="welcome-action" type="button" data-testid="welcome-clone"></button>

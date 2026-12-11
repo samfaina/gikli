@@ -475,3 +475,17 @@ fn a_choice_that_cannot_be_saved_is_reported_and_changes_nothing() {
     assert_eq!(app.status_by_git(), vec!["?? libs/engine/"]);
     assert_eq!(engine.toplevel_by_git(), engine.root());
 }
+
+#[test]
+fn a_folder_opened_before_it_was_a_repository_registers_its_repository_once_it_is() {
+    let sandbox = Sandbox::new();
+    let folder = sandbox.folder("workspace");
+    sandbox.repository("workspace/api");
+    let gikli = sandbox.gikli();
+    gikli.open_project(&folder).expect("open the folder");
+
+    let workspace = sandbox.repository("workspace");
+    let project = gikli.open_project(&folder).expect("open it again");
+
+    assert_eq!(registered(&project), vec![workspace.toplevel_by_git()]);
+}

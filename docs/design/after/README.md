@@ -37,6 +37,10 @@ npm run screenshots -- docs/design/after
 | `00-no-project` | The window with no Project open: the welcome screen |
 | `92-project-tabs` | *New.* Three Project tabs, two of them clones: the one in view, and `workspace` marked for its uncommitted changes (a ring). The spinner of a running operation shows in `85-clone-running` and `86-dialog-checkout-held` |
 | `92-add-project-menu` | *New.* The + at the end of the tabs, open: Open Folder…, Clone… and New Repository… |
+| `93-add-project-menu-recent` | *New.* The + once the tabs of the two clones closed: they head the menu as Recent Projects, newest first, above its three actions, the focus on the first; `workspace`, open in its tab, is not among them |
+| `94-welcome-recent-projects` | *New.* The welcome screen once the last tab closed: the three Projects as Recent Projects, in a card above the three ways to open one |
+| `95-recent-project-gone` | *New.* A Recent Project whose folder was deleted, chosen on the welcome screen: why it does not open, with Remove from Recent Projects under it |
+| `96-recent-project-removed` | *New.* The same once Remove from Recent Projects was chosen: a plain note in place of the error, and the entry gone from the list |
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
 | `11-settings`, `11-settings-git-tested` | Settings over the Project's views, and the result of testing the git path |

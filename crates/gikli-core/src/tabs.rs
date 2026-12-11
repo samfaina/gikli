@@ -40,6 +40,13 @@ impl ProjectTabs {
         ProjectTab::New { tab }
     }
 
+    /// Whether a tab shows the Project at `folder`.
+    pub fn shows(&self, folder: &Path) -> bool {
+        self.projects
+            .values()
+            .any(|shown| shown.as_path() == folder)
+    }
+
     /// Forgets `tab`, which closed.
     pub fn closed(&mut self, tab: u64) {
         self.projects.remove(&tab);
