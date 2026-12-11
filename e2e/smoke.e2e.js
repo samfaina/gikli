@@ -3077,7 +3077,25 @@ describe("gikli", () => {
     it("says why a Recent Project whose folder is gone does not open, and offers to take it out", async () => {
       const folder = path.join(process.env.GIKLI_E2E_SANDBOX, "welcome repository");
       await untilRecentProjectListed("welcome-recent-projects", folder);
-      fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      // Its tab closed in the case before. On Windows the folder stays busy a while after: the watcher of its changes lets
+      // it go once its thread ends, and git or an antivirus may still hold it, so the deletion tries again until it can.
+      let busy;
+      await browser
+        .waitUntil(
+          () => {
+            try {
+              fs.rmSync(folder, { recursive: true, force: true });
+              return true;
+            } catch (error) {
+              busy = error;
+              return false;
+            }
+          },
+          { timeout: 30000, interval: 500 },
+        )
+        .catch(() => {
+          throw new Error(`${folder} could not be deleted: ${busy}`);
+        });
 
       await recentProject("welcome-recent-projects", folder).$('[data-testid="recent-project-open"]').click();
 
