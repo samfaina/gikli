@@ -13,8 +13,8 @@ use gikli_acceptance::{
     DEADLINE, Sandbox, TestRepository, WslRepository, as_git_writes_it, askpass, speaking,
 };
 use gikli_core::{
-    Event, ExplainedMessage, Explanation, Failure, Gikli, NextStep, Prompt, PromptKind, Repository,
-    Settings,
+    Event, ExplainedMessage, Explanation, Failure, Gikli, NextStep, Prompt, PromptKind,
+    PromptSource, Repository, Settings, clone_destination,
 };
 
 const USERNAME: &str = "ada-lovelace-1815";
@@ -223,6 +223,12 @@ fn username_and_password_prompts_reach_the_user_and_gikli_keeps_neither_answer()
         [PromptKind::Username, PromptKind::Password]
     );
     assert!(prompts[0].text.contains(&server.url()[..20]), "{prompts:?}");
+    let cloned_into = PromptSource::Clone {
+        folder: clone_destination(&target).expect("the folder of the clone"),
+    };
+    for prompt in &prompts {
+        assert_eq!(prompt.source, cloned_into, "{prompts:?}");
+    }
     assert!(gikli.pending_prompts().is_empty());
     for prompt in &prompts {
         assert!(
@@ -974,6 +980,10 @@ fn a_signing_prompt_reaches_the_user_and_signs_with_the_answer() {
     assert_eq!(prompts.len(), 1, "{prompts:?}");
     // Only the kind: newer OpenSSH names the key in this prompt, and older OpenSSH does not.
     assert_eq!(prompts[0].kind, PromptKind::Passphrase);
+    assert_eq!(
+        prompts[0].source,
+        PromptSource::Repository { repository: root }
+    );
     let signed = repository.git(&["cat-file", "commit", "HEAD"]);
     assert!(signed.contains("BEGIN SSH SIGNATURE"), "{signed}");
     let kept = format!(
@@ -1040,6 +1050,10 @@ fn a_prompt_from_the_git_inside_wsl_reaches_the_user() {
     result.expect("add the file through the filter");
     assert_eq!(prompts.len(), 1, "{prompts:?}");
     assert_eq!(prompts[0].kind, PromptKind::Username);
+    assert_eq!(
+        prompts[0].source,
+        PromptSource::Repository { repository: root }
+    );
     assert_eq!(
         repository.git(&["show", ":notes.txt"]).trim_end(),
         USERNAME,

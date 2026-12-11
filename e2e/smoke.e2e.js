@@ -743,6 +743,9 @@ describe("gikli", () => {
     const prompt = await $('[data-testid="prompt"]');
     await prompt.waitForDisplayed({ timeout: 30000 });
     assert.equal(await prompt.getAttribute("data-kind"), "username");
+    // The title names the Project the prompt comes from, as its tab does.
+    const project = path.basename(process.env.GIKLI_E2E_REPOSITORY);
+    assert.equal((await $('[data-testid="prompt-title"]').getText()).trim(), `${project} needs a username`);
     assert.equal((await $('[data-testid="prompt-text"]').getText()).trim(), "Username for smoke:");
 
     await $('[data-testid="prompt-answer"]').setValue("ada");

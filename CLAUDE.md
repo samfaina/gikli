@@ -11,7 +11,7 @@ Issues are managed in GitHub Issues (`samfaina/gikli`) with the `gh` CLI. See `d
 
 ### Triage labels
 
-The five canonical default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+The five canonical default labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) plus `someday`, and who acts next on each: see `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
