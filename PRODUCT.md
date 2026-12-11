@@ -45,7 +45,7 @@ The JetBrains way of organizing uncommitted work (Changelists that git does not 
 
 ## Evidence on Hand
 
-- Screenshots of every screen of the current UI, light and dark, in `docs/design/current/` (index in its `README.md`).
+- Screenshots of every screen of the UI, light and dark, in `docs/design/after/` (index in its `README.md`), and of the UI before the redesign in `docs/design/current/`.
 - Reference screenshots of other clients in `docs/design/refs/`: GitButler, Fork, SourceGit, Sublime Merge. Inspiration only; GitButler is source-available (FSL), so nothing of its code or assets is copied.
 - Sample repositories generated for the screenshots (`acme-web`, `conflict-demo`, a `workspace` Project with three Repositories).
 - There are no users, testimonials, metrics or press to show. Nothing of that kind may be invented.

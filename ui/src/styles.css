@@ -260,6 +260,20 @@ input[type="search"]::-webkit-search-cancel-button {
   mask: var(--clear-mark) center / contain no-repeat;
 }
 
+/* The button that opens the suggestions of a field with a list (Go to, Pull's Branch): Lucide's chevron-down in ink-muted, as
+   a select draws it, in place of the engine's own triangle. */
+input[list]::-webkit-calendar-picker-indicator {
+  width: var(--size-icon);
+  height: var(--size-icon);
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  color: transparent;
+  background: var(--select-chevron) center / contain no-repeat;
+  cursor: default;
+  opacity: 1;
+}
+
 /* ------------------------------------------------------------------ Checkbox */
 
 input[type="checkbox"] {
@@ -406,7 +420,8 @@ input[type="checkbox"]:disabled:checked {
   min-height: var(--size-row);
 }
 
-.changes li.change[tabindex]:hover,
+/* `:where()` keeps the hover of a change under the selection rule below, so a selected row stays selected under the pointer. */
+.changes li.change:where([tabindex]):hover,
 .file-history-row:hover,
 .push-commit:hover,
 .log-row:hover {
@@ -768,13 +783,18 @@ progress:indeterminate::-webkit-progress-bar {
   animation: progress-run var(--duration-progress) linear infinite;
 }
 
+/*
+ * The band, 40 % of the track, enters at the left edge and leaves at the right one: a position of p % puts it at p × 60 % of the
+ * track, so -66.67 % and 166.67 % are just outside each end. Past them it would spend part of each run unseen, and the bar
+ * would look stalled.
+ */
 @keyframes progress-run {
   from {
-    background-position: -100% 0;
+    background-position: -66.67% 0;
   }
 
   to {
-    background-position: 200% 0;
+    background-position: 166.67% 0;
   }
 }
 
@@ -1010,7 +1030,9 @@ body {
   display: grid;
   grid-row: 1 / -1;
   grid-column: 1;
-  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* The foot's row is never shorter than the foot capsule and the room under it, so in a short window the main capsule moves up
+     rather than over it. */
+  grid-template-rows: minmax(0, 1fr) auto minmax(max-content, 1fr);
   justify-items: center;
   min-height: 0;
 }
@@ -1651,11 +1673,20 @@ body {
   margin: 0;
 }
 
+/*
+ * The icon and the buttons line up with the first line of the message, not with the middle of the banner, which a message of
+ * several lines, or what a hook wrote under it, makes taller: the icon and the first line are centred in the height of a button.
+ */
 .notification {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-4);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+}
+
+.notification > .icon {
+  flex: none;
+  margin-top: var(--space-3);
 }
 
 .notification-message {
@@ -1664,6 +1695,7 @@ body {
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+  padding-top: var(--space-2);
 }
 
 .notification p,

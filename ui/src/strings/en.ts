@@ -12,7 +12,7 @@ export const en = {
   newRepository: "New Repository…",
   newRepositoryDialogTitle: "Create a Repository in a folder",
   cloneRepository: "Clone…",
-  cloneTitle: "Clone a repository",
+  cloneTitle: "Clone a Repository",
   cloneUrlLabel: "URL",
   cloneUrlFormLabel: "Connect with",
   cloneUrlFormHttps: "HTTPS",
