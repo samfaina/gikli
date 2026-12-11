@@ -1567,6 +1567,8 @@ body {
 /*
  * The changes of the Repository in view as a card, and the commit panel as a card beside it, both as high as the window lets
  * them, each scrolling on its own. Below about 900 px the panel goes below the changes, and the view scrolls as a whole.
+ * A name cut with an ellipsis is clipped with `overflow: clip`, not `hidden`: WebKitWebDriver reads no text in an element
+ * that is a scroll container, so the smoke test on Linux would find the names empty.
  */
 .project {
   display: flex;
@@ -1626,7 +1628,7 @@ body {
 .changes-column [data-testid="repository-root"] {
   margin: 0 0 var(--space-4);
   padding: 0 var(--space-5);
-  overflow: hidden;
+  overflow: clip;
   color: var(--ink-muted);
   font: var(--type-small);
   text-overflow: ellipsis;
@@ -1696,7 +1698,7 @@ body {
   max-width: var(--size-group-bullet-max);
   height: var(--size-bullet);
   padding: 0 var(--space-3);
-  overflow: hidden;
+  overflow: clip;
   border: var(--line-outline) solid var(--label-lane);
   border-radius: var(--radius-pill);
   background: var(--label-lane);
@@ -1738,7 +1740,7 @@ body {
 
 .changelist-note {
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
   color: var(--ink-muted);
   font: var(--type-small);
   text-overflow: ellipsis;
@@ -1825,7 +1827,7 @@ body {
 
 .folder-name {
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
   color: var(--ink-faint);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1840,7 +1842,7 @@ body {
 .change-path {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
   text-overflow: ellipsis;
   white-space: pre;
 }
@@ -1848,7 +1850,7 @@ body {
 .change-list .change-detail {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
