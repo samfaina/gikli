@@ -23,15 +23,30 @@ pub(crate) struct RememberedProject {
     pub repositories: BTreeSet<PathBuf>,
     /// The roots of the Repositories found in the Project that the user chose not to add.
     pub ignored: BTreeSet<PathBuf>,
+    /// When the Project last opened in a tab, in milliseconds since the Unix epoch. None for a
+    /// Project remembered from before gikli kept it, until it opens again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_opened: Option<u64>,
+    /// Whether the user took the Project out of the Recent Projects. Opening it again brings it
+    /// back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub out_of_recent: bool,
+    /// Whether the Project is remembered only for its openings: its folder was in no Repository
+    /// when it opened, and the user has added or ignored none, so its next opening is still the
+    /// first, which registers the Repository the folder is in by then.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub awaits_registration: bool,
 }
 
 impl RememberedProject {
     /// What gikli remembers about a Project it opens for the first time: the Repository its
     /// folder is in, at `toplevel`, is registered.
     pub fn first_open(toplevel: Option<&PathBuf>) -> Self {
+        let repositories: BTreeSet<PathBuf> = toplevel.into_iter().cloned().collect();
         Self {
-            repositories: toplevel.into_iter().cloned().collect(),
-            ignored: BTreeSet::new(),
+            awaits_registration: repositories.is_empty(),
+            repositories,
+            ..Self::default()
         }
     }
 }
@@ -53,14 +68,73 @@ impl ProjectRegistry {
         write_at_once(file, &json)
     }
 
-    /// What gikli remembers about the Project at `folder`, if it opened it before.
+    /// What gikli remembers about the Project at `folder`, if it opened it before, beyond when.
     pub fn remembered(&self, folder: &Path) -> Option<&RememberedProject> {
-        self.projects.get(folder)
+        self.projects
+            .get(folder)
+            .filter(|remembered| !remembered.awaits_registration)
     }
 
-    /// Remembers `project` for the Project at `folder`.
-    pub fn remember(&mut self, folder: PathBuf, project: RememberedProject) {
+    /// Remembers the Repositories of `project` for the Project at `folder`. When it opened and
+    /// whether it is among the Recent Projects stay as they were: only opening it and taking it
+    /// out change them.
+    pub fn remember(&mut self, folder: PathBuf, mut project: RememberedProject) {
+        if let Some(known) = self.projects.get(&folder) {
+            project.last_opened = known.last_opened;
+            project.out_of_recent = known.out_of_recent;
+        }
         self.projects.insert(folder, project);
+    }
+
+    /// Records that the Project at `folder`, of which gikli remembers `project` unless it knows
+    /// more already, opened at `now` (milliseconds since the Unix epoch): it comes first among the
+    /// Recent Projects, back among them if the user took it out. Each opening comes after every
+    /// one before it, even when the clock says otherwise.
+    pub fn opened(&mut self, folder: PathBuf, project: RememberedProject, now: u64) {
+        let latest = self
+            .projects
+            .values()
+            .filter_map(|remembered| remembered.last_opened)
+            .max();
+        let at = latest.map_or(now, |latest| now.max(latest + 1));
+        let remembered = self
+            .projects
+            .entry(folder)
+            .or_insert_with(|| project.clone());
+        if remembered.awaits_registration {
+            remembered.repositories = project.repositories;
+            remembered.awaits_registration = project.awaits_registration;
+        }
+        remembered.last_opened = Some(at);
+        remembered.out_of_recent = false;
+    }
+
+    /// Takes the Project at `folder` out of the Recent Projects, until it opens again. False when
+    /// it was not among them, so nothing changed.
+    pub fn take_out_of_recent(&mut self, folder: &Path) -> bool {
+        match self.projects.get_mut(folder) {
+            Some(remembered) if !remembered.out_of_recent && remembered.last_opened.is_some() => {
+                remembered.out_of_recent = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The folders of the Recent Projects, the one opened last first: every Project that opened
+    /// since gikli keeps when, and that the user did not take out.
+    pub fn recent(&self) -> Vec<PathBuf> {
+        let mut recent: Vec<(u64, &PathBuf)> = self
+            .projects
+            .iter()
+            .filter(|(_, remembered)| !remembered.out_of_recent)
+            .filter_map(|(folder, remembered)| Some((remembered.last_opened?, folder)))
+            .collect();
+        recent.sort_by_key(|&(opened, _)| std::cmp::Reverse(opened));
+        recent
+            .into_iter()
+            .map(|(_, folder)| folder.clone())
+            .collect()
     }
 }
 

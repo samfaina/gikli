@@ -25,6 +25,8 @@ import {
   openProject,
   operationLog,
   pendingPrompts,
+  recentProjects,
+  removeRecentProject,
   runningOperations,
   setAddCherryPickedFromForProtectedBranches,
   setAutoUpdateIfPushRejected,
@@ -63,7 +65,7 @@ import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
 import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog } from "./modal-dialog";
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
 import { installTooltips } from "./tooltip";
-import { describeError, errorView } from "./failures";
+import { describeError, errorView, type FailureOffer } from "./failures";
 import { createRunningOperations, describeOperation } from "./operations-view";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
 import { promptFolder } from "./prompt-source";
@@ -76,6 +78,8 @@ const cloneButton = element<HTMLButtonElement>("toggle-clone");
 const cancelCloneButton = element<HTMLButtonElement>("cancel-clone");
 const addProjectButton = element<HTMLButtonElement>("add-project");
 const addProjectMenu = element<HTMLElement>("add-project-menu");
+const recentProjectsMenu = element<HTMLElement>("recent-projects-menu");
+const welcomeRecentProjects = element<HTMLElement>("welcome-recent-projects");
 const projectStrip = element<HTMLElement>("project-strip");
 const tabStrip = element<HTMLElement>("project-tabs");
 const windowBody = element<HTMLElement>("window-body");
@@ -135,6 +139,8 @@ cancelCloneButton.textContent = t("cloneCancel");
 gitStatus.textContent = t("checkingGit");
 tabStrip.setAttribute("aria-label", t("projectTabsTitle"));
 element<HTMLElement>("welcome-title").textContent = t("welcomeTitle");
+element<HTMLElement>("recent-projects-menu-title").textContent = t("recentProjectsTitle");
+element<HTMLElement>("welcome-recent-projects-title").textContent = t("recentProjectsTitle");
 welcomeAction("welcome-open-folder", "folder-open", "openFolder", "welcomeOpenFolderHint", openFolderFromDialog);
 welcomeAction("welcome-clone", "hard-drive-download", "cloneRepository", "welcomeCloneHint", openCloneForm);
 welcomeAction("welcome-new-repository", "folder-plus", "newRepository", "welcomeNewRepositoryHint", newRepositoryFromDialog);
@@ -593,8 +599,10 @@ addProjectButton.addEventListener("click", () => {
 });
 // So that clicking an item does not take the focus from it, which would close the menu first.
 addProjectMenu.addEventListener("mousedown", (event) => event.preventDefault());
+// Except taking a Project out of the Recent Projects, which leaves the menu open on what is left.
 addProjectMenu.addEventListener("click", (event) => {
-  if (event.target instanceof Element && event.target.closest("button") !== null) {
+  const button = event.target instanceof Element ? event.target.closest("button") : null;
+  if (button !== null && !button.classList.contains("recent-project-remove")) {
     closeAddProjectMenu();
   }
 });
@@ -739,7 +747,7 @@ async function becomeProject(open: OpenTab, clone: CloneTab, project: Project): 
   const shown = await tabForProject(project.folder);
   if (!openTabs.includes(open) || open.tab !== clone) {
     if (shown.kind === "new") {
-      tabClosed(shown.tab).catch(report);
+      forgetTab(shown.tab);
     }
     return;
   }
@@ -791,6 +799,7 @@ void start()
   .catch(report)
   .finally(() => {
     started = true;
+    void refreshRecentProjects();
     if (active === null) {
       void showView(windowView ?? "changes");
     }
@@ -993,16 +1002,141 @@ function describeGit(git: GitCheck): string {
   }
 }
 
-/** Opens `folder` as a Project, in a new tab or in the tab that already shows it. */
-async function openFolder(folder: string): Promise<void> {
+/**
+ * Opens `folder` as a Project, in a new tab or in the tab that already shows it. When it cannot, the reason shows, with `offer` under
+ * it if given.
+ */
+async function openFolder(folder: string, offer?: FailureOffer): Promise<void> {
   let project: Project;
   try {
     project = await openProject(folder);
   } catch (error) {
-    report(error, () => void openFolder(folder));
+    report(error, () => void openFolder(folder, offer), offer);
     return;
   }
   await showInItsTab(project);
+}
+
+/**
+ * Opens the Recent Project at `folder` as Open Folder… opens a folder. When it cannot, the reason shows with the offer to take it
+ * out of the Recent Projects, as its folder may be gone.
+ */
+async function openRecentProject(folder: string): Promise<void> {
+  await openFolder(folder, {
+    label: t("removeFailedRecentProject"),
+    testId: "remove-failed-recent-project",
+    act: async () => {
+      await removeRecentProject(folder);
+      void refreshRecentProjects();
+      return t("recentProjectRemoved", { name: folderName(folder) });
+    },
+  });
+}
+
+/** Takes the Project at `folder` out of the Recent Projects, from its entry in the menu of the + or on the welcome screen. */
+async function takeOutOfRecentProjects(folder: string): Promise<void> {
+  try {
+    await removeRecentProject(folder);
+  } catch (error) {
+    report(error);
+  }
+  await refreshRecentProjects();
+}
+
+/** How many reads of the Recent Projects were asked for: only the last one asked shows, whatever order they end in. */
+let recentProjectsReads = 0;
+
+/**
+ * Reads the Recent Projects again and shows them in the menu of the + and on the welcome screen, as after a Project opened in a tab,
+ * a tab closed, or the user took one out.
+ */
+async function refreshRecentProjects(): Promise<void> {
+  const read = ++recentProjectsReads;
+  let folders: string[];
+  try {
+    folders = await recentProjects();
+  } catch (error) {
+    report(error);
+    return;
+  }
+  if (read !== recentProjectsReads) {
+    return;
+  }
+  showRecentProjects(recentProjectsMenu, "div", folders);
+  showRecentProjects(welcomeRecentProjects, "li", folders);
+}
+
+/**
+ * Shows `folders`, the Recent Projects, in `section`, a row `rowTag` for each, and hides it when there are none. The focus, when it
+ * was on a row, goes to the row now in its place, or the one before; with none left, to the first action after them.
+ */
+function showRecentProjects(section: HTMLElement, rowTag: "div" | "li", folders: string[]): void {
+  const list = section.querySelector<HTMLElement>(".recent-projects-list");
+  if (list === null) {
+    return;
+  }
+  const inMenu = addProjectMenu.contains(section);
+  const focusedAt = [...list.children].findIndex((row) => row.contains(document.activeElement));
+  // Kept inside the menu while the row that has it goes, so the menu does not take it for the focus leaving it.
+  if (focusedAt !== -1 && inMenu) {
+    addProjectMenu.focus();
+  }
+  list.replaceChildren(...folders.map((folder) => recentProjectRow(rowTag, folder, inMenu)));
+  section.hidden = folders.length === 0;
+  if (focusedAt === -1) {
+    return;
+  }
+  const next = list.children[Math.min(focusedAt, folders.length - 1)]?.querySelector<HTMLButtonElement>(".recent-project-open");
+  const after = inMenu
+    ? addProjectMenu.querySelector<HTMLButtonElement>(":scope > button:not(:disabled)")
+    : element<HTMLButtonElement>("welcome-open-folder");
+  (next ?? after)?.focus();
+}
+
+/**
+ * The row of the Recent Project at `folder`: a button that opens it, with its folder name as its tab shows it and its whole path,
+ * and one that takes it out of the Recent Projects. In the menu of the +, both are items of the menu.
+ */
+function recentProjectRow(rowTag: "div" | "li", folder: string, inMenu: boolean): HTMLElement {
+  const name = folderName(folder);
+  const row = document.createElement(rowTag);
+  row.className = "recent-project";
+  row.dataset.testid = "recent-project";
+  row.dataset.folder = folder;
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "recent-project-open";
+  open.dataset.testid = "recent-project-open";
+  open.title = folder;
+  // At its right, so it never covers the rows under it.
+  open.dataset.tooltipSide = "right";
+  const nameText = document.createElement("span");
+  nameText.className = "recent-project-name";
+  nameText.textContent = name;
+  const pathText = document.createElement("span");
+  pathText.className = "recent-project-path";
+  pathText.textContent = folder;
+  open.append(nameText, pathText);
+  open.addEventListener("click", () => void openRecentProject(folder));
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "recent-project-remove";
+  remove.dataset.testid = "recent-project-remove";
+  iconButton(remove, "x", t("removeRecentProject", { name }));
+  remove.addEventListener("click", () => void takeOutOfRecentProjects(folder));
+  if (inMenu) {
+    open.setAttribute("role", "menuitem");
+    remove.setAttribute("role", "menuitem");
+  }
+  row.append(open, remove);
+  return row;
+}
+
+/** Tells the core the tab `id` closed, and shows its Project among the Recent Projects once it has. */
+function forgetTab(id: number): void {
+  tabClosed(id)
+    .then(() => refreshRecentProjects())
+    .catch(report);
 }
 
 /** Shows `project` in the tab the core says shows it: the one that already does, brought forward, or a new one. */
@@ -1016,6 +1150,8 @@ async function showInItsTab(project: Project): Promise<void> {
   }
   // A tab the core knows and the window does not, as after the page loaded again, is created as a new one.
   const open = openTabs.find((other) => other.id === shown.tab);
+  // It moved first among the Recent Projects, where it shows once its tab closes.
+  void refreshRecentProjects();
   if (open === undefined) {
     // The Project the user opened comes into view, even from Settings.
     chooseTab(addTab(shown.tab, createProjectTab(project, projectStart(shown.tab, project))), "changes");
@@ -1263,7 +1399,7 @@ function removeTab(open: OpenTab): void {
   open.tab.body.remove();
   open.tab.foot.remove();
   if (open.id !== null) {
-    tabClosed(open.id).catch(report);
+    forgetTab(open.id);
   }
   // A long operation that ran in its Repositories, as one that still ends after its cancel, shows in the window's strip.
   operations.refresh();
@@ -1705,12 +1841,12 @@ function reportIn(view: WindowView, error: unknown): void {
 
 /**
  * Reports an error from the core: on the welcome screen, or above the views of the tab in view.
- * `retry`, if given, runs once the user has done what an explained failure offers.
+ * `retry`, if given, runs once the user has done what an explained failure offers; `offer`, if given, comes under the error.
  */
-function report(error: unknown, retry?: () => void): void {
+function report(error: unknown, retry?: () => void, offer?: FailureOffer): void {
   if (active === null) {
-    welcomeMessages.replaceChildren(errorView(error, retry));
+    welcomeMessages.replaceChildren(errorView(error, retry, offer));
   } else {
-    active.tab.report(error, retry);
+    active.tab.report(error, retry, offer);
   }
 }

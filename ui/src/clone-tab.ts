@@ -5,7 +5,7 @@
 
 import { isFailure, type LongOperation, type RunningOperation } from "./core";
 import { copyTemplates, folderName } from "./dom";
-import { errorView } from "./failures";
+import { errorView, type FailureOffer } from "./failures";
 import type { ProjectView } from "./navigation-bar";
 import { describeOperation, type RunningOperations } from "./operations-view";
 import { t } from "./strings";
@@ -40,9 +40,9 @@ export interface CloneTab {
   describeOperation(operation: LongOperation): string;
   /**
    * Shows an error of the window above its title, apart from its clone, as the welcome screen does. `retry`, if given, runs once
-   * the user has done what an explained failure offers.
+   * the user has done what an explained failure offers; `offer`, if given, comes under the error.
    */
-  report(error: unknown, retry?: () => void): void;
+  report(error: unknown, retry?: () => void, offer?: FailureOffer): void;
   /** Lets go of what it holds, as its tab closes or becomes the cloned Project. */
   close(): void;
 }
@@ -143,8 +143,8 @@ export function createCloneTab(folder: string, start: CloneTabStart): CloneTab {
       view.hidden = shown === null;
     },
     describeOperation: (running) => describeOperation(running, null),
-    report(error, retry) {
-      messages.replaceChildren(errorView(error, retry));
+    report(error, retry, offer) {
+      messages.replaceChildren(errorView(error, retry, offer));
     },
     close() {
       stopShowing();

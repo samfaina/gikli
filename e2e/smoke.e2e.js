@@ -216,6 +216,35 @@ async function addProjectFromWelcome(action, folder) {
   return restore;
 }
 
+/** The folders the Recent Projects list in `place`, the menu of the + or the welcome screen, in their order. */
+function listedRecentProjects(place) {
+  return browser.execute(
+    (testId) => [...document.querySelectorAll(`[data-testid="${testId}"] [data-testid="recent-project"]`)].map((row) => row.dataset.folder),
+    place,
+  );
+}
+
+/** The entry of the Project at `folder` among the Recent Projects in `place`, the menu of the + or the welcome screen. */
+function recentProject(place, folder) {
+  return $(`[data-testid="${place}"] [data-testid="recent-project"][data-folder="${cssPath(folder)}"]`);
+}
+
+/** Waits until the Recent Projects in `place` list `folder`, or no longer do when `listed` is false. */
+async function untilRecentProjectListed(place, folder, listed = true) {
+  await browser.waitUntil(async () => (await listedRecentProjects(place)).includes(folder) === listed, {
+    timeout: 30000,
+    timeoutMsg: `${folder} is ${listed ? "not " : ""}among the Recent Projects`,
+  });
+}
+
+/** Waits until the Recent Projects in `place` list `folder` first. */
+async function untilFirstRecentProject(place, folder) {
+  await browser.waitUntil(async () => (await listedRecentProjects(place))[0] === folder, {
+    timeout: 30000,
+    timeoutMsg: `${folder} is not the first of the Recent Projects`,
+  });
+}
+
 /** Asks the window to close, as its close button does. When nothing keeps it open, the WebDriver session ends with it. */
 async function requestWindowClose() {
   await browser.execute(() => {
@@ -624,6 +653,19 @@ describe("gikli", () => {
     await git.waitForDisplayed({ timeout: 30000 });
     assert.match(await git.getText(), /^git \d+\.\d+\.\d+$/);
     await showChanges();
+  });
+
+  it("offers only the three ways to open a Project in the + menu while no other Project was opened", async () => {
+    await $('[data-testid="add-project"]').click();
+    await $('[data-testid="add-project-menu"]').waitForDisplayed({ timeout: 30000 });
+
+    assert.equal(await $('[data-testid="recent-projects-menu"]').isDisplayed(), false, "no Recent Projects, not even a heading");
+    assert.deepEqual(await listedRecentProjects("add-project-menu"), [], "the Project open in a tab is not among them");
+    for (const action of ["open-folder", "toggle-clone", "new-repository"]) {
+      assert.equal(await $(`[data-testid="${action}"]`).isDisplayed(), true, `the menu offers ${action}`);
+    }
+    await browser.keys(["Escape"]);
+    await $('[data-testid="add-project-menu"]').waitForDisplayed({ timeout: 30000, reverse: true });
   });
 
   it("switches views from the Navigation bar, by click and by keyboard, and marks the view in view", async () => {
@@ -2937,6 +2979,21 @@ describe("gikli", () => {
       }
     });
 
+    it("lists the Recent Projects on the welcome screen, the one opened last first, each by its folder name and path", async () => {
+      const closedClone = path.join(process.env.GIKLI_E2E_SANDBOX, "closed clone");
+
+      // The clone opened last comes first, before the startup Project, whose tab closed last.
+      await untilFirstRecentProject("welcome-recent-projects", closedClone);
+
+      // The cases before opened more Projects than that: the startup Project, the one opened first, is past the 10th.
+      assert.equal((await listedRecentProjects("welcome-recent-projects")).length, 10);
+      assert.equal((await listedRecentProjects("welcome-recent-projects")).includes(process.env.GIKLI_E2E_REPOSITORY), false);
+      const entry = recentProject("welcome-recent-projects", closedClone);
+      // Read as textContent: WebKitGTK's WebDriver gives no text for a span cut with an ellipsis.
+      assert.equal(await entry.$(".recent-project-name").getProperty("textContent"), "closed clone");
+      assert.equal(await entry.$(".recent-project-path").getProperty("textContent"), closedClone);
+    });
+
     it("leaves Settings for the welcome screen with their close button while no tab is open", async () => {
       await $('[data-testid="toggle-settings"]').click();
       await $('[data-testid="settings"]').waitForDisplayed({ timeout: 30000 });
@@ -2962,6 +3019,48 @@ describe("gikli", () => {
       await closeLastTab(startup);
     });
 
+    it("opens a Recent Project in a new tab, and lists the others in the + menu, where one can be taken out", async () => {
+      const startup = process.env.GIKLI_E2E_REPOSITORY;
+      const closedClone = path.join(process.env.GIKLI_E2E_SANDBOX, "closed clone");
+      // Opened again by the case before, it comes first.
+      await untilFirstRecentProject("welcome-recent-projects", startup);
+
+      await recentProject("welcome-recent-projects", closedClone).$('[data-testid="recent-project-open"]').click();
+
+      await expectTabInView(closedClone);
+      await expectRepositoryRoot(closedClone);
+      await $('[data-testid="add-project"]').click();
+      await $('[data-testid="recent-projects-menu"]').waitForDisplayed({ timeout: 30000 });
+      await untilRecentProjectListed("recent-projects-menu", closedClone, false);
+      await untilFirstRecentProject("recent-projects-menu", startup);
+      // Taking one out leaves the menu open on the others.
+      await recentProject("recent-projects-menu", startup).$('[data-testid="recent-project-remove"]').click();
+      await untilRecentProjectListed("recent-projects-menu", startup, false);
+      assert.equal(await $('[data-testid="add-project-menu"]').isDisplayed(), true, "the menu stays open");
+      await browser.keys(["Escape"]);
+      await $('[data-testid="add-project-menu"]').waitForDisplayed({ timeout: 30000, reverse: true });
+
+      await closeLastTab(closedClone);
+      // Opened last, it comes first.
+      await untilFirstRecentProject("welcome-recent-projects", closedClone);
+      assert.equal((await listedRecentProjects("welcome-recent-projects")).includes(startup), false, "the one taken out stays out");
+    });
+
+    it("takes a Project out of the Recent Projects on the welcome screen, and opening it again brings it back", async () => {
+      const startup = process.env.GIKLI_E2E_REPOSITORY;
+      const closedClone = path.join(process.env.GIKLI_E2E_SANDBOX, "closed clone");
+
+      await recentProject("welcome-recent-projects", closedClone).$('[data-testid="recent-project-remove"]').click();
+
+      await untilRecentProjectListed("welcome-recent-projects", closedClone, false);
+      const restore = await addProjectFromWelcome("welcome-open-folder", startup);
+      await expectTabInView(startup);
+      await restore();
+      await closeLastTab(startup);
+      // Opened again, it is back, first.
+      await untilFirstRecentProject("welcome-recent-projects", startup);
+    });
+
     it("creates a Repository from the welcome screen and opens it in a new tab", async () => {
       const folder = path.join(process.env.GIKLI_E2E_SANDBOX, "welcome repository");
       fs.mkdirSync(folder);
@@ -2973,6 +3072,42 @@ describe("gikli", () => {
       await expectRepositoryRoot(folder);
       assert.ok(fs.existsSync(path.join(folder, ".git")), "the Repository was created in the folder");
       await closeLastTab(folder);
+    });
+
+    it("says why a Recent Project whose folder is gone does not open, and offers to take it out", async () => {
+      const folder = path.join(process.env.GIKLI_E2E_SANDBOX, "welcome repository");
+      await untilRecentProjectListed("welcome-recent-projects", folder);
+      // Its tab closed in the case before. On Windows the folder stays busy a while after: the watcher of its changes lets
+      // it go once its thread ends, and git or an antivirus may still hold it, so the deletion tries again until it can.
+      let busy;
+      await browser
+        .waitUntil(
+          () => {
+            try {
+              fs.rmSync(folder, { recursive: true, force: true });
+              return true;
+            } catch (error) {
+              busy = error;
+              return false;
+            }
+          },
+          { timeout: 30000, interval: 500 },
+        )
+        .catch(() => {
+          throw new Error(`${folder} could not be deleted: ${busy}`);
+        });
+
+      await recentProject("welcome-recent-projects", folder).$('[data-testid="recent-project-open"]').click();
+
+      const offer = await $('[data-testid="welcome-messages"] [data-testid="remove-failed-recent-project"]');
+      await offer.waitForDisplayed({ timeout: 30000 });
+      assert.match(await $('[data-testid="welcome-messages"] .message-error').getText(), /welcome repository/);
+      assert.equal(await $('[data-testid="welcome"]').isDisplayed(), true, "no tab opens");
+      await offer.click();
+      await untilRecentProjectListed("welcome-recent-projects", folder, false);
+      // The error gives way to a plain note of what was done.
+      assert.match(await $('[data-testid="welcome-messages"] .message-note').getText(), /no longer among the Recent Projects/);
+      assert.equal(await $('[data-testid="welcome-messages"] .message-error').isExisting(), false);
     });
 
     it("clones from the welcome screen into a new tab", async () => {

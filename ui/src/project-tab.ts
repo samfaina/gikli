@@ -64,7 +64,7 @@ import { createDeleteBranchesDialog } from "./delete-branches-dialog";
 import { createDiffView } from "./diff-view";
 import { copyTemplates, line } from "./dom";
 import { icon, iconButton, type IconName, labelWithIcon } from "./icons";
-import { describeError, errorView } from "./failures";
+import { describeError, errorView, type FailureOffer } from "./failures";
 import { createFileHistoryView } from "./file-history";
 import { createLocalCommitsDialog } from "./local-commits-dialog";
 import { SHORT_HASH_LENGTH } from "./log-details";
@@ -119,8 +119,11 @@ export interface ProjectTab {
   refreshChanges(): void;
   /** Shows its diff again, as after a setting of the diff changed. */
   refreshDiff(): void;
-  /** Shows an error above its views. `retry`, if given, runs once the user has done what an explained failure offers. */
-  report(error: unknown, retry?: () => void): void;
+  /**
+   * Shows an error above its views. `retry`, if given, runs once the user has done what an explained failure offers; `offer`, if
+   * given, comes under the error.
+   */
+  report(error: unknown, retry?: () => void, offer?: FailureOffer): void;
   /** Whether it shows the Repository at `root`. */
   shows(root: string): boolean;
   /** What a long operation in one of its Repositories does, naming the Repository only where the Project holds several. */
@@ -932,8 +935,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     }
   }
 
-  function report(error: unknown, retry?: () => void): void {
-    projectView.prepend(errorView(error, retry));
+  function report(error: unknown, retry?: () => void, offer?: FailureOffer): void {
+    projectView.prepend(errorView(error, retry, offer));
   }
 
   /**

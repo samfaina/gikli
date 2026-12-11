@@ -115,6 +115,21 @@ async function closeBranchSelector(page) {
   }
 }
 
+/** Closes the Project tab named `name`, which holds nothing that asks first, and waits for it to go. */
+async function closeProjectTab(page, name) {
+  const tab = testId(page, "project-tab").filter({ has: page.locator(".project-tab-name", { hasText: new RegExp(`^${name}$`) }) });
+  // Its × shows only on the tab in view or under the pointer.
+  await tab.locator(byTestId("project-tab-close")).dispatchEvent("click");
+  await tab.waitFor({ state: "detached" });
+}
+
+/** The entry named `name` among the Recent Projects in `place`, the menu of the + or the welcome screen. */
+function recentProject(page, place, name) {
+  return page
+    .locator(`${byTestId(place)} ${byTestId("recent-project")}`)
+    .filter({ has: page.locator(".recent-project-name", { hasText: new RegExp(`^${name}$`) }) });
+}
+
 /** Opens the + of the strip above the views, and chooses `item` in its menu: open-folder, toggle-clone or new-repository. */
 async function chooseToAddProject(page, item) {
   await testId(page, "add-project").click();
@@ -1143,6 +1158,49 @@ export const LAUNCHES = [
           await testId(page, "add-project-menu").waitFor();
         },
         after: ({ page }) => closeMenu(page, "add-project-menu"),
+      },
+      {
+        // The two clones, whose tabs closed, among the Recent Projects of the +, newest first, above the three ways to open a
+        // Project; workspace, open in its tab, is not among them.
+        shot: "93-add-project-menu-recent",
+        run: async ({ page }) => {
+          await closeProjectTab(page, "acme-web");
+          await closeProjectTab(page, "acme-api");
+          await testId(page, "add-project").click();
+          await testId(page, "add-project-menu").waitFor();
+          await untilCount(page, `${byTestId("recent-projects-menu")} ${byTestId("recent-project")}`, 2);
+        },
+        after: ({ page }) => closeMenu(page, "add-project-menu"),
+      },
+      {
+        // Once the last tab closed: the Recent Projects on the welcome screen, above the three ways to open a Project.
+        shot: "94-welcome-recent-projects",
+        run: async ({ page }) => {
+          await closeProjectTab(page, "workspace");
+          await testId(page, "welcome").waitFor();
+          await untilCount(page, `${byTestId("welcome-recent-projects")} ${byTestId("recent-project")}`, 3);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // A Recent Project whose folder was deleted: why it does not open, with the offer to take it out of the Recent Projects.
+        shot: "95-recent-project-gone",
+        run: async ({ page, samples }) => {
+          fs.rmSync(path.join(samples.clones, "acme-web"), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+          await recentProject(page, "welcome-recent-projects", "acme-web").locator(byTestId("recent-project-open")).click();
+          await page.locator(`${byTestId("welcome-messages")} ${byTestId("remove-failed-recent-project")}`).waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Taken out from the failure: a plain note in its place, and the entry gone from the list.
+        shot: "96-recent-project-removed",
+        run: async ({ page }) => {
+          await page.locator(`${byTestId("welcome-messages")} ${byTestId("remove-failed-recent-project")}`).click();
+          await page.locator(`${byTestId("welcome-messages")} .message-note`).waitFor();
+          await untilCount(page, `${byTestId("welcome-recent-projects")} ${byTestId("recent-project")}`, 2);
+          await page.mouse.move(0, 0);
+        },
       },
     ],
   },
