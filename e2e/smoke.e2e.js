@@ -2989,8 +2989,9 @@ describe("gikli", () => {
       assert.equal((await listedRecentProjects("welcome-recent-projects")).length, 10);
       assert.equal((await listedRecentProjects("welcome-recent-projects")).includes(process.env.GIKLI_E2E_REPOSITORY), false);
       const entry = recentProject("welcome-recent-projects", closedClone);
-      assert.equal(await entry.$(".recent-project-name").getText(), "closed clone");
-      assert.equal(await entry.$(".recent-project-path").getText(), closedClone);
+      // Read as textContent: WebKitGTK's WebDriver gives no text for a span cut with an ellipsis.
+      assert.equal(await entry.$(".recent-project-name").getProperty("textContent"), "closed clone");
+      assert.equal(await entry.$(".recent-project-path").getProperty("textContent"), closedClone);
     });
 
     it("leaves Settings for the welcome screen with their close button while no tab is open", async () => {
