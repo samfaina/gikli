@@ -706,7 +706,12 @@ export interface Prompt {
   kind: PromptKind;
   /** The question, as git or ssh words it. */
   text: string;
+  /** What the git run that asked works on. */
+  source: PromptSource;
 }
+
+/** Where a prompt comes from: git working in a Repository, or a clone into a folder that is no Repository yet. */
+export type PromptSource = { kind: "repository"; repository: Repository } | { kind: "clone"; folder: string };
 
 export type CoreEvent =
   | { event: "operationLogged"; payload: OperationLogEntry }

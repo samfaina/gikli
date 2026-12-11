@@ -92,7 +92,7 @@ pub use new_branch::NewBranchBase;
 pub use notifications::{Notification, NotificationAction, NotificationKind, NotificationOutcome};
 pub use operation_log::OperationLogEntry;
 pub use operations::{LongOperation, Progress, RunningOperation};
-pub use prompts::{Prompt, PromptKind, answer_askpass_request};
+pub use prompts::{Prompt, PromptKind, PromptSource, answer_askpass_request};
 pub use pull::{PullOptions, PullPlan, PullRemote, PullSource};
 pub use push::{PushAfterCommit, PushPlan, PushTags, PushTarget, UpdateMethod};
 pub use revert::PreparedRevert;
@@ -1545,8 +1545,13 @@ impl Gikli {
     /// submodules left, it returns [`Failure::OperationCancelled`] and leaves `folder` as it found
     /// it.
     pub fn clone_repository(&self, url: &str, folder: &Path) -> Result<Project, Failure> {
-        let runner = self.runner(folder)?;
-        let target = clone_destination(folder).map_err(|_| Failure::FolderNotFound {
+        let target = clone_destination(folder);
+        // A git gikli cannot use is said before a folder it cannot resolve.
+        let source = PromptSource::Clone {
+            folder: target.as_deref().unwrap_or(folder).to_path_buf(),
+        };
+        let runner = self.runner_for(folder, source)?;
+        let target = target.map_err(|_| Failure::FolderNotFound {
             folder: folder.to_path_buf(),
         })?;
         // Only git gets the URL as the user gave it.
@@ -4752,12 +4757,24 @@ impl Gikli {
         Ok(capability::of(version))
     }
 
-    /// The runner for an operation in `folder`, available only with a usable git.
+    /// The runner for an operation in the Repository at `folder`, available only with a usable git.
+    /// What git asks there names that Repository: a folder that is not one yet, as one opened as a
+    /// Project or one `git init` is about to make one, is named as if it were, though git asks
+    /// nothing there.
     fn runner(&self, folder: &Path) -> Result<GitRunner, Failure> {
+        let repository = Repository {
+            root: folder.to_path_buf(),
+        };
+        self.runner_for(folder, PromptSource::Repository { repository })
+    }
+
+    /// The runner for an operation in `folder`, available only with a usable git, whose prompts
+    /// come from `source`.
+    fn runner_for(&self, folder: &Path, source: PromptSource) -> Result<GitRunner, Failure> {
         let (program, _) = self.git_for(folder)?;
         let mut host = self.host.clone();
         if let Some(prompts) = &self.prompts {
-            prompts.expose_to(&mut host);
+            prompts.expose_to(&mut host, source);
         }
         let runner = GitRunner::new(program, host, self.log.clone());
         Ok(if lock(&self.settings).use_credential_helper {

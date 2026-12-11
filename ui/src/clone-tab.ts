@@ -13,7 +13,7 @@ import { t } from "./strings";
 export interface CloneTab {
   /** What the tab shows: a clone on its way to becoming a Project. */
   readonly kind: "clone";
-  /** The folder the clone goes into, as the user gave it. */
+  /** The folder the clone goes into, as the core resolved it from the one the user gave: the folder its long operation names. */
   readonly folder: string;
   /** Its view, which goes in the body of the window. */
   readonly body: HTMLElement;

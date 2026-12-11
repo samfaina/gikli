@@ -95,6 +95,7 @@ From the updated graph, collect:
 - **Cycles** that already existed (added by someone else).
 - **Possible duplicates** noticed while comparing summaries.
 - **Off-route issues:** `ready-for-agent` enhancements with no parent issue, which nothing in the roadmap asks for.
+- **Parked issues:** every `someday` issue, reviewed or not, since no agent picks them up and the roadmap is where the user sees them. Read its body and the code it names, and recommend one way out: **close** it (it no longer holds, it is fixed, a duplicate, or what it asks no longer serves `PRODUCT.md` or any open parent), **promote** it to `ready-for-agent` (the behaviour is now clear and the acceptance criteria checkable, as for a bug confirmed since), **ask** it as `ready-for-human` (a decision now settles it), or **keep** it parked (nothing changed, still worth confirming). Recommend only; `settle-parked` asks the user about each one and applies what they decide.
 
 ## 7. Rewrite the roadmap issue
 
@@ -108,7 +109,10 @@ Replace the roadmap issue's body (`gh issue edit <number> --body-file <file>`) w
 <`ready-for-human` issues, sorted by unblocking power, each with how many issues it unblocks and its one-line question>
 
 ## Blocked
-<every other open issue with open blockers, each with its blockers>
+<every other open issue with open blockers, each with its blockers, `someday` issues aside>
+
+## Parked
+<every `someday` issue, oldest first: its title, the recommended way out (close, promote, ask or keep) and the reason in one line>
 
 ## Worth a look
 <stalled chains, cycles, possible duplicates, possibly stale links, off-route issues; one line each with the issue numbers>
@@ -116,8 +120,6 @@ Replace the roadmap issue's body (`gh issue edit <number> --body-file <file>`) w
 Last groomed: <ISO timestamp of this run>
 ```
 
-Leave `someday` issues out of every section except where they block something.
-
 ## 8. Report
 
-In the reply, or as a comment on the roadmap issue when no one may be reading this session: how many issues were reviewed, the links added and removed (each with its reason), and how many items landed in `Worth a look`.
+In the reply, or as a comment on the roadmap issue when no one may be reading this session: how many issues were reviewed, the links added and removed (each with its reason), how many items landed in `Worth a look`, and how many `Parked` issues it recommends closing, promoting or asking.
