@@ -66,6 +66,7 @@ import { installTooltips } from "./tooltip";
 import { describeError, errorView } from "./failures";
 import { createRunningOperations, describeOperation } from "./operations-view";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
+import { promptFolder } from "./prompt-source";
 import { t, type StringKey } from "./strings";
 
 const openButton = element<HTMLButtonElement>("open-folder");
@@ -769,6 +770,7 @@ async function becomeProject(open: OpenTab, clone: CloneTab, project: Project): 
   open.id = shown.tab;
   open.tab = tab;
   nameTab(open);
+  renamePrompts();
   // What came about the Project while it cloned, as a hook its cancel stopped, is news unless the tab shows it now.
   if (!inView || windowView !== null) {
     start.notifications.forEach((notification) => open.unread.add(notification.id));
@@ -1097,6 +1099,8 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab): OpenTab {
   markTab(open);
   // A long operation in a Repository the tab shows leaves the window's strip for the tab's.
   operations.refresh();
+  // A prompt from one of its Repositories names its Project now.
+  renamePrompts();
   choose.addEventListener("click", () => chooseTab(open));
   close.addEventListener("click", () => void closeTab(open));
   // The middle button closes a tab, as in other tabbed apps; pressing it does not start the browser's autoscroll.
@@ -1263,6 +1267,7 @@ function removeTab(open: OpenTab): void {
   }
   // A long operation that ran in its Repositories, as one that still ends after its cancel, shows in the window's strip.
   operations.refresh();
+  renamePrompts();
   if (active !== open) {
     return;
   }
@@ -1552,7 +1557,7 @@ function showSoftWrap(softWrap: boolean): void {
  * The prompts this window shows, by id, each in a modal dialog of its own over whatever shows, a dialog whose action waits on it
  * included. A dialog stays in place while others come and go, so what the user is typing survives.
  */
-const shownPrompts = new Map<number, ReturnType<typeof createModalDialog>>();
+const shownPrompts = new Map<number, { prompt: Prompt; modal: ReturnType<typeof createModalDialog>; title: HTMLElement }>();
 
 /** The prompts closed since this window started listening, so a late read does not bring them back. */
 const closedPrompts = new Set<number>();
@@ -1561,18 +1566,34 @@ function showPrompt(prompt: Prompt): void {
   if (closedPrompts.has(prompt.id) || shownPrompts.has(prompt.id)) {
     return;
   }
-  const { modal, focus } = promptDialog(prompt);
-  shownPrompts.set(prompt.id, modal);
+  const { modal, focus, title } = promptDialog(prompt);
+  shownPrompts.set(prompt.id, { prompt, modal, title });
   document.body.append(modal.dialog);
   modal.open(focus);
 }
 
 function closePrompt(id: number): void {
   closedPrompts.add(id);
-  const modal = shownPrompts.get(id);
+  const shown = shownPrompts.get(id);
   shownPrompts.delete(id);
-  modal?.close();
-  modal?.dialog.remove();
+  shown?.modal.close();
+  shown?.modal.dialog.remove();
+}
+
+/**
+ * Names in `title` the Project `prompt` comes from, as the open tabs show it, or the folder of a clone. A Project whose tab opens
+ * or closes while the prompt shows, as after the window loaded again, changes it: each change of the tabs names them again.
+ */
+function namePrompt(prompt: Prompt, title: HTMLElement): void {
+  // The tab in view, unless it is being taken out of the window.
+  const inView = active !== null && openTabs.includes(active) ? projectOf(active) : null;
+  const name = folderName(promptFolder(prompt.source, inView, projectTabs()));
+  title.textContent = t(PROMPT_TITLES[prompt.kind], { name });
+}
+
+/** Names again the Project of each prompt shown, as a Project tab opened or closed. */
+function renamePrompts(): void {
+  shownPrompts.forEach(({ prompt, title }) => namePrompt(prompt, title));
 }
 
 const PROMPT_TITLES: Record<PromptKind, StringKey> = {
@@ -1588,14 +1609,15 @@ const PROMPT_TITLES: Record<PromptKind, StringKey> = {
  * nowhere here. Escape does what Cancel does, or Do Not Connect for a host key; the dialog closes once the core says the prompt
  * is closed.
  */
-function promptDialog(prompt: Prompt): { modal: ReturnType<typeof createModalDialog>; focus: HTMLElement } {
+function promptDialog(prompt: Prompt): { modal: ReturnType<typeof createModalDialog>; focus: HTMLElement; title: HTMLElement } {
   const asksText = prompt.kind !== "hostKey";
   const view = document.createElement(asksText ? "form" : "div");
   view.classList.add("modal-form");
   view.dataset.testid = "prompt";
   view.dataset.kind = prompt.kind;
   const title = document.createElement("h2");
-  title.textContent = t(PROMPT_TITLES[prompt.kind]);
+  title.dataset.testid = "prompt-title";
+  namePrompt(prompt, title);
   const question = document.createElement("p");
   question.className = "prompt-text";
   question.dataset.testid = "prompt-text";
@@ -1630,7 +1652,7 @@ function promptDialog(prompt: Prompt): { modal: ReturnType<typeof createModalDia
     const accept = button("prompt-accept", "promptAcceptHostKey", () => answerPrompt(prompt.id, "yes"));
     view.append(title, question, modalActions(reject, accept));
     const modal = createModalDialog("prompt-dialog", view, { title, description: question, dismiss: () => void respond(() => answerPrompt(prompt.id, "no")) });
-    return { modal, focus: reject };
+    return { modal, focus: reject, title };
   }
   const input = document.createElement("input");
   input.type = prompt.kind === "username" ? "text" : "password";
@@ -1650,14 +1672,17 @@ function promptDialog(prompt: Prompt): { modal: ReturnType<typeof createModalDia
   const cancel = button("prompt-cancel", "promptCancel", () => cancelPrompt(prompt.id));
   const notKept = document.createElement("p");
   notKept.className = "hint";
+  notKept.id = `prompt-hint-${prompt.id}`;
   notKept.textContent = t("promptNotKept");
+  // Read out with the field, as the focus starts there.
+  input.setAttribute("aria-describedby", notKept.id);
   // The hint sits under the field, as a field's parts do.
   const field = document.createElement("div");
   field.className = "modal-field";
   field.append(input, notKept);
   view.append(title, question, field, modalActions(cancel, submit));
   const modal = createModalDialog("prompt-dialog", view, { title, description: question, dismiss: () => void respond(() => cancelPrompt(prompt.id)) });
-  return { modal, focus: cancel };
+  return { modal, focus: cancel, title };
 }
 
 /** The message area under the header of each view of gikli. */

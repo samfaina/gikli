@@ -4,7 +4,8 @@
 //! the answer on its output. gikli's askpass program ([`answer_askpass_request`]) passes the question
 //! over a local connection to the core, which raises a [`Prompt`], and waits for the answer. A token
 //! that only the processes git starts get in their environment keeps other programs on this machine
-//! from asking, or from reading an answer.
+//! from asking, or from reading an answer. Each git run also tells its askpass program, through its
+//! environment, what it runs for, so the [`Prompt`] says where it comes from.
 //!
 //! The answer goes straight from [`Gikli::answer_prompt`](crate::Gikli::answer_prompt) to that
 //! connection. gikli keeps no answer: remembering one is the job of the user's credential helper.
@@ -22,12 +23,15 @@ use serde::{Deserialize, Serialize};
 use crate::events::{Event, EventBus};
 use crate::host::HostEnvironment;
 use crate::url_passwords::hide_url_passwords;
-use crate::{Failure, lock};
+use crate::{Failure, Repository, lock};
 
 /// Where the askpass program finds the core.
 const ADDRESS_VARIABLE: &str = "GIKLI_ASKPASS_ADDRESS";
 /// What the askpass program shows the core to be let in.
 const TOKEN_VARIABLE: &str = "GIKLI_ASKPASS_TOKEN";
+/// What the git run that started the askpass program runs for: the number the bridge gave its
+/// [`PromptSource`]. A number crosses into WSL and back as it is, unlike a path.
+const SOURCE_VARIABLE: &str = "GIKLI_ASKPASS_SOURCE";
 
 /// Variables that cross into WSL, and back to the askpass program, a Windows program, that git
 /// inside WSL starts: `/p` translates a path.
@@ -37,6 +41,7 @@ pub(crate) const WSL_SHARED_VARIABLES: &[&str] = &[
     "SSH_ASKPASS_REQUIRE",
     "GIKLI_ASKPASS_ADDRESS",
     "GIKLI_ASKPASS_TOKEN",
+    "GIKLI_ASKPASS_SOURCE",
 ];
 
 /// How long a connection gets to say what it wants.
@@ -53,6 +58,19 @@ pub struct Prompt {
     pub kind: PromptKind,
     /// The question, as git or ssh words it, with any password in a URL hidden.
     pub text: String,
+    /// What the git run that asked works on.
+    pub source: PromptSource,
+}
+
+/// Where a prompt comes from: what the git run that asked works on, so the user knows which of
+/// their Projects waits for the answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PromptSource {
+    /// git working in `repository`.
+    Repository { repository: Repository },
+    /// A clone into `folder`, as its long operation names it, which is no Repository yet.
+    Clone { folder: PathBuf },
 }
 
 /// What a prompt asks for. Only a username and the answer about a host key show as they are typed.
@@ -92,6 +110,8 @@ impl PromptKind {
 #[derive(Serialize, Deserialize)]
 struct Request {
     token: String,
+    /// The number of the [`PromptSource`] of the git run that asked, as its environment gave it.
+    source: String,
     prompt: String,
 }
 
@@ -106,6 +126,9 @@ pub(crate) struct PromptBridge {
 struct BridgeState {
     /// The prompts waiting for the user, each with the connection its answer goes to.
     pending: Mutex<BTreeMap<u64, (Prompt, TcpStream)>>,
+    /// What git runs for, each numbered by its place here. A source keeps its number for good, so
+    /// they are as many as the Repositories and clones gikli has run git for.
+    sources: Mutex<Vec<PromptSource>>,
     next_id: AtomicU64,
     stopping: AtomicBool,
     events: Arc<EventBus>,
@@ -119,6 +142,7 @@ impl PromptBridge {
         let token = new_token()?;
         let state = Arc::new(BridgeState {
             pending: Mutex::default(),
+            sources: Mutex::default(),
             next_id: AtomicU64::new(1),
             stopping: AtomicBool::new(false),
             events,
@@ -144,10 +168,11 @@ impl PromptBridge {
         })
     }
 
-    /// Makes what runs in `host` ask through this bridge. It replaces any askpass program the user
-    /// configured, as gikli runs git without a terminal and the prompt belongs inside gikli. It
-    /// reaches every program git starts, so hooks and signing programs ask here too.
-    pub fn expose_to(&self, host: &mut HostEnvironment) {
+    /// Makes what runs in `host` for `source` ask through this bridge, its prompts naming `source`.
+    /// It replaces any askpass program the user configured, as gikli runs git without a terminal
+    /// and the prompt belongs inside gikli. It reaches every program git starts, so hooks and
+    /// signing programs ask here too.
+    pub fn expose_to(&self, host: &mut HostEnvironment, source: PromptSource) {
         host.set("GIT_ASKPASS", &self.askpass);
         host.set("SSH_ASKPASS", &self.askpass);
         // ssh asks the askpass program without looking for a display. OpenSSH before 8.4 ignores
@@ -156,6 +181,7 @@ impl PromptBridge {
         host.set("SSH_ASKPASS_REQUIRE", "force");
         host.set(ADDRESS_VARIABLE, self.address.to_string());
         host.set(TOKEN_VARIABLE, &self.token);
+        host.set(SOURCE_VARIABLE, self.state.number_of(source).to_string());
     }
 
     pub fn pending(&self) -> Vec<Prompt> {
@@ -192,11 +218,31 @@ impl Drop for PromptBridge {
 }
 
 impl BridgeState {
+    /// The number of `source`, which it gets the first time it is asked for.
+    fn number_of(&self, source: PromptSource) -> usize {
+        let mut sources = lock(&self.sources);
+        match sources.iter().position(|known| *known == source) {
+            Some(number) => number,
+            None => {
+                sources.push(source);
+                sources.len() - 1
+            }
+        }
+    }
+
     /// Serves one connection from start to end: it raises the prompt, then waits for the askpass
     /// program to go away. A program that goes away before the user answers leaves nothing to
     /// answer, as when ssh no longer needs the touch of a security key it asked for.
     fn serve(&self, stream: TcpStream, token: &str) {
-        let Some(text) = read_request(&stream, token) else {
+        let Some(request) = read_request(&stream, token) else {
+            return;
+        };
+        let source = request
+            .source
+            .parse::<usize>()
+            .ok()
+            .and_then(|number| lock(&self.sources).get(number).cloned());
+        let Some(source) = source else {
             return;
         };
         let Ok(answer_to) = stream.try_clone() else {
@@ -205,8 +251,9 @@ impl BridgeState {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let prompt = Prompt {
             id,
-            kind: PromptKind::of(&text),
-            text: hide_url_passwords(&text),
+            kind: PromptKind::of(&request.prompt),
+            text: hide_url_passwords(&request.prompt),
+            source,
         };
         lock(&self.pending).insert(id, (prompt.clone(), answer_to));
         self.events.send(Event::PromptRaised(prompt));
@@ -217,8 +264,8 @@ impl BridgeState {
     }
 }
 
-/// The question on the connection `stream`, when it comes from gikli's askpass program.
-fn read_request(stream: &TcpStream, token: &str) -> Option<String> {
+/// The request on the connection `stream`, when it comes from gikli's askpass program.
+fn read_request(stream: &TcpStream, token: &str) -> Option<Request> {
     stream.set_read_timeout(Some(REQUEST_TIMEOUT)).ok()?;
     let mut line = String::new();
     BufReader::new(stream.take(REQUEST_LIMIT))
@@ -226,7 +273,7 @@ fn read_request(stream: &TcpStream, token: &str) -> Option<String> {
         .ok()?;
     stream.set_read_timeout(None).ok()?;
     let request: Request = serde_json::from_str(&line).ok()?;
-    (request.token == token).then_some(request.prompt)
+    (request.token == token).then_some(request)
 }
 
 /// A token nobody can guess.
@@ -241,17 +288,20 @@ pub(crate) fn new_token() -> io::Result<String> {
 /// with, or None when nothing started this process for that. The app calls this first thing.
 pub fn answer_askpass_request() -> Option<i32> {
     let address = std::env::var(ADDRESS_VARIABLE).ok()?;
-    let token = std::env::var(TOKEN_VARIABLE).ok()?;
-    let prompt = std::env::args_os()
-        .nth(1)
-        .map(|prompt| prompt.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    Some(ask_core(&address, token, prompt).unwrap_or(1))
+    let request = Request {
+        token: std::env::var(TOKEN_VARIABLE).ok()?,
+        source: std::env::var(SOURCE_VARIABLE).unwrap_or_default(),
+        prompt: std::env::args_os()
+            .nth(1)
+            .map(|prompt| prompt.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    };
+    Some(ask_core(&address, &request).unwrap_or(1))
 }
 
-fn ask_core(address: &str, token: String, prompt: String) -> io::Result<i32> {
+fn ask_core(address: &str, request: &Request) -> io::Result<i32> {
     let mut stream = TcpStream::connect(address)?;
-    let mut request = serde_json::to_vec(&Request { token, prompt }).map_err(io::Error::other)?;
+    let mut request = serde_json::to_vec(request).map_err(io::Error::other)?;
     request.push(b'\n');
     stream.write_all(&request)?;
     let mut answer = Vec::new();

@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { BLOCK_POST_CHECKOUT } from "../post-checkout.js";
+import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT } from "../post-checkout.js";
 import { ASK_FOR_PASSWORD, HOLD_CHECKOUT } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
@@ -984,6 +984,25 @@ export const LAUNCHES = [
           await page.locator('[data-testid="operation"] [data-testid="cancel-operation"]').click();
           await untilCount(page, byTestId("operation"), 0);
           fs.rmSync(path.join(samples.sandbox, BLOCK_POST_CHECKOUT), { force: true });
+        },
+      },
+      {
+        // A Prompt from a clone, whose title names the folder the clone goes into, over its tab.
+        shot: "85-clone-prompt",
+        run: async ({ page, samples }) => {
+          await chooseToAddProject(page, "toggle-clone");
+          await testId(page, "clone-url").fill(samples.remote);
+          await testId(page, "clone-folder").fill(path.join(samples.clones, "acme-api"));
+          fs.writeFileSync(path.join(samples.sandbox, ASK_IN_POST_CHECKOUT), "");
+          await testId(page, "start-clone").click();
+          await testId(page, "prompt").waitFor();
+        },
+        after: async ({ page, samples }) => {
+          await testId(page, "prompt-cancel").click();
+          await untilCount(page, byTestId("prompt"), 0);
+          // The hook goes on whatever the answer, and the clone ends as the Project.
+          await untilCount(page, byTestId("operation"), 0);
+          fs.rmSync(path.join(samples.sandbox, ASK_IN_POST_CHECKOUT), { force: true });
         },
       },
     ],
