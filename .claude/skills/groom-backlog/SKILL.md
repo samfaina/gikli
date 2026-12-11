@@ -95,7 +95,7 @@ From the updated graph, collect:
 - **Cycles** that already existed (added by someone else).
 - **Possible duplicates** noticed while comparing summaries.
 - **Off-route issues:** `ready-for-agent` enhancements with no parent issue, which nothing in the roadmap asks for.
-- **Parked issues:** every `someday` issue, reviewed or not, since no agent picks them up and the roadmap is where the user sees them. Read its body and the code it names, and recommend one way out: **close** it (it no longer holds, it is fixed, a duplicate, or what it asks no longer serves `PRODUCT.md` or any open parent), **promote** it to `ready-for-agent` (the behaviour is now clear and the acceptance criteria checkable, as for a bug confirmed since), **ask** it as `ready-for-human` (a decision now settles it), or **keep** it parked (nothing changed, still worth confirming). Recommend only; the user moves the label.
+- **Parked issues:** every `someday` issue, reviewed or not, since no agent picks them up and the roadmap is where the user sees them. Read its body and the code it names, and recommend one way out: **close** it (it no longer holds, it is fixed, a duplicate, or what it asks no longer serves `PRODUCT.md` or any open parent), **promote** it to `ready-for-agent` (the behaviour is now clear and the acceptance criteria checkable, as for a bug confirmed since), **ask** it as `ready-for-human` (a decision now settles it), or **keep** it parked (nothing changed, still worth confirming). Recommend only; `settle-parked` asks the user about each one and applies what they decide.
 
 ## 7. Rewrite the roadmap issue
 
