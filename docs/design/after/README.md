@@ -42,8 +42,8 @@ npm run screenshots -- docs/design/after
 | `95-recent-project-gone` | *New.* A Recent Project whose folder was deleted, chosen on the welcome screen: why it does not open, with Remove from Recent Projects under it |
 | `96-recent-project-removed` | *New.* The same once Remove from Recent Projects was chosen: a plain note in place of the error, and the entry gone from the list |
 | `97-project-not-opened` | *New.* A start with no folder given, after a close with two tabs open: acme-web, opened at once out of view, marks its changes; the second, in front, a Project whose folder is gone, keeps its tab with the dot, and says why it did not open, with Try Again |
-| `98-project-handed-over-not-opened` | *New.* gikli launched again with a folder that is gone, on the same settings folder, while the Operation Log shows: the Operation Log gives way, and why the folder does not open shows on the welcome screen, as for Open Folder… |
-| `98-project-handed-over` | *New.* gikli launched again with `long-history` on the same settings folder, from the welcome screen: the running window opens it in a tab, as Open Folder… does, and the later launch exits |
+| `98-project-handed-over-not-opened` | *New.* gikli launched again with a folder that is gone, on the same config folder, while the Operation Log shows: the Operation Log gives way, and why the folder does not open shows on the welcome screen, as for Open Folder… |
+| `98-project-handed-over` | *New.* gikli launched again with `long-history` on the same config folder, from the welcome screen: the running window opens it in a tab, as Open Folder… does, and the later launch exits |
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
 | `11-settings`, `11-settings-git-tested` | Settings over the Project's views, and the result of testing the git path |

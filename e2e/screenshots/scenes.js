@@ -366,7 +366,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // gikli launched again with a folder, on the same settings folder: the running window opens it in a tab, as Open Folder…
+        // gikli launched again with a folder, on the same config folder: the running window opens it in a tab, as Open Folder…
         // does, and the later launch exits.
         shot: "98-project-handed-over",
         run: async ({ page, samples, launchAgain }) => {

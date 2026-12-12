@@ -58,7 +58,7 @@ function configFolder(samples, index) {
 const LATER_LAUNCH_TIMEOUT = 30000;
 
 /**
- * Launches gikli again with `args`, on the settings folder `config` of the gikli a launch already
+ * Launches gikli again with `args`, on the config folder `config` of the gikli a launch already
  * runs, and resolves once it exits, having handed its folder over to that gikli. Rejects when it
  * fails, or still runs after {@link LATER_LAUNCH_TIMEOUT}.
  */
