@@ -99,8 +99,12 @@ function explanationView(explanation: Explanation, retry?: () => void): HTMLElem
   view.append(message);
   const shown = shownOutput(explanation.message);
   if (shown !== null) {
+    // A region in the tab order, so the keyboard can scroll output longer than the block.
     const output = document.createElement("pre");
     output.dataset.testid = shown.testid;
+    output.tabIndex = 0;
+    output.setAttribute("role", "region");
+    output.setAttribute("aria-label", t(shown.label));
     output.textContent = shown.output;
     view.append(output);
   }
@@ -141,14 +145,15 @@ function explanationView(explanation: Explanation, retry?: () => void): HTMLElem
 
 /**
  * The part of a run an explained failure shows below its message, the one part of git's output
- * shown outside the operation log: what a hook wrote, or what git and the signing program wrote.
+ * shown outside the operation log: what a hook wrote, or what git and the signing program wrote,
+ * with the name screen readers give the block it shows in.
  */
-function shownOutput(message: ExplainedMessage): { testid: string; output: string } | null {
+function shownOutput(message: ExplainedMessage): { testid: string; label: StringKey; output: string } | null {
   switch (message.kind) {
     case "hookFailed":
-      return { testid: "hook-output", output: message.output };
+      return { testid: "hook-output", label: "hookOutput", output: message.output };
     case "signingFailed":
-      return { testid: "signing-output", output: message.output };
+      return { testid: "signing-output", label: "signingOutput", output: message.output };
     default:
       return null;
   }

@@ -492,6 +492,8 @@ export const en = {
   failureExplained: "{message} {nextStep}",
   failureHookFailed: "The {hook} hook failed and stopped the operation. This is what it wrote:",
   failureSigningFailed: "git could not sign a commit, which stopped the operation. This is what git and the signing program wrote:",
+  hookOutput: "Hook output",
+  signingOutput: "Signing output",
   failureDubiousOwnership: "git refuses to work in {folder} because the folder belongs to another user.",
   failureIndexLocked:
     "The git index of this Repository is locked by {lock}. Another git operation is using it, or one stopped without cleaning up.",

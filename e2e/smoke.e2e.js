@@ -2145,6 +2145,110 @@ describe("gikli", () => {
       await rewritten.waitForDisplayed({ timeout: 30000, reverse: true });
     });
 
+    it("shows what a failed pre-commit hook wrote in a named block that Tab reaches and the keyboard scrolls, and keeps the focus in the panel as it goes", async () => {
+      const repository = process.env.GIKLI_E2E_REPOSITORY;
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      const localConfig = (key) => {
+        try {
+          return runGit(repository, gitconfig, "config", "--local", "--get", key).trim();
+        } catch {
+          return null;
+        }
+      };
+      const restoreConfig = (key, value) =>
+        value === null ? runGit(repository, gitconfig, "config", "--local", "--unset", key) : runGit(repository, gitconfig, "config", "--local", key, value);
+      // A run of this case alone has no identity from the commit cases before it.
+      const name = localConfig("user.name");
+      const email = localConfig("user.email");
+      const hooksPath = localConfig("core.hooksPath");
+      const hooks = path.join(process.env.GIKLI_E2E_SANDBOX, "failing-pre-commit");
+      fs.mkdirSync(hooks, { recursive: true });
+      // More lines than the block's 200 px show, so that it scrolls.
+      fs.writeFileSync(
+        path.join(hooks, "pre-commit"),
+        `#!/bin/sh
+i=1
+while [ "$i" -le 40 ]; do
+  echo "Line $i of what the linter found."
+  i=$((i + 1))
+done
+exit 1
+`,
+        { mode: 0o755 },
+      );
+      const file = "stopped by the pre-commit hook.txt";
+      const message = $('[data-testid="commit-message"]');
+      const shownMessage = await message.getValue();
+      const commits = runGit(repository, gitconfig, "rev-list", "--all", "--count");
+      try {
+        runGit(repository, gitconfig, "config", "--local", "core.hooksPath", hooks.replaceAll("\\", "/"));
+        runGit(repository, gitconfig, "config", "--local", "user.name", name ?? "Smoke");
+        runGit(repository, gitconfig, "config", "--local", "user.email", email ?? "smoke@example.com");
+        fs.writeFileSync(inRepository(file), "new\n");
+        runGit(repository, gitconfig, "add", "--", file);
+        await (await idleRefresh()).click();
+        const tick = $(`[data-testid="change"][data-path="${file}"] [data-testid="commit-tick"]`);
+        await tick.waitForExist({ timeout: 30000 });
+        if (!(await tick.isSelected())) {
+          await tick.click();
+        }
+        await message.setValue("Stopped by the hook");
+        await $('[data-testid="commit-submit"]').click();
+
+        const output = $('[data-testid="commit-result"] [data-testid="hook-output"]');
+        await output.waitForDisplayed({ timeout: 30000 });
+        assert.match(await output.getProperty("textContent"), /Line 40 of what the linter found\./);
+        assert.equal(await output.getAttribute("tabindex"), "0");
+        assert.equal(await output.getAttribute("role"), "region");
+        assert.equal(await output.getAttribute("aria-label"), "Hook output");
+        assert.ok(
+          await output.execute((block) => block.scrollHeight > block.clientHeight),
+          "the output is taller than the block, which scrolls",
+        );
+
+        // Tab from the message reaches the block, with the focus ring, and Page Down scrolls it.
+        await message.click();
+        await browser.keys(Key.Tab);
+        assert.equal(await browser.execute(() => document.activeElement?.dataset.testid), "hook-output");
+        assert.ok(await output.execute((block) => block.matches(":focus-visible")), "the block shows the focus ring");
+        await browser.keys(Key.PageDown);
+        await browser.waitUntil(async () => (await output.getProperty("scrollTop")) > 0, {
+          timeout: 30000,
+          timeoutMsg: "Page Down did not scroll the block",
+        });
+
+        // A click focuses it too, without the ring.
+        await message.click();
+        await output.click();
+        assert.equal(await browser.execute(() => document.activeElement?.dataset.testid), "hook-output");
+        assert.equal(await output.execute((block) => block.matches(":focus-visible")), false, "a click leaves no focus ring");
+        assert.equal(runGit(repository, gitconfig, "rev-list", "--all", "--count"), commits, "nothing is committed");
+
+        // Ctrl+Enter from the block commits again, which takes the block away: the focus goes to the message, not out of the panel.
+        await output.execute((block) => (block.dataset.shownBefore = ""));
+        await browser.keys([Key.Ctrl, Key.Enter]);
+        await browser.waitUntil(
+          () =>
+            browser.execute(() => {
+              const block = document.querySelector('[data-testid="commit-result"] [data-testid="hook-output"]');
+              return block !== null && block.dataset.shownBefore === undefined;
+            }),
+          { timeout: 30000, timeoutMsg: "the commit again did not fail in the hook" },
+        );
+        assert.equal(await browser.execute(() => document.activeElement?.dataset.testid), "commit-message");
+      } finally {
+        restoreConfig("core.hooksPath", hooksPath);
+        restoreConfig("user.name", name);
+        restoreConfig("user.email", email);
+        runGit(repository, gitconfig, "rm", "--quiet", "--cached", "--ignore-unmatch", "--", file);
+        fs.rmSync(inRepository(file), { force: true });
+        // WebKitWebDriver refuses to set an empty value.
+        await (shownMessage === "" ? message.clearValue() : message.setValue(shownMessage)).catch((error) =>
+          console.warn(`putting the message back failed: ${error.message}`),
+        );
+      }
+    });
+
     it("shows the commits in the log, and goes back to the changes", async () => {
       await $('[data-testid="open-log"]').click();
       const row = $('[data-testid="log-row"] .log-subject');

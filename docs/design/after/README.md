@@ -84,6 +84,8 @@ npm run screenshots -- docs/design/after
 | `62-commit-panel-message` | The commit panel with a message |
 | `62-commit-panel-shortcut` | The tooltip of Commit, which names its shortcut (Ctrl+Enter) |
 | `63-commit-panel-amend` | Amending the last commit |
+| `63-commit-hook-failed` | *New.* A commit stopped by a failed pre-commit hook: what the hook wrote, longer than its block shows, in a block of its own under the message |
+| `63-commit-hook-failed-focused` | *New.* The same block reached with Tab from the message, with the focus ring, and scrolled with Page Down |
 | `64-staging-mode` | Staging mode (Staged / Unstaged) in place of Changelists |
 | `65-staging-mode-staged-menu`, `66-staging-mode-unstaged-menu` | The menus in Staging mode |
 | `67-two-changelists` | Two Changelists |

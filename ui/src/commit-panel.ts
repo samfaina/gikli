@@ -248,7 +248,12 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     }
     committing = true;
     updateSubmit();
+    // What the last step showed can hold the focus, as the block of a hook's output: it stays in the panel, on the message.
+    const resultHadFocus = result.contains(document.activeElement);
     result.replaceChildren();
+    if (resultHadFocus) {
+      message.focus();
+    }
     warning.close();
     mergeCheck.close();
     return true;

@@ -146,7 +146,8 @@ for (const theme of ["light", "dark"]) {
     const tokens = themes()[theme];
     const failing = [];
     const marks = {
-      "--accent": ["--ground", "--panel", "--field"],
+      // The ring of a button in an error message is drawn outside it, on the error's background.
+      "--accent": ["--ground", "--panel", "--field", "--error-bg"],
       "--ink-faint": ["--panel", "--field"],
       // The dot of a tab whose Project has an Operation in progress or an unread notification, on a tab in view or not.
       "--warning-ink": ["--ground", "--panel"],
