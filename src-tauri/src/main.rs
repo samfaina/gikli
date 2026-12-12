@@ -18,17 +18,21 @@ use std::time::Duration;
 use gikli_core::{
     Branches, CapabilityState, ChangeGroup, ChangeGrouping, ChangeSet, CheckoutTarget,
     CloneUrlForms, CommitChanges, CommitDetails, CommitWarning, ConflictSide, ConflictedFile,
-    CurrentBranch, Failure, FailureAction, FileDiff, FileHistory, Gikli, GitCheck, HostEnvironment,
-    LocalBranch, LocalCommits, LogCursor, LogFilter, LogPage, MoveTarget, NewBranchBase,
-    Notification, NotificationAction, NotificationOutcome, OperationAction, OperationInProgress,
-    OperationLogEntry, OverLocalChanges, PreparedRevert, Project, ProjectTab, Prompt, PullOptions,
-    PullPlan, PullSource, PushAfterCommit, PushPlan, PushTags, PushTarget, RefLabel, Repository,
-    RevisionFileDiff, RollbackPlan, RunningOperation, Settings, StagingSide, StartupTabs,
-    StashDiffBase, StashFileDiff, StashOptions, Stashes, TextSearch, UnstashOptions, UnstashPlan,
-    Unstashed, UpdateMethod, answer_askpass_request,
+    CurrentBranch, Desktop, Failure, FailureAction, FileDiff, FileHistory, Gikli, GitCheck,
+    HostEnvironment, LocalBranch, LocalCommits, LogCursor, LogFilter, LogPage, Monitor, MoveTarget,
+    NewBranchBase, Notification, NotificationAction, NotificationOutcome, OperationAction,
+    OperationInProgress, OperationLogEntry, OverLocalChanges, PreparedRevert, Project, ProjectTab,
+    Prompt, PullOptions, PullPlan, PullSource, PushAfterCommit, PushPlan, PushTags, PushTarget,
+    RefLabel, Repository, RevisionFileDiff, RollbackPlan, RunningOperation, Settings, StagingSide,
+    StartupTabs, StashDiffBase, StashFileDiff, StashOptions, Stashes, TextSearch, UnstashOptions,
+    UnstashPlan, Unstashed, UpdateMethod, WindowBounds, WindowState, WorkArea,
+    answer_askpass_request,
 };
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindowBuilder,
+    Window, WindowEvent,
+};
 
 use instance::{ClaimError, Launch};
 
@@ -84,7 +88,7 @@ struct HandedOver {
 /// first gikli once this one has ended.
 fn take_handover(app: &AppHandle, folder: Option<PathBuf>) -> bool {
     let handed_over = app.state::<HandedOver>();
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return false;
     };
     if handed_over.window_closing.load(Ordering::SeqCst) {
@@ -1268,6 +1272,118 @@ fn startup_tabs(gikli: State<'_, Gikli>, startup: State<'_, StartupFolder>) -> S
     gikli.startup_tabs(startup.0.clone())
 }
 
+/// The label of gikli's one window.
+const MAIN_WINDOW: &str = "main";
+
+/// Opens gikli's window as the record of the window says, at the size and position it had when it
+/// last closed, maximized if it was. It is created hidden and shows once placed, so it never shows
+/// at its default size first. Where the platform does not let an app place its window, as on
+/// Wayland, the position is left to the platform.
+fn open_window(app: &tauri::App) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == MAIN_WINDOW)
+        .cloned()
+        .unwrap_or_default();
+    let window = WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .visible(false)
+        .build()?;
+    if let Some(geometry) = app.state::<Gikli>().window_geometry() {
+        let placement = geometry.placement(&desktop(&window, &config));
+        // Best-effort: a window that cannot be placed opens where the platform puts it.
+        if let Some(bounds) = placement.bounds {
+            // The position first, so that the size applies at the scale of the monitor it is on.
+            let _ = window.set_position(PhysicalPosition::new(bounds.x, bounds.y));
+            let _ = window.set_size(PhysicalSize::new(bounds.width, bounds.height));
+        }
+        if placement.maximized {
+            let _ = window.maximize();
+        }
+    }
+    window.show()
+}
+
+/// The monitors connected now, and the limits of `window`, created from `config` and not yet
+/// placed.
+fn desktop(window: &tauri::WebviewWindow, config: &tauri::utils::config::WindowConfig) -> Desktop {
+    let monitor = |monitor: tauri::Monitor| {
+        let area = monitor.work_area();
+        Monitor {
+            work_area: WorkArea {
+                x: area.position.x,
+                y: area.position.y,
+                width: area.size.width,
+                height: area.size.height,
+            },
+            scale_factor: monitor.scale_factor(),
+        }
+    };
+    let (frame_width, frame_height) = match (window.outer_size(), window.inner_size()) {
+        (Ok(outer), Ok(inner)) => (
+            outer.width.saturating_sub(inner.width),
+            outer.height.saturating_sub(inner.height),
+        ),
+        _ => (0, 0),
+    };
+    Desktop {
+        monitors: window
+            .available_monitors()
+            .unwrap_or_default()
+            .into_iter()
+            .map(monitor)
+            .collect(),
+        primary: window.primary_monitor().ok().flatten().map(monitor),
+        minimum_width: config.min_width.unwrap_or(0.0),
+        minimum_height: config.min_height.unwrap_or(0.0),
+        frame_width,
+        frame_height,
+    }
+}
+
+/// How `window` is shown now, for the record of the window. None when the platform does not say.
+fn window_state(window: &Window) -> Option<WindowState> {
+    if window.is_minimized().ok()? {
+        return Some(WindowState::Minimized);
+    }
+    if window.is_fullscreen().ok()? {
+        return Some(WindowState::FullScreen);
+    }
+    if window.is_maximized().ok()? {
+        return Some(WindowState::Maximized);
+    }
+    let position = window.outer_position().ok()?;
+    let size = window.inner_size().ok()?;
+    Some(WindowState::Normal(WindowBounds {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+    }))
+}
+
+/// The record of the window follows it as it moves, is resized, maximized and restored, and keeps
+/// how it last was as it closes.
+fn follow_window(window: &Window, event: &WindowEvent) {
+    if window.label() != MAIN_WINDOW {
+        return;
+    }
+    let Some(gikli) = window.try_state::<Gikli>() else {
+        return;
+    };
+    match event {
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+            if let Some(state) = window_state(window) {
+                gikli.window_changed(state);
+            }
+        }
+        WindowEvent::Destroyed => gikli.window_closed(),
+        _ => {}
+    }
+}
+
 /// The app menu on macOS: Tauri's default one without Close Window. Its Cmd+W would close the window, and every Project tab
 /// with it, before the UI could close the tab in view, which Cmd+W does there as in a browser. Built on every platform, so
 /// that every build checks it, and set on macOS alone, the one that shows an app menu by default.
@@ -1394,8 +1510,10 @@ fn main() {
                 }
             });
             app.manage(gikli);
+            open_window(app)?;
             Ok(())
         })
+        .on_window_event(follow_window)
         .invoke_handler(tauri::generate_handler![
             check_git,
             test_git,

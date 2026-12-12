@@ -53,6 +53,7 @@ mod undo_commit;
 mod url_passwords;
 mod version;
 mod watch;
+mod window;
 mod wsl;
 
 use std::collections::{BTreeMap, HashMap};
@@ -111,6 +112,9 @@ pub use status::{
 pub use sync::{CurrentBranch, IncomingOutgoing, LocalBranch, Upstream};
 pub use tabs::{OpenTab, ProjectTab, StartupTabs};
 pub use version::GitVersion;
+pub use window::{
+    Desktop, Monitor, WindowBounds, WindowGeometry, WindowPlacement, WindowState, WorkArea,
+};
 
 use changelists::{ChangelistStore, Changelists};
 use events::EventBus;
@@ -125,6 +129,7 @@ use search_history::SearchHistory;
 use tabs::ProjectTabs;
 use url_passwords::hide_url_passwords;
 use watch::ChangesWatcher;
+use window::WindowRecord;
 use wsl::WslShare;
 
 /// The application interface of gikli's core.
@@ -144,6 +149,8 @@ pub struct Gikli {
     hidden_changes: HiddenChanges,
     /// The Project each open window shows.
     tabs: Mutex<ProjectTabs>,
+    /// The record of the window's size and position, for the next start.
+    window: WindowRecord,
     /// The result of looking for git, once gikli has looked.
     git: Mutex<Option<GitCheck>>,
     /// The git of each WSL distribution that holds a folder gikli opened, once gikli has looked.
@@ -917,6 +924,7 @@ impl Gikli {
             changelists: Mutex::default(),
             hidden_changes: HiddenChanges::default(),
             tabs: Mutex::new(ProjectTabs::load(&config_folder.join("open-tabs.json"))),
+            window: WindowRecord::load(&config_folder.join("window.json")),
             git: Mutex::default(),
             wsl_git: Mutex::default(),
             watchers: Mutex::default(),
@@ -1543,6 +1551,24 @@ impl Gikli {
     /// tabs open from now on, without those that closed meanwhile.
     pub fn window_stays(&self) {
         lock(&self.tabs).window_stays();
+    }
+
+    /// The record of the window as gikli last kept it: its normal size and position, and whether
+    /// it was maximized. None when there is none, or it cannot be read, so the window opens at
+    /// its default size.
+    pub fn window_geometry(&self) -> Option<WindowGeometry> {
+        self.window.geometry()
+    }
+
+    /// The window changed to `state`, as it moved, was resized, maximized or restored. The record
+    /// follows it.
+    pub fn window_changed(&self, state: WindowState) {
+        self.window.changed(state);
+    }
+
+    /// The window closed: the record keeps the window as it last changed.
+    pub fn window_closed(&self) {
+        self.window.save_now();
     }
 
     /// Creates a new Repository in `folder` with `git init`, creating the folder when it does not
