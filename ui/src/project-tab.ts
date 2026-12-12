@@ -1285,7 +1285,11 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const message = document.createElement("div");
     message.className = "notification-message";
     const text = document.createElement("p");
+    text.id = `notification-${notification.id}-message`;
     text.textContent = describeNotification(notification);
+    // A group named after its message, not the output under it, so a control inside says which notification it is in.
+    view.setAttribute("role", "group");
+    view.setAttribute("aria-labelledby", text.id);
     message.append(text);
     // What git and a failed hook wrote, the one output of git a notification shows, as a failure explained in place does. git
     // always writes where a checkout took HEAD, the one operation whose hook after its work can fail.

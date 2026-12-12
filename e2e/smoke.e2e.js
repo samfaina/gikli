@@ -1699,6 +1699,11 @@ describe("gikli", () => {
       assert.equal(await output().getAttribute("tabindex"), "0");
       assert.equal(await output().getAttribute("role"), "region");
       assert.equal(await output().getAttribute("aria-label"), "Hook output");
+      // The notification is a group named after its message, not after the output under it.
+      assert.equal(await notification.getAttribute("role"), "group");
+      const name = await notification.execute((shown) => document.getElementById(shown.getAttribute("aria-labelledby"))?.textContent ?? null);
+      assert.match(name ?? "", /^The post-checkout hook in .* failed\./);
+      assert.doesNotMatch(name ?? "", /Line 1 of/);
       assert.ok(
         await output().execute((block) => block.scrollHeight > block.clientHeight),
         "the output is taller than the block, which scrolls",
@@ -1721,29 +1726,51 @@ describe("gikli", () => {
       });
 
       // Another notification coming draws them all again: the block keeps the focus, scrolled as far as it was. Page Down scrolls
-      // smoothly, so the block is read once it stopped.
+      // smoothly, and WebKitGTK can hold a value for a while on the way, so the block is read once it stayed still for a second.
       let scrolled = -1;
+      let still = 0;
       await browser.waitUntil(
         async () => {
           const now = await output().getProperty("scrollTop");
-          const stopped = now === scrolled;
+          still = now === scrolled ? still + 1 : 0;
           scrolled = now;
-          return stopped;
+          return still === 5;
         },
         { timeout: 30000, interval: 200, timeoutMsg: "the block did not stop scrolling" },
       );
-      runGit(folder, gitconfig, "branch", "smoke/gone");
-      await browser.execute(
-        (project, names) => window.__TAURI_INTERNALS__.invoke("delete_branches", { project, repository: { root: project }, names }),
-        folder,
-        ["smoke/gone"],
-      );
-      const deleted = $('[data-testid="notification"][data-kind="branchesDeleted"]');
-      await deleted.waitForDisplayed({ timeout: 30000 });
+      const deleteBranches = (names) =>
+        browser.execute(
+          (project, names) => window.__TAURI_INTERNALS__.invoke("delete_branches", { project, repository: { root: project }, names }),
+          folder,
+          names,
+        );
+      // Two branches with commits only on them: their notification offers Show Commits for each.
+      const unmerged = ["smoke/unmerged-a", "smoke/unmerged-b"];
+      for (const name of unmerged) {
+        runGit(folder, gitconfig, "branch", name, runGit(folder, gitconfig, ...FIXTURE_IDENTITY, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", name).trim());
+      }
+      await deleteBranches(unmerged);
+      const deleted = '[data-testid="notification"][data-kind="branchesDeleted"]';
+      await $(deleted).waitForDisplayed({ timeout: 30000 });
       assert.equal(await browser.execute(() => document.activeElement?.dataset.testid), "notification-hook-output");
       assert.equal(await output().getProperty("scrollTop"), scrolled, "the block is scrolled as far as it was");
-      await deleted.$('[data-testid="dismiss-notification"]').click();
-      await deleted.waitForExist({ timeout: 30000, reverse: true });
+
+      // The second of two controls alike keeps the focus as another notification comes, not the first.
+      const second = await browser.execute((deleted) => {
+        const alike = document.querySelectorAll(`${deleted} [data-testid="notification-action"][data-action="showUnmergedCommits"]`);
+        alike[1]?.focus();
+        return alike.length === 2 ? alike[1].textContent : null;
+      }, deleted);
+      assert.ok(second, "the notification offers Show Commits for each branch");
+      runGit(folder, gitconfig, "branch", "smoke/gone");
+      await deleteBranches(["smoke/gone"]);
+      await browser.waitUntil(async () => (await $$(deleted)).length === 2, { timeout: 30000, timeoutMsg: "no other notification came" });
+      assert.equal(await browser.execute(() => document.activeElement?.textContent), second, "the same Show Commits has the focus");
+      while ((await $$(deleted)).length > 0) {
+        const count = (await $$(deleted)).length;
+        await $(deleted).$('[data-testid="dismiss-notification"]').click();
+        await browser.waitUntil(async () => (await $$(deleted)).length < count, { timeout: 30000, timeoutMsg: "the notification did not go" });
+      }
 
       // A click focuses it too, without the ring.
       await $('[data-testid="repository-root"]').click();
