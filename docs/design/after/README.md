@@ -22,7 +22,7 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs` and `long-history`. Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `long-history`, and, with no folder given, the tabs a last close left open (one of them a folder that is gone). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
 - `e2e/screenshots/scenes.js` holds the steps that bring the app to each screenshot, in the order taken. They find elements by `data-testid`. When the UI moves a control, only the way to reach it there changes.
@@ -41,6 +41,7 @@ npm run screenshots -- docs/design/after
 | `94-welcome-recent-projects` | *New.* The welcome screen once the last tab closed: the three Projects as Recent Projects, in a card above the three ways to open one |
 | `95-recent-project-gone` | *New.* A Recent Project whose folder was deleted, chosen on the welcome screen: why it does not open, with Remove from Recent Projects under it |
 | `96-recent-project-removed` | *New.* The same once Remove from Recent Projects was chosen: a plain note in place of the error, and the entry gone from the list |
+| `97-project-not-opened` | *New.* A start with no folder given, after a close with two tabs open: acme-web, opened at once out of view, marks its changes; the second, in front, a Project whose folder is gone, keeps its tab with the dot, and says why it did not open, with Try Again |
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
 | `11-settings`, `11-settings-git-tested` | Settings over the Project's views, and the result of testing the git path |

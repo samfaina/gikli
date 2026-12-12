@@ -287,7 +287,8 @@ let savedElsewhere;
 
 /**
  * The launches of the app, each with the Project it opens (from the sample repositories) and its
- * steps. A step with `shot` writes that screenshot once its `run` has ended, before its `after`.
+ * steps, and what `prepare`, if given, writes in its settings folder before it starts. A step with
+ * `shot` writes that screenshot once its `run` has ended, before its `after`.
  */
 export const LAUNCHES = [
   {
@@ -1331,6 +1332,31 @@ export const LAUNCHES = [
           await testId(page, "log-history-cut").waitFor();
           await testId(page, "log-history-cut-mark").first().waitFor();
           await untilLogRead(page);
+        },
+      },
+    ],
+  },
+  {
+    // A start with no folder given, after a close with two tabs open: the second, in front, is a Project whose folder is gone.
+    name: "reopened tabs",
+    project: () => undefined,
+    prepare: ({ samples, config }) => {
+      const tabs = [samples.acmeWeb, path.join(samples.clones, "acme-archive")];
+      fs.mkdirSync(config, { recursive: true });
+      fs.writeFileSync(path.join(config, "open-tabs.json"), JSON.stringify({ tabs, front: tabs[1] }));
+    },
+    steps: [
+      {
+        // The tab of a reopened Project that did not open, in its place after the other tab, acme-web, which opened at once and
+        // marks its changes: why it did not open, and Try Again.
+        shot: "97-project-not-opened",
+        run: async ({ page }) => {
+          await untilCount(page, byTestId("project-tab"), 2);
+          await page.locator(`${byTestId("unopened-tab-reason")} .message-error`).filter({ visible: true }).waitFor();
+          await untilCount(page, '[data-testid="project-tab-marker"][data-marker="notOpened"]', 1);
+          // acme-web opened at once, out of view: its tab marks its uncommitted changes.
+          await untilCount(page, '[data-testid="project-tab-marker"][data-marker="changes"]', 1);
+          await page.mouse.move(0, 0);
         },
       },
     ],

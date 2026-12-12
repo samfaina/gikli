@@ -42,14 +42,18 @@ import {
   setUseCredentialHelper,
   setWarnOnUnusualCommitState,
   settings,
-  startupFolder,
+  startupTabs,
   tabClosed,
   tabForProject,
+  tabInFront,
   testGit,
+  windowClosing,
+  windowStays,
   type CloneUrlForms,
   type CoreEvent,
   type GitCheck,
   type Notification,
+  type OpenProjectTab,
   type OperationLogEntry,
   type Project,
   type Prompt,
@@ -70,6 +74,7 @@ import { createRunningOperations, describeOperation } from "./operations-view";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
 import { promptFolder } from "./prompt-source";
 import { t, type StringKey } from "./strings";
+import { createUnopenedTab, type UnopenedTab } from "./unopened-tab";
 
 const openButton = element<HTMLButtonElement>("open-folder");
 const newRepositoryButton = element<HTMLButtonElement>("new-repository");
@@ -175,12 +180,13 @@ iconButton(element<HTMLButtonElement>("operation-log-close"), "x", t("closeOpera
 
 /**
  * An open Project tab: the views of its Project, and the tab that shows its name in the strip. The tab of a clone shows the clone
- * in their place until the clone ends, and then the cloned Project.
+ * in their place until the clone ends, and then the cloned Project; the tab of a Project that did not open shows why, until it
+ * opens.
  */
 interface OpenTab {
   /** Its id, which the core gave it, or null while it shows a clone: the core gives a tab its id once there is a Project. */
   id: number | null;
-  tab: ProjectTab | CloneTab;
+  tab: ProjectTab | CloneTab | UnopenedTab;
   /** Its tab in the strip, with the button that chooses it, the name in it, and the button that closes it. */
   readonly strip: HTMLElement;
   readonly choose: HTMLButtonElement;
@@ -202,7 +208,10 @@ const openTabs: OpenTab[] = [];
 /** The Project tab in view, or null while no tab is open and the welcome screen shows. */
 let active: OpenTab | null = null;
 
-/** Whether the folder given at startup has opened: until then the welcome screen waits, so it does not show before the first tab. */
+/**
+ * Whether what the window opens as it starts has opened, the folder given at startup or the tabs open when gikli last closed: until
+ * then the welcome screen waits, so it does not show before the first tab.
+ */
 let started = false;
 
 /** The views of the Project `open` shows, or null when it shows none, as while no tab is open or while it shows a clone. */
@@ -347,16 +356,32 @@ function markView(): void {
 
 // Closing the window closes each tab in turn, as closing the tab does, and stops at the first tab that stays: one whose diff edits
 // cannot be saved, with the reason on screen, or one where the user keeps a long operation running. That tab comes into view.
-// A form open in a modal dialog closes first, as Cancel does, so that it does not stay over a tab that leaves the view.
+// A form open in a modal dialog closes first, as Cancel does, so that it does not stay over a tab that leaves the view. The core
+// keeps the tabs open as the window starts closing, for the next start to open again, unless the window stays.
 void getCurrentWindow().onCloseRequested(async (event) => {
   if (closeQuestion.isOpen()) {
     event.preventDefault();
     return;
   }
   closeModals();
+  // Best-effort, as the record of the tabs is: the window closes all the same.
+  await windowClosing().catch(() => undefined);
+  // A tab that failed to close stays as one that would not: the core records the tabs again, as the window stays.
+  const stay = (): void => {
+    event.preventDefault();
+    void windowStays().catch(report);
+  };
   for (const open of [...openTabs]) {
-    if (!(await closeTab(open, true))) {
-      event.preventDefault();
+    let closed: boolean;
+    try {
+      closed = await closeTab(open, true);
+    } catch (error) {
+      stay();
+      report(error);
+      return;
+    }
+    if (!closed) {
+      stay();
       return;
     }
   }
@@ -744,7 +769,9 @@ async function becomeProject(open: OpenTab, clone: CloneTab, project: Project): 
   if (!openTabs.includes(open) || open.tab !== clone) {
     return;
   }
-  const shown = await tabForProject(project.folder);
+  // The tab keeps its place among the others: before the first tab after it that has an id, as the core knows only those.
+  const after = openTabs.slice(openTabs.indexOf(open) + 1).find((other) => other.id !== null);
+  const shown = await tabForProject(project.folder, after?.id ?? null);
   if (!openTabs.includes(open) || open.tab !== clone) {
     if (shown.kind === "new") {
       forgetTab(shown.tab);
@@ -758,6 +785,9 @@ async function becomeProject(open: OpenTab, clone: CloneTab, project: Project): 
     removeTab(open);
     // As when the user opens the Project again: a close of its tab under way stops.
     other.closing = false;
+    if (other.tab.kind === "unopened") {
+      becomeProjectTab(other, shown.tab, project, false);
+    }
     projectOf(other)?.kept();
     projectOf(other)?.show(project);
     if (inView) {
@@ -769,17 +799,27 @@ async function becomeProject(open: OpenTab, clone: CloneTab, project: Project): 
     }
     return;
   }
-  const start = projectStart(shown.tab, project);
-  // The views of the Project first, so that the clone's stay if they cannot be made.
+  becomeProjectTab(open, shown.tab, project, hadFocus);
+}
+
+/**
+ * Makes `open`, the tab of a clone that ended or of a Project that did not open, the tab `id` of `project`, in its place in the strip,
+ * in view or out of view as it was. With `hadFocus`, the tab takes the focus.
+ */
+function becomeProjectTab(open: OpenTab, id: number, project: Project, hadFocus: boolean): void {
+  const before = open.tab;
+  const inView = active === open;
+  const start = projectStart(id, project);
+  // The views of the Project first, so that the tab's stay if they cannot be made.
   const tab = createProjectTab(project, start);
-  clone.close();
-  clone.body.remove();
-  clone.foot.remove();
-  open.id = shown.tab;
+  before.close();
+  before.body.remove();
+  before.foot.remove();
+  open.id = id;
   open.tab = tab;
   nameTab(open);
   renamePrompts();
-  // What came about the Project while it cloned, as a hook its cancel stopped, is news unless the tab shows it now.
+  // What came about the Project meanwhile, as a hook the cancel of its clone stopped, is news unless the tab shows it now.
   if (!inView || windowView !== null) {
     start.notifications.forEach((notification) => open.unread.add(notification.id));
   }
@@ -966,9 +1006,12 @@ async function start(): Promise<void> {
   // Even without a usable git, a folder under \\wsl$ opens with the git of its distribution;
   // any other folder reports why it cannot open.
   addProjectButton.disabled = false;
-  const folder = await startupFolder();
-  if (folder !== null) {
-    await openFolder(folder);
+  // The folder given at startup opens alone; without one, the tabs open when gikli last closed open again.
+  const startup = await startupTabs();
+  if (startup.kind === "folder") {
+    await openFolder(startup.folder);
+  } else {
+    await reopenTabs(startup.tabs, startup.front);
   }
 }
 
@@ -1158,10 +1201,91 @@ async function showInItsTab(project: Project): Promise<void> {
     return;
   }
   open.closing = false;
+  // A tab whose Project did not open becomes the Project's, as it opened now.
+  if (open.tab.kind === "unopened") {
+    becomeProjectTab(open, shown.tab, project, false);
+  }
   // What its dialogs held while it was closing applies now that it stays.
   projectOf(open)?.kept();
   projectOf(open)?.show(project);
   chooseTab(open);
+}
+
+/**
+ * Opens again the Project of `open`, which did not open, as Try Again in its tab asks: the tab becomes the Project's, in view or out
+ * of view as it was, or says why it still did not open.
+ */
+async function openUnopened(open: OpenTab): Promise<void> {
+  const tab = open.tab;
+  if (tab.kind !== "unopened") {
+    return;
+  }
+  let project: Project;
+  try {
+    project = await openProject(tab.folder);
+  } catch (error) {
+    // Unless the tab closed or opened meanwhile.
+    if (open.tab === tab) {
+      tab.fail(error, () => void openUnopened(open));
+    }
+    return;
+  }
+  if (!openTabs.includes(open) || open.tab !== tab || open.id === null) {
+    return;
+  }
+  // It moved first among the Recent Projects, where it shows once its tab closes.
+  void refreshRecentProjects();
+  // Try Again, disabled while it tried, may have let the focus go to the page.
+  const focused = document.activeElement;
+  const lost = focused === null || focused === document.body;
+  becomeProjectTab(open, open.id, project, tab.body.contains(focused) || (lost && active === open && windowView === null));
+}
+
+/**
+ * Opens `tabs`, the Project tabs open when gikli last closed, or those the core holds as the page loads again: each in its tab, in
+ * their order, its Project opening at once, so its tab marks what happens in it; a Project that does not open gets the tab that says
+ * why, in its place. The tab `front` comes into view, or the first one, unless the user brought another into view meanwhile.
+ */
+async function reopenTabs(tabs: OpenProjectTab[], front: number | null): Promise<void> {
+  const openings = tabs.map((reopened) => openProject(reopened.folder).then((project) => ({ project }), (error: unknown) => ({ error })));
+  let first: OpenTab | null = null;
+  try {
+    for (const [index, reopened] of tabs.entries()) {
+      const opening = await openings[index]!;
+      if (openTabs.some((other) => other.id === reopened.tab)) {
+        continue;
+      }
+      const open =
+        "project" in opening
+          ? addTab(reopened.tab, createProjectTab(opening.project, projectStart(reopened.tab, opening.project)))
+          : addUnopenedTab(reopened, opening.error);
+      first ??= open;
+      if (reopened.tab === front && active === null) {
+        chooseTab(open, "changes");
+      }
+    }
+  } catch (error) {
+    // The core holds every tab from the start: those the window could not add go, or they would open again at every start unseen.
+    for (const reopened of tabs) {
+      if (!openTabs.some((other) => other.id === reopened.tab)) {
+        void tabClosed(reopened.tab).catch(() => undefined);
+      }
+    }
+    throw error;
+  } finally {
+    if (active === null && first !== null) {
+      chooseTab(first, "changes");
+    }
+  }
+}
+
+/** Adds the tab of `reopened`, whose Project did not open with `error`, at the end of the strip, out of view. */
+function addUnopenedTab(reopened: OpenProjectTab, error: unknown): OpenTab {
+  const open: OpenTab = addTab(
+    reopened.tab,
+    createUnopenedTab(reopened.folder, error, { place: placeTab, retry: () => void openUnopened(open) }, () => void openUnopened(open)),
+  );
+  return open;
 }
 
 /** The open tab that shows the Project at `folder`, if any. */
@@ -1199,8 +1323,11 @@ function projectStart(id: number, project: Project): ProjectTabStart {
   };
 }
 
-/** Adds the tab `id` that shows `tab`, the views of a Project or a clone, at the end of the strip, out of view. */
-function addTab(id: number | null, tab: ProjectTab | CloneTab): OpenTab {
+/**
+ * Adds the tab `id` that shows `tab`, the views of a Project, a clone or a Project that did not open, at the end of the strip, out of
+ * view.
+ */
+function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab): OpenTab {
   welcomeMessages.replaceChildren();
   const strip = document.createElement("div");
   strip.className = "project-tab";
@@ -1272,6 +1399,9 @@ function runningIn(open: OpenTab, alone = false): RunningOperation[] {
   if (tab.kind === "clone") {
     return tab.running === undefined ? [] : [tab.running];
   }
+  if (tab.kind === "unopened") {
+    return [];
+  }
   return operations.runningIn(
     (root) => tab.shows(root) && !(alone && openTabs.some((other) => other !== open && projectOf(other)?.shows(root) === true)),
   );
@@ -1281,6 +1411,7 @@ function runningIn(open: OpenTab, alone = false): RunningOperation[] {
 const MARKERS = [
   { marker: "running", text: "projectTabRunning", holds: (open: OpenTab) => runningIn(open).length > 0 },
   { marker: "cloneFailed", text: "projectTabCloneFailed", holds: (open: OpenTab) => open.tab.kind === "clone" && open.tab.failed },
+  { marker: "notOpened", text: "projectTabNotOpened", holds: (open: OpenTab) => open.tab.kind === "unopened" },
   {
     marker: "operationInProgress",
     text: "projectTabOperationInProgress",
@@ -1292,8 +1423,8 @@ const MARKERS = [
 
 /**
  * Marks on the tab of `open` what happens in its Project: a spinner while a long operation runs there, or its clone; else a dot for
- * a clone that failed, an Operation in progress or a notification that came while the tab was out of view; else a ring for
- * uncommitted changes. Its tooltip says which.
+ * a clone that failed, a Project that did not open, an Operation in progress or a notification that came while the tab was out of
+ * view; else a ring for uncommitted changes. Its tooltip says which.
  */
 function markTab(open: OpenTab, again = false): void {
   const shown = MARKERS.find(({ holds }) => holds(open));
@@ -1314,9 +1445,15 @@ function markTab(open: OpenTab, again = false): void {
   open.marker.replaceChildren(...(shown.marker === "running" ? [icon("loader-circle")] : []));
 }
 
-/** Brings `open` into view, on `view`, or on the view the user left it on, even from Settings. */
+/**
+ * Brings `open` into view, on `view`, or on the view the user left it on, even from Settings. The core takes it as the tab in front,
+ * which the next start brings to the front; the tab of a clone, which has no Project yet, leaves the one the core knows.
+ */
 function chooseTab(open: OpenTab, view: View = projectOf(open)?.view ?? "changes"): void {
   active = open;
+  if (open.id !== null) {
+    void tabInFront(open.id).catch(report);
+  }
   for (const other of openTabs) {
     const shown = other === open;
     other.tab.body.hidden = !shown;

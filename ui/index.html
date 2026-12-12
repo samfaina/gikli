@@ -575,22 +575,45 @@
          which folder, then its progress and Cancel while it runs, or why it failed. -->
     <template id="clone-tab-body">
       <div class="project-tab-part">
-        <section id="clone-tab" class="tab-view clone-tab" data-testid="clone-tab" aria-labelledby="clone-tab-title">
-          <div class="clone-tab-content">
+        <section id="clone-tab" class="tab-view tab-notice" data-testid="clone-tab" aria-labelledby="clone-tab-title">
+          <div class="tab-notice-content">
             <!-- What the window reports while the tab is in view, apart from the clone. -->
-            <div id="clone-tab-messages" class="clone-tab-messages" data-testid="clone-tab-messages"></div>
+            <div id="clone-tab-messages" class="tab-notice-messages" data-testid="clone-tab-messages"></div>
             <h2 id="clone-tab-title" class="view-title" data-testid="clone-tab-title"></h2>
-            <div class="clone-tab-card">
-              <dl class="clone-tab-details">
+            <div class="tab-notice-card">
+              <dl class="tab-notice-details">
                 <dt id="clone-tab-folder-label"></dt>
                 <dd id="clone-tab-folder" data-testid="clone-tab-folder"></dd>
                 <dt id="clone-tab-url-label"></dt>
                 <dd id="clone-tab-url" data-testid="clone-tab-url"></dd>
               </dl>
-              <div id="clone-tab-operations" class="clone-tab-operations" data-testid="clone-tab-operations" role="status"></div>
-              <div id="clone-result" class="clone-tab-result" data-testid="clone-result" role="alert" hidden></div>
-              <div id="clone-tab-actions" class="clone-tab-actions" hidden>
+              <div id="clone-tab-operations" class="tab-notice-operations" data-testid="clone-tab-operations" role="status"></div>
+              <div id="clone-result" class="tab-notice-result" data-testid="clone-result" role="alert" hidden></div>
+              <div id="clone-tab-actions" class="tab-notice-actions" hidden>
                 <button id="clone-tab-close" type="button" data-testid="clone-tab-close"></button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </template>
+    <!-- The tab of a Project that did not open, as one reopened at startup whose folder is gone: which folder, why it did not
+         open, and Try Again, until it opens and the tab becomes the Project's. -->
+    <template id="unopened-tab-body">
+      <div class="project-tab-part">
+        <section id="unopened-tab" class="tab-view tab-notice" data-testid="unopened-tab" aria-labelledby="unopened-tab-title">
+          <div class="tab-notice-content">
+            <!-- What the window reports while the tab is in view, apart from the Project's opening. -->
+            <div id="unopened-tab-messages" class="tab-notice-messages" data-testid="unopened-tab-messages"></div>
+            <h2 id="unopened-tab-title" class="view-title" data-testid="unopened-tab-title"></h2>
+            <div class="tab-notice-card">
+              <dl class="tab-notice-details">
+                <dt id="unopened-tab-folder-label"></dt>
+                <dd id="unopened-tab-folder" data-testid="unopened-tab-folder"></dd>
+              </dl>
+              <div id="unopened-tab-reason" class="tab-notice-result" data-testid="unopened-tab-reason" role="alert"></div>
+              <div class="tab-notice-actions">
+                <button id="unopened-tab-retry" class="button-primary" type="button" data-testid="unopened-tab-retry"></button>
               </div>
             </div>
           </div>

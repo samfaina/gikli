@@ -201,6 +201,7 @@ async function main() {
 
   for (const [index, launched] of LAUNCHES.entries()) {
     console.log(`gikli on ${launched.name}:`);
+    launched.prepare?.({ samples, config: configFolder(samples, index) });
     const { app, browser, page } = await launch(application, samples, index, launched.project(samples));
     try {
       await runSteps(launched, index, page, samples, output);
