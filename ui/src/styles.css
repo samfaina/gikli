@@ -179,6 +179,14 @@ button:disabled {
   background: transparent;
 }
 
+/* A ghost button that turns a mode on says so while the mode lasts, as the selected option of a segmented choice does. */
+.button-ghost[aria-pressed="true"],
+.button-ghost[aria-pressed="true"]:hover:not(:disabled),
+.button-ghost[aria-pressed="true"]:disabled {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+
 .button-ghost.button-danger:not(:disabled),
 .button-icon.button-danger:not(:disabled) {
   color: var(--status-conflicted);
@@ -3196,6 +3204,29 @@ details[open] > .branch-directory-name::before {
 /* Where the history is cut: a short stub under the node, crossed at its end. */
 .log-graph .log-cut line {
   stroke-width: var(--line-outline);
+}
+
+/* A collapsed merge: a plus inside its interchange, in its lane; a click on its lane at the station expands it. */
+.log-collapsed-mark {
+  cursor: pointer;
+}
+
+.log-graph .log-collapsed-mark path {
+  stroke-width: var(--line-outline);
+}
+
+/* Hovered, the plus thickens to the weight of the graph's lines, so the mark reads as something to click. */
+.log-graph .log-collapsed-mark:hover path {
+  stroke-width: var(--line-graph);
+}
+
+.log-graph .log-collapsed-mark-target {
+  fill: transparent;
+}
+
+/* On the interchange filled where HEAD is, the plus takes the colour text takes on a lane. */
+.log-graph .log-collapsed-mark-head path {
+  stroke: var(--on-lane);
 }
 
 .log-graph .log-lane-1 { color: var(--lane-1); }

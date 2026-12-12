@@ -1027,6 +1027,16 @@ fn filtered_log_reaches(
 }
 
 #[tauri::command(async)]
+fn merges_hiding(
+    gikli: State<'_, Gikli>,
+    repository: Repository,
+    filter: LogFilter,
+    hash: String,
+) -> Result<Vec<String>, Failure> {
+    gikli.merges_hiding(&repository, &filter, &hash)
+}
+
+#[tauri::command(async)]
 fn go_to_suggestions(
     gikli: State<'_, Gikli>,
     repository: Repository,
@@ -1399,6 +1409,7 @@ fn main() {
             go_to_branch,
             go_to,
             filtered_log_reaches,
+            merges_hiding,
             go_to_suggestions,
             commit_details,
             commit_changes,

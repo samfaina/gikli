@@ -525,7 +525,7 @@ fn the_branches_pane_filters_the_log_by_a_branch() {
 
     let filter = LogFilter {
         branches: vec![picked],
-        text: None,
+        ..LogFilter::default()
     };
     let page = gikli
         .read_filtered_log(&root, &filter, None, 10)

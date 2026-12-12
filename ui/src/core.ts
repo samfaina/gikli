@@ -1235,6 +1235,8 @@ export interface LogRow {
   committerDiffers: boolean;
   /** Whether the history is cut at it, as in a shallow clone: the Repository does not hold its parents. */
   historyCut: boolean;
+  /** Whether it is a Collapsed merge, whose branch the log hides. Never in a search, which ignores collapsed merges. */
+  collapsed: boolean;
 }
 
 /** Where a page of the log starts. Only the core reads it. */
@@ -1265,6 +1267,21 @@ export interface LogFilter {
   branches: RefLabel[];
   /** The text the commits shown match, if any. A search shows them without their graph. */
   text: TextSearch | null;
+  /** The merges whose branches the log hides. A search ignores them. */
+  collapsed: CollapsedMerges;
+}
+
+/**
+ * The Collapsed merges of a log. A commit is hidden only when it can be reached solely through the parents other than the
+ * first of collapsed merges: one with a branch or tag, or that a commit shown reaches another way, stays shown.
+ */
+export interface CollapsedMerges {
+  /** Whether every merge is collapsed but those in `expanded`, as after Collapse all merges, merges that arrive later too. */
+  all: boolean;
+  /** The merges collapsed, when not every merge is. */
+  collapsed: string[];
+  /** The merges expanded when every other one is collapsed. */
+  expanded: string[];
 }
 
 /**
@@ -1372,6 +1389,15 @@ export interface Branches {
  */
 export function branches(repository: Repository, search: string): Promise<Branches> {
   return invoke("branches", { repository, search });
+}
+
+/**
+ * The collapsed merges of `filter` that hide the commit `hash` from the log of `repository`, newest first: expanded, they
+ * let the log show it, and the first one is shown. Empty when the log shows it, does not reach it, or is a search. Rejects
+ * with a {@link Failure}.
+ */
+export function mergesHiding(repository: Repository, filter: LogFilter, hash: string): Promise<string[]> {
+  return invoke("merges_hiding", { repository, filter, hash });
 }
 
 /** The full hash of the latest commit of `branch`. Rejects with a {@link Failure}, a branch that no longer exists with `revisionNotFound`. */

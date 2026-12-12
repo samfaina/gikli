@@ -284,6 +284,8 @@ const QUIET = 2000;
 
 /** What the diff's file held before a step changed it on disk, for the step after it to put back. */
 let savedElsewhere;
+/** Where feature/checkout pointed, for the steps that delete it so that collapsing its merge hides what it brought in, and bring it back. */
+let checkoutTip;
 
 /**
  * The launches of the app, each with the Project it opens (from the sample repositories) and its
@@ -604,6 +606,58 @@ export const LAUNCHES = [
           await testId(page, "log-long-edges").uncheck();
           await page.waitForFunction(() => !document.querySelector('[data-testid="log-long-edges"]')?.disabled);
           await untilLogRead(page);
+        },
+      },
+      {
+        // The menu of a merge commit offers Collapse.
+        shot: "98-log-merge-menu",
+        run: async ({ page }) => {
+          await openContextMenu(page, logRow(page, "Merge branch 'feature/checkout'"), "commit-menu");
+          // The right-click selects the merge: its details come after the menu.
+          await page.waitForFunction(() =>
+            document.querySelector('[data-testid="log-details-message"]')?.textContent?.startsWith("Merge branch 'feature/checkout'"),
+          );
+        },
+        after: ({ page }) => closeMenu(page, "commit-menu"),
+      },
+      {
+        // feature/checkout deleted here and on the remote, its merge collapsed from its menu: the commit it brought in leaves the
+        // graph, and the merge's interchange carries the plus.
+        shot: "98-log-merge-collapsed",
+        run: async ({ page, samples, git }) => {
+          checkoutTip = (await git(samples.acmeWeb, "rev-parse", "feature/checkout")).trim();
+          await git(samples.acmeWeb, "update-ref", "-d", "refs/heads/feature/checkout");
+          await git(samples.acmeWeb, "update-ref", "-d", "refs/remotes/origin/feature/checkout");
+          await testId(page, "log-refresh").click();
+          await untilLogRead(page);
+          await openContextMenu(page, logRow(page, "Merge branch 'feature/checkout'"), "commit-menu");
+          await testId(page, "commit-collapse").click();
+          await testId(page, "log-collapsed-mark").waitFor();
+          await logRow(page, "Validate the shipping address").waitFor({ state: "detached" });
+          await selectCommit(page, "Merge branch 'feature/checkout'");
+          await untilLogRead(page);
+        },
+      },
+      {
+        // Collapse all merges: every merge collapsed, and only Expand all merges left to change anything.
+        shot: "99-log-collapse-all",
+        run: async ({ page }) => {
+          await testId(page, "log-collapse-all").click();
+          await page.waitForFunction(() => document.querySelector('[data-testid="log-collapse-all"]')?.disabled === true);
+          await untilLogRead(page);
+        },
+        // Every merge expanded, and feature/checkout back where it was, here and on the remote.
+        after: async ({ page, samples, git }) => {
+          await testId(page, "log-expand-all").click();
+          await page.waitForFunction(() => document.querySelector('[data-testid="log-expand-all"]')?.disabled === true);
+          await git(samples.acmeWeb, "update-ref", "refs/heads/feature/checkout", checkoutTip);
+          await git(samples.acmeWeb, "update-ref", "refs/remotes/origin/feature/checkout", checkoutTip);
+          await testId(page, "log-refresh").click();
+          await logRow(page, "Validate the shipping address").waitFor();
+          await untilCount(page, byTestId("log-row"), 15);
+          await untilLogRead(page);
+          // The commit the menu of 34 selected, as the steps after these found it.
+          await selectCommit(page, "Follow the system's dark mode");
         },
       },
       {

@@ -85,8 +85,8 @@ pub use host::HostEnvironment;
 pub use in_progress::{OperationAction, OperationInProgress, OperationKind};
 pub use listed_commit::ListedCommit;
 pub use log::{
-    GraphArrow, GraphLine, GraphRow, LOG_SEARCH_BATCH, LONG_EDGE, LogCursor, LogFilter, LogPage,
-    LogRow, RefKind, RefLabel, TextSearch,
+    CollapsedMerges, GraphArrow, GraphLine, GraphRow, LOG_SEARCH_BATCH, LONG_EDGE, LogCursor,
+    LogFilter, LogPage, LogRow, RefKind, RefLabel, TextSearch,
 };
 pub use new_branch::NewBranchBase;
 pub use notifications::{Notification, NotificationAction, NotificationKind, NotificationOutcome};
@@ -4351,6 +4351,20 @@ impl Gikli {
         hash: &str,
     ) -> Result<bool, Failure> {
         log::filtered_log_reaches(&self.runner(&repository.root)?, repository, filter, hash)
+    }
+
+    /// The Collapsed merges of `filter` that hide the commit `hash` from the log of `repository`
+    /// filtered by it, newest first, so that going to the commit expands them and then shows it.
+    /// The first one is shown, and holds the commit in its branch. The list is empty when the log
+    /// shows the commit, does not reach it, or is a search, which ignores collapsed merges. It
+    /// reads the history down to the commit, as the log reads its pages to show it.
+    pub fn merges_hiding(
+        &self,
+        repository: &Repository,
+        filter: &LogFilter,
+        hash: &str,
+    ) -> Result<Vec<String>, Failure> {
+        log::merges_hiding(&self.runner(&repository.root)?, repository, filter, hash)
     }
 
     /// The local branches, remote branches and tags of `repository` that the user can go to when

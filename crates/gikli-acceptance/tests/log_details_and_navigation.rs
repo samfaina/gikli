@@ -794,6 +794,7 @@ fn going_to_a_commit_tells_a_match_by_the_rules_of_the_search() {
         let main_only = LogFilter {
             branches: vec![branch("main", RefKind::Local)],
             text: Some(search.clone()),
+            ..LogFilter::default()
         };
         let reaches = gikli.filtered_log_reaches(&root, &main_only, &target);
         let shown = filtered_rows(&gikli, &root, &main_only, 1)
