@@ -7,8 +7,13 @@
 // No console window next to the app on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod instance;
+
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use gikli_core::{
     Branches, CapabilityState, ChangeGroup, ChangeGrouping, ChangeSet, CheckoutTarget,
@@ -23,7 +28,9 @@ use gikli_core::{
     Unstashed, UpdateMethod, answer_askpass_request,
 };
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
-use tauri::{Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use instance::{ClaimError, Launch};
 
 /// The folder the window opens as a Project at startup, instead of the tabs open when gikli last
 /// closed: the one given on the command line (`gikli <folder>`), or else the one in
@@ -45,18 +52,58 @@ impl StartupFolder {
 
 /// The folder gikli keeps its settings and its Projects in: the one `GIKLI_CONFIG_FOLDER` holds
 /// (`gikli_config_folder`), or else the app's config folder. The variable lets the smoke test keep
-/// gikli away from the developer's own settings and Projects.
+/// gikli away from the developer's own settings and Projects. One gikli runs on each.
 fn config_folder(
     gikli_config_folder: Option<OsString>,
-    app_config_dir: impl FnOnce() -> tauri::Result<PathBuf>,
-) -> tauri::Result<PathBuf> {
+    app_config_dir: impl FnOnce() -> Option<PathBuf>,
+) -> Option<PathBuf> {
     match gikli_config_folder.filter(|folder| !folder.is_empty()) {
         Some(folder) => {
             let folder = PathBuf::from(folder);
-            Ok(std::path::absolute(&folder).unwrap_or(folder))
+            Some(std::path::absolute(&folder).unwrap_or(folder))
         }
         None => app_config_dir(),
     }
+}
+
+/// How long a later launch waits for the gikli running on its config folder to take its folder.
+const HANDOVER_WAIT: Duration = Duration::from_secs(10);
+
+/// What later launches on the same config folder handed over.
+#[derive(Default)]
+struct HandedOver {
+    /// The folders the window has not asked for yet.
+    folders: Mutex<Vec<PathBuf>>,
+    /// Whether the window is closing, when a handover would open a tab that closing passed by.
+    window_closing: AtomicBool,
+}
+
+/// Takes what a later launch on the same config folder handed over: its folder, if it was given
+/// one, waits for the window to open it, and the window comes to the front. Returns false, taking
+/// nothing, while the window closes or once it has gone: the launch tries again, and starts as the
+/// first gikli once this one has ended.
+fn take_handover(app: &AppHandle, folder: Option<PathBuf>) -> bool {
+    let handed_over = app.state::<HandedOver>();
+    let Some(window) = app.get_webview_window("main") else {
+        return false;
+    };
+    if handed_over.window_closing.load(Ordering::SeqCst) {
+        return false;
+    }
+    if let Some(folder) = folder {
+        handed_over
+            .folders
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(folder);
+        // The window also asks for the folders once it has opened its startup tabs, so one handed
+        // over before it listened still opens.
+        let _ = app.emit("gikli://handed-over", ());
+    }
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    true
 }
 
 #[tauri::command(async)]
@@ -372,16 +419,19 @@ fn tab_closed(gikli: State<'_, Gikli>, tab: u64) {
     gikli.tab_closed(tab);
 }
 
-/// The window is closing, and closes each tab in turn: the next start opens the tabs open now.
+/// The window is closing, and closes each tab in turn: the next start opens the tabs open now. Until
+/// it stays, it takes no handover.
 #[tauri::command]
-fn window_closing(gikli: State<'_, Gikli>) {
+fn window_closing(gikli: State<'_, Gikli>, handed_over: State<'_, HandedOver>) {
+    handed_over.window_closing.store(true, Ordering::SeqCst);
     gikli.window_closing();
 }
 
 /// The window stays open after all, as a tab stayed while it closed.
 #[tauri::command]
-fn window_stays(gikli: State<'_, Gikli>) {
+fn window_stays(gikli: State<'_, Gikli>, handed_over: State<'_, HandedOver>) {
     gikli.window_stays();
+    handed_over.window_closing.store(false, Ordering::SeqCst);
 }
 
 /// The folders of the Recent Projects, the one opened last first, without those open in a tab.
@@ -1199,6 +1249,18 @@ fn unwatch_changes(gikli: State<'_, Gikli>, repository: Repository) {
     gikli.unwatch_changes(&repository);
 }
 
+/// The folders later launches handed over since the window last asked, in the order they came,
+/// for the window to open each as Open Folder… opens a folder.
+#[tauri::command]
+fn handed_over_folders(handed_over: State<'_, HandedOver>) -> Vec<PathBuf> {
+    std::mem::take(
+        &mut handed_over
+            .folders
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner),
+    )
+}
+
 /// What the window opens as it starts: the folder given at startup, if any, or else the Project
 /// tabs open when gikli last closed; asked again, as when the page loads again, the tabs open now.
 #[tauri::command]
@@ -1267,16 +1329,55 @@ fn main() {
     if let Some(code) = answer_askpass_request() {
         std::process::exit(code);
     }
+    let context = tauri::generate_context!();
+    // Tauri's own app config folder, which Tauri gives only once the app runs, so once its window
+    // opened: a later launch must exit before that.
+    let identifier = context.config().identifier.clone();
+    let Some(config_folder) = config_folder(std::env::var_os("GIKLI_CONFIG_FOLDER"), || {
+        dirs::config_dir().map(|folder| folder.join(identifier))
+    }) else {
+        eprintln!("gikli finds no folder to keep its settings in; set GIKLI_CONFIG_FOLDER to one.");
+        std::process::exit(1);
+    };
+    let startup = StartupFolder::from_process();
+    let instance = match instance::claim(&config_folder, startup.0.as_deref(), HANDOVER_WAIT) {
+        Ok(Launch::First(instance)) => Some(instance),
+        Ok(Launch::HandedOver) => return,
+        Err(ClaimError::NotHandedOver(error)) => {
+            eprintln!(
+                "gikli already runs on {}, and did not answer within {} s: {error}",
+                config_folder.display(),
+                HANDOVER_WAIT.as_secs()
+            );
+            std::process::exit(1);
+        }
+        Err(ClaimError::FolderNotUnicode) => {
+            eprintln!(
+                "gikli already runs on {}, and cannot open a folder whose path is not valid Unicode.",
+                config_folder.display()
+            );
+            std::process::exit(1);
+        }
+        Err(ClaimError::Unchecked(error)) => {
+            eprintln!(
+                "gikli cannot tell whether another gikli runs on {}, and runs on its own: {error}",
+                config_folder.display()
+            );
+            None
+        }
+    };
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu);
     builder
         .plugin(tauri_plugin_dialog::init())
-        .manage(StartupFolder::from_process())
-        .setup(|app| {
-            let config_folder = config_folder(std::env::var_os("GIKLI_CONFIG_FOLDER"), || {
-                app.path().app_config_dir()
-            })?;
+        .manage(startup)
+        .manage(HandedOver::default())
+        .setup(move |app| {
+            if let Some(instance) = instance {
+                let handle = app.handle().clone();
+                instance.serve(move |folder| take_handover(&handle, folder));
+            }
             let mut gikli = Gikli::new(HostEnvironment::current(), &config_folder);
             // Without prompts gikli still runs, and what needs an answer fails with a message.
             if let Err(error) =
@@ -1436,9 +1537,10 @@ fn main() {
             set_staging_mode,
             watch_changes,
             unwatch_changes,
-            startup_tabs
+            startup_tabs,
+            handed_over_folders
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("gikli failed to start");
 }
 
@@ -1449,8 +1551,8 @@ mod tests {
 
     use super::config_folder;
 
-    fn app_config_dir() -> tauri::Result<PathBuf> {
-        Ok(PathBuf::from("app config dir"))
+    fn app_config_dir() -> Option<PathBuf> {
+        Some(PathBuf::from("app config dir"))
     }
 
     #[test]

@@ -14,3 +14,9 @@ gikli-core.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+dirs = "7"
+getrandom.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

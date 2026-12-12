@@ -2118,6 +2118,19 @@ export function startupTabs(): Promise<StartupTabs> {
   return invoke("startup_tabs");
 }
 
+/**
+ * The folders later launches of gikli on the same config folder handed over since the window last asked, in the order they came,
+ * for the window to open each as Open Folder… opens a folder.
+ */
+export function handedOverFolders(): Promise<string[]> {
+  return invoke("handed_over_folders");
+}
+
+/** Calls `handler` whenever a later launch of gikli hands a folder over, which {@link handedOverFolders} then gives. */
+export function onFolderHandedOver(handler: () => void): Promise<UnlistenFn> {
+  return listen("gikli://handed-over", () => handler());
+}
+
 export function onCoreEvent(handler: (event: CoreEvent) => void): Promise<UnlistenFn> {
   return listen<CoreEvent>("gikli://event", (message) => handler(message.payload));
 }

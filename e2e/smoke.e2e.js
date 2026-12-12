@@ -1,14 +1,19 @@
 // Checks the wiring between the UI and the core, not behavior: the core's tests cover that.
 
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { Key } from "webdriverio";
 
+import { appEnvironment } from "./app-environment.js";
 import { doubleClickUntilDisplayed } from "./double-click.js";
 import { BLOCK_POST_CHECKOUT, installHoldingPostCheckout } from "./post-checkout.js";
 import { commitStaged, FIXTURE_IDENTITY, runGit, runGitPastIndexLock, sandboxGitconfig } from "./sandbox-git.js";
+import { targetDirectory } from "./target-directory.js";
 
 /**
  * `selector`, narrowed to what is on screen as the user sees it: the window's own views, and the Project tab in view. Every open
@@ -419,6 +424,31 @@ async function loadPageAgain(count) {
     timeout: 30000,
     timeoutMsg: `the ${count} tabs did not open again`,
   });
+}
+
+/** The gikli the smoke test runs, as the launcher built it. */
+function application() {
+  return path.join(targetDirectory(), "debug", `gikli${process.platform === "win32" ? ".exe" : ""}`);
+}
+
+/** How long a later launch of gikli may run: it waits up to 10 s for the running gikli to answer. */
+const LATER_LAUNCH_TIMEOUT = 30000;
+
+/**
+ * Launches gikli again from the folder `cwd` with `args`, on the config folder of the gikli the smoke test drives, and resolves with its
+ * exit code once it exits. Only `args` give it a folder.
+ */
+async function launchAgain(args, cwd = process.cwd()) {
+  const env = appEnvironment(process.env);
+  delete env.GIKLI_PROJECT_FOLDER;
+  const launch = spawn(application(), args, { cwd, env, stdio: ["ignore", "inherit", "inherit"] });
+  const exited = once(launch, "exit").then(([code]) => code);
+  const code = await Promise.race([exited, delay(LATER_LAUNCH_TIMEOUT, "running")]);
+  if (code === "running") {
+    launch.kill();
+    throw new Error(`the later launch of gikli still ran after ${LATER_LAUNCH_TIMEOUT / 1000} s`);
+  }
+  return code;
 }
 
 /** Waits for the tab of the Project at `folder` to be the one in view. */
@@ -1023,6 +1053,51 @@ describe("gikli", () => {
       await expectTabInView(startup);
       assert.deepEqual(await openTabs(), [startup]);
       await expectRepositoryRoot(startup);
+    });
+  });
+
+  // The cases build on each other: the first opens the tab the others use, and the last closes it.
+  describe("with gikli launched again on its config folder", () => {
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    const name = "handed over";
+    const handedOver = path.join(process.env.GIKLI_E2E_SANDBOX, name);
+
+    before(() => {
+      fs.mkdirSync(handedOver);
+      runGit(handedOver, sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX), "init", "--quiet");
+    });
+
+    it("opens the folder of a later launch, relative to where it ran, in a new tab of the same window, and the launch exits", async () => {
+      await chooseTab(startup);
+      const windowsBefore = await browser.getWindowHandles();
+
+      assert.equal(await launchAgain([name], process.env.GIKLI_E2E_SANDBOX), 0);
+
+      await expectTabInView(handedOver);
+      assert.deepEqual(await openTabs(), [startup, handedOver], "the startup Project keeps the first tab");
+      assert.deepEqual(await browser.getWindowHandles(), windowsBefore, "no window opened");
+      await expectRepositoryRoot(handedOver);
+    });
+
+    it("brings forward the tab of a folder already open that a later launch gives, and opens no other", async () => {
+      await chooseTab(startup);
+
+      assert.equal(await launchAgain([handedOver]), 0);
+
+      await expectTabInView(handedOver);
+      assert.deepEqual(await openTabs(), [startup, handedOver], "no tab opened");
+    });
+
+    it("opens nothing and changes no tab on a later launch with no folder", async () => {
+      await chooseTab(startup);
+
+      assert.equal(await launchAgain([]), 0);
+
+      // The launch has exited once the running gikli took it, so nothing it hands over is still to come.
+      await browser.pause(500);
+      await expectTabInView(startup);
+      assert.deepEqual(await openTabs(), [startup, handedOver], "no tab opened or closed");
+      await closeTab(handedOver);
     });
   });
 
