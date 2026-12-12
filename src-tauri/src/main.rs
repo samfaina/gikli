@@ -18,16 +18,17 @@ use gikli_core::{
     Notification, NotificationAction, NotificationOutcome, OperationAction, OperationInProgress,
     OperationLogEntry, OverLocalChanges, PreparedRevert, Project, ProjectTab, Prompt, PullOptions,
     PullPlan, PullSource, PushAfterCommit, PushPlan, PushTags, PushTarget, RefLabel, Repository,
-    RevisionFileDiff, RollbackPlan, RunningOperation, Settings, StagingSide, StashDiffBase,
-    StashFileDiff, StashOptions, Stashes, TextSearch, UnstashOptions, UnstashPlan, Unstashed,
-    UpdateMethod, answer_askpass_request,
+    RevisionFileDiff, RollbackPlan, RunningOperation, Settings, StagingSide, StartupTabs,
+    StashDiffBase, StashFileDiff, StashOptions, Stashes, TextSearch, UnstashOptions, UnstashPlan,
+    Unstashed, UpdateMethod, answer_askpass_request,
 };
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
 use tauri::{Emitter, Manager, State};
 
-/// The folder the window opens as a Project in its first tab at startup: the one given on the command line
-/// (`gikli <folder>`), or else the one in `GIKLI_PROJECT_FOLDER`. The variable exists for
-/// launchers that cannot pass arguments, such as WebDriver with WebView2 on Windows.
+/// The folder the window opens as a Project at startup, instead of the tabs open when gikli last
+/// closed: the one given on the command line (`gikli <folder>`), or else the one in
+/// `GIKLI_PROJECT_FOLDER`. The variable exists for launchers that cannot pass arguments, such as
+/// WebDriver with WebView2 on Windows.
 struct StartupFolder(Option<PathBuf>);
 
 impl StartupFolder {
@@ -349,16 +350,38 @@ fn create_repository(gikli: State<'_, Gikli>, folder: PathBuf) -> Result<Reposit
 }
 
 /// The Project tab that shows the Project at `folder`: the one that already shows it, for the UI
-/// to bring forward, or a new one for the UI to create.
+/// to bring forward, or a new one for the UI to create, before the tab `before` if given, or else
+/// after the others.
 #[tauri::command]
-fn tab_for_project(gikli: State<'_, Gikli>, folder: PathBuf) -> ProjectTab {
-    gikli.tab_for_project(&folder)
+fn tab_for_project(gikli: State<'_, Gikli>, folder: PathBuf, before: Option<u64>) -> ProjectTab {
+    match before {
+        Some(before) => gikli.tab_for_project_before(&folder, before),
+        None => gikli.tab_for_project(&folder),
+    }
+}
+
+/// Takes the Project tab `tab`, which the UI brought into view, as the one in front.
+#[tauri::command]
+fn tab_in_front(gikli: State<'_, Gikli>, tab: u64) {
+    gikli.tab_in_front(tab);
 }
 
 /// Forgets the Project tab `tab`, which the UI closed.
 #[tauri::command]
 fn tab_closed(gikli: State<'_, Gikli>, tab: u64) {
     gikli.tab_closed(tab);
+}
+
+/// The window is closing, and closes each tab in turn: the next start opens the tabs open now.
+#[tauri::command]
+fn window_closing(gikli: State<'_, Gikli>) {
+    gikli.window_closing();
+}
+
+/// The window stays open after all, as a tab stayed while it closed.
+#[tauri::command]
+fn window_stays(gikli: State<'_, Gikli>) {
+    gikli.window_stays();
 }
 
 /// The folders of the Recent Projects, the one opened last first, without those open in a tab.
@@ -1166,10 +1189,11 @@ fn unwatch_changes(gikli: State<'_, Gikli>, repository: Repository) {
     gikli.unwatch_changes(&repository);
 }
 
-/// The folder the window opens as a Project in its first tab when it starts, if one was given.
+/// What the window opens as it starts: the folder given at startup, if any, or else the Project
+/// tabs open when gikli last closed; asked again, as when the page loads again, the tabs open now.
 #[tauri::command]
-fn startup_folder(startup: State<'_, StartupFolder>) -> Option<PathBuf> {
-    startup.0.clone()
+fn startup_tabs(gikli: State<'_, Gikli>, startup: State<'_, StartupFolder>) -> StartupTabs {
+    gikli.startup_tabs(startup.0.clone())
 }
 
 /// The app menu on macOS: Tauri's default one without Close Window. Its Cmd+W would close the window, and every Project tab
@@ -1299,7 +1323,10 @@ fn main() {
             running_operations,
             cancel_operation,
             tab_for_project,
+            tab_in_front,
             tab_closed,
+            window_closing,
+            window_stays,
             recent_projects,
             remove_recent_project,
             read_changes,
@@ -1398,7 +1425,7 @@ fn main() {
             set_staging_mode,
             watch_changes,
             unwatch_changes,
-            startup_folder
+            startup_tabs
         ])
         .run(tauri::generate_context!())
         .expect("gikli failed to start");

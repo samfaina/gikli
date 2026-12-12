@@ -1070,34 +1070,35 @@ body {
   background: var(--field);
 }
 
-/* ------------------------------------------------------------------ Clone tab */
+/* ----------------------------------------------------------------- Tab notice */
 
 /*
- * The tab of a clone until it becomes the cloned Project: its title and a card in the middle of the tab, as on the welcome
- * screen. The card says where the clone goes and from where, then shows its progress and Cancel, or why it did not finish.
+ * A tab that shows no Project's views: the tab of a clone until it becomes the cloned Project, and the tab of a Project that did not
+ * open. Its title and a card in the middle of the tab, as on the welcome screen. The card says where the clone goes and from where,
+ * then shows its progress and Cancel, or why it did not finish; or which folder did not open, why, and Try Again.
  */
-.clone-tab {
+.tab-notice {
   align-items: center;
   justify-content: center;
   padding: var(--space-8) var(--space-4);
 }
 
-.clone-tab[hidden] {
+.tab-notice[hidden] {
   display: none;
 }
 
-.clone-tab-content {
+.tab-notice-content {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
   width: min(100%, var(--size-welcome));
 }
 
-.clone-tab-messages:empty {
+.tab-notice-messages:empty {
   display: none;
 }
 
-.clone-tab-card {
+.tab-notice-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -1107,30 +1108,30 @@ body {
   box-shadow: var(--shadow-card);
 }
 
-.clone-tab-details {
+.tab-notice-details {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--space-2) var(--space-5);
   margin: 0;
 }
 
-.clone-tab-details dt {
+.tab-notice-details dt {
   color: var(--ink-muted);
 }
 
-.clone-tab-details dd {
+.tab-notice-details dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.clone-tab-details [hidden],
-.clone-tab-operations[hidden],
-.clone-tab-result[hidden],
-.clone-tab-actions[hidden] {
+.tab-notice-details [hidden],
+.tab-notice-operations[hidden],
+.tab-notice-result[hidden],
+.tab-notice-actions[hidden] {
   display: none;
 }
 
-.clone-tab-actions {
+.tab-notice-actions {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-4);
@@ -1300,6 +1301,7 @@ body {
 
 .project-tab-marker[data-marker="changes"]::before,
 .project-tab-marker[data-marker="cloneFailed"]::before,
+.project-tab-marker[data-marker="notOpened"]::before,
 .project-tab-marker[data-marker="operationInProgress"]::before,
 .project-tab-marker[data-marker="notification"]::before {
   box-sizing: border-box;
@@ -1314,6 +1316,7 @@ body {
 }
 
 .project-tab-marker[data-marker="cloneFailed"]::before,
+.project-tab-marker[data-marker="notOpened"]::before,
 .project-tab-marker[data-marker="operationInProgress"]::before,
 .project-tab-marker[data-marker="notification"]::before {
   background: var(--warning-ink);

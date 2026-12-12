@@ -100,6 +100,18 @@ export interface Project {
 /** Which Project tab shows a Project: the one that already shows it, to bring forward, or a new one, to create. */
 export type TabForProject = { kind: "open"; tab: number } | { kind: "new"; tab: number };
 
+/** An open Project tab: its id, and the folder of the Project it shows, which may not have opened. */
+export interface OpenProjectTab {
+  tab: number;
+  folder: string;
+}
+
+/**
+ * What the window opens as it starts: the folder given at startup, and nothing else; or else these tabs, in this order, each opening
+ * its Project, with `front` in front.
+ */
+export type StartupTabs = { kind: "folder"; folder: string } | { kind: "tabs"; tabs: OpenProjectTab[]; front: number | null };
+
 export type ChangeStatus =
   | "modified"
   | "added"
@@ -958,9 +970,27 @@ export function createRepository(folder: string): Promise<Repository> {
   return invoke("create_repository", { folder });
 }
 
-/** Which Project tab shows the Project at `folder` (a {@link Project.folder}): the one that already shows it, or a new one. */
-export function tabForProject(folder: string): Promise<TabForProject> {
-  return invoke("tab_for_project", { folder });
+/**
+ * Which Project tab shows the Project at `folder` (a {@link Project.folder}): the one that already shows it, or a new one, before the tab
+ * `before` if given, else after the others.
+ */
+export function tabForProject(folder: string, before: number | null = null): Promise<TabForProject> {
+  return invoke("tab_for_project", { folder, before });
+}
+
+/** Tells the core the Project tab `tab` is in front, which the next start brings to the front. */
+export function tabInFront(tab: number): Promise<void> {
+  return invoke("tab_in_front", { tab });
+}
+
+/** Tells the core the window is closing and closes each tab in turn: the next start opens the tabs open now. */
+export function windowClosing(): Promise<void> {
+  return invoke("window_closing");
+}
+
+/** Tells the core the window stays open after all, as a tab stayed while it closed. */
+export function windowStays(): Promise<void> {
+  return invoke("window_stays");
 }
 
 /** Tells the core the Project tab `tab` closed, so its Project opens in a new tab next time. */
@@ -2054,9 +2084,12 @@ export function unwatchChanges(repository: Repository): Promise<void> {
   return invoke("unwatch_changes", { repository });
 }
 
-/** The folder the window opens as a Project in its first tab at startup: the one passed on the command line, if any. */
-export function startupFolder(): Promise<string | null> {
-  return invoke("startup_folder");
+/**
+ * What the window opens as it starts: the folder given at startup, if any, or else the Project tabs open when gikli last closed. Asked
+ * again, as when the page loads again, the tabs open now.
+ */
+export function startupTabs(): Promise<StartupTabs> {
+  return invoke("startup_tabs");
 }
 
 export function onCoreEvent(handler: (event: CoreEvent) => void): Promise<UnlistenFn> {

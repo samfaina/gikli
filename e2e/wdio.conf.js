@@ -81,6 +81,18 @@ if (!process.env.GIKLI_E2E_REPOSITORY) {
   process.env.GIKLI_E2E_UNTRACKED_FILE = UNTRACKED_FILE;
   process.env.GIKLI_E2E_REMOTE = created.remote;
   process.env.GIKLI_E2E_REMOTE_FILE = REMOTE_FILE;
+  recordTabsOfALastClose(created.sandbox);
+}
+
+/**
+ * Records two Project tabs as open when gikli last closed, in the settings folder gikli runs with (see appEnvironment), so the smoke
+ * test sees that the folder given at startup opens alone.
+ */
+function recordTabsOfALastClose(sandbox) {
+  const config = path.join(sandbox, "gikli-config");
+  const tabs = ["recorded one", "recorded two"].map((name) => path.join(sandbox, name));
+  fs.mkdirSync(config, { recursive: true });
+  fs.writeFileSync(path.join(config, "open-tabs.json"), JSON.stringify({ tabs, front: tabs[1] }));
 }
 
 /**

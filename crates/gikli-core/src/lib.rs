@@ -109,7 +109,7 @@ pub use status::{
     ConflictKind, StagingArea, StagingSide, SubmoduleState,
 };
 pub use sync::{CurrentBranch, IncomingOutgoing, LocalBranch, Upstream};
-pub use tabs::ProjectTab;
+pub use tabs::{OpenTab, ProjectTab, StartupTabs};
 pub use version::GitVersion;
 
 use changelists::{ChangelistStore, Changelists};
@@ -916,7 +916,7 @@ impl Gikli {
             projects_file,
             changelists: Mutex::default(),
             hidden_changes: HiddenChanges::default(),
-            tabs: Mutex::default(),
+            tabs: Mutex::new(ProjectTabs::load(&config_folder.join("open-tabs.json"))),
             git: Mutex::default(),
             wsl_git: Mutex::default(),
             watchers: Mutex::default(),
@@ -1502,15 +1502,47 @@ impl Gikli {
         Ok(())
     }
 
-    /// Which Project tab shows the Project at `folder`, as [`Project::folder`] gives it: the tab
-    /// that already shows it, or else a new tab.
-    pub fn tab_for_project(&self, folder: &Path) -> ProjectTab {
-        lock(&self.tabs).tab_for(folder)
+    /// What the window opens as it starts: the folder `given` at startup, if any, and nothing else;
+    /// or else the Project tabs open when gikli last closed, in their order, with the one that was
+    /// in front, each one a tab the window creates and opens its Project in. Asked again, as when
+    /// the page loads again, it gives the tabs open now. The record of the tabs is kept in the
+    /// config folder, and a missing or unreadable one means no tabs.
+    pub fn startup_tabs(&self, given: Option<PathBuf>) -> StartupTabs {
+        lock(&self.tabs).startup(given)
     }
 
-    /// Forgets the Project tab `tab`, which closed, so its Project opens in a new tab next time.
+    /// Which Project tab shows the Project at `folder`, as [`Project::folder`] gives it: the tab
+    /// that already shows it, or else a new tab, after the others.
+    pub fn tab_for_project(&self, folder: &Path) -> ProjectTab {
+        lock(&self.tabs).tab_for(folder, None)
+    }
+
+    /// As [`Self::tab_for_project`], with a new tab going before the tab `before`, as the tab of a
+    /// clone that becomes its Project keeps its place among the others.
+    pub fn tab_for_project_before(&self, folder: &Path, before: u64) -> ProjectTab {
+        lock(&self.tabs).tab_for(folder, Some(before))
+    }
+
+    /// Takes the Project tab `tab` as the one in front, which the next start brings to the front.
+    pub fn tab_in_front(&self, tab: u64) {
+        lock(&self.tabs).in_front(tab);
+    }
+
+    /// Forgets the Project tab `tab`, which closed, so its Project opens in a new tab next time and
+    /// the next start does not open it, unless the window is closing.
     pub fn tab_closed(&self, tab: u64) {
         lock(&self.tabs).closed(tab);
+    }
+
+    /// The window is closing, and closes each tab in turn: the next start opens the tabs open now.
+    pub fn window_closing(&self) {
+        lock(&self.tabs).window_closing();
+    }
+
+    /// The window stays open after all, as a tab stayed while it closed: the next start opens the
+    /// tabs open from now on, without those that closed meanwhile.
+    pub fn window_stays(&self) {
+        lock(&self.tabs).window_stays();
     }
 
     /// Creates a new Repository in `folder` with `git init`, creating the folder when it does not

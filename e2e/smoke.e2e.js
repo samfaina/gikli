@@ -361,6 +361,66 @@ function openTabs() {
   return browser.execute(() => [...document.querySelectorAll('[data-testid="project-tab"]')].map((tab) => tab.dataset.folder));
 }
 
+/** Where gikli keeps the record of the open Project tabs, which the next start with no folder given opens again. */
+const TAB_RECORD = path.join(process.env.GIKLI_E2E_SANDBOX, "gikli-config", "open-tabs.json");
+
+/** Waits until the record of the open Project tabs holds `tabs`, the folders of their Projects in order, with `front` in front. */
+async function untilTabRecord(tabs, front) {
+  let recorded;
+  await browser
+    .waitUntil(
+      () => {
+        try {
+          recorded = JSON.parse(fs.readFileSync(TAB_RECORD, "utf8"));
+        } catch (error) {
+          recorded = error;
+          return false;
+        }
+        return JSON.stringify(recorded) === JSON.stringify({ tabs, front });
+      },
+      { timeout: 30000, interval: 200 },
+    )
+    .catch(() => {
+      throw new Error(`the record of the tabs is not ${JSON.stringify({ tabs, front })}: ${JSON.stringify(recorded) ?? recorded}`);
+    });
+}
+
+/**
+ * Renames the folder `from` to `to`. On Windows git, the watcher of its changes or an antivirus may hold it a moment, so the rename
+ * tries again until it can.
+ */
+async function renameFolder(from, to) {
+  let busy;
+  await browser
+    .waitUntil(
+      () => {
+        try {
+          fs.renameSync(from, to);
+          return true;
+        } catch (error) {
+          busy = error;
+          return false;
+        }
+      },
+      { timeout: 30000, interval: 500 },
+    )
+    .catch(() => {
+      throw new Error(`${from} could not be renamed: ${busy}`);
+    });
+}
+
+/**
+ * Loads the page again, as F5 does in the window, and waits for its `count` Project tabs: the window asks the core what to open, which
+ * gives the tabs open, as a start with no folder gives the tabs recorded.
+ */
+async function loadPageAgain(count) {
+  await browser.refresh();
+  await browser.waitUntil(async () => (await openTabs()).length === count, {
+    timeout: 30000,
+    timeoutMsg: `the ${count} tabs did not open again`,
+  });
+}
+
 /** Waits for the tab of the Project at `folder` to be the one in view. */
 async function expectTabInView(folder) {
   const choose = projectTab(folder).$('[data-testid="project-tab-choose"]');
@@ -653,6 +713,14 @@ describe("gikli", () => {
     await git.waitForDisplayed({ timeout: 30000 });
     assert.match(await git.getText(), /^git \d+\.\d+\.\d+$/);
     await showChanges();
+  });
+
+  it("opens only the folder given at startup, and none of the tabs recorded at the last close, and records its tab", async () => {
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+
+    // The launcher recorded two other tabs before gikli started.
+    assert.deepEqual(await openTabs(), [startup]);
+    await untilTabRecord([startup], startup);
   });
 
   it("offers only the three ways to open a Project in the + menu while no other Project was opened", async () => {
@@ -3110,6 +3178,76 @@ describe("gikli", () => {
       assert.equal(await $('[data-testid="welcome-messages"] .message-error').isExisting(), false);
     });
 
+    // The tabs the three cases below open again as the page loads again.
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    const closedClone = path.join(process.env.GIKLI_E2E_SANDBOX, "closed clone");
+    const reopened = path.join(process.env.GIKLI_E2E_SANDBOX, "reopened repository");
+    const away = path.join(process.env.GIKLI_E2E_SANDBOX, "reopened repository, moved away");
+
+    it("opens the tabs again as the page loads again, in their order with the one in front in front, each in its default view", async () => {
+      fs.mkdirSync(reopened);
+      runGit(reopened, sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX), "init", "--quiet");
+      const restore = await addProjectFromWelcome("welcome-open-folder", startup);
+      await expectTabInView(startup);
+      await restore();
+      for (const folder of [reopened, closedClone]) {
+        const restoreMenu = await addProjectFromMenu("open-folder", folder);
+        await expectTabInView(folder);
+        await restoreMenu();
+      }
+      const log = await $('[data-testid="open-log"]');
+      await log.click();
+      await browser.waitUntil(async () => (await log.getAttribute("aria-current")) === "page", { timeout: 30000 });
+      await chooseTab(reopened);
+      await untilTabRecord([startup, reopened, closedClone], reopened);
+
+      await loadPageAgain(3);
+
+      assert.deepEqual(await openTabs(), [startup, reopened, closedClone]);
+      await expectTabInView(reopened);
+      await expectRepositoryRoot(reopened);
+      await chooseTab(closedClone);
+      assert.equal(await $('[data-testid="nav-changes"]').getAttribute("aria-current"), "page", "the tab left on the Log is on Changes");
+    });
+
+    it("shows why a Project that does not open did not, in its tab, and Try Again opens it there once its folder is back", async () => {
+      await chooseTab(reopened);
+      await renameFolder(reopened, away);
+
+      await loadPageAgain(3);
+
+      assert.deepEqual(await openTabs(), [startup, reopened, closedClone], "it keeps its tab, in its place");
+      await expectTabInView(reopened);
+      const title = await $('[data-testid="unopened-tab-title"]');
+      await title.waitForDisplayed({ timeout: 30000 });
+      assert.equal(await title.getText(), "Could not open reopened repository");
+      assert.match(await $('[data-testid="unopened-tab-reason"]').getText(), /reopened repository/);
+      assert.equal(await projectTab(reopened).$('[data-testid="project-tab-marker"]').getAttribute("data-marker"), "notOpened");
+      assert.equal(await $('[data-testid="nav-changes"]').isDisplayed(), false, "no Project, so no views of one");
+
+      await renameFolder(away, reopened);
+      await $('[data-testid="unopened-tab-retry"]').click();
+
+      await expectRepositoryRoot(reopened);
+      assert.deepEqual(await openTabs(), [startup, reopened, closedClone], "it opens in its own tab");
+      await expectTabInView(reopened);
+    });
+
+    it("takes a Project that does not open out of the tabs to open again once its tab closes", async () => {
+      await renameFolder(reopened, away);
+      await loadPageAgain(3);
+      await expectTabInView(reopened);
+      await $('[data-testid="unopened-tab-title"]').waitForDisplayed({ timeout: 30000 });
+
+      await closeTab(reopened);
+
+      await expectTabInView(closedClone);
+      await untilTabRecord([startup, closedClone], closedClone);
+      await renameFolder(away, reopened);
+      await closeTab(closedClone);
+      await closeLastTab(startup);
+    });
+
     it("clones from the welcome screen into a new tab", async () => {
       await $('[data-testid="welcome-clone"]').click();
       await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000 });
@@ -3149,6 +3287,8 @@ describe("gikli", () => {
       await expectSaveRefused();
       await expectDiffStaysOn(REMOTE_FILE);
       assert.deepEqual(await browser.getWindowHandles(), windowsBefore, "the window stays open");
+      // The record follows the tabs again: both stayed, and the one whose edits were refused came to the front.
+      await untilTabRecord([unsaved, path.join(process.env.GIKLI_E2E_SANDBOX, "kept clone")], unsaved);
     });
   });
 });
