@@ -177,7 +177,7 @@ fn physical(logical: f64, scale_factor: f64) -> i64 {
 /// How long the window stays still before the record follows it: a drag or a resize records where
 /// it ended, not each step, and of the changes that come together, as maximizing moves the window
 /// before it is maximized, the last one alone counts.
-const QUIET: Duration = Duration::from_millis(500);
+const QUIET_PERIOD: Duration = Duration::from_millis(500);
 
 /// The record of the window, and the file that keeps it.
 pub(crate) struct WindowRecord {
@@ -222,7 +222,7 @@ impl WindowRecord {
     }
 
     /// The window changed to `state`: the record follows once the window stayed still for
-    /// [`QUIET`], so that a gikli whose process is killed reopens its window as it last was.
+    /// [`QUIET_PERIOD`], so that a gikli whose process is killed reopens its window as it last was.
     pub fn changed(&self, state: WindowState) {
         let mut recorded = lock(&self.shared.state);
         recorded.pending = Some((state, Instant::now()));
@@ -240,7 +240,7 @@ impl WindowRecord {
 }
 
 impl Shared {
-    /// Waits until the window has stayed still for [`QUIET`], and records it.
+    /// Waits until the window has stayed still for [`QUIET_PERIOD`], and records it.
     fn record_once_still(&self) {
         loop {
             let mut recorded = lock(&self.state);
@@ -249,12 +249,12 @@ impl Shared {
                 return;
             };
             let still = changed.elapsed();
-            if still >= QUIET {
+            if still >= QUIET_PERIOD {
                 self.record(&mut recorded);
                 continue;
             }
             drop(recorded);
-            thread::sleep(QUIET - still);
+            thread::sleep(QUIET_PERIOD - still);
         }
     }
 

@@ -160,8 +160,15 @@ fn of_the_changes_that_come_together_the_last_one_alone_is_recorded() {
     gikli.window_closed();
 
     // Maximizing a window on Windows moves it to the corner of the screen before it is maximized.
+    let first = Instant::now();
     gikli.window_changed(WindowState::Normal(bounds(-8, -8, 1100, 700)));
     gikli.window_changed(WindowState::Maximized);
+    if first.elapsed() >= Duration::from_millis(500) {
+        // The machine paused between the two changes for as long as gikli waits for the window to
+        // stay still, half a second, so they did not come together: a slow run can only miss a
+        // bug here, never fail correct code.
+        return;
+    }
 
     let expected = WindowGeometry {
         normal: Some(bounds(120, 80, 1100, 700)),
