@@ -2416,6 +2416,54 @@ describe("gikli", () => {
       }
     });
 
+    it("collapses a merge from the commit menu of the log, and expands it again from its mark", async () => {
+      const subject = "On a branch merged and deleted";
+      try {
+        git("switch", "--quiet", "--create", "smoke/collapse-into");
+        git("switch", "--quiet", "--create", "smoke/collapse-side");
+        git(...FIXTURE_IDENTITY, "commit", "--quiet", "--allow-empty", "--message", subject);
+        const hidden = commitOf("HEAD");
+        git("switch", "--quiet", "smoke/collapse-into");
+        git(...FIXTURE_IDENTITY, "merge", "--quiet", "--no-ff", "--message", "Merge the branch to collapse", "smoke/collapse-side");
+        git("branch", "--quiet", "--delete", "smoke/collapse-side");
+        const merge = commitOf("HEAD");
+
+        await $('[data-testid="open-log"]').click();
+        const hiddenRow = `[data-testid="log-row"][data-hash="${hidden}"]`;
+        const mergeRow = `[data-testid="log-row"][data-hash="${merge}"]`;
+        await $(hiddenRow).waitForDisplayed({ timeout: 30000 });
+        await untilLogRead();
+        await openContextMenu(mergeRow);
+        const collapseItem = $('[data-testid="commit-menu"] [data-testid="commit-collapse"]');
+        await collapseItem.waitForEnabled({ timeout: 30000 });
+        await collapseItem.click();
+
+        const mark = `${mergeRow} [data-testid="log-collapsed-mark"]`;
+        await $(mark).waitForExist({ timeout: 30000 });
+        await $(hiddenRow).waitForExist({ timeout: 30000, reverse: true });
+        // Both buttons wait while a change of the merges collapsed is under way.
+        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        assert.equal(await $('[data-testid="log-expand-all"]').isEnabled(), true, "Expand all merges has a merge to expand");
+        // Dispatched, as WebKitWebDriver does not click inside an SVG.
+        await browser.execute((selector) => {
+          document.querySelector(selector).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        }, mark);
+
+        await $(hiddenRow).waitForExist({ timeout: 30000 });
+        await $(mark).waitForExist({ timeout: 30000, reverse: true });
+        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        assert.equal(await $('[data-testid="log-expand-all"]').isEnabled(), false, "no merge is left collapsed");
+      } finally {
+        // The next cases start from main, with every merge expanded.
+        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        if (await $('[data-testid="log-expand-all"]').isEnabled()) {
+          await $('[data-testid="log-expand-all"]').click();
+        }
+        await leaveLogAndWaitForOperations();
+        await endOperationAndReturnToMain("smoke/collapse-into", "smoke/collapse-side");
+      }
+    });
+
     // The panel commits as who the user said in the case that commits from it first.
     it("reverts a commit from the commit menu of the log, and commits the inverse commit from the panel as it starts", async () => {
       const file = "reverted.txt";

@@ -6,6 +6,7 @@
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { branchGroup, branchList, sameLabel, type BranchActions, type BranchGroups } from "./branch-tree";
+import { anyCollapsed, collapse, collapseAll, expand, expandAll, isCollapsed, NONE_COLLAPSED } from "./collapsed-merges";
 import { createCommitMenu } from "./commit-menu";
 import {
   branches as readBranches,
@@ -22,12 +23,14 @@ import {
   goToBranch,
   goToSuggestions,
   logSearchHistory,
+  mergesHiding,
   readLog,
   isFailure,
   settings,
   setShowLongEdges,
   type BranchNode,
   type Branches,
+  type CollapsedMerges,
   type CurrentBranch,
   type GraphArrow,
   type GraphLine,
@@ -106,11 +109,27 @@ const STATION_RADIUS = 5.5;
 /** The width and height of the capsule of an interchange, a merge commit, to the middle of its ring: 18 × 14 px in all. */
 const INTERCHANGE_WIDTH = 15;
 const INTERCHANGE_HEIGHT = 11;
+/** The width and height of the plus that marks a collapsed merge inside its capsule, from the middle of its stroke ends. */
+const COLLAPSED_MARK_WIDTH = 6;
+const COLLAPSED_MARK_HEIGHT = 4;
 /** How long the user stops typing a revision before the names that match are looked up, in milliseconds. */
 const SUGGESTION_DELAY = 150;
 const SVG = "http://www.w3.org/2000/svg";
 
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" });
+
+/** The merges collapsed in the log of each Repository, by its root, kept while gikli runs: as the log starts over and opens again. */
+const collapsedByRepository = new Map<string, CollapsedMerges>();
+
+/**
+ * How a change of the merges collapsed keeps the log in place. With `keep`, its commit stays `offset` pixels below the top
+ * of the list, or, when it `mayHide`, the merge that now hides it. With `moveSelection`, a selected commit the merges now
+ * hide gives the selection to the merge that hides it.
+ */
+interface CollapsedChange {
+  keep?: { hash: string; offset: number; mayHide?: boolean };
+  moveSelection?: boolean;
+}
 
 export function createLogView(element: Elements, host: LogViewHost): LogView {
   const view = element<HTMLElement>("log");
@@ -121,6 +140,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   const list = element<HTMLElement>("log-list");
   const rowsView = element<HTMLElement>("log-rows");
   const longEdgesInput = element<HTMLInputElement>("log-long-edges");
+  const collapseAllButton = element<HTMLButtonElement>("log-collapse-all");
+  const expandAllButton = element<HTMLButtonElement>("log-expand-all");
   const fetchButton = element<HTMLButtonElement>("log-fetch");
   const refreshButton = element<HTMLButtonElement>("log-refresh");
   const searchInput = element<HTMLInputElement>("log-search");
@@ -148,8 +169,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   let selected: string | null = null;
   /** The hashes of every selected commit, the one above among them. */
   let selection = new Set<string>();
-  /** What the log shows, as the search and the branch filter set it. */
-  let filter: LogFilter = { branches: [], text: null };
+  /** What the log shows, as the search, the branch filter and the merges collapsed set it. */
+  let filter: LogFilter = { branches: [], text: null, collapsed: NONE_COLLAPSED };
   /** The branch the user chose in the branches pane to filter the log by, if any. */
   let chosen: RefLabel | null = null;
   /** The local and remote branches the branches pane lists, as the core grouped them. */
@@ -161,6 +182,10 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   /** The read of where HEAD is, which the first page of the log waits for, so HEAD shows folded from the start. Never fails. */
   let headRead: Promise<void> = Promise.resolve();
   let suggestionTimer: number | undefined;
+  /** How many changes of the merges collapsed are under way. */
+  let changing = 0;
+  /** The change of the merges collapsed under way, which the next one waits for. */
+  let collapsedChanges: Promise<void> = Promise.resolve();
 
   const panes = createCommitPanes(element, {
     errorView: (error) => host.errorView(error),
@@ -218,7 +243,24 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
         }
       },
     },
+    {
+      testId: "commit-collapse",
+      label: () => t("logCommitMenuCollapse"),
+      offered: ([hash, ...others]) => others.length === 0 && hash !== undefined && isMerge(hash) && !isCollapsed(filter.collapsed, hash),
+      run: (hash) => collapseMerge(hash),
+    },
+    {
+      testId: "commit-expand",
+      label: () => t("logCommitMenuExpand"),
+      offered: ([hash, ...others]) => others.length === 0 && hash !== undefined && isMerge(hash) && isCollapsed(filter.collapsed, hash),
+      run: (hash) => expandMerges([hash]),
+    },
   ]);
+
+  /** Whether the commit `hash` the log shows is a merge. */
+  function isMerge(hash: string): boolean {
+    return rows.some((row) => row.hash === hash && row.parents.length > 1);
+  }
 
   element<HTMLElement>("log-long-edges-label").textContent = t("logLongEdges");
   element<HTMLElement>("log-search-regex-label").textContent = t("logSearchRegex");
@@ -270,6 +312,12 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   labelWithIcon(refreshButton, "refresh-cw", t("logRefresh"));
   refreshButton.addEventListener("click", refresh);
   longEdgesInput.addEventListener("change", () => void changeLongEdges());
+  labelWithIcon(collapseAllButton, "chevrons-down-up", t("logCollapseAll"));
+  collapseAllButton.title = t("logCollapseAllTitle");
+  collapseAllButton.addEventListener("click", () => void collapseAllMerges());
+  labelWithIcon(expandAllButton, "chevrons-up-down", t("logExpandAll"));
+  expandAllButton.title = t("logExpandAllTitle");
+  expandAllButton.addEventListener("click", () => void expandAllMerges());
   searchInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       applyFilter();
@@ -302,7 +350,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     selected = null;
     selection = new Set();
     panes.show(null, null);
-    filter = { branches: [], text: null };
+    filter = { branches: [], text: null, collapsed: collapsedByRepository.get(toShow.root) ?? NONE_COLLAPSED };
+    drawCollapseButtons();
     chosen = null;
     listed = { local: [], remote: [] };
     current = null;
@@ -549,6 +598,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     filter = {
       branches: chosen === null ? [] : [chosen],
       text: text === "" ? null : { text, regex: regexInput.checked, matchCase: matchCaseInput.checked },
+      collapsed: filter.collapsed,
     };
     list.scrollTop = 0;
     void startOver().then(() => listSearches());
@@ -595,7 +645,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
    */
   async function goToCommit(hash: string, revision: string): Promise<void> {
     const shown = repository;
-    const asked = filter;
+    let asked = filter;
     if (shown === null) {
       return;
     }
@@ -603,6 +653,20 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     const stillAsked = () => repository === shown && filter === asked;
     try {
       const reached = await filteredLogReaches(shown, asked, hash);
+      if (!stillAsked()) {
+        return;
+      }
+      // A commit collapsed merges hide shows once they are expanded; after Collapse all, as exceptions.
+      if (reached && anyCollapsed(asked.collapsed) && asked.text === null && !rows.some((row) => row.hash === hash)) {
+        const hiding = await mergesHiding(shown, asked, hash);
+        if (!stillAsked()) {
+          return;
+        }
+        if (hiding.length > 0) {
+          await changeCollapsed((merges) => expand(merges, hiding));
+          asked = filter;
+        }
+      }
       if (stillAsked() && (!reached || !(await select(hash))) && stillAsked()) {
         message.replaceChildren(t("logNotShown", { revision }));
       }
@@ -665,6 +729,137 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       message.replaceChildren(host.errorView(error));
     } finally {
       longEdgesInput.disabled = false;
+    }
+  }
+
+  /** Says which of Collapse all merges and Expand all merges would change anything. */
+  function drawCollapseButtons(): void {
+    const merges = filter.collapsed;
+    collapseAllButton.disabled = changing > 0 || (merges.all && merges.expanded.length === 0);
+    // Collapse all is a mode: the button says it is on while it lasts.
+    collapseAllButton.setAttribute("aria-pressed", String(merges.all));
+    expandAllButton.disabled = changing > 0 || !anyCollapsed(merges);
+  }
+
+  /** How far below the top of the list the row of the commit `hash` is, in pixels, or null when the log does not show it. */
+  function offsetOf(hash: string): number | null {
+    const index = rows.findIndex((row) => row.hash === hash);
+    return index < 0 ? null : index * ROW_HEIGHT - list.scrollTop;
+  }
+
+  /** Collapses the merge `hash`, which stays where it is on screen, and selects it when it now hides the selected commit. */
+  async function collapseMerge(hash: string): Promise<void> {
+    const offset = offsetOf(hash);
+    await changeCollapsed((merges) => collapse(merges, hash), {
+      keep: offset === null ? undefined : { hash, offset },
+      moveSelection: selected !== hash,
+    });
+  }
+
+  /** Expands the merges `hashes`; the first stays where it is on screen. */
+  async function expandMerges(hashes: string[]): Promise<void> {
+    const [first] = hashes;
+    const offset = first === undefined ? null : offsetOf(first);
+    await changeCollapsed((merges) => expand(merges, hashes), {
+      keep: first === undefined || offset === null ? undefined : { hash: first, offset },
+    });
+  }
+
+  /** The commit at the top of the list, if any. */
+  function topRow(): LogRow | undefined {
+    return rows[Math.floor(list.scrollTop / ROW_HEIGHT)];
+  }
+
+  /** Collapses every merge, those that arrive later too. The commit at the top of the list, or the merge that now hides it, stays there. */
+  async function collapseAllMerges(): Promise<void> {
+    const top = topRow();
+    await changeCollapsed(collapseAll, {
+      keep: top === undefined ? undefined : { hash: top.hash, offset: 0, mayHide: true },
+      moveSelection: true,
+    });
+  }
+
+  /** Expands every merge and forgets them; the commit at the top of the list stays there. */
+  async function expandAllMerges(): Promise<void> {
+    const top = topRow();
+    const offset = top === undefined ? null : offsetOf(top.hash);
+    await changeCollapsed(expandAll, { keep: top === undefined || offset === null ? undefined : { hash: top.hash, offset } });
+  }
+
+  /**
+   * Reads the log again with the merges `change` makes of those collapsed, which the log of the Repository keeps while gikli
+   * runs, keeping it in place as `how` says.
+   */
+  async function changeCollapsed(change: (merges: CollapsedMerges) => CollapsedMerges, how: CollapsedChange = {}): Promise<void> {
+    const shown = repository;
+    changing += 1;
+    drawCollapseButtons();
+    // One change at a time, each from the merges the one before left collapsed, so that a second does not undo the first.
+    const run = collapsedChanges.then(() => (repository === shown ? readCollapsed(change(filter.collapsed), how) : undefined));
+    collapsedChanges = run.catch(() => undefined);
+    try {
+      await run;
+    } finally {
+      changing -= 1;
+      drawCollapseButtons();
+    }
+  }
+
+  /** Reads the log again with the merges `next` collapsed, for {@link changeCollapsed}. */
+  async function readCollapsed(next: CollapsedMerges, { keep, moveSelection = false }: CollapsedChange): Promise<void> {
+    const shown = repository;
+    if (shown === null) {
+      return;
+    }
+    const asked: LogFilter = { ...filter, collapsed: next };
+    // The commit itself, or the newest collapsed merge that hides it, which the log shows. A search hides nothing.
+    const shownFor = async (hash: string): Promise<string> =>
+      asked.text === null ? ((await mergesHiding(shown, asked, hash))[0] ?? hash) : hash;
+    let anchor = keep?.hash ?? null;
+    let moved: string | null = null;
+    try {
+      if (keep?.mayHide === true) {
+        anchor = await shownFor(keep.hash);
+      }
+      if (moveSelection && selected !== null) {
+        const instead = await shownFor(selected);
+        moved = instead === selected ? null : instead;
+      }
+    } catch (error) {
+      if (repository === shown) {
+        message.replaceChildren(host.errorView(error));
+      }
+      return;
+    }
+    if (repository !== shown) {
+      return;
+    }
+    // The search or the branch filter may have changed meanwhile: only the merges collapsed change.
+    filter = { ...filter, collapsed: next };
+    collapsedByRepository.set(shown.root, next);
+    drawCollapseButtons();
+    if (moved !== null) {
+      selected = moved;
+      selection = new Set([moved]);
+      panes.show(shown, moved);
+    }
+    const asRead = filter;
+    if (!(await startOver()) || anchor === null || filter !== asRead) {
+      return;
+    }
+    const index = await placeOf(anchor);
+    if (index >= 0 && repository === shown && filter === asRead) {
+      list.scrollTop = index * ROW_HEIGHT - (keep?.offset ?? 0);
+      draw();
+    }
+  }
+
+  /** Selects the commit `hash`: at once when the log shows it, and otherwise as Go to does, expanding the merges that hide it. */
+  function reveal(hash: string): void {
+    if (rows.some((row) => row.hash === hash)) {
+      void select(hash);
+    } else {
+      void goToCommit(hash, hash.slice(0, SHORT_HASH_LENGTH));
     }
   }
 
@@ -814,20 +1009,25 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
     event.preventDefault();
     if (target !== undefined) {
-      void select(target);
+      // A child in the branch of a collapsed merge shows once the merge is expanded.
+      reveal(target);
     }
   }
 
   /**
-   * A click on an arrow of a cut edge goes to the commit at its other end, and one elsewhere on a row selects it: with Ctrl, or
-   * Cmd on macOS, beside the commits selected already, or takes it out of them, and with Shift with every commit up to it.
+   * A click on the mark of a collapsed merge expands it, one on an arrow of a cut edge goes to the commit at its other end,
+   * and one elsewhere on a row selects it: with Ctrl, or Cmd on macOS, beside the commits selected already, or takes it out
+   * of them, and with Shift with every commit up to it.
    */
   function onClick(event: MouseEvent): void {
     const target = event.target instanceof Element ? event.target : null;
+    const mark = target?.closest<SVGElement>("[data-expand]");
     const arrow = target?.closest<SVGElement>("[data-target]");
     const row = target?.closest<HTMLElement>(".log-row");
-    if (arrow?.dataset.target !== undefined) {
-      void select(arrow.dataset.target);
+    if (mark?.dataset.expand !== undefined) {
+      void expandMerges([mark.dataset.expand]);
+    } else if (arrow?.dataset.target !== undefined) {
+      reveal(arrow.dataset.target);
     } else if (row?.dataset.hash !== undefined) {
       void select(row.dataset.hash, event.shiftKey ? "range" : event.ctrlKey || event.metaKey ? "toggle" : "only");
     }
@@ -883,7 +1083,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     list.style.setProperty("--log-graph-width", `${columns * LANE_WIDTH}px`);
     list.style.setProperty("--log-row-height", `${ROW_HEIGHT}px`);
     rowsView.replaceChildren(
-      ...rows.slice(start, end).map((row, index) => rowView(row, start + index, columns, selection.has(row.hash), current)),
+      ...rows
+        .slice(start, end)
+        .map((row, index) => rowView(row, start + index, columns, selection.has(row.hash), current, filter.text === null)),
     );
     if (next !== null && reading === null && end + ROWS_BEYOND_VIEW >= rows.length) {
       void readPage(next);
@@ -908,7 +1110,15 @@ function columnsOf(row: LogRow): number {
   return Math.max(graph.column, ...lines, ...arrows) + 1;
 }
 
-function rowView(row: LogRow, index: number, columns: number, selected: boolean, current: CurrentBranch | null): HTMLElement {
+/** The row of `row`'s commit; a merge in a log `withGraph`, not a search, says whether it is collapsed. */
+function rowView(
+  row: LogRow,
+  index: number,
+  columns: number,
+  selected: boolean,
+  current: CurrentBranch | null,
+  withGraph: boolean,
+): HTMLElement {
   const view = document.createElement("div");
   view.className = "log-row";
   view.classList.toggle("current-branch", row.onCurrentBranch);
@@ -917,6 +1127,9 @@ function rowView(row: LogRow, index: number, columns: number, selected: boolean,
   view.dataset.testid = "log-row";
   view.dataset.hash = row.hash;
   view.setAttribute("aria-selected", String(selected));
+  if (withGraph && row.parents.length > 1) {
+    view.setAttribute("aria-expanded", String(!row.collapsed));
+  }
   view.style.top = `${index * ROW_HEIGHT}px`;
   // The refs of the commit are bullets in the color of its lane.
   view.style.setProperty("--label-lane", `var(--${laneColor(row.graph.column).slice("log-".length)})`);
@@ -980,7 +1193,39 @@ function graphView(row: LogRow, columns: number): SVGElement {
     graph.append(cutView(node));
   }
   graph.append(stationView(row, node));
+  if (row.collapsed) {
+    graph.append(collapsedMarkView(row, node));
+  }
   return graph;
+}
+
+/**
+ * The mark of a collapsed merge on its interchange at `node`: a plus inside the capsule, which a click on the capsule expands.
+ * It takes the card's colour on an interchange filled where HEAD is.
+ */
+function collapsedMarkView(row: LogRow, node: NodePlace): SVGElement {
+  const group = document.createElementNS(SVG, "g");
+  group.classList.add("log-collapsed-mark", laneColor(node.column));
+  group.classList.toggle("log-collapsed-mark-head", row.labels.some((label) => label.kind === "head"));
+  group.dataset.testid = "log-collapsed-mark";
+  group.dataset.expand = row.hash;
+  const titleView = document.createElementNS(SVG, "title");
+  titleView.textContent = t("logExpandMerge");
+  const x = laneCenter(node.column);
+  // The whole lane at the station's height takes the click, so the small capsule is not hard to hit.
+  const target = document.createElementNS(SVG, "rect");
+  target.classList.add("log-collapsed-mark-target");
+  target.setAttribute("x", String(x - LANE_WIDTH / 2));
+  target.setAttribute("y", String(node.y - LANE_WIDTH / 2));
+  target.setAttribute("width", String(LANE_WIDTH));
+  target.setAttribute("height", String(LANE_WIDTH));
+  const plus = document.createElementNS(SVG, "path");
+  plus.setAttribute(
+    "d",
+    `M ${x - COLLAPSED_MARK_WIDTH / 2} ${node.y} H ${x + COLLAPSED_MARK_WIDTH / 2} M ${x} ${node.y - COLLAPSED_MARK_HEIGHT / 2} V ${node.y + COLLAPSED_MARK_HEIGHT / 2}`,
+  );
+  group.append(titleView, target, plus);
+  return group;
 }
 
 /**

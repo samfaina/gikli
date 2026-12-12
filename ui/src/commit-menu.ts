@@ -12,6 +12,8 @@ export type CommitAction = {
   label(): string;
   /** Whether it can act on the selected commits `hashes`. Its item is disabled when it cannot. */
   enabled?(hashes: string[]): boolean;
+  /** Whether it applies to the selected commits `hashes` at all. Its item is left out of the menu when it does not. */
+  offered?(hashes: string[]): boolean;
 } & (
   | {
       several?: false;
@@ -76,7 +78,8 @@ export function createCommitMenu(container: HTMLElement, failed: (error: unknown
 
   function open(hashes: string[], x: number, y: number, from: HTMLElement): void {
     returnFocus = from;
-    const items = [...COMMIT_ACTIONS, ...actions].map((action) => {
+    const offered = [...COMMIT_ACTIONS, ...actions].filter((action) => action.offered?.(hashes) !== false);
+    const items = offered.map((action) => {
       const item = document.createElement("button");
       item.type = "button";
       item.dataset.testid = action.testId;

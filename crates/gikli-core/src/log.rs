@@ -1,6 +1,7 @@
 //! The log: the history of a Repository as a commit list with a graph, read a page at a time.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -31,8 +32,9 @@ pub struct LogRow {
     pub hash: String,
     /// The hashes of its parents, the first parent first. The left arrow goes to the first.
     pub parents: Vec<String>,
-    /// The hashes of its children, newest first, except that the one in its own column of the
-    /// graph, whose line runs straight down to it, comes first. The right arrow goes to the first.
+    /// The hashes of its children, newest first, those shown before those a collapsed merge hides,
+    /// except that the one in its own column of the graph, whose line runs straight down to it,
+    /// comes first. The right arrow goes to the first.
     pub children: Vec<String>,
     pub subject: String,
     pub author: String,
@@ -51,6 +53,10 @@ pub struct LogRow {
     /// Whether the history is cut at it, as in a shallow clone: the Repository does not hold its
     /// parents, so it shows none. The graph marks it, unlike a first commit, which has none.
     pub history_cut: bool,
+    /// Whether it is a Collapsed merge: the log hides the commits it brought in through its parents
+    /// other than the first, unless they can be reached another way. Never in a search, which
+    /// ignores collapsed merges.
+    pub collapsed: bool,
 }
 
 /// A reference shown on the commit it points at.
@@ -92,6 +98,41 @@ pub struct LogFilter {
     pub branches: Vec<RefLabel>,
     /// The text the commits shown match, if any. A search shows them without their graph.
     pub text: Option<TextSearch>,
+    /// The merges whose branches the log hides. A search ignores them.
+    pub collapsed: CollapsedMerges,
+}
+
+/// The Collapsed merges of a log: the merges whose branches it hides. A commit is hidden only when
+/// it can be reached solely through the parents other than the first of collapsed merges. It stays
+/// shown while it carries a reference, or a commit shown reaches it through an edge the log
+/// follows: a first parent, or any parent of a merge that is not collapsed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CollapsedMerges {
+    /// Whether every merge is collapsed but those in `expanded`, as after Collapse all merges,
+    /// merges that arrive later included.
+    pub all: bool,
+    /// The merges collapsed, when not every merge is.
+    pub collapsed: BTreeSet<String>,
+    /// The merges expanded when every other one is collapsed.
+    pub expanded: BTreeSet<String>,
+}
+
+impl CollapsedMerges {
+    /// Whether any merge is collapsed.
+    fn any(&self) -> bool {
+        self.all || !self.collapsed.is_empty()
+    }
+
+    /// Whether the commit `hash` with `parents`, the first parent first, is a collapsed merge.
+    fn hold<T>(&self, hash: &str, parents: &[T]) -> bool {
+        parents.len() > 1
+            && if self.all {
+                !self.expanded.contains(hash)
+            } else {
+                self.collapsed.contains(hash)
+            }
+    }
 }
 
 /// A search of the log for the commits whose message, author or hash match a text.
@@ -298,6 +339,50 @@ struct Walk {
     on_current_branch: BTreeSet<String>,
     /// The children seen of each commit still to come, newest first.
     children: BTreeMap<String, Vec<Child>>,
+    /// Which commits still to come the log shows, while merges are collapsed.
+    visibility: Visibility,
+}
+
+/// What tells which commits still to come a log with collapsed merges shows. git lists every commit
+/// after all of its children, so a commit is decided once it comes, and the log reads on from one
+/// git (ADR-0007).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Visibility {
+    /// The commits still to come that a commit shown reaches through an edge the log follows: a
+    /// first parent, or any parent of a merge that is not collapsed.
+    wanted: BTreeSet<String>,
+    /// The commits still to come that a commit gone past, shown or hidden, has as a parent. One that
+    /// none has is where git started: a tip, shown even when no label is on it, as under a tag of a
+    /// tag before git 2.42, whose `%(*objectname)` peels only one level.
+    reached: BTreeSet<String>,
+}
+
+impl Visibility {
+    /// Goes past the commit `hash` with `parents`, which carries a reference when `labelled`: returns
+    /// whether the log shows it with `collapsed`.
+    fn pass(
+        &mut self,
+        hash: &str,
+        parents: &[&str],
+        labelled: bool,
+        collapsed: &CollapsedMerges,
+    ) -> bool {
+        let tip = !self.reached.remove(hash);
+        let shown = self.wanted.remove(hash) || labelled || tip;
+        self.reached
+            .extend(parents.iter().map(|&parent| parent.to_owned()));
+        if shown {
+            let followed = if collapsed.hold(hash, parents) {
+                &parents[..1]
+            } else {
+                parents
+            };
+            self.wanted
+                .extend(followed.iter().map(|&parent| parent.to_owned()));
+        }
+        shown
+    }
 }
 
 /// A child seen of a commit still to come.
@@ -305,8 +390,13 @@ struct Walk {
 #[serde(rename_all = "camelCase")]
 struct Child {
     hash: String,
-    /// The column of its node, where its edge to the commit starts. None when that edge is cut.
+    /// The column of its node, where its edge to the commit starts. None when that edge is not
+    /// drawn whole.
     column: Option<usize>,
+    /// Whether its edge to the commit is cut, drawn as an arrow at each end.
+    cut: bool,
+    /// Whether the log hides it, in the branch of a collapsed merge.
+    hidden: bool,
 }
 
 impl Walk {
@@ -319,11 +409,40 @@ impl Walk {
         }
     }
 
+    /// Goes past the commit `hash` with `parents`, shown or not: returns whether HEAD reaches it.
+    fn reach_current_branch(&mut self, hash: &str, parents: &[String]) -> bool {
+        let on_current_branch = self.on_current_branch.remove(hash);
+        if on_current_branch {
+            self.on_current_branch.extend(parents.iter().cloned());
+        }
+        on_current_branch
+    }
+
+    /// Goes past the commit git printed as `fields`, which the log hides, and leaves the walk as
+    /// the next row finds it.
+    fn hide(&mut self, fields: &[&str; FIELDS]) {
+        let [hash, parents, ..] = *fields;
+        let parents: Vec<String> = parents.split_whitespace().map(str::to_owned).collect();
+        self.reach_current_branch(hash, &parents);
+        self.children.remove(hash);
+        for parent in parents {
+            let child = Child {
+                hash: hash.to_owned(),
+                column: None,
+                cut: false,
+                hidden: true,
+            };
+            self.children.entry(parent).or_default().push(child);
+        }
+    }
+
     /// Goes past the commit git printed as `fields`: returns its row, and leaves the walk as the
     /// next row finds it, labelled from `references`. `user_email` is the email of the user's
     /// Commit identity, if they have one, and `is_long` tells whether the edge to a parent is cut.
     /// Unless `with_graph`, the row has no lines of the graph, only its node, as in a search, whose
-    /// commits do not follow one another.
+    /// commits do not follow one another. A `collapsed` merge draws an edge to its first parent,
+    /// and to each other one only when `shown` tells that the log shows it.
+    #[allow(clippy::too_many_arguments)]
     fn row(
         &mut self,
         fields: &[&str; FIELDS],
@@ -331,6 +450,8 @@ impl Walk {
         user_email: Option<&str>,
         is_long: impl Fn(&str) -> bool,
         with_graph: bool,
+        collapsed: bool,
+        shown: impl Fn(&str) -> bool,
     ) -> LogRow {
         let [
             hash,
@@ -344,18 +465,23 @@ impl Walk {
             _message,
         ] = *fields;
         let parents: Vec<String> = parents.split_whitespace().map(str::to_owned).collect();
-        let on_current_branch = self.on_current_branch.remove(hash);
-        if on_current_branch {
-            self.on_current_branch.extend(parents.iter().cloned());
-        }
+        let on_current_branch = self.reach_current_branch(hash, &parents);
         let mut children = self.children.remove(hash).unwrap_or_default();
+        // The children shown before those hidden, each newest first.
+        children.sort_by_key(|child| child.hidden);
         let children_cut = children
             .iter()
-            .filter(|child| child.column.is_none())
+            .filter(|child| child.cut)
             .map(|child| child.hash.clone())
             .collect();
+        let drawn: Vec<String> = parents
+            .iter()
+            .enumerate()
+            .filter(|(index, parent)| !collapsed || *index == 0 || shown(parent))
+            .map(|(_, parent)| parent.clone())
+            .collect();
         let graph = if with_graph {
-            self.lanes.place(hash, &parents, is_long, children_cut)
+            self.lanes.place(hash, &drawn, is_long, children_cut)
         } else {
             GraphRow::node_alone()
         };
@@ -374,7 +500,9 @@ impl Walk {
                 .any(|arrow| &arrow.target == parent);
             let child = Child {
                 hash: hash.to_owned(),
-                column: (with_graph && !cut).then_some(graph.column),
+                column: (with_graph && !cut && drawn.contains(parent)).then_some(graph.column),
+                cut: with_graph && cut,
+                hidden: false,
             };
             self.children.entry(parent.clone()).or_default().push(child);
         }
@@ -391,6 +519,7 @@ impl Walk {
             author: author.to_owned(),
             subject: subject.to_owned(),
             graph,
+            collapsed,
         }
     }
 }
@@ -519,10 +648,10 @@ impl LogRead {
         self.root == root && self.seen == cursor.seen
     }
 
-    /// The next `wanted` commits no page laid out yet, or all that are left when fewer are. It reads
-    /// them from git as far as it has not yet.
-    fn next_commits(&mut self, runner: &GitRunner, wanted: usize) -> Result<&[Commit], Failure> {
-        while self.ahead.len() < wanted
+    /// The commit at `index` among those no page laid out yet, or None when git listed fewer. It
+    /// reads them from git as far as it has not yet.
+    fn commit(&mut self, runner: &GitRunner, index: usize) -> Result<Option<&Commit>, Failure> {
+        while self.ahead.len() <= index
             && let Some(git) = &mut self.git
         {
             let next = next_commit(git).map_err(|_| self.unreadable())?;
@@ -531,8 +660,7 @@ impl LogRead {
                 None => self.finish(runner)?,
             }
         }
-        let ahead = self.ahead.make_contiguous();
-        Ok(&ahead[..wanted.min(ahead.len())])
+        Ok(self.ahead.get(index))
     }
 
     /// Waits for git, which listed every commit, and fails as the read of the log does when git
@@ -654,6 +782,7 @@ pub(crate) fn read(
                 &references,
                 count,
                 show_long_edges,
+                &filter.collapsed,
             )?;
             (laid_out.rows, laid_out.more)
         }
@@ -680,9 +809,103 @@ struct PageRows {
     more: bool,
 }
 
+/// The most commits a page reads beyond those it shows and the rows it looks ahead to, to tell
+/// whether a parent of a collapsed merge on the page is shown. A parent still undecided there has
+/// no edge drawn to it, so a branch that runs far stays quick to read.
+const COLLAPSED_PARENT_HORIZON: usize = LOG_SEARCH_BATCH;
+
+/// Which of the commits `log_read` lists next a page of the log shows, as [`plan_page`] works it
+/// out.
+struct PagePlan {
+    /// Whether the log shows each commit listed, in git's order, as far as the page read.
+    shown: Vec<bool>,
+    /// How many of those commits the page lays out: up to its last row, or all of them.
+    laid_out: usize,
+    /// Which commits are still to come after those laid out.
+    visibility: Visibility,
+    /// The parents other than the first of the collapsed merges on the page that the log shows.
+    parents_shown: HashSet<String>,
+}
+
+/// Reads ahead from `log_read` until it knows which commits the page shows, from `visibility`: its
+/// `count` rows, and `beyond` more, and whether each parent other than the first of the collapsed
+/// merges among its rows is shown, up to [`COLLAPSED_PARENT_HORIZON`] commits further.
+fn plan_page(
+    runner: &GitRunner,
+    log_read: &mut LogRead,
+    visibility: &Visibility,
+    references: &References,
+    collapsed: &CollapsedMerges,
+    count: usize,
+    beyond: usize,
+) -> Result<PagePlan, Failure> {
+    let wanted = count + beyond;
+    if !collapsed.any() {
+        // Every commit shows: the page needs only as many as it looks ahead to.
+        let mut listed = 0;
+        while listed < wanted && log_read.commit(runner, listed)?.is_some() {
+            listed += 1;
+        }
+        return Ok(PagePlan {
+            shown: vec![true; listed],
+            laid_out: listed.min(count),
+            visibility: visibility.clone(),
+            parents_shown: HashSet::new(),
+        });
+    }
+    let mut visibility = visibility.clone();
+    let mut shown = Vec::new();
+    let mut shown_count = 0;
+    let mut page_end = None;
+    let mut undecided: HashSet<String> = HashSet::new();
+    let mut parents_shown = HashSet::new();
+    let mut read_beyond = 0;
+    while shown_count < wanted || (!undecided.is_empty() && read_beyond < COLLAPSED_PARENT_HORIZON)
+    {
+        let Some(commit) = log_read.commit(runner, shown.len())? else {
+            break;
+        };
+        let hash = commit[0].as_str();
+        let parents: Vec<&str> = commit[1].split_whitespace().collect();
+        let labelled = references.labels.contains_key(hash);
+        let is_shown = visibility.pass(hash, &parents, labelled, collapsed);
+        if undecided.remove(hash) && is_shown {
+            parents_shown.insert(hash.to_owned());
+        }
+        if shown_count >= wanted {
+            read_beyond += 1;
+        }
+        shown.push(is_shown);
+        if !is_shown {
+            continue;
+        }
+        if shown_count < count && collapsed.hold(hash, &parents) {
+            for &parent in &parents[1..] {
+                // A parent with a reference, or one a commit shown already reaches, is shown.
+                if references.labels.contains_key(parent) || visibility.wanted.contains(parent) {
+                    parents_shown.insert(parent.to_owned());
+                } else {
+                    undecided.insert(parent.to_owned());
+                }
+            }
+        }
+        shown_count += 1;
+        if shown_count == count {
+            page_end = Some((shown.len(), visibility.clone()));
+        }
+    }
+    let (laid_out, visibility) = page_end.unwrap_or((shown.len(), visibility));
+    Ok(PagePlan {
+        shown,
+        laid_out,
+        visibility,
+        parents_shown,
+    })
+}
+
 /// The next `count` rows of the log `log_read` reads, laid out with the graph from `walk`, which
 /// they leave as the next page finds it. Unless `show_long_edges`, an edge that spans more than
-/// [`LONG_EDGE`] rows is cut.
+/// [`LONG_EDGE`] rows shown is cut. The commits the `collapsed` merges hide leave the graph.
 fn graph_rows(
     runner: &GitRunner,
     log_read: &mut LogRead,
@@ -690,16 +913,32 @@ fn graph_rows(
     references: &References,
     count: usize,
     show_long_edges: bool,
+    collapsed: &CollapsedMerges,
 ) -> Result<PageRows, Failure> {
     // One more than the page, to know whether another comes after it, and enough beyond it to know
     // whether the edges from the page are long.
     let lookahead = if show_long_edges { 0 } else { LONG_EDGE };
     let user_email = log_read.user_email.clone();
-    let commits = log_read.next_commits(runner, count + 1 + lookahead)?;
-    let rows_of: HashMap<&str, usize> = commits
+    let plan = plan_page(
+        runner,
+        log_read,
+        &walk.visibility,
+        references,
+        collapsed,
+        count,
+        1 + lookahead,
+    )?;
+    let commits: Vec<&Commit> = log_read.ahead.iter().take(plan.shown.len()).collect();
+    let shown_rows: Vec<&str> = commits
+        .iter()
+        .zip(&plan.shown)
+        .filter(|(_, shown)| **shown)
+        .map(|(commit, _)| commit[0].as_str())
+        .collect();
+    let rows_of: HashMap<&str, usize> = shown_rows
         .iter()
         .enumerate()
-        .map(|(row, commit)| (commit[0].as_str(), row))
+        .map(|(row, &hash)| (hash, row))
         .collect();
     // An edge is long when its parent is further down than the rows read beyond the page. git
     // lists every parent, so one not read yet is further down, unless the history ends before.
@@ -707,22 +946,35 @@ fn graph_rows(
         !show_long_edges
             && rows_of
                 .get(parent)
-                .map_or(commits.len() > row + LONG_EDGE, |&at| {
+                .map_or(shown_rows.len() > row + LONG_EDGE, |&at| {
                     at.saturating_sub(row) > LONG_EDGE
                 })
     };
-    let rows: Vec<LogRow> = commits
-        .iter()
-        .take(count)
-        .enumerate()
-        .map(|(row, commit)| {
-            let fields = commit.each_ref().map(String::as_str);
-            let is_long = |parent: &str| is_long(row, parent);
-            walk.row(&fields, references, user_email.as_deref(), is_long, true)
-        })
-        .collect();
-    let more = commits.len() > count;
-    log_read.lay_out(rows.len());
+    let mut rows = Vec::new();
+    for (commit, &shown) in commits.iter().zip(&plan.shown).take(plan.laid_out) {
+        let fields = commit.each_ref().map(String::as_str);
+        if !shown {
+            walk.hide(&fields);
+            continue;
+        }
+        let row = rows.len();
+        let is_long = |parent: &str| is_long(row, parent);
+        let parents: Vec<&str> = commit[1].split_whitespace().collect();
+        let is_collapsed = collapsed.hold(&commit[0], &parents);
+        let parent_shown = |parent: &str| plan.parents_shown.contains(parent);
+        rows.push(walk.row(
+            &fields,
+            references,
+            user_email.as_deref(),
+            is_long,
+            true,
+            is_collapsed,
+            parent_shown,
+        ));
+    }
+    let more = shown_rows.len() > rows.len();
+    walk.visibility = plan.visibility;
+    log_read.lay_out(plan.laid_out);
     Ok(PageRows { rows, more })
 }
 
@@ -742,7 +994,7 @@ fn found_rows(
     let mut rows = Vec::new();
     let mut gone_through = 0;
     let more = loop {
-        let Some(commit) = log_read.next_commits(runner, 1)?.first() else {
+        let Some(commit) = log_read.commit(runner, 0)? else {
             break false;
         };
         let found = matcher.matches(commit);
@@ -751,7 +1003,16 @@ fn found_rows(
         }
         gone_through += 1;
         let fields = commit.each_ref().map(String::as_str);
-        let row = walk.row(&fields, references, user_email.as_deref(), |_| false, false);
+        let user_email = user_email.as_deref();
+        let row = walk.row(
+            &fields,
+            references,
+            user_email,
+            |_| false,
+            false,
+            false,
+            |_| true,
+        );
         log_read.lay_out(1);
         if found {
             rows.push(row);
@@ -950,6 +1211,59 @@ pub(crate) fn filtered_log_reaches(
         return Ok(false);
     }
     branches_reach(runner, repository, filter, hash)
+}
+
+/// The collapsed merges of `filter` that hide the commit `hash` from the log of `repository`
+/// filtered by it, newest first: expanded, they let the log show it. None when the log shows it,
+/// does not reach it, or is a search, which ignores collapsed merges. It reads the history from the
+/// newest commit down to `hash`, as the log would to show it.
+pub(crate) fn merges_hiding(
+    runner: &GitRunner,
+    repository: &Repository,
+    filter: &LogFilter,
+    hash: &str,
+) -> Result<Vec<String>, Failure> {
+    if !filter.collapsed.any() || filter.text.is_some() {
+        return Ok(Vec::new());
+    }
+    let references = References::read(runner, repository)?;
+    let Some(revisions) = filter.revisions(&references) else {
+        return Ok(Vec::new());
+    };
+    let mut log_read = LogRead::start(runner, repository, 0, &revisions, false)?;
+    // The fewest collapsed merges on a way from a reference down to each commit still to come.
+    let mut ways: HashMap<String, Vec<String>> = HashMap::new();
+    while let Some(commit) = log_read.commit(runner, 0)? {
+        let commit_hash = commit[0].as_str();
+        let parents: Vec<&str> = commit[1].split_whitespace().collect();
+        let way = ways.remove(commit_hash).unwrap_or_default();
+        let way = if references.labels.contains_key(commit_hash) {
+            Vec::new()
+        } else {
+            way
+        };
+        if commit_hash == hash {
+            return Ok(way);
+        }
+        let collapsed = filter.collapsed.hold(commit_hash, &parents);
+        for (index, &parent) in parents.iter().enumerate() {
+            let mut to_parent = way.clone();
+            if collapsed && index > 0 {
+                to_parent.push(commit_hash.to_owned());
+            }
+            match ways.entry(parent.to_owned()) {
+                Entry::Occupied(shorter) if shorter.get().len() <= to_parent.len() => {}
+                Entry::Occupied(mut longer) => {
+                    longer.insert(to_parent);
+                }
+                Entry::Vacant(none) => {
+                    none.insert(to_parent);
+                }
+            }
+        }
+        log_read.lay_out(1);
+    }
+    Ok(Vec::new())
 }
 
 /// The commit `hash` of `repository` as a search reads it from git.
