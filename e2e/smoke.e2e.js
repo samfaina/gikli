@@ -390,6 +390,18 @@ async function untilTabRecord(tabs, front) {
     });
 }
 
+/** Where gikli keeps the record of its window, which the next start opens the window as. */
+const WINDOW_RECORD = path.join(process.env.GIKLI_E2E_SANDBOX, "gikli-config", "window.json");
+
+/** gikli's window as the platform has it: its outer top-left corner and its inner size in physical pixels, and whether it is maximized. */
+function mainWindow() {
+  return browser.execute(async () => {
+    const invoke = (command) => window.__TAURI_INTERNALS__.invoke(`plugin:window|${command}`, { label: "main" });
+    const [position, size, maximized] = await Promise.all([invoke("outer_position"), invoke("inner_size"), invoke("is_maximized")]);
+    return { x: position.x, y: position.y, width: size.width, height: size.height, maximized };
+  });
+}
+
 /**
  * Renames the folder `from` to `to`. On Windows git, the watcher of its changes or an antivirus may hold it a moment, so the rename
  * tries again until it can.
@@ -751,6 +763,13 @@ describe("gikli", () => {
     // The launcher recorded two other tabs before gikli started.
     assert.deepEqual(await openTabs(), [startup]);
     await untilTabRecord([startup], startup);
+  });
+
+  it("opens the window at the size and position it had when gikli last closed", async () => {
+    // The launcher recorded the window of a last close before gikli started.
+    const { normal } = JSON.parse(fs.readFileSync(WINDOW_RECORD, "utf8"));
+
+    assert.deepEqual(await mainWindow(), { x: normal.x, y: normal.y, width: normal.width, height: normal.height, maximized: false });
   });
 
   it("offers only the three ways to open a Project in the + menu while no other Project was opened", async () => {

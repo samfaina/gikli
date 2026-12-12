@@ -82,6 +82,7 @@ if (!process.env.GIKLI_E2E_REPOSITORY) {
   process.env.GIKLI_E2E_REMOTE = created.remote;
   process.env.GIKLI_E2E_REMOTE_FILE = REMOTE_FILE;
   recordTabsOfALastClose(created.sandbox);
+  recordWindowOfALastClose(created.sandbox);
 }
 
 /**
@@ -93,6 +94,31 @@ function recordTabsOfALastClose(sandbox) {
   const tabs = ["recorded one", "recorded two"].map((name) => path.join(sandbox, name));
   fs.mkdirSync(config, { recursive: true });
   fs.writeFileSync(path.join(config, "open-tabs.json"), JSON.stringify({ tabs, front: tabs[1] }));
+}
+
+/**
+ * Records gikli's window as it was when gikli last closed, in the settings folder gikli runs with, so the smoke test sees that the
+ * window opens there: a little larger than its default size of 960 by 640, and near the top-left corner, where it fits the
+ * 1024 by 768 screen of the GitHub-hosted Windows runner. The record holds physical pixels, so on Windows it is scaled as the
+ * display is, for the window to keep about its default size in logical pixels.
+ */
+function recordWindowOfALastClose(sandbox) {
+  const scale = displayScale();
+  const physical = (logical) => Math.round(logical * scale);
+  const normal = { x: physical(16), y: physical(16), width: physical(976), height: physical(648) };
+  fs.writeFileSync(path.join(sandbox, "gikli-config", "window.json"), JSON.stringify({ normal, maximized: false }));
+}
+
+/** How many physical pixels make a logical one on the display: on Windows, from the DPI it applies, and 1 elsewhere. */
+function displayScale() {
+  if (process.platform !== "win32") {
+    return 1;
+  }
+  const query = spawnSync("reg", ["query", String.raw`HKCU\Control Panel\Desktop\WindowMetrics`, "/v", "AppliedDPI"], {
+    encoding: "utf8",
+  });
+  const dpi = Number.parseInt(query.stdout?.match(/\bAppliedDPI\s+REG_DWORD\s+(0x[0-9a-f]+)/i)?.[1] ?? "", 16);
+  return query.status === 0 && dpi > 0 ? dpi / 96 : 1;
 }
 
 /**
