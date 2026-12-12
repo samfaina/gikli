@@ -13,6 +13,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "@playwright/test";
@@ -51,6 +52,28 @@ async function stopApp(app) {
 /** The settings folder of the launch at `index`, which its steps may reach as `config`. */
 function configFolder(samples, index) {
   return path.join(samples.sandbox, `config-${index}`);
+}
+
+/** How long a later launch of gikli may run: it waits up to 10 s for the running gikli to answer. */
+const LATER_LAUNCH_TIMEOUT = 30000;
+
+/**
+ * Launches gikli again with `args`, on the config folder `config` of the gikli a launch already
+ * runs, and resolves once it exits, having handed its folder over to that gikli. Rejects when it
+ * fails, or still runs after {@link LATER_LAUNCH_TIMEOUT}.
+ */
+async function launchAgain(application, samples, config, args) {
+  const env = { ...sandboxGitEnvironment(samples.gitconfig), GIKLI_CONFIG_FOLDER: config, GIT_CEILING_DIRECTORIES: samples.demo };
+  delete env.GIKLI_PROJECT_FOLDER;
+  const again = spawn(application, args, { env, stdio: "ignore" });
+  const code = await Promise.race([once(again, "exit").then(([exit]) => exit), delay(LATER_LAUNCH_TIMEOUT, "running")]);
+  if (code === "running") {
+    again.kill();
+    throw new Error(`the later launch of gikli still ran after ${LATER_LAUNCH_TIMEOUT / 1000} s`);
+  }
+  if (code !== 0) {
+    throw new Error(`the later launch of gikli exited with ${code}`);
+  }
 }
 
 /**
@@ -151,11 +174,18 @@ function sampleGit(samples) {
 }
 
 /**
- * Runs the steps of `launched`, the launch at `launchIndex`, and writes their screenshots into `output`; on a failure, a screenshot of
+ * Runs the steps of `launched`, the launch at `launchIndex` of `application`, and writes their screenshots into `output`; on a failure, a screenshot of
  * where it stopped.
  */
-async function runSteps(launched, launchIndex, page, samples, output) {
-  const context = { page, samples, git: sampleGit(samples), config: configFolder(samples, launchIndex) };
+async function runSteps(application, launched, launchIndex, page, samples, output) {
+  const config = configFolder(samples, launchIndex);
+  const context = {
+    page,
+    samples,
+    git: sampleGit(samples),
+    config,
+    launchAgain: (args) => launchAgain(application, samples, config, args),
+  };
   for (const [index, step] of launched.steps.entries()) {
     const name = step.shot ?? `step ${index + 1}`;
     try {
@@ -204,7 +234,7 @@ async function main() {
     launched.prepare?.({ samples, config: configFolder(samples, index) });
     const { app, browser, page } = await launch(application, samples, index, launched.project(samples));
     try {
-      await runSteps(launched, index, page, samples, output);
+      await runSteps(application, launched, index, page, samples, output);
     } finally {
       await browser.close().catch(() => {});
       await stopApp(app);

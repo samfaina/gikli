@@ -102,13 +102,18 @@ Windows job then runs it the number of times its `smoke-runs` input asks for (20
 row, and says how many of those runs failed.
 
 To open a folder at startup, pass it as the first argument (`gikli <folder>`) or set
-`GIKLI_PROJECT_FOLDER`.
+`GIKLI_PROJECT_FOLDER`. One gikli runs per config folder (below): launched again while it runs,
+gikli hands that folder, resolved against the directory it was launched from, to the running one,
+which opens it in a tab as Open Folder… does, brings its window to the front and exits. Launched
+again with no folder, it only brings the running window to the front. When the running gikli does
+not answer within 10 s, the later launch exits with the reason on its error output.
 
 gikli keeps its settings (`settings.json`) and its Projects (`projects.json`) in the app's config
 folder (on Windows, `%APPDATA%\dev.gikli.app`). To keep them somewhere else, set
 `GIKLI_CONFIG_FOLDER`; a relative path resolves against the current directory, and the folder is
 created on the first save. The smoke test sets it to a folder inside its sandbox, so a run starts
-from default settings and no Projects and leaves the developer's own untouched.
+from default settings and no Projects and leaves the developer's own untouched, and runs beside the
+developer's own gikli, as launches on different config folders never meet.
 
 ## Releasing
 

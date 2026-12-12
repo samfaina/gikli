@@ -352,6 +352,30 @@ export const LAUNCHES = [
           await testId(page, "welcome").waitFor();
         },
       },
+      {
+        // gikli launched again with a folder that is gone, while the Operation Log shows: the Operation Log gives way, and why the
+        // folder does not open shows on the welcome screen, as for Open Folder….
+        shot: "98-project-handed-over-not-opened",
+        run: async ({ page, samples, launchAgain }) => {
+          await testId(page, "toggle-operation-log").click();
+          await testId(page, "operation-log").waitFor();
+          await launchAgain([path.join(samples.sandbox, "gone")]);
+          await testId(page, "welcome").waitFor();
+          await page.locator(`${byTestId("welcome-messages")} .message-error`).waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // gikli launched again with a folder, on the same config folder: the running window opens it in a tab, as Open Folder…
+        // does, and the later launch exits.
+        shot: "98-project-handed-over",
+        run: async ({ page, samples, launchAgain }) => {
+          await launchAgain([samples.longHistory]);
+          await untilCount(page, byTestId("project-tab"), 1);
+          await untilChangesRead(page);
+          await page.mouse.move(0, 0);
+        },
+      },
     ],
   },
   {

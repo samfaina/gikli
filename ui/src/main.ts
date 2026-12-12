@@ -19,9 +19,11 @@ import {
   cloneUrlForms,
   createRepository,
   formatVersion,
+  handedOverFolders,
   isFailure,
   notifications,
   onCoreEvent,
+  onFolderHandedOver,
   openProject,
   operationLog,
   pendingPrompts,
@@ -364,12 +366,16 @@ void getCurrentWindow().onCloseRequested(async (event) => {
     return;
   }
   closeModals();
+  windowClosingNow = true;
   // Best-effort, as the record of the tabs is: the window closes all the same.
   await windowClosing().catch(() => undefined);
-  // A tab that failed to close stays as one that would not: the core records the tabs again, as the window stays.
+  // A tab that failed to close stays as one that would not: the core records the tabs again, as the window stays. The folders handed
+  // over meanwhile open then.
   const stay = (): void => {
     event.preventDefault();
+    windowClosingNow = false;
     void windowStays().catch(report);
+    void openHandedOverFolders();
   };
   for (const open of [...openTabs]) {
     let closed: boolean;
@@ -839,6 +845,7 @@ void start()
   .catch(report)
   .finally(() => {
     started = true;
+    void openHandedOverFolders();
     void refreshRecentProjects();
     if (active === null) {
       void showView(windowView ?? "changes");
@@ -984,6 +991,7 @@ async function start(): Promise<void> {
   // Listen first, then read what the core already holds: nothing happens between the two unseen.
   // What an event removed while the reads ran stays removed.
   await onCoreEvent(handleCoreEvent);
+  await onFolderHandedOver(() => void openHandedOverFolders());
   const [current, logged, raised, running, waiting] = await Promise.all([
     settings(),
     operationLog(),
@@ -1058,6 +1066,52 @@ async function openFolder(folder: string, offer?: FailureOffer): Promise<void> {
     return;
   }
   await showInItsTab(project);
+}
+
+/**
+ * Whether the window is closing, closing each tab in turn: a folder handed over meanwhile waits, as its tab would come after the tabs
+ * closing goes through.
+ */
+let windowClosingNow = false;
+
+/** The opening of the folders handed over so far, which those handed over later wait for, so they open in the order they came. */
+let handOvers: Promise<void> = Promise.resolve();
+
+/**
+ * Opens the folders later launches of gikli handed over, in the order they came, each as Open Folder… opens a folder: in a new tab, or
+ * in the tab that already shows it. Until what the window opens as it starts has opened, they wait, and open after it; while the window closes, they wait
+ * until it stays.
+ */
+function openHandedOverFolders(): Promise<void> {
+  handOvers = handOvers.then(openWaitingHandOvers).catch(report);
+  return handOvers;
+}
+
+async function openWaitingHandOvers(): Promise<void> {
+  if (!started || windowClosingNow) {
+    return;
+  }
+  const folders = await handedOverFolders();
+  if (folders.length === 0) {
+    return;
+  }
+  for (const folder of folders) {
+    // The core gave every folder waiting at once: one that fails leaves the others to open.
+    try {
+      // Settings and the Operation Log give way first, as Open Folder… is not there, so why a folder does not open shows where it
+      // would.
+      await leaveWindowView();
+      await openFolder(folder);
+    } catch (error) {
+      report(error);
+    }
+  }
+  // The window came to the front with the focus where it was, which the tab that left the view may hide: it goes to the tab in view.
+  // An element in a hidden part of the page has no boxes.
+  const focused = document.activeElement;
+  if (focused === null || focused === document.body || focused.getClientRects().length === 0) {
+    (active?.choose ?? addProjectButton).focus();
+  }
 }
 
 /**
