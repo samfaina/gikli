@@ -228,6 +228,17 @@ const CONTRIBUTING = "docs/CONTRIBUTING.md";
 const PRODUCT = "src/pages/product.ts";
 const ENV_EXAMPLE = ".env.example";
 
+/** A pre-commit hook that writes more lines than the block of its output shows, and fails. */
+const FAILING_PRE_COMMIT = `#!/bin/sh
+i=1
+while [ "$i" -le 40 ]; do
+  echo "src/components/cart.ts:$i  warning  Unexpected console statement  no-console"
+  i=$((i + 1))
+done
+echo "40 problems (0 errors, 40 warnings)"
+exit 1
+`;
+
 /** acme-web, open on the changes, read. */
 async function acmeWebOpen({ page }) {
   await page.locator('[data-testid="repository-root"]').waitFor();
@@ -1013,6 +1024,39 @@ export const LAUNCHES = [
           await testId(page, "blocked-merge-dialog").waitFor();
           await closeBranchSelector(page);
         },
+        after: async ({ page }) => {
+          await testId(page, "blocked-merge-cancel").click();
+          await testId(page, "blocked-merge-dialog").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // A pre-commit hook that writes more than the block of its output shows, and fails.
+        shot: "63-commit-hook-failed",
+        run: async ({ page, samples, git }) => {
+          const hooks = path.join(samples.sandbox, "failing-pre-commit");
+          fs.mkdirSync(hooks, { recursive: true });
+          fs.writeFileSync(path.join(hooks, "pre-commit"), FAILING_PRE_COMMIT, { mode: 0o755 });
+          await git(samples.acmeWeb, "config", "core.hooksPath", hooks.replaceAll("\\", "/"));
+          await changeRow(page, CART).locator(byTestId("commit-tick")).check();
+          await testId(page, "commit-message").fill("Show the item count in the cart heading");
+          await testId(page, "commit-submit").click();
+          await page.locator('[data-testid="commit-result"] [data-testid="hook-output"]').waitFor();
+          // Off Commit, so that its tooltip goes.
+          await page.mouse.move(0, VIEWPORT.height - 1);
+          await page.locator("#tooltip").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // The same block reached with Tab from the message, with its focus ring, and scrolled with Page Down.
+        shot: "63-commit-hook-failed-focused",
+        run: async ({ page }) => {
+          await testId(page, "commit-message").focus();
+          await page.keyboard.press("Tab");
+          await page.waitForFunction(() => document.activeElement?.dataset.testid === "hook-output");
+          await page.keyboard.press("PageDown");
+          await page.waitForFunction(() => document.activeElement.scrollTop > 0);
+        },
+        after: ({ git, samples }) => git(samples.acmeWeb, "config", "--unset", "core.hooksPath"),
       },
     ],
   },
@@ -1048,7 +1092,8 @@ export const LAUNCHES = [
           await openContextMenu(page, selectorBranch(page, "local", "feature/tls"), "branch-menu");
           await testId(page, "branch-menu-merge").click();
           await testId(page, "conflict").first().waitFor();
-          await closeBranchSelector(page);
+          // The selector closes by itself once the merge stops on conflicts (see merge() in branch-selector.ts).
+          await testId(page, "branch-selector").waitFor({ state: "hidden" });
           await testId(page, "operation-in-progress").waitFor();
           await untilChangesRead(page);
         },
@@ -1362,6 +1407,20 @@ export const LAUNCHES = [
           await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 0);
           await page.locator('[data-testid="notification"][data-kind="hookFailed"]').waitFor();
           await page.waitForTimeout(QUIET);
+        },
+      },
+      {
+        // The block of what git and the hook wrote, reached with Tab from what comes before it, with its focus ring.
+        shot: "89-hook-failed-notification-focused",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="notification"][data-kind="hookFailed"] [data-testid="notification-hook-output"]').evaluate((block) => {
+            const stops = [...document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")].filter(
+              (found) => found.tabIndex >= 0 && !found.disabled && found.getClientRects().length > 0,
+            );
+            stops[stops.indexOf(block) - 1].focus();
+          });
+          await page.keyboard.press("Tab");
+          await page.waitForFunction(() => document.activeElement?.dataset.testid === "notification-hook-output");
         },
       },
     ],

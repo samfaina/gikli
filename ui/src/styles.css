@@ -1779,6 +1779,12 @@ body {
   white-space: pre-wrap;
 }
 
+/* The block takes the focus so the keyboard can scroll it: its ring goes inside, as in lists, clear of the message above. */
+.failure-explanation pre:focus-visible,
+.notification pre:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
 /* Long-lived notifications about the Project, each a banner with its actions, under the header of the view in view. */
 .notifications {
   display: flex;

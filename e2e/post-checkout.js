@@ -72,3 +72,26 @@ fi
   );
   runGit(repository, gitconfig, "config", "core.hooksPath", hooks.replaceAll("\\", "/"));
 }
+
+/**
+ * Makes every `post-checkout` in `repository` fail at once, once it wrote `lines` lines, as a hook that found something wrong: a
+ * checkout there is done, as git moved HEAD before the hook ran, with a notification of the failed hook that shows what it wrote.
+ * The hook is the repository's own, as `core.hooksPath` in its configuration takes the place of the global one.
+ */
+export function installFailingPostCheckout(repository, gitconfig, lines) {
+  const hooks = path.join(repository, ".git", "hooks");
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.writeFileSync(
+    path.join(hooks, "post-checkout"),
+    `#!/bin/sh
+i=1
+while [ "$i" -le ${lines} ]; do
+  echo "Line $i of what the post-checkout hook found."
+  i=$((i + 1))
+done
+exit 1
+`,
+    { mode: 0o755 },
+  );
+  runGit(repository, gitconfig, "config", "core.hooksPath", hooks.replaceAll("\\", "/"));
+}
