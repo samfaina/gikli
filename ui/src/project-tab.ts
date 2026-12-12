@@ -71,6 +71,7 @@ import { SHORT_HASH_LENGTH } from "./log-details";
 import { createLogView } from "./log-view";
 import { type ProjectView } from "./navigation-bar";
 import { createNewBranchDialog } from "./new-branch-dialog";
+import { focusOnRedraw } from "./notification-focus";
 import { type OperationsHost } from "./operation-in-progress";
 import { describeOperation, repositoryInProject, type RunningOperations } from "./operations-view";
 import { createPullDialog } from "./pull-dialog";
@@ -1235,17 +1236,49 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     });
   }
 
-  /** Shows the notifications about this Project, each with its actions and a way to dismiss it. */
+  /**
+   * Shows the notifications about this Project, each with its actions and a way to dismiss it. Drawn again, they would take the
+   * focus out of the page when one of them held it: it goes back to the same control, in the same notification or in the one that
+   * took its place, or past them; a block of output it goes back to keeps how far it was scrolled.
+   */
   function showNotifications(): void {
     const mine = [...shownNotifications.values()].sort((first, second) => first.id - second.id);
+    const focused = notificationsView.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    const held = focused?.closest<HTMLElement>('[data-testid="notification"]') ?? null;
+    const scrolled = focused?.scrollTop ?? 0;
+    // A notification can hold several controls alike, as Show Commits for each of the branches it took away: the one in the same place.
+    const place = focused === null || held === null ? -1 : alike(focused, held).indexOf(focused);
     notificationsView.hidden = mine.length === 0;
     notificationsView.replaceChildren(...mine.map(notificationView));
+    if (focused === null || held === null) {
+      return;
+    }
+    const where = focusOnRedraw(Number(held.dataset.id), mine.map((shown) => shown.id));
+    switch (where.to) {
+      case "same":
+      case "other": {
+        const drawn = notificationsView.querySelector<HTMLElement>(`[data-testid="notification"][data-id="${where.id}"]`)!;
+        const same = alike(focused, drawn)[place] ?? alike(focused, drawn)[0];
+        if (same !== undefined && where.to === "same") {
+          same.scrollTop = scrolled;
+        }
+        (same ?? tabStops(drawn)[0])?.focus({ preventScroll: true });
+        break;
+      }
+      case "past": {
+        // Where Tab would go from the notifications, in the view in view, or what it would go back to when nothing comes after them.
+        const stops = tabStops(views[view]);
+        (stops.find((stop) => notificationsView.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING) ?? stops.at(-1))?.focus();
+        break;
+      }
+    }
   }
 
   function notificationView(notification: Notification): HTMLElement {
     const view = document.createElement("div");
     view.className = "notification";
     view.dataset.testid = "notification";
+    view.dataset.id = String(notification.id);
     view.dataset.kind = notification.kind.kind;
     const tone = NOTIFICATION_TONES[notification.kind.kind];
     view.dataset.tone = tone;
@@ -1257,8 +1290,12 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     // What git and a failed hook wrote, the one output of git a notification shows, as a failure explained in place does. git
     // always writes where a checkout took HEAD, the one operation whose hook after its work can fail.
     if (notification.kind.kind === "hookFailed") {
+      // A region in the tab order, so the keyboard can scroll output longer than the block.
       const output = document.createElement("pre");
       output.dataset.testid = "notification-hook-output";
+      output.tabIndex = 0;
+      output.setAttribute("role", "region");
+      output.setAttribute("aria-label", t("hookOutput"));
       output.textContent = notification.kind.output;
       message.append(output);
     }
@@ -1313,6 +1350,20 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     view.append(icon(TONE_ICONS[tone]), message, actions);
     return view;
   }
+}
+
+/** The controls in `within` alike to `control`: the same test id, and the same action for an action of a notification. */
+function alike(control: HTMLElement, within: HTMLElement): HTMLElement[] {
+  return [...within.querySelectorAll<HTMLElement>(`[data-testid="${control.dataset.testid}"]`)].filter(
+    (found) => found.dataset.action === control.dataset.action,
+  );
+}
+
+/** The elements in `root` the Tab key stops at, in the order it does: shown, enabled, and not taken out of the order. */
+function tabStops(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]')].filter(
+    (found) => found.tabIndex >= 0 && !(found as HTMLButtonElement).disabled && found.getClientRects().length > 0,
+  );
 }
 
 /** Whether `changes` holds anything to commit or to resolve: the files git ignores do not count. */

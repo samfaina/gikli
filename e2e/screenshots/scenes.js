@@ -1092,7 +1092,8 @@ export const LAUNCHES = [
           await openContextMenu(page, selectorBranch(page, "local", "feature/tls"), "branch-menu");
           await testId(page, "branch-menu-merge").click();
           await testId(page, "conflict").first().waitFor();
-          await closeBranchSelector(page);
+          // The selector closes by itself once the merge stops on conflicts (see merge() in branch-selector.ts).
+          await testId(page, "branch-selector").waitFor({ state: "hidden" });
           await testId(page, "operation-in-progress").waitFor();
           await untilChangesRead(page);
         },
@@ -1406,6 +1407,20 @@ export const LAUNCHES = [
           await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 0);
           await page.locator('[data-testid="notification"][data-kind="hookFailed"]').waitFor();
           await page.waitForTimeout(QUIET);
+        },
+      },
+      {
+        // The block of what git and the hook wrote, reached with Tab from what comes before it, with its focus ring.
+        shot: "89-hook-failed-notification-focused",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="notification"][data-kind="hookFailed"] [data-testid="notification-hook-output"]').evaluate((block) => {
+            const stops = [...document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")].filter(
+              (found) => found.tabIndex >= 0 && !found.disabled && found.getClientRects().length > 0,
+            );
+            stops[stops.indexOf(block) - 1].focus();
+          });
+          await page.keyboard.press("Tab");
+          await page.waitForFunction(() => document.activeElement?.dataset.testid === "notification-hook-output");
         },
       },
     ],

@@ -11,7 +11,7 @@ import { Key } from "webdriverio";
 
 import { appEnvironment } from "./app-environment.js";
 import { doubleClickUntilDisplayed } from "./double-click.js";
-import { BLOCK_POST_CHECKOUT, installHoldingPostCheckout } from "./post-checkout.js";
+import { BLOCK_POST_CHECKOUT, installFailingPostCheckout, installHoldingPostCheckout } from "./post-checkout.js";
 import { commitStaged, FIXTURE_IDENTITY, runGit, runGitPastIndexLock, sandboxGitconfig } from "./sandbox-git.js";
 import { targetDirectory } from "./target-directory.js";
 
@@ -1669,6 +1669,100 @@ describe("gikli", () => {
     }
     await closeTab(marked);
     await expectTabInView(startup);
+  });
+
+  it("shows what a failed post-checkout hook wrote in a named block that Tab reaches and the keyboard scrolls, and keeps the focus as the notification goes", async () => {
+    const sandbox = process.env.GIKLI_E2E_SANDBOX;
+    const gitconfig = sandboxGitconfig(sandbox);
+    const folder = path.join(sandbox, "failed post-checkout");
+    const branch = "smoke/hook-failed";
+    fs.mkdirSync(folder, { recursive: true });
+    runGit(folder, gitconfig, "init", "--quiet");
+    fs.writeFileSync(path.join(folder, "checked out.txt"), "one\n");
+    runGit(folder, gitconfig, "add", "--", "checked out.txt");
+    commitStaged(folder, gitconfig, "Before the failed post-checkout");
+    runGit(folder, gitconfig, "branch", branch);
+    // More lines than the block's 200 px show, so that it scrolls.
+    installFailingPostCheckout(folder, gitconfig, 40);
+    await expectRepositoryRoot(process.env.GIKLI_E2E_REPOSITORY);
+    const restore = await addProjectFromMenu("open-folder", folder);
+    await expectTabInView(folder);
+    await restore();
+    await expectRepositoryRoot(folder);
+    try {
+      await pickInBranchSelector(branch);
+      const notification = $('[data-testid="notification"][data-kind="hookFailed"]');
+      await notification.waitForDisplayed({ timeout: 30000 });
+      // Found again each time, as the notifications are drawn again whenever one comes, changes or goes.
+      const output = () => $('[data-testid="notification"][data-kind="hookFailed"] [data-testid="notification-hook-output"]');
+      assert.match(await output().getProperty("textContent"), /Line 40 of what the post-checkout hook found\./);
+      assert.equal(await output().getAttribute("tabindex"), "0");
+      assert.equal(await output().getAttribute("role"), "region");
+      assert.equal(await output().getAttribute("aria-label"), "Hook output");
+      assert.ok(
+        await output().execute((block) => block.scrollHeight > block.clientHeight),
+        "the output is taller than the block, which scrolls",
+      );
+
+      // Tab from what comes before it reaches the block, with the focus ring, and Page Down scrolls it.
+      await output().execute((block) => {
+        const tabbable = [...document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")].filter(
+          (found) => found.tabIndex >= 0 && !found.disabled && found.getClientRects().length > 0,
+        );
+        tabbable[tabbable.indexOf(block) - 1].focus();
+      });
+      await browser.keys(Key.Tab);
+      assert.equal(await browser.execute(() => document.activeElement?.dataset.testid), "notification-hook-output");
+      assert.ok(await output().execute((block) => block.matches(":focus-visible")), "the block shows the focus ring");
+      await browser.keys(Key.PageDown);
+      await browser.waitUntil(async () => (await output().getProperty("scrollTop")) > 0, {
+        timeout: 30000,
+        timeoutMsg: "Page Down did not scroll the block",
+      });
+
+      // Another notification coming draws them all again: the block keeps the focus, scrolled as far as it was. Page Down scrolls
+      // smoothly, so the block is read once it stopped.
+      let scrolled = -1;
+      await browser.waitUntil(
+        async () => {
+          const now = await output().getProperty("scrollTop");
+          const stopped = now === scrolled;
+          scrolled = now;
+          return stopped;
+        },
+        { timeout: 30000, interval: 200, timeoutMsg: "the block did not stop scrolling" },
+      );
+      runGit(folder, gitconfig, "branch", "smoke/gone");
+      await browser.execute(
+        (project, names) => window.__TAURI_INTERNALS__.invoke("delete_branches", { project, repository: { root: project }, names }),
+        folder,
+        ["smoke/gone"],
+      );
+      const deleted = $('[data-testid="notification"][data-kind="branchesDeleted"]');
+      await deleted.waitForDisplayed({ timeout: 30000 });
+      assert.equal(await browser.execute(() => document.activeElement?.dataset.testid), "notification-hook-output");
+      assert.equal(await output().getProperty("scrollTop"), scrolled, "the block is scrolled as far as it was");
+      await deleted.$('[data-testid="dismiss-notification"]').click();
+      await deleted.waitForExist({ timeout: 30000, reverse: true });
+
+      // A click focuses it too, without the ring.
+      await $('[data-testid="repository-root"]').click();
+      await output().click();
+      assert.equal(await browser.execute(() => document.activeElement?.dataset.testid), "notification-hook-output");
+      assert.equal(await output().execute((block) => block.matches(":focus-visible")), false, "a click leaves no focus ring");
+
+      // Dismissed while the block has the focus, as a click on its × leaves it on WebKit, the focus stays in the tab.
+      await output().execute((block) => block.closest('[data-testid="notification"]').querySelector('[data-testid="dismiss-notification"]').click());
+      await notification.waitForExist({ timeout: 30000, reverse: true });
+      assert.equal(
+        await browser.execute(() => document.activeElement !== document.body && document.activeElement?.closest(".project") != null),
+        true,
+        "the focus stays in the tab",
+      );
+    } finally {
+      await closeTab(folder);
+      await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
+    }
   });
 
   it("shows in the log where the history of a shallow Repository is cut, and fetches the rest", async () => {

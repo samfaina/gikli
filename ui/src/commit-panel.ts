@@ -169,7 +169,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
       previousMessages.replaceChildren(new Option(t("commitPreviousMessages"), ""), ...messages.map((text) => new Option(firstLine(text), text)));
       previousMessages.hidden = messages.length === 0;
     } catch (error) {
-      result.replaceChildren(host.errorView(error));
+      showResult(host.errorView(error));
     }
   }
 
@@ -204,7 +204,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
       }
     } catch (error) {
       if (request === prefillRequests) {
-        result.replaceChildren(host.errorView(error));
+        showResult(host.errorView(error));
       }
     }
   }
@@ -241,6 +241,18 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     void prefillMessage();
   }
 
+  /**
+   * Shows `content` in place of what the panel last said. What it said can hold the focus, as the block of a hook's output: the
+   * focus then stays in the panel, on the message.
+   */
+  function showResult(...content: (Node | string)[]): void {
+    const hadFocus = result.contains(document.activeElement);
+    result.replaceChildren(...content);
+    if (hadFocus) {
+      message.focus();
+    }
+  }
+
   /** Starts a step of committing and clears what the last one showed. False while one is going on. */
   function startCommitting(): boolean {
     if (committing) {
@@ -248,12 +260,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     }
     committing = true;
     updateSubmit();
-    // What the last step showed can hold the focus, as the block of a hook's output: it stays in the panel, on the message.
-    const resultHadFocus = result.contains(document.activeElement);
-    result.replaceChildren();
-    if (resultHadFocus) {
-      message.focus();
-    }
+    showResult();
     warning.close();
     mergeCheck.close();
     return true;
@@ -271,7 +278,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
         return;
       }
     } catch (error) {
-      result.replaceChildren(host.errorView(error, () => void commitUnlessWarned()));
+      showResult(host.errorView(error, () => void commitUnlessWarned()));
       return;
     } finally {
       committing = false;
@@ -289,7 +296,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     try {
       leftOut = await changesLeftOutOfMerge();
     } catch (error) {
-      result.replaceChildren(host.errorView(error, () => void commitUnlessMergeLeavesOut()));
+      showResult(host.errorView(error, () => void commitUnlessMergeLeavesOut()));
       return;
     } finally {
       committing = false;
@@ -373,7 +380,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
       if (isFailure(error) && error.kind === "commitIdentityMissing") {
         identity.ask(error.nameMissing, error.emailMissing);
       } else {
-        result.replaceChildren(host.errorView(error, () => void commit()));
+        showResult(host.errorView(error, () => void commit()));
       }
     } finally {
       committing = false;
@@ -388,17 +395,17 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
       if (after.kind === "dialog") {
         host.openPushDialog();
       } else {
-        result.textContent = t("commitAndPushPushed", { target: `${after.target.remote}/${after.target.branch}` });
+        showResult(t("commitAndPushPushed", { target: `${after.target.remote}/${after.target.branch}` }));
         host.branchesMoved();
       }
     } catch (error) {
-      result.replaceChildren(host.errorView(error, () => void pushAgain()));
+      showResult(host.errorView(error, () => void pushAgain()));
       // A push that failed may still have moved remote branches.
       host.branchesMoved();
       if (isFailure(error) && error.kind === "pushRejected") {
         const target = { remote: error.remote, branch: error.branch };
         host.pushRejected(target, () => {
-          result.textContent = t("commitAndPushPushed", { target: `${target.remote}/${target.branch}` });
+          showResult(t("commitAndPushPushed", { target: `${target.remote}/${target.branch}` }));
         });
       }
     }
@@ -465,7 +472,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
       draw();
     } catch (error) {
       if (request === revertRequests) {
-        result.replaceChildren(host.errorView(error));
+        showResult(host.errorView(error));
       }
     }
   }
