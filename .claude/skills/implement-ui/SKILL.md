@@ -1,7 +1,7 @@
 ---
 name: implement-ui
 description: Implement a UI ticket or spec, with a visual review loop before code review and follow-up issues filed at the end. Adapted from Matt Pocock's implement skill (MIT).
-argument-hint: "<ticket or spec> [--confirm-follow-ups]"
+argument-hint: "<ticket or spec> [--confirm-follow-ups | --no-follow-ups]"
 disable-model-invocation: true
 ---
 
@@ -22,3 +22,5 @@ Then call the Skill tool with "code-review" to review the work, visual fixes inc
 Commit your work to the current branch.
 
 Then call the Skill tool with "file-follow-ups", passing the ticket number as its argument, plus `--confirm` only if the arguments contain `--confirm-follow-ups`.
+
+If the arguments contain `--no-follow-ups`, skip that last step and file no issues, even if `--confirm-follow-ups` is also given. Instead, end with a list of the work left open (unfixed review findings, deferred or out-of-scope items, bugs found on the way), so the user can file it by hand.
