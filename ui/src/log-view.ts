@@ -28,6 +28,7 @@ import {
   isFailure,
   settings,
   setShowLongEdges,
+  type Branch,
   type BranchNode,
   type Branches,
   type CollapsedMerges,
@@ -47,6 +48,7 @@ import { icon, iconButton, labelWithIcon } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { LANE_WIDTH, laneCenter, linePath, type NodePlace } from "./log-graph";
 import { shownLabels } from "./log-labels";
+import { pathInProject } from "./operations-view";
 import { t } from "./strings";
 
 /** What the log view needs from the window around it. */
@@ -175,6 +177,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   let chosen: RefLabel | null = null;
   /** The local and remote branches the branches pane lists, as the core grouped them. */
   let listed: BranchGroups = { local: [], remote: [] };
+  /** The tooltip of the fetch button, or null for none. */
+  let fetchTitle: string | null = null;
   /** The searches the user ran, newest first, as the recent searches list them. */
   let searches: TextSearch[] = [];
   /** What HEAD is on, as the branches pane read it: its branch's bullet takes HEAD's place. Null until read. */
@@ -307,7 +311,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   element<HTMLElement>("log-history-cut-text").textContent = t("logHistoryCut");
   fetchRestButton.textContent = t("logFetchRest");
   fetchRestButton.addEventListener("click", () => void fetchRest());
-  labelWithIcon(fetchButton, "cloud-download", t("logFetchAll"));
+  labelWithIcon(fetchButton, "cloud-download", t("fetchAllRemotes"));
   fetchButton.addEventListener("click", () => void fetchChosen());
   labelWithIcon(refreshButton, "refresh-cw", t("logRefresh"));
   refreshButton.addEventListener("click", refresh);
@@ -529,9 +533,51 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
   }
 
-  /** Says on the fetch button what it fetches: the branch chosen in the filter, or every remote. */
+  /**
+   * Says on the fetch button what it fetches, the branch chosen in the filter or every remote, and adds in its tooltip what the
+   * label leaves out, so the two always name the same scope.
+   */
   function labelFetchButton(): void {
-    labelWithIcon(fetchButton, "cloud-download", chosen === null ? t("logFetchAll") : t("logFetchBranch", { branch: chosen.name }));
+    if (chosen === null) {
+      labelWithIcon(fetchButton, "cloud-download", t("fetchAllRemotes"));
+      const project = host.project();
+      titleFetchButton(
+        repository === null || project === null ? null : t("fetchAllRemotesTitle", { repository: pathInProject(project, repository.root) }),
+      );
+      return;
+    }
+    const picked = chosen;
+    const branch = picked.name;
+    labelWithIcon(fetchButton, "cloud-download", t("fetchBranch", { branch }));
+    if (picked.kind === "remote") {
+      titleFetchButton(t("fetchRemoteBranchTitle", { branch }));
+      return;
+    }
+    // Until the branches are read, the log does not know the upstream yet.
+    const local = branchesOf(listed.local).find((listedBranch) => sameLabel(listedBranch.label, picked));
+    titleFetchButton(
+      local === undefined
+        ? t("fetchLocalBranchTitle", { branch })
+        : local.upstream === null
+          ? t("fetchLocalBranchNoUpstreamTitle", { branch })
+          : t("fetchLocalBranchFromTitle", { branch, upstream: local.upstream.name }),
+    );
+  }
+
+  /**
+   * Gives the fetch button the tooltip `text`, or none. The same text is not written again, as the branches are read again after
+   * each fetch with the pointer still on the button, where the title written back would show the system's own tooltip.
+   */
+  function titleFetchButton(text: string | null): void {
+    if (text === fetchTitle) {
+      return;
+    }
+    fetchTitle = text;
+    if (text === null) {
+      fetchButton.removeAttribute("title");
+    } else {
+      fetchButton.title = text;
+    }
   }
 
   /** Fetches the branch chosen in the filter, or every remote when none is, and reads the log again. */
@@ -1322,3 +1368,7 @@ function labelsOf(nodes: BranchNode[]): RefLabel[] {
   return nodes.flatMap((node) => (node.kind === "directory" ? labelsOf(node.children) : [node.label]));
 }
 
+/** The branches of `nodes`, in every directory. */
+function branchesOf(nodes: BranchNode[]): Branch[] {
+  return nodes.flatMap((node) => (node.kind === "directory" ? branchesOf(node.children) : [node]));
+}
