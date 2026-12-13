@@ -481,7 +481,8 @@ async function chooseTab(folder) {
 /**
  * Clicks the × of the tab of the Project at `folder`, which shows on the tab in view: it comes into view first. A marker that shows
  * or goes on the tab moves the × aside, and WebDriver picks the point it clicks before it clicks, so a click as the marker changes
- * lands on the tab itself and closes nothing (#396): a case that opens a Project waits for the marker its tab ends with first.
+ * lands on the tab itself and closes nothing (#396). Where the marker may still change, as just after the tab's Project opened, the
+ * case waits for the marker the tab ends with before it calls this.
  */
 async function clickCloseTab(folder) {
   await chooseTab(folder);
@@ -3500,7 +3501,7 @@ exit 1
       const restore = await addProjectFromWelcome("welcome-open-folder", startup);
       await expectTabInView(startup);
       await restore();
-      // As in the case that opened it from the welcome screen first (see clickCloseTab).
+      // Its first read ends with its untracked file marked on the tab, which moves the × (see clickCloseTab).
       await untilMarker(startup, "changes");
       await closeLastTab(startup);
       // Opened again, it is back, first.
@@ -3622,7 +3623,10 @@ exit 1
       await expectTabInView(closedClone);
       await untilTabRecord([startup, closedClone], closedClone);
       await renameFolder(away, reopened);
+      // Each tab the page opened again marks its changes once its first read ends, which moves its × (see clickCloseTab).
+      await untilMarker(closedClone, "changes");
       await closeTab(closedClone);
+      await untilMarker(startup, "changes");
       await closeLastTab(startup);
     });
 
