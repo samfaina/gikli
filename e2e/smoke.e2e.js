@@ -478,7 +478,11 @@ async function chooseTab(folder) {
   await expectTabInView(folder);
 }
 
-/** Clicks the × of the tab of the Project at `folder`, which shows on the tab in view: it comes into view first. */
+/**
+ * Clicks the × of the tab of the Project at `folder`, which shows on the tab in view: it comes into view first. A marker that shows
+ * or goes on the tab moves the × aside, and WebDriver picks the point it clicks before it clicks, so a click as the marker changes
+ * lands on the tab itself and closes nothing (#396): a case that opens a Project waits for the marker its tab ends with first.
+ */
 async function clickCloseTab(folder) {
   await chooseTab(folder);
   await projectTab(folder).$('[data-testid="project-tab-close"]').click();
@@ -3451,6 +3455,9 @@ exit 1
       await restore();
       await expectRepositoryRoot(startup);
       assert.equal(await $('[data-testid="welcome"]').isDisplayed(), false, "the tab takes the place of the welcome screen");
+      // Its first read of the changes, which the file system monitor of the startup Project slows, ends with its untracked file
+      // marked on the tab, which moves the × (see clickCloseTab).
+      await untilMarker(startup, "changes");
       await closeLastTab(startup);
     });
 
@@ -3475,6 +3482,8 @@ exit 1
       await browser.keys(["Escape"]);
       await $('[data-testid="add-project-menu"]').waitForDisplayed({ timeout: 30000, reverse: true });
 
+      // Its file the first case edited, marked on the tab, which moves the × (see clickCloseTab).
+      await untilMarker(closedClone, "changes");
       await closeLastTab(closedClone);
       // Opened last, it comes first.
       await untilFirstRecentProject("welcome-recent-projects", closedClone);
@@ -3491,6 +3500,8 @@ exit 1
       const restore = await addProjectFromWelcome("welcome-open-folder", startup);
       await expectTabInView(startup);
       await restore();
+      // As in the case that opened it from the welcome screen first (see clickCloseTab).
+      await untilMarker(startup, "changes");
       await closeLastTab(startup);
       // Opened again, it is back, first.
       await untilFirstRecentProject("welcome-recent-projects", startup);
