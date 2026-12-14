@@ -6,7 +6,7 @@
 //! nothing about.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gikli_acceptance::Sandbox;
 use gikli_core::{Gikli, OpenTab, ProjectTab, StartupTabs};
@@ -66,6 +66,31 @@ fn startup_tabs(gikli: &Gikli) -> Vec<OpenTab> {
 /// The folders of the Projects of `tabs`, in their order.
 fn folders(tabs: &[OpenTab]) -> Vec<PathBuf> {
     tabs.iter().map(|open| open.folder.clone()).collect()
+}
+
+/// Writes a record of tabs whose Projects' folders are spelled as `folders`, in that order, the
+/// first in front.
+fn record_tabs(sandbox: &Sandbox, folders: &[&Path]) {
+    fs::create_dir_all(sandbox.config_folder()).expect("create the config folder");
+    // The Debug form of a sandbox path quotes it and escapes its backslashes as JSON does.
+    let quoted: Vec<String> = folders
+        .iter()
+        .map(|folder| format!("{:?}", folder.to_string_lossy()))
+        .collect();
+    let record = format!(
+        "{{\"tabs\":[{}],\"front\":{}}}",
+        quoted.join(","),
+        quoted[0]
+    );
+    fs::write(sandbox.config_folder().join("open-tabs.json"), record).expect("write");
+}
+
+/// Another spelling of the folder of the Repository `name` of the sandbox: through a subfolder and
+/// back out of it.
+fn another_spelling(sandbox: &Sandbox, name: &str) -> PathBuf {
+    let repository = sandbox.repository(name);
+    fs::create_dir_all(repository.root().join("sub")).expect("create sub");
+    repository.root().join("sub").join("..")
 }
 
 #[test]
@@ -307,28 +332,11 @@ fn closing_the_tab_of_a_project_that_did_not_open_adds_nothing_to_the_recent_pro
     assert_eq!(gikli.recent_projects(), vec![later, tabs[0].folder.clone()]);
 }
 
-/// Writes a record of one tab, in front, whose Project's folder is spelled `folder`.
-fn record_one_tab(sandbox: &Sandbox, folder: &std::path::Path) {
-    fs::create_dir_all(sandbox.config_folder()).expect("create the config folder");
-    // A path's Debug form quotes it and escapes its backslashes as JSON does.
-    let quoted = format!("{:?}", folder.to_string_lossy());
-    let record = format!("{{\"tabs\":[{quoted}],\"front\":{quoted}}}");
-    fs::write(sandbox.config_folder().join("open-tabs.json"), record).expect("write");
-}
-
-/// Another spelling of the folder of the Repository `name` of the sandbox: through a subfolder and
-/// back out of it.
-fn another_spelling(sandbox: &Sandbox, name: &str) -> PathBuf {
-    let repository = sandbox.repository(name);
-    fs::create_dir_all(repository.root().join("sub")).expect("create sub");
-    repository.root().join("sub").join("..")
-}
-
 #[test]
 fn a_reopened_project_recorded_under_another_spelling_of_its_folder_is_not_opened_twice() {
     let sandbox = Sandbox::new();
     let spelled = another_spelling(&sandbox, "repo");
-    record_one_tab(&sandbox, &spelled);
+    record_tabs(&sandbox, &[&spelled]);
     let gikli = sandbox.gikli();
     let reopened_tabs = startup_tabs(&gikli);
 
@@ -346,13 +354,31 @@ fn a_reopened_project_recorded_under_another_spelling_of_its_folder_is_not_opene
 fn a_reopened_project_recorded_under_another_spelling_of_its_folder_is_not_a_recent_project() {
     let sandbox = Sandbox::new();
     let spelled = another_spelling(&sandbox, "repo");
-    record_one_tab(&sandbox, &spelled);
+    record_tabs(&sandbox, &[&spelled]);
     let gikli = sandbox.gikli();
     startup_tabs(&gikli);
 
     gikli.open_project(&spelled).expect("open");
 
     assert_eq!(gikli.recent_projects(), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn a_project_recorded_under_two_spellings_of_its_folder_reopens_in_one_tab_the_next_start() {
+    let sandbox = Sandbox::new();
+    let spelled = another_spelling(&sandbox, "repo");
+    let folder = sandbox.repository("repo").root().to_path_buf();
+    record_tabs(&sandbox, &[&folder, &spelled]);
+    let gikli = sandbox.gikli();
+    let reopened_tabs = startup_tabs(&gikli);
+    let opened: Vec<PathBuf> = reopened_tabs
+        .iter()
+        .map(|open| gikli.open_project(&open.folder).expect("open").folder)
+        .collect();
+
+    gikli.window_closing();
+
+    assert_eq!(reopened(&sandbox).0, vec![opened[0].clone()]);
 }
 
 #[test]
