@@ -18,7 +18,7 @@ interface OpenDialog {
   showAgain: () => void;
 }
 
-/** The modal dialogs open now, on screen or waiting. */
+/** The modal dialogs open now, on screen or waiting, in the order they last showed: the last on screen is on top. */
 const openDialogs = new Map<HTMLDialogElement, OpenDialog>();
 
 /** Those of {@link openDialogs} that wait for their Project tab to come into view. */
@@ -59,7 +59,8 @@ function outOfView(dialog: HTMLDialogElement): boolean {
  */
 function followTabs(): void {
   forgetRemoved();
-  for (const [dialog, { setAside, showAgain }] of openDialogs) {
+  // Over a copy, as a dialog that shows again goes last.
+  for (const [dialog, { setAside, showAgain }] of [...openDialogs]) {
     if (waiting.has(dialog) && !outOfView(dialog)) {
       waiting.delete(dialog);
       showAgain();
@@ -72,6 +73,27 @@ function followTabs(): void {
 
 // What shows changes with the `hidden` of the views, as when another tab comes into view.
 new MutationObserver(followTabs).observe(document.documentElement, { attributes: true, attributeFilter: ["hidden"], subtree: true });
+
+/** The dialog on top of those on screen, the one shown last, or null when none shows. */
+function onTop(): OpenDialog | null {
+  forgetRemoved();
+  return [...openDialogs].filter(([dialog]) => dialog.open && !waiting.has(dialog)).at(-1)?.[1] ?? null;
+}
+
+// Escape does what the safest action of the dialog on top does also when the focus left the dialog for the page behind it, as when
+// the button that had it became disabled while its action runs. The browser would take it as a request to close the dialog, and on
+// a second one with no click between close the dialog whatever the page says: the dialog would show again only in its `close`
+// event, a moment later, with the focus moved (#397). One from in the dialog was handled there already.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) {
+    return;
+  }
+  const top = onTop();
+  if (top !== null) {
+    event.preventDefault();
+    top.dismiss();
+  }
+});
 
 /** Puts the focus on `target`, and says whether it took it. */
 function focusOn(target: Element | null): boolean {
@@ -144,6 +166,16 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
   /** Where the dialog starts when it shows: what {@link ModalDialog.open} was given, until it shows. */
   let start: HTMLElement | null = null;
 
+  /** Shows the dialog over the window, on top of any other on screen. */
+  const showOnTop = (): void => {
+    dialog.showModal();
+    const open = openDialogs.get(dialog);
+    if (open !== undefined) {
+      openDialogs.delete(dialog);
+      openDialogs.set(dialog, open);
+    }
+  };
+
   /** Ends what opening the dialog started, once whichever way it closed. */
   const finish = (): void => {
     if (opener === null) {
@@ -171,17 +203,18 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
     if (dialog.open || waiting.has(dialog) || opener === null || !dialog.isConnected) {
       return;
     }
-    // Closed by the browser rather than by `close`, which ends at once: as on a second Escape once the focus left the dialog, as
-    // when the button that had it became disabled while its action runs. It does what Escape does, and shows again when that
-    // keeps it open, with the focus on what in it takes it first.
+    // Closed by the browser rather than by `close`, which ends at once: as on a second request to close it with no click between,
+    // which Escape no longer makes, as the page takes it wherever the focus is. It does what Escape does, and shows again when
+    // that keeps it open, with the focus on what in it takes it first.
     safest();
     if (opener !== null && !dialog.open && !waiting.has(dialog)) {
-      dialog.showModal();
+      showOnTop();
     }
   });
   const safest = (): void => (dismiss ?? (() => modal.close()))();
   // Escape does what the safest action does, which may leave the dialog open, as while its action runs: the browser itself would
-  // close the dialog on a second Escape with no click between, whatever the page says.
+  // close the dialog on a second Escape with no click between, whatever the page says. One while the focus is out of the dialog
+  // reaches the document, which takes it the same way.
   dialog.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) {
       event.preventDefault();
@@ -220,7 +253,7 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
   /** Shows the dialog over the window, with the focus where it starts. */
   const show = (focus: HTMLElement): void => {
     start = null;
-    dialog.showModal();
+    showOnTop();
     focusStart(focus);
   };
 
@@ -248,7 +281,7 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
           if (start !== null) {
             show(start);
           } else {
-            dialog.showModal();
+            showOnTop();
             focusOn(focusedAside);
           }
           focusedAside = null;
