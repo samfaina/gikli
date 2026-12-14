@@ -74,6 +74,7 @@ npm run screenshots -- docs/design/after
 | Screenshot | What it shows |
 |---|---|
 | `01-changes` | The main view: the active Changelist, Unversioned Files and the commit panel |
+| `01-changes-fetch-tooltip` | *New.* Fetch all remotes in the header of Changes, focused by the keyboard: its tooltip says it fetches every remote of the Repository and prunes the remote branches gone from them |
 | `02-changes-flat` | The same list, not grouped by folder |
 | `03-change-context-menu` | The context menu of a change |
 | `04-move-to-changelist-form` | Moving to another Changelist |
@@ -111,12 +112,16 @@ npm run screenshots -- docs/design/after
 | Screenshot | What it shows |
 |---|---|
 | `30-log` | The log with its graph, the branches pane, the changed files and the details |
+| `30-log-fetch-tooltip` | *New.* Fetch all remotes in the header of the Log, with no branch picked, and its tooltip |
 | `31-log-merge-commit-selected` | A merge commit selected (the changes against each parent) |
 | `32-log-commit-selected` | An ordinary commit selected |
 | `33-log-commit-changes-flat` | The changed files as a flat list |
 | `34-log-commit-menu` | The context menu of a commit |
 | `35-log-long-edges` | The "Show long edges" option |
 | `36-log-filtered-by-branch` | The log filtered by a branch |
+| `36-log-fetch-branch-tooltip` | *New.* The same: Fetch names the local branch picked, and its tooltip says it fetches that branch alone, from its upstream, by name |
+| `36-log-fetch-no-upstream-tooltip` | *New.* A local branch with no upstream picked: the tooltip of Fetch says there is nothing to fetch for it alone |
+| `36-log-fetch-long-remote-branch` | *New.* A remote branch with a long name picked: Fetch ends it in an ellipsis, and its tooltip names it whole and says it fetches it alone, from its remote |
 | `37-log-text-search` | A text search |
 | `38-log-go-to` | The "Go to hash, branch or tag" field |
 | `39-log-narrow` | The log in a window under about 900 px wide: the graph on top, the branches and the selected merge commit under it |

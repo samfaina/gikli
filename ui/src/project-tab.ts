@@ -73,7 +73,7 @@ import { type ProjectView } from "./navigation-bar";
 import { createNewBranchDialog } from "./new-branch-dialog";
 import { focusOnRedraw } from "./notification-focus";
 import { type OperationsHost } from "./operation-in-progress";
-import { describeOperation, repositoryInProject, type RunningOperations } from "./operations-view";
+import { describeOperation, pathInProject, repositoryInProject, type RunningOperations } from "./operations-view";
 import { createPullDialog } from "./pull-dialog";
 import { createPushDialog } from "./push-dialog";
 import { createRejectedPushDialog } from "./rejected-push-dialog";
@@ -1055,7 +1055,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     fetchButton.type = "button";
     fetchButton.dataset.testid = "fetch-all";
     fetchButton.className = "button-ghost";
-    labelWithIcon(fetchButton, "cloud-download", t("fetchAll"));
+    labelWithIcon(fetchButton, "cloud-download", t("fetchAllRemotes"));
+    fetchButton.title = t("fetchAllRemotesTitle", { repository: pathInProject(folder, repository.root) });
     fetchButton.addEventListener("click", async () => {
       fetchButton.disabled = true;
       try {

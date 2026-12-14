@@ -2873,6 +2873,18 @@ details[open] > .branch-directory-name::before {
   margin: 0;
 }
 
+/*
+ * The label of the Log's Fetch: a long branch name ends in an ellipsis, and the tooltip names it whole. Clipped, not hidden, so
+ * WebKitWebDriver still reads its text (see Changes).
+ */
+.log-fetch-label {
+  min-width: 0;
+  max-width: var(--size-log-fetch-label-max);
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (max-width: 900px) {
   .log-layout {
     grid-template-columns: var(--size-log-branches) minmax(0, 1fr);

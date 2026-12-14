@@ -31,6 +31,9 @@ export function screenshotFiles() {
 /** The size of the window in the screenshots, in CSS pixels at 1×. */
 export const VIEWPORT = { width: 1440, height: 900 };
 
+/** A remote branch whose name is longer than the room a button's label usually takes. */
+const LONG_REMOTE_BRANCH = "feature/remember-the-shipping-address-between-visits-to-the-checkout";
+
 /** A window under about 900 px wide, where the side columns of a view go under its main one. */
 const NARROW_VIEWPORT = { width: 860, height: 900 };
 
@@ -187,6 +190,22 @@ async function chooseInBranchesPane(page, name) {
   await untilLogRead(page);
   await page.locator(`[data-testid="log-branches-list"] [data-testid="branch"][data-name="${name}"]`).click();
   await untilLogRead(page);
+}
+
+/**
+ * Shows the tooltip of the button before the one with the data-testid `next`, by the keyboard, as switching the theme between
+ * the two screenshots can take the hover, and the tooltip with it, away.
+ */
+async function tooltipBefore(page, next) {
+  await testId(page, next).filter({ visible: true }).first().focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.locator("#tooltip").waitFor({ state: "visible" });
+}
+
+/** Takes the tooltip away with Escape. */
+async function dismissTooltip(page) {
+  await page.keyboard.press("Escape");
+  await page.locator("#tooltip").waitFor({ state: "hidden" });
 }
 
 /** Selects the commit of the log whose subject is `subject`, and waits for its details. */
@@ -394,6 +413,12 @@ export const LAUNCHES = [
     project: (samples) => samples.acmeWeb,
     steps: [
       { shot: "01-changes", run: acmeWebOpen },
+      {
+        // The tooltip of Fetch all remotes, in the header of Changes.
+        shot: "01-changes-fetch-tooltip",
+        run: ({ page }) => tooltipBefore(page, "open-pull"),
+        after: ({ page }) => dismissTooltip(page),
+      },
       {
         shot: "02-changes-flat",
         run: async ({ page }) => {
@@ -612,6 +637,12 @@ export const LAUNCHES = [
           await untilCount(page, byTestId("log-row"), 15);
         },
       },
+      {
+        // The tooltip of Fetch all remotes, in the header of the Log, with no branch picked.
+        shot: "30-log-fetch-tooltip",
+        run: ({ page }) => tooltipBefore(page, "log-refresh"),
+        after: ({ page }) => dismissTooltip(page),
+      },
       { shot: "31-log-merge-commit-selected", run: ({ page }) => selectCommit(page, "Merge branch 'feature/checkout'") },
       { shot: "32-log-commit-selected", run: ({ page }) => selectCommit(page, "Add the header and the cart") },
       {
@@ -700,6 +731,43 @@ export const LAUNCHES = [
         run: async ({ page }) => {
           await chooseInBranchesPane(page, "feature/dark-mode");
           await untilCount(page, byTestId("log-row"), 9);
+        },
+      },
+      {
+        // Fetch names the local branch picked, and its tooltip says it fetches that branch alone, from its upstream, which it names.
+        shot: "36-log-fetch-branch-tooltip",
+        run: ({ page }) => tooltipBefore(page, "log-refresh"),
+        after: ({ page }) => dismissTooltip(page),
+      },
+      {
+        // A local branch with no upstream picked: its tooltip says there is nothing to fetch for it alone.
+        shot: "36-log-fetch-no-upstream-tooltip",
+        run: async ({ page }) => {
+          await chooseInBranchesPane(page, "bugfix/header-overflow");
+          await tooltipBefore(page, "log-refresh");
+        },
+        after: ({ page }) => dismissTooltip(page),
+      },
+      {
+        // A remote branch with a long name picked: Fetch ends it in an ellipsis, and its tooltip names it whole and says it fetches it
+        // alone, from its remote.
+        shot: "36-log-fetch-long-remote-branch",
+        run: async ({ page, samples, git }) => {
+          await git(samples.acmeWeb, "update-ref", `refs/remotes/origin/${LONG_REMOTE_BRANCH}`, "feature/dark-mode");
+          await testId(page, "log-refresh").click();
+          await untilLogRead(page);
+          await chooseInBranchesPane(page, `origin/${LONG_REMOTE_BRANCH}`);
+          await tooltipBefore(page, "log-refresh");
+        },
+        // Every branch shown again, and the long branch gone from the remote.
+        after: async ({ page, samples, git }) => {
+          await dismissTooltip(page);
+          await testId(page, "log-all-branches").click();
+          await untilLogRead(page);
+          await git(samples.acmeWeb, "update-ref", "-d", `refs/remotes/origin/${LONG_REMOTE_BRANCH}`);
+          await testId(page, "log-refresh").click();
+          await untilCount(page, byTestId("log-row"), 15);
+          await untilLogRead(page);
         },
       },
       {
