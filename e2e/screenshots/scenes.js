@@ -1402,7 +1402,7 @@ export const LAUNCHES = [
     steps: [
       {
         // The blocked checkout dialog while its checkout runs, held in its post-checkout hook: the operation's progress, the hook
-        // and Cancel show in the dialog, which holds the window.
+        // and Cancel show in the dialog, which holds the window. Escape, twice, leaves it as it was, the focus where it was.
         shot: "86-dialog-checkout-held",
         run: async ({ page, samples }) => {
           await page.locator('[data-testid="repository-root"]').waitFor();
@@ -1415,6 +1415,8 @@ export const LAUNCHES = [
           await holdCancels(page, "check_out_over_local_changes");
           await testId(page, "blocked-checkout-save").click();
           await page.locator('[data-testid="blocked-checkout-dialog"] [data-testid="operations"] [data-testid="operation-hook"]').waitFor();
+          await page.keyboard.press("Escape");
+          await page.keyboard.press("Escape");
           await page.waitForTimeout(QUIET);
         },
       },
