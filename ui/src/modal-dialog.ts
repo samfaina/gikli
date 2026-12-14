@@ -80,10 +80,10 @@ function onTop(): OpenDialog | null {
   return [...openDialogs].filter(([dialog]) => dialog.open && !waiting.has(dialog)).at(-1)?.[1] ?? null;
 }
 
-// Escape does what the safest action of the dialog on top does also when the focus left the dialog for the page behind it, as when
-// the button that had it became disabled while its action runs. The browser would take it as a request to close the dialog, and on
-// a second one with no click between close the dialog whatever the page says: the dialog would show again only in its `close`
-// event, a moment later, with the focus moved (#397). One from in the dialog was handled there already.
+// Escape does what the safest action of the dialog on top does, which may leave the dialog open, as while its action runs, wherever
+// the focus is: in the dialog, or on the page behind it once the button that had it became disabled. The browser would take it as a
+// request to close the dialog, and on a second one with no click between close the dialog whatever the page says: the dialog would
+// show again only in its `close` event, a moment later, with the focus moved (#397).
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) {
     return;
@@ -212,15 +212,6 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
     }
   });
   const safest = (): void => (dismiss ?? (() => modal.close()))();
-  // Escape does what the safest action does, which may leave the dialog open, as while its action runs: the browser itself would
-  // close the dialog on a second Escape with no click between, whatever the page says. One while the focus is out of the dialog
-  // reaches the document, which takes it the same way.
-  dialog.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) {
-      event.preventDefault();
-      safest();
-    }
-  });
   dialog.addEventListener("cancel", (event) => {
     event.preventDefault();
     safest();

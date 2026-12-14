@@ -525,7 +525,7 @@ const CLOSED_TAB_QUIET = 2000;
  * How long a case lets a modal dialog settle before it looks whether the dialog closed, in milliseconds: its `close` event comes a
  * moment after it closed.
  */
-const DIALOG_SETTLES = 500;
+const DIALOG_SETTLE_TIME = 500;
 
 /**
  * Makes a Repository on `main`, with {@link HELD_BRANCH} one commit ahead, in a folder of its own named `name` in the sandbox, whose
@@ -1386,8 +1386,7 @@ describe("gikli", () => {
       });
       await browser.keys("Escape");
       await browser.keys("Escape");
-      // The `close` event comes a moment after the dialog closed.
-      await new Promise((resolve) => setTimeout(resolve, DIALOG_SETTLES));
+      await delay(DIALOG_SETTLE_TIME);
       assert.deepEqual(
         await browser.execute(() => ({ open: window.__e2eClosedDialog.open, closes: window.__e2eDialogCloses })),
         { open: true, closes: 0 },
