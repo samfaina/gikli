@@ -489,10 +489,10 @@ Spacing follows a 4 px base (`--space-1` to `--space-9`: 2, 4, 6, 8, 12, 16, 20,
 
 ## Elevation & Depth
 
-Depth is tonal first: cards are lighter than the ground (light) or a step above it (dark). Shadows are minimal and structural.
+Depth is tonal first: cards are lighter than the ground (light) or a step above it (dark). Shadows are minimal and structural. In dark the step from `ground` to `panel` is too small to read alone, so the 1 px light ring of the card shadow draws the edge of every card; it stays above the `panel` fill and below the `rule` hairlines inside the cards.
 
 ### Shadow Vocabulary
-- **Card** (`--shadow-card`; light `0 1px 2px rgba(20,30,40,.06), 0 0 0 1px rgba(20,30,40,.05)`, dark `0 0 0 1px rgba(255,255,255,.04)`): every card, the Navigation bar capsules, the Project tab in view and the cards of the welcome screen.
+- **Card** (`--shadow-card`; light `0 1px 2px rgba(20,30,40,.06), 0 0 0 1px rgba(20,30,40,.05)`, dark `0 1px 2px rgba(0,0,0,.3), 0 0 0 1px rgba(255,255,255,.1)`): every card, the Navigation bar capsules, the Project tab in view and the cards of the welcome screen.
 - **Overlay** (`--shadow-overlay`; light `0 8px 24px rgba(20,30,40,.16), 0 0 0 1px rgba(20,30,40,.06)`, dark `0 8px 24px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06)`): context menus, the branch selector and modal dialogs.
 - **Scrim** (`--scrim`; light `rgba(10,14,18,.40)`, dark `rgba(0,0,0,.55)`): over the window behind a modal dialog.
 
