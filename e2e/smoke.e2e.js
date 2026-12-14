@@ -522,6 +522,12 @@ const TWIN_BRANCH = "smoke/twin";
 const CLOSED_TAB_QUIET = 2000;
 
 /**
+ * How long a case lets a modal dialog settle before it looks whether the dialog closed, in milliseconds: its `close` event comes a
+ * moment after it closed.
+ */
+const DIALOG_SETTLE_TIME = 500;
+
+/**
  * Makes a Repository on `main`, with {@link HELD_BRANCH} one commit ahead, in a folder of its own named `name` in the sandbox, whose
  * checkouts its `post-checkout` hook holds while the file `hold` exists. With `localChange`, it has a local change the checkout
  * would overwrite, which opens the blocked checkout dialog, and which comes back onto the branch without a conflict. Two tabs show
@@ -1371,10 +1377,21 @@ describe("gikli", () => {
       );
       await $('[data-testid="blocked-checkout-save"]').click();
       await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
-      // Escape does nothing while the checkout runs, also the second one, which the browser would take to close the dialog.
+      // Escape does nothing while the checkout runs, also the second one, which the browser would take to close the dialog: Save had
+      // the focus and became disabled, so the focus left the dialog. A dialog that closed and showed again at once would look open
+      // to a single read, which could also fall between the two (#397), so the case counts the times it closed instead.
+      await browser.execute(() => {
+        window.__e2eDialogCloses = 0;
+        window.__e2eClosedDialog.addEventListener("close", () => (window.__e2eDialogCloses += 1));
+      });
       await browser.keys("Escape");
       await browser.keys("Escape");
-      assert.equal(await browser.execute(() => window.__e2eClosedDialog.open), true, "Escape leaves the dialog whose checkout runs");
+      await delay(DIALOG_SETTLE_TIME);
+      assert.deepEqual(
+        await browser.execute(() => ({ open: window.__e2eClosedDialog.open, closes: window.__e2eDialogCloses })),
+        { open: true, closes: 0 },
+        "Escape leaves the dialog whose checkout runs",
+      );
 
       await clickCloseTabBehindModal(held);
 
@@ -1402,7 +1419,10 @@ describe("gikli", () => {
       }
       assert.equal(await displayedCount(".message-error"), 0, "no error shows");
     } finally {
-      await browser.execute(() => delete window.__e2eClosedDialog);
+      await browser.execute(() => {
+        delete window.__e2eClosedDialog;
+        delete window.__e2eDialogCloses;
+      });
       await closeHeldRepository(repository);
     }
   });
