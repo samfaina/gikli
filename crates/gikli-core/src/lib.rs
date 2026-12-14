@@ -1175,7 +1175,9 @@ impl Gikli {
     /// Opens `folder` as a Project. The first time, gikli registers the Repository the folder is
     /// in. Every time, it offers the Repositories it finds at or inside the folder that are
     /// neither registered nor ignored, deletes the Backups of its Repositories saved more than
-    /// 30 days ago, and puts the Project first among the Recent Projects.
+    /// 30 days ago, and puts the Project first among the Recent Projects. A Project tab that shows
+    /// `folder`, as one reopened from a record that spells it otherwise, shows the Project under
+    /// [`Project::folder`] from now on.
     pub fn open_project(&self, folder: &Path) -> Result<Project, Failure> {
         let place = self.project_folder(folder)?;
         place.ensure_can_open()?;
@@ -1195,6 +1197,7 @@ impl Gikli {
             // opens all the same, and the next start registers the same Repository again.
             let _ = projects.save(&self.projects_file);
         }
+        lock(&self.tabs).opened(folder, &place.folder);
         for repository in &project.repositories {
             // Best-effort: a Repository whose git cannot run keeps its Backups until next time.
             if let Ok(runner) = self.runner(&repository.root) {
