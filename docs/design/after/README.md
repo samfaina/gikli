@@ -121,7 +121,7 @@ npm run screenshots -- docs/design/after
 | `36-log-filtered-by-branch` | The log filtered by a branch |
 | `36-log-fetch-branch-tooltip` | *New.* The same: Fetch names the local branch picked, and its tooltip says it fetches that branch alone, from its upstream, by name |
 | `36-log-fetch-no-upstream-tooltip` | *New.* A local branch with no upstream picked: the tooltip of Fetch says there is nothing to fetch for it alone |
-| `36-log-fetch-long-remote-branch` | *New.* A remote branch with a long name picked: Fetch names it whole, and its tooltip says it fetches it alone, from its remote |
+| `36-log-fetch-long-remote-branch` | *New.* A remote branch with a long name picked: Fetch ends it in an ellipsis, and its tooltip names it whole and says it fetches it alone, from its remote |
 | `37-log-text-search` | A text search |
 | `38-log-go-to` | The "Go to hash, branch or tag" field |
 | `39-log-narrow` | The log in a window under about 900 px wide: the graph on top, the branches and the selected merge commit under it |

@@ -192,6 +192,8 @@
   --size-log-go-to: 170px;
   --size-log-go-to-max: 240px;
   --size-log-search-history-max: 180px;
+  /* The widest the label of the Log's Fetch gets, a long branch name ending in an ellipsis; its tooltip names it whole. */
+  --size-log-fetch-label-max: 240px;
   /* The commit panel beside the changes, and its message's least height. */
   --size-commit-panel: 360px;
   --size-commit-message-min: 96px;

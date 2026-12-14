@@ -749,7 +749,8 @@ export const LAUNCHES = [
         after: ({ page }) => dismissTooltip(page),
       },
       {
-        // A remote branch with a long name picked: Fetch names it whole, and its tooltip says it fetches it alone, from its remote.
+        // A remote branch with a long name picked: Fetch ends it in an ellipsis, and its tooltip names it whole and says it fetches it
+        // alone, from its remote.
         shot: "36-log-fetch-long-remote-branch",
         run: async ({ page, samples, git }) => {
           await git(samples.acmeWeb, "update-ref", `refs/remotes/origin/${LONG_REMOTE_BRANCH}`, "feature/dark-mode");

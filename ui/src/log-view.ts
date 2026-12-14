@@ -311,7 +311,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   element<HTMLElement>("log-history-cut-text").textContent = t("logHistoryCut");
   fetchRestButton.textContent = t("logFetchRest");
   fetchRestButton.addEventListener("click", () => void fetchRest());
-  labelWithIcon(fetchButton, "cloud-download", t("fetchAllRemotes"));
+  labelFetchButton();
   fetchButton.addEventListener("click", () => void fetchChosen());
   labelWithIcon(refreshButton, "refresh-cw", t("logRefresh"));
   refreshButton.addEventListener("click", refresh);
@@ -539,8 +539,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
    */
   function labelFetchButton(): void {
     if (chosen === null) {
-      labelWithIcon(fetchButton, "cloud-download", t("fetchAllRemotes"));
-      const project = host.project();
+      labelFetchText(t("fetchAllRemotes"));
+      // Before the log opens on a Repository, as when the view is made, the host is not asked for its Project.
+      const project = repository === null ? null : host.project();
       titleFetchButton(
         repository === null || project === null ? null : t("fetchAllRemotesTitle", { repository: pathInProject(project, repository.root) }),
       );
@@ -548,7 +549,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
     const picked = chosen;
     const branch = picked.name;
-    labelWithIcon(fetchButton, "cloud-download", t("fetchBranch", { branch }));
+    labelFetchText(t("fetchBranch", { branch }));
     if (picked.kind === "remote") {
       titleFetchButton(t("fetchRemoteBranchTitle", { branch }));
       return;
@@ -562,6 +563,14 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
           ? t("fetchLocalBranchNoUpstreamTitle", { branch })
           : t("fetchLocalBranchFromTitle", { branch, upstream: local.upstream.name }),
     );
+  }
+
+  /** Puts `text` on the fetch button after its icon, in a label a long branch name ends in an ellipsis in. */
+  function labelFetchText(text: string): void {
+    const label = document.createElement("span");
+    label.className = "log-fetch-label";
+    label.textContent = text;
+    fetchButton.replaceChildren(icon("cloud-download"), label);
   }
 
   /**
