@@ -307,6 +307,54 @@ fn closing_the_tab_of_a_project_that_did_not_open_adds_nothing_to_the_recent_pro
     assert_eq!(gikli.recent_projects(), vec![later, tabs[0].folder.clone()]);
 }
 
+/// Writes a record of one tab, in front, whose Project's folder is spelled `folder`.
+fn record_one_tab(sandbox: &Sandbox, folder: &std::path::Path) {
+    fs::create_dir_all(sandbox.config_folder()).expect("create the config folder");
+    // A path's Debug form quotes it and escapes its backslashes as JSON does.
+    let quoted = format!("{:?}", folder.to_string_lossy());
+    let record = format!("{{\"tabs\":[{quoted}],\"front\":{quoted}}}");
+    fs::write(sandbox.config_folder().join("open-tabs.json"), record).expect("write");
+}
+
+/// Another spelling of the folder of the Repository `name` of the sandbox: through a subfolder and
+/// back out of it.
+fn another_spelling(sandbox: &Sandbox, name: &str) -> PathBuf {
+    let repository = sandbox.repository(name);
+    fs::create_dir_all(repository.root().join("sub")).expect("create sub");
+    repository.root().join("sub").join("..")
+}
+
+#[test]
+fn a_reopened_project_recorded_under_another_spelling_of_its_folder_is_not_opened_twice() {
+    let sandbox = Sandbox::new();
+    let spelled = another_spelling(&sandbox, "repo");
+    record_one_tab(&sandbox, &spelled);
+    let gikli = sandbox.gikli();
+    let reopened_tabs = startup_tabs(&gikli);
+
+    let folder = gikli.open_project(&spelled).expect("open").folder;
+
+    assert_eq!(
+        gikli.tab_for_project(&folder),
+        ProjectTab::Open {
+            tab: reopened_tabs[0].tab
+        }
+    );
+}
+
+#[test]
+fn a_reopened_project_recorded_under_another_spelling_of_its_folder_is_not_a_recent_project() {
+    let sandbox = Sandbox::new();
+    let spelled = another_spelling(&sandbox, "repo");
+    record_one_tab(&sandbox, &spelled);
+    let gikli = sandbox.gikli();
+    startup_tabs(&gikli);
+
+    gikli.open_project(&spelled).expect("open");
+
+    assert_eq!(gikli.recent_projects(), Vec::<PathBuf>::new());
+}
+
 #[test]
 fn a_missing_record_reopens_nothing() {
     let sandbox = Sandbox::new();

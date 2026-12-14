@@ -133,6 +133,22 @@ impl ProjectTabs {
         ProjectTab::New { tab }
     }
 
+    /// The Project at `given` opened as the Project at `folder`, its folder as opening gives it: a
+    /// tab that shows it under `given`, as one reopened from a record that spells its folder
+    /// otherwise, shows it under `folder` from now on, unless another tab shows it there already.
+    /// The start never looks at the recorded folders, so a folder that does not answer holds up no
+    /// tab: each tab learns its Project's folder as its Project opens.
+    pub fn opened(&mut self, given: &Path, folder: &Path) {
+        if given == folder || self.shows(folder) {
+            return;
+        }
+        let Some(open) = self.open.iter_mut().find(|open| open.folder == given) else {
+            return;
+        };
+        open.folder = folder.to_path_buf();
+        self.save();
+    }
+
     /// Whether a tab shows the Project at `folder`.
     pub fn shows(&self, folder: &Path) -> bool {
         self.open.iter().any(|open| open.folder == folder)
