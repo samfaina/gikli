@@ -73,6 +73,7 @@ import { type ProjectView } from "./navigation-bar";
 import { createNewBranchDialog } from "./new-branch-dialog";
 import { focusOnRedraw } from "./notification-focus";
 import { type OperationsHost } from "./operation-in-progress";
+import { notificationMessage } from "./notification-text";
 import { describeOperation, pathInProject, repositoryInProject, type RunningOperations } from "./operations-view";
 import { createPullDialog } from "./pull-dialog";
 import { createPushDialog } from "./push-dialog";
@@ -745,7 +746,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   });
 
   show(project);
-  showNotifications();
   layout();
   const stopShowingOperations = start.operations.showIn(
     operationsStrip,
@@ -804,6 +804,16 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       operation,
       operation.kind === "clone" ? null : repositoryInProject(folder, shownRepositories.size, operation.repository.root),
     );
+  }
+
+  /** What `notification` says, naming its Repository only where the Project holds several, as the strip of operations does. */
+  function describeNotification(notification: Notification): string {
+    const { key, values } = notificationMessage(
+      notification,
+      repositoryInProject(folder, shownRepositories.size, notification.kind.repository.root),
+      SHORT_HASH_LENGTH,
+    );
+    return t(key, values);
   }
 
   return {
@@ -987,6 +997,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     // The strip of the long operations shows those of the Repositories shown now, each named as their count asks, and the tab
     // marks what happens in them: only now does the tab show them all again.
     start.operations.refresh();
+    // The notifications name their Repository the same way, so they are drawn again as the count of Repositories changes.
+    showNotifications();
     start.stateChanged();
   }
 
@@ -1443,41 +1455,6 @@ async function confirmAction(notification: Notification, action: NotificationAct
   }
   const { stash } = notification.kind;
   return confirm(t("dropStashConfirm", { name: stash.name, message: stash.message }), { title: t("dropStash"), kind: "warning" });
-}
-
-function describeNotification(notification: Notification): string {
-  switch (notification.kind.kind) {
-    case "hookNotFinished":
-      return t("notificationHookNotFinished", { root: notification.kind.repository.root, hook: notification.kind.hook });
-    case "hookFailed":
-      return t("notificationHookFailed", { root: notification.kind.repository.root, hook: notification.kind.hook });
-    case "branchesDeleted": {
-      const { branches, repository } = notification.kind;
-      const names = branches.map((branch) => branch.name).join(", ");
-      const unmerged = branches.filter((branch) => branch.unmerged).map((branch) => branch.name);
-      return unmerged.length === 0
-        ? t("notificationBranchesDeleted", { branches: names, root: repository.root })
-        : t("notificationBranchesDeletedUnmerged", { branches: names, root: repository.root, unmerged: unmerged.join(", ") });
-    }
-    case "rebaseStopped":
-      return t("notificationRebaseStopped", { root: notification.kind.repository.root });
-    case "conflictsUnresolved":
-      return t("notificationConflictsUnresolved", { root: notification.kind.repository.root });
-    case "historyRewritten": {
-      const { repository, rewrite, backup } = notification.kind;
-      const key = { undoCommit: "notificationCommitUndone", amend: "notificationCommitAmended", dropLocalCommits: "notificationLocalCommitsDropped" } as const;
-      return t(key[rewrite], {
-        hash: backup.commit.slice(0, SHORT_HASH_LENGTH),
-        branch: backup.branch ?? "HEAD",
-        root: repository.root,
-        backup: backup.reference,
-      });
-    }
-    case "stashKept": {
-      const { repository, stash } = notification.kind;
-      return t("notificationStashKept", { name: stash.name, message: stash.message, root: repository.root });
-    }
-  }
 }
 
 /** The label of the button that takes `action`. */

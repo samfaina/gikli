@@ -1289,6 +1289,26 @@ export const LAUNCHES = [
         },
       },
       {
+        // A notification in a Project of several Repositories names its Repository by its path in the Project's folder.
+        shot: "82-project-notification",
+        run: async ({ page, samples, git }) => {
+          const api = path.join(samples.workspace, "api");
+          await git(api, "branch", "spike/endpoints");
+          // A branch the core takes away, as when another window of gikli does.
+          await page.evaluate(
+            ([project, root]) =>
+              window.__TAURI_INTERNALS__.invoke("delete_branches", { project, repository: { root }, names: ["spike/endpoints"] }),
+            [samples.workspace, api],
+          );
+          await page.locator('[data-testid="notification"][data-kind="branchesDeleted"]').waitFor();
+          await untilChangesRead(page);
+        },
+        after: async ({ page }) => {
+          await page.locator('[data-testid="notification"] [data-testid="dismiss-notification"]').click();
+          await untilCount(page, byTestId("notification"), 0);
+        },
+      },
+      {
         // A moved file, whose title says where it came from, in a Project of several: the diff's header holds the Repository selector.
         shot: "25-diff-moved-file",
         run: async ({ page, samples, git }) => {

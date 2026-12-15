@@ -65,6 +65,7 @@ npm run screenshots -- docs/design/after
 | `81-project-one-added` | One added and two still waiting |
 | `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories added: the one the Repository selector chose in view, and the Status area of that one alone. Before the redesign they were stacked in one page that scrolled, which `-full` showed whole; now the page does not scroll, so `-full` is the same as the window |
 | `82-project-other-repository` | Another Repository of the Project in view: the view header stays where it was |
+| `82-project-notification` | *New.* A notification in a Project of several Repositories: it names its Repository, `api`, by its path in the Project's folder, where in a Project of one (`43`, `72`) it names none |
 | `83-git-prompt` | git asking the user something (askpass: a password), its title naming the Project it comes from, as a Repository of the workspace asks |
 | `84-commit-identity-form` | A commit with no name or email configured |
 | `85-clone-running` | A long operation under way (a clone waiting on a hook), with progress and Cancel |
@@ -212,5 +213,5 @@ Every pair of `../current/` and this folder was reviewed side by side, light and
 **Recorded as issues:**
 
 - Decisions for the maintainer, from the list above: a branch's lane colour (#389), dark fields and overlays (#390), the widths of the file history and Settings cards (#391), and the actions of an Operation in progress, with Abort (#392). Already open: the diff's actions (#359), a disabled control's colour (#376), the second Changelist's colour (#364), and the inert Cancel of a busy dialog (#313).
-- Work: the push dialog's diff, too narrow to read (#393), and screenshots left with a hover, or with nothing to show in `35-log-long-edges` (#394). Already open: the Operation Log's leading options (#370), stale commit details after a branch is deleted (#377), the Repository by its whole path in notifications (#281), what the commit panel waits for (#368), the settings' errors in the system's words (#374), the Repositories out of view in the selector (#294), the Changes view's path line (#365), and paths wrapped at a hyphen (#287).
+- Work: the push dialog's diff, too narrow to read (#393), and screenshots left with a hover, or with nothing to show in `35-log-long-edges` (#394). Already open: the Operation Log's leading options (#370), stale commit details after a branch is deleted (#377), what the commit panel waits for (#368), the settings' errors in the system's words (#374), the Repositories out of view in the selector (#294), the Changes view's path line (#365), and paths wrapped at a hyphen (#287).
 - The smaller findings of the review are listed in the report on #216.
