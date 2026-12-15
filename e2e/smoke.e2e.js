@@ -293,6 +293,11 @@ function cssPath(path) {
   return path.replaceAll("\\", "\\\\");
 }
 
+/** What `notification` says: its message, not the buttons or the output under it. The notification is a group named after its message. */
+function notificationMessage(notification) {
+  return notification.execute((shown) => document.getElementById(shown.getAttribute("aria-labelledby"))?.textContent ?? null);
+}
+
 /** The first element `selector` finds that is on screen, once there is one: the hidden tabs and Repositories hold others. */
 async function displayed(selector) {
   let found;
@@ -1205,6 +1210,25 @@ describe("gikli", () => {
       );
     });
 
+    it("names the Repository in a notification by its path in the Project, as the Project holds two", async () => {
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      const gone = "smoke/gone";
+      runGit(beta, gitconfig, "branch", gone);
+      // A branch the core takes away, as when another window of gikli does: the notification is about beta, not about the Project.
+      await browser.execute(
+        (project, repository, names) => window.__TAURI_INTERNALS__.invoke("delete_branches", { project, repository: { root: repository }, names }),
+        workspace,
+        beta,
+        [gone],
+      );
+
+      const notification = $('[data-testid="notification"][data-kind="branchesDeleted"]');
+      await notification.waitForDisplayed({ timeout: 30000 });
+      assert.equal(await notificationMessage(notification), `Deleted ${gone} in beta.`);
+      await notification.$('[data-testid="dismiss-notification"]').click();
+      await notification.waitForExist({ timeout: 30000, reverse: true });
+    });
+
     it("shows no selector for a Project of one Repository with nothing found", async () => {
       await closeTab(workspace);
       await expectTabInView(startup);
@@ -1948,6 +1972,8 @@ describe("gikli", () => {
 
       const notification = $('[data-testid="notification"][data-kind="branchesDeleted"]');
       await notification.waitForDisplayed({ timeout: 30000 });
+      // The Project holds one Repository, which its tab already names: the text names none.
+      assert.equal(await notificationMessage(notification), `Deleted ${gone}.`);
       assert.equal(
         await browser.execute(() => {
           const shown = [...document.querySelectorAll('[data-testid="notifications"]')].find((banners) => banners.checkVisibility());
@@ -2000,8 +2026,9 @@ describe("gikli", () => {
       assert.equal(await output().getAttribute("aria-label"), "Hook output");
       // The notification is a group named after its message, not after the output under it.
       assert.equal(await notification.getAttribute("role"), "group");
-      const name = await notification.execute((shown) => document.getElementById(shown.getAttribute("aria-labelledby"))?.textContent ?? null);
-      assert.match(name ?? "", /^The post-checkout hook in .* failed\./);
+      const name = await notificationMessage(notification);
+      // The Project holds one Repository, which its tab names: the message names none.
+      assert.match(name ?? "", /^The post-checkout hook failed\./);
       assert.doesNotMatch(name ?? "", /Line 1 of/);
       assert.ok(
         await output().execute((block) => block.scrollHeight > block.clientHeight),
