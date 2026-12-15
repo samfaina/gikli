@@ -7,6 +7,9 @@
  * comes back when the pointer leaves.
  */
 
+import { pathNodes } from "./dom";
+import { pathsIn } from "./path-wrap";
+
 /** How long the pointer rests on an element before its tooltip shows. */
 const DELAY_MS = 500;
 
@@ -93,7 +96,8 @@ function show(element: HTMLElement): void {
   if (shown.parentElement !== layer) {
     layer.append(shown);
   }
-  shown.textContent = text;
+  // A path in it breaks only after a separator, as a path does wherever the UI shows one (see Typography in DESIGN.md).
+  shown.replaceChildren(...pathNodes(text, pathsIn(text)));
   // Measured where it has the whole window's width, so its size does not depend on where the last one was.
   shown.style.left = "0";
   shown.style.top = "0";

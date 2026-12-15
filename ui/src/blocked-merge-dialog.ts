@@ -4,7 +4,7 @@
 
 import { mergeBlocked, mergeOverLocalChanges, type RefLabel, type Repository } from "./core";
 import { type ClosingTab } from "./closing-tab";
-import { folderName, type Elements } from "./dom";
+import { folderName, pathNodes, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
 
@@ -137,7 +137,7 @@ function list(files: HTMLElement, paths: string[]): void {
     ...paths.map((path) => {
       const item = document.createElement("li");
       item.dataset.testid = "blocked-merge-file";
-      item.textContent = path;
+      item.append(...pathNodes(path));
       return item;
     }),
   );

@@ -71,6 +71,7 @@ npm run screenshots -- docs/design/after
 | `85-clone-running` | A long operation under way (a clone waiting on a hook), with progress and Cancel |
 | `85-clone-prompt` | A clone's hook asking for a passphrase: the Prompt's title names the folder the clone goes into, over its tab |
 | `85-clone-failed` | *New.* The tab of a clone that failed: why, then Close Tab and the filled Edit and Try Again at the bottom right, the focus on it |
+| `85-clone-failed-narrow` | *New.* The same tab in a window 700 px wide: the Folder and the URL break only after a `\` or a `/`, each line ending on a whole folder name (#287) |
 | `85-clone-edit-form` | *New.* Edit and Try Again chosen: the clone form filled with the failed clone's URL and folder, over its tab |
 | `85-clone-cancelled` | *New.* The tab of a clone the user cancelled before git had anything to check out: no error, the same two actions |
 | `86-dialog-checkout-held` | A dialog whose action runs: the blocked checkout dialog, its checkout held by a hook, with the operation's progress, the hook and Cancel in it, as two Escapes left it |
@@ -81,7 +82,9 @@ npm run screenshots -- docs/design/after
 | `86-close-tab-question-wsl-mixed` | *New.* The same with an operation that can be cancelled beside it: Close Tab is the filled danger, as it cancels that one, and the list marks the one that cannot be cancelled. No real Project has both, as its git runs all inside WSL or all on this machine, so the step sends the page the event of the second operation |
 | `86-close-window-question-wsl` | *New.* The question while the window closes: it says the checkout goes on inside WSL after gikli closes, and nothing will show when it ends |
 | `86-window-strip-wsl-checkout-left` | *New.* Close Tab chosen: the welcome screen, and the checkout still running in the window's own Operation strip, with no Cancel and its Repository named by its whole path |
+| `86-window-strip-long-path-narrow` | *New.* The window's own Operation strip in a window 700 px wide, with an operation in a Repository under a long path, which it names by its whole path: it breaks only after a separator (#287). The operation is made up, as in `86-close-tab-question-wsl-mixed` |
 | `86-close-gikli-question` | *New.* The window closing with no tab left and the checkout in the window's own strip: Close gikli? asks once more, with Keep Window as the filled primary |
+| `86-close-gikli-question-narrow` | *New.* The question on closing the window, in a window 700 px wide, which lists the operations of the window's own strip by their whole paths: each breaks only after a separator (#287) |
 | `87-close-tab-question-again` | The question on closing a tab, back because another checkout started in the closing tab |
 | `88-kept-tab-checkout-cancelled` | The tab kept: its checkout, cancelled in its post-checkout hook once HEAD moved, is done, and a notification says the hook did not finish |
 | `89-hook-failed-notification` | A checkout whose post-checkout hook failed once HEAD moved: done, with a notification that shows what git and the hook wrote |

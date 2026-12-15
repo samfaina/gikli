@@ -1,3 +1,4 @@
+import { wrapPaths } from "./path-wrap";
 import { t } from "./strings";
 
 const onMac = navigator.platform.startsWith("Mac");
@@ -36,6 +37,34 @@ export function announcePrimaryActionShortcut(button: HTMLButtonElement): void {
 /** The last folder of the path `root`, as a Repository is named where its whole path does not fit. */
 export function folderName(root: string): string {
   return root.split(/[\\/]/).filter((piece) => piece !== "").pop() ?? root;
+}
+
+/**
+ * `text` as nodes, in which each of `paths` that it holds breaks only after a `\` or a `/`, keeping the separator at the end of the
+ * line: a `<wbr>` after each. The hyphens and spaces inside a folder name are in spans that do not wrap, as a browser would break
+ * there too. With no `paths`, `text` is the path. Neither adds a character, so what the user selects and copies is `text`. A single
+ * name longer than the line still breaks anywhere, by the `overflow-wrap: anywhere` of the element that shows it.
+ */
+export function pathNodes(text: string, paths: readonly string[] = [text]): Node[] {
+  return wrapPaths(text, paths).map((piece) => {
+    switch (piece.kind) {
+      case "break":
+        return document.createElement("wbr");
+      case "joined": {
+        const joined = document.createElement("span");
+        joined.className = "path-joined";
+        joined.textContent = piece.text;
+        return joined;
+      }
+      case "text":
+        return document.createTextNode(piece.text);
+    }
+  });
+}
+
+/** Shows `text` in `parent`, as {@link pathNodes} draws it. */
+export function showPaths(parent: Element, text: string, paths: readonly string[] = [text]): void {
+  parent.replaceChildren(...pathNodes(text, paths));
 }
 
 /** A paragraph of `text`, which tests find by `testId`. */

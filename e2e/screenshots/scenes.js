@@ -38,6 +38,9 @@ const LONG_REMOTE_BRANCH = "feature/remember-the-shipping-address-between-visits
 /** A window under about 900 px wide, where the side columns of a view go under its main one. */
 const NARROW_VIEWPORT = { width: 860, height: 900 };
 
+/** A window 700 px wide, where the paths of the tab of a clone and of the Operation strip break across lines (#287). */
+const PATH_VIEWPORT = { width: 700, height: 900 };
+
 /** The CSS selector of the element with this data-testid. */
 const byTestId = (id) => `[data-testid="${id}"]`;
 
@@ -1421,6 +1424,16 @@ export const LAUNCHES = [
         },
       },
       {
+        // The same tab in a window 700 px wide: the Folder and the URL break only after a separator, each line ending on a whole
+        // folder name (#287).
+        shot: "85-clone-failed-narrow",
+        run: async ({ page }) => {
+          await page.setViewportSize(PATH_VIEWPORT);
+          await page.waitForTimeout(QUIET);
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
         // Edit and Try Again: the clone form, filled with the URL and the folder of the failed clone, over its tab.
         shot: "85-clone-edit-form",
         run: async ({ page }) => {
@@ -1782,6 +1795,39 @@ export const LAUNCHES = [
           await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
           await testId(page, "welcome").waitFor();
           await untilCount(page, '[data-testid="window-operations"] [data-testid="operation"]', 1);
+        },
+      },
+      {
+        // The window's own strip in a window 700 px wide, with an operation in a Repository under a long path, which it names by
+        // its whole path: the path breaks only after a separator (#287). The operation is made up (see emitCoreEvent).
+        shot: "86-window-strip-long-path-narrow",
+        run: async ({ page, samples }) => {
+          await page.setViewportSize(PATH_VIEWPORT);
+          await emitCoreEvent(page, "operationStarted", {
+            id: MADE_UP_OPERATION,
+            operation: { kind: "fetchAll", repository: { root: path.join(samples.clones, "acme-web") } },
+            cancellable: false,
+          });
+          await untilCount(page, '[data-testid="window-operations"] [data-testid="operation"]', 2);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The question on closing the window, in the same window 700 px wide, which lists the operations of the window's own strip
+        // by their whole paths: each breaks only after a separator (#287).
+        shot: "86-close-gikli-question-narrow",
+        run: async ({ page }) => {
+          await closeWindow(page);
+          await testId(page, "close-tab-dialog").waitFor();
+          await untilCount(page, byTestId("close-tab-operation"), 2);
+          await page.waitForTimeout(QUIET);
+        },
+        after: async ({ page }) => {
+          await testId(page, "close-tab-keep").click();
+          await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
+          await emitCoreEvent(page, "operationFinished", { id: MADE_UP_OPERATION });
+          await untilCount(page, '[data-testid="window-operations"] [data-testid="operation"]', 1);
+          await page.setViewportSize(VIEWPORT);
         },
       },
       {

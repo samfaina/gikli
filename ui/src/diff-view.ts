@@ -21,7 +21,7 @@ import {
   type TextDiff,
 } from "./core";
 import { diffTheme } from "./diff-theme";
-import { hasShortcutKey, isMac, type Elements } from "./dom";
+import { hasShortcutKey, isMac, pathNodes, type Elements } from "./dom";
 import { type IconName, icon, iconButton, labelWithIcon } from "./icons";
 import { t, type StringKey } from "./strings";
 
@@ -313,12 +313,12 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
     const slash = path.lastIndexOf("/") + 1;
     const folder = document.createElement("span");
     folder.className = "diff-title-folder";
-    folder.textContent = path.slice(0, slash);
+    folder.append(...pathNodes(path.slice(0, slash)));
     const parts: Node[] = [folder, document.createTextNode(path.slice(slash))];
     if (originalPath !== null) {
       const from = document.createElement("span");
       from.className = "diff-title-from";
-      from.textContent = t("diffMovedFrom", { original: originalPath });
+      from.append(...pathNodes(t("diffMovedFrom", { original: originalPath }), [originalPath]));
       parts.push(document.createTextNode(" "), from);
     }
     title.replaceChildren(...parts);

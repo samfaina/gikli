@@ -1604,6 +1604,21 @@ describe("gikli", () => {
     assert.equal(await $('[data-testid="clone-tab"] [data-testid="operation"]').isExisting(), false, "nothing runs any more");
     await untilMarker(target, "cloneFailed");
 
+    // The Folder breaks only after a separator, with a break that is no character: what is selected, and so copied, is the path
+    // as it is, though the folder's name holds a space.
+    const folder = await $('[data-testid="clone-tab"] [data-testid="clone-tab-folder"]');
+    const shown = await browser.execute((element) => {
+      const selection = window.getSelection();
+      selection.selectAllChildren(element);
+      const selected = selection.toString();
+      selection.removeAllRanges();
+      return { breaks: element.querySelectorAll("wbr").length, joined: element.querySelectorAll(".path-joined").length, selected };
+    }, folder);
+    assert.equal(await folder.getText(), target, "the Folder shows the path as it is");
+    assert.equal(shown.selected, target, "copying the Folder gives the path with no extra characters");
+    assert.ok(shown.breaks > 0, "the Folder can break after a separator");
+    assert.ok(shown.joined > 0, "the Folder does not break at the space in its name");
+
     await closeTab(target);
 
     await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);

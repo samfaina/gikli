@@ -501,6 +501,12 @@ input[type="checkbox"]:disabled:checked {
   outline-offset: calc(-1 * var(--focus-ring));
 }
 
+/* A hyphen or a space inside a folder name of a path, with the characters at its sides: no line breaks there, so a path breaks only
+   after a separator (The Path Rule in DESIGN.md). */
+.path-joined {
+  white-space: nowrap;
+}
+
 /* ------------------------------------------------------------------ Tooltip */
 
 .tooltip {

@@ -6,8 +6,9 @@
 // runs, nothing is left to ask, and the tab, or the window, closes as the user asked.
 
 import type { LongOperation, RunningOperation } from "./core";
-import { element } from "./dom";
+import { element, pathNodes } from "./dom";
 import { modalDialog } from "./modal-dialog";
+import type { PathText } from "./path-wrap";
 import { t, type StringKey } from "./strings";
 
 /** What the question is about. */
@@ -22,7 +23,7 @@ export interface CloseTabDialog {
    * Asks `question` about what `running` gives, each long operation in the words `describe` gives it. Resolves to true to close
    * the tab, or the window, and to false to keep it. One question shows at a time: asking while one is open waits for its answer.
    */
-  ask(question: CloseQuestion, running: () => RunningOperation[], describe: (operation: LongOperation) => string): Promise<boolean>;
+  ask(question: CloseQuestion, running: () => RunningOperation[], describe: (operation: LongOperation) => PathText): Promise<boolean>;
   /** Shows again what the open question is about, as after an operation started or finished. */
   refresh(): void;
   /** Whether the question is open, which holds every other action of the window. */
@@ -98,7 +99,7 @@ export function createCloseTabDialog(): CloseTabDialog {
   let asked: {
     question: CloseQuestion;
     running: () => RunningOperation[];
-    describe: (operation: LongOperation) => string;
+    describe: (operation: LongOperation) => PathText;
     answer: (close: boolean) => void;
   } | null = null;
   /** The questions asked, each after the one before it is answered. */
@@ -129,7 +130,9 @@ export function createCloseTabDialog(): CloseTabDialog {
         item.dataset.testid = "close-tab-operation";
         const described = describe(operation);
         // Among others that can be cancelled, the ones that cannot say so.
-        item.textContent = cancellable || !someCancellable ? described : t("closeTabNotCancellableItem", { operation: described });
+        const said =
+          cancellable || !someCancellable ? described.text : t("closeTabNotCancellableItem", { operation: described.text });
+        item.append(...pathNodes(said, described.paths));
         return item;
       }),
     );
@@ -142,7 +145,11 @@ export function createCloseTabDialog(): CloseTabDialog {
   }
 
   /** Asks now, the dialog being closed: see {@link CloseTabDialog.ask}. */
-  function askNow(question: CloseQuestion, running: () => RunningOperation[], describe: (operation: LongOperation) => string): Promise<boolean> {
+  function askNow(
+    question: CloseQuestion,
+    running: () => RunningOperation[],
+    describe: (operation: LongOperation) => PathText,
+  ): Promise<boolean> {
     return new Promise((resolve) => {
       asked = { question, running, describe, answer: resolve };
       if (!show()) {

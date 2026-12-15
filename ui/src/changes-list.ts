@@ -5,7 +5,7 @@
 import { changelistLanes, stationRows } from "./changelist-line";
 import type { CommitTicks } from "./commit-ticks";
 import type { Change, ChangeNode, ChangeSet, ChangeStatus, Changelist, ConflictKind, StagingSide } from "./core";
-import { hasShortcutKey, line } from "./dom";
+import { hasShortcutKey, line, pathNodes } from "./dom";
 import { describeError } from "./failures";
 import { createModalDialog, modalActions, modalError, modalField } from "./modal-dialog";
 import { t, type StringKey } from "./strings";
@@ -547,8 +547,9 @@ function changeItem(
   if (details.length > 0) {
     const detail = document.createElement("span");
     detail.className = "change-detail";
-    detail.textContent = details.join(" · ");
-    detail.title = detail.textContent;
+    // Where it was moved from is a path, which breaks only after a separator.
+    detail.append(...pathNodes(details.join(" · "), change.originalPath === null ? [] : [change.originalPath]));
+    detail.title = detail.textContent!;
     item.append(detail);
   }
   // The status at the right, in its colour, as a word: the colour only confirms it.
