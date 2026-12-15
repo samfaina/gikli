@@ -3,10 +3,11 @@
 // offers Try Again. When the Project opens, the window makes the tab the Project's; closing it takes the Project out of the tabs.
 
 import type { LongOperation } from "./core";
-import { copyTemplates, folderName } from "./dom";
+import { copyTemplates, folderName, showPaths } from "./dom";
 import { errorView, type FailureOffer } from "./failures";
 import type { ProjectView } from "./navigation-bar";
 import { describeOperation } from "./operations-view";
+import type { PathText } from "./path-wrap";
 import { t } from "./strings";
 
 export interface UnopenedTab {
@@ -26,7 +27,7 @@ export interface UnopenedTab {
   /** Shows its view, or with null hides it while one of the window's, as Settings, takes its place. */
   showView(view: ProjectView | null): void;
   /** What a long operation does, in the words of the question on closing its tab; none runs in a Project that did not open. */
-  describeOperation(operation: LongOperation): string;
+  describeOperation(operation: LongOperation): PathText;
   /**
    * Shows an error of the window above its title, apart from the Project's opening, as the welcome screen does. `retry`, if given,
    * runs once the user has done what an explained failure offers; `offer`, if given, comes under the error.
@@ -65,7 +66,7 @@ export function createUnopenedTab(folder: string, error: unknown, start: Unopene
   const reason = element<HTMLElement>("unopened-tab-reason");
   const retryButton = element<HTMLButtonElement>("unopened-tab-retry");
   element<HTMLElement>("unopened-tab-folder-label").textContent = t("unopenedTabFolder");
-  element<HTMLElement>("unopened-tab-folder").textContent = folder;
+  showPaths(element<HTMLElement>("unopened-tab-folder"), folder);
   retryButton.textContent = t("unopenedTabRetry");
   /** Whether Try Again had the focus when the user chose it, which it takes back if the Project still does not open. */
   let retryHadFocus = false;

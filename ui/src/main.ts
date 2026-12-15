@@ -67,6 +67,7 @@ import {
 import { createCloneTab, type CloneTab } from "./clone-tab";
 import { createCloseTabDialog, type CloseQuestion } from "./close-tab-dialog";
 import { element, folderName, hasShortcutKey, isMac, line } from "./dom";
+import type { PathText } from "./path-wrap";
 import { displayNames, displayText, type DisplayName } from "./tab-names";
 import { gitPathOnOpen } from "./git-path-draft";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
@@ -255,7 +256,7 @@ function windowShows({ id, operation }: RunningOperation): boolean {
 }
 
 /** What `operation` does as the window's own strip says it, naming its Repository by its whole path. */
-function describeInWindow(operation: LongOperation): string {
+function describeInWindow(operation: LongOperation): PathText {
   return describeOperation(operation, operation.kind === "clone" ? null : operation.repository.root);
 }
 

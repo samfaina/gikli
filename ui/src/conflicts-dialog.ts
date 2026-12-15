@@ -13,7 +13,7 @@ import {
   type SideChange,
 } from "./core";
 import { type ClosingTab } from "./closing-tab";
-import { folderName, type Elements } from "./dom";
+import { folderName, pathNodes, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import type { StringKey } from "./strings";
 import { t } from "./strings";
@@ -126,7 +126,7 @@ export function createConflictsDialog(element: Elements, host: ConflictsDialogHo
     item.dataset.path = file.path;
     const path = document.createElement("span");
     path.className = "conflict-path";
-    path.textContent = file.path;
+    path.append(...pathNodes(file.path));
     const sides = document.createElement("span");
     sides.className = "conflict-sides";
     sides.textContent = t("conflictSides", { yours: t(SIDE_CHANGES[file.yours]), theirs: t(SIDE_CHANGES[file.theirs]) });

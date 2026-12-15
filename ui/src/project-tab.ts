@@ -62,7 +62,7 @@ import { createCommitTicks } from "./commit-ticks";
 import { createConflictsDialog } from "./conflicts-dialog";
 import { createDeleteBranchesDialog } from "./delete-branches-dialog";
 import { createDiffView } from "./diff-view";
-import { copyTemplates, line } from "./dom";
+import { copyTemplates, line, pathNodes } from "./dom";
 import { icon, iconButton, type IconName, labelWithIcon } from "./icons";
 import { describeError, errorView, type FailureOffer } from "./failures";
 import { createFileHistoryView } from "./file-history";
@@ -74,6 +74,7 @@ import { createNewBranchDialog } from "./new-branch-dialog";
 import { focusOnRedraw } from "./notification-focus";
 import { type OperationsHost } from "./operation-in-progress";
 import { notificationMessage } from "./notification-text";
+import type { PathText } from "./path-wrap";
 import { describeOperation, pathInProject, repositoryInProject, type RunningOperations } from "./operations-view";
 import { createPullDialog } from "./pull-dialog";
 import { createPushDialog } from "./push-dialog";
@@ -129,7 +130,7 @@ export interface ProjectTab {
   /** Whether it shows the Repository at `root`. */
   shows(root: string): boolean;
   /** What a long operation in one of its Repositories does, naming the Repository only where the Project holds several. */
-  describeOperation(operation: LongOperation): string;
+  describeOperation(operation: LongOperation): PathText;
   /** What its tab marks: whether its Repositories have uncommitted changes, and whether one has an Operation in progress. */
   readonly state: ProjectState;
   /**
@@ -799,7 +800,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   }
 
   /** What `operation` does, naming its Repository only where the Project holds several. */
-  function describeRunning(operation: LongOperation): string {
+  function describeRunning(operation: LongOperation): PathText {
     return describeOperation(
       operation,
       operation.kind === "clone" ? null : repositoryInProject(folder, shownRepositories.size, operation.repository.root),
@@ -807,13 +808,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   }
 
   /** What `notification` says, naming its Repository only where the Project holds several, as the strip of operations does. */
-  function describeNotification(notification: Notification): string {
-    const { key, values } = notificationMessage(
-      notification,
-      repositoryInProject(folder, shownRepositories.size, notification.kind.repository.root),
-      SHORT_HASH_LENGTH,
-    );
-    return t(key, values);
+  function describeNotification(notification: Notification): PathText {
+    const repository = repositoryInProject(folder, shownRepositories.size, notification.kind.repository.root);
+    const { key, values } = notificationMessage(notification, repository, SHORT_HASH_LENGTH);
+    return { text: t(key, values), paths: repository === null ? [] : [repository] };
   }
 
   return {
@@ -1299,7 +1297,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     message.className = "notification-message";
     const text = document.createElement("p");
     text.id = `notification-${notification.id}-message`;
-    text.textContent = describeNotification(notification);
+    const described = describeNotification(notification);
+    text.append(...pathNodes(described.text, described.paths));
     // A group named after its message, not the output under it, so a control inside says which notification it is in.
     view.setAttribute("role", "group");
     view.setAttribute("aria-labelledby", text.id);

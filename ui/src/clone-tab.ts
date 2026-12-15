@@ -5,10 +5,11 @@
 // the tab the cloned Project.
 
 import { isFailure, type LongOperation, type RunningOperation } from "./core";
-import { copyTemplates, folderName } from "./dom";
+import { copyTemplates, folderName, showPaths } from "./dom";
 import { errorView, type FailureOffer } from "./failures";
 import type { ProjectView } from "./navigation-bar";
 import { describeOperation, type RunningOperations } from "./operations-view";
+import type { PathText } from "./path-wrap";
 import { t } from "./strings";
 
 export interface CloneTab {
@@ -40,7 +41,7 @@ export interface CloneTab {
   /** Shows its view, or with null hides it while one of the window's, as Settings, takes its place. */
   showView(view: ProjectView | null): void;
   /** What its clone does, in the words of the question on closing its tab. */
-  describeOperation(operation: LongOperation): string;
+  describeOperation(operation: LongOperation): PathText;
   /**
    * Shows an error of the window above its title, apart from its clone, as the welcome screen does. `retry`, if given, runs once
    * the user has done what an explained failure offers; `offer`, if given, comes under the error.
@@ -89,7 +90,7 @@ export function createCloneTab(url: string, folder: string, start: CloneTabStart
   title.textContent = t("cloneTabTitle", { name });
   urlLabel.textContent = t("cloneUrlLabel");
   element<HTMLElement>("clone-tab-folder-label").textContent = t("cloneFolderLabel");
-  element<HTMLElement>("clone-tab-folder").textContent = folder;
+  showPaths(element<HTMLElement>("clone-tab-folder"), folder);
   closeButton.textContent = t("cloneTabClose");
   closeButton.addEventListener("click", start.close);
   editButton.textContent = t("cloneTabEdit");
@@ -105,9 +106,10 @@ export function createCloneTab(url: string, folder: string, start: CloneTabStart
     markStarted = resolve;
   });
 
-  const stopShowing = start.operations.showIn(element<HTMLElement>("clone-tab-operations"), ({ id }) => id === operation, () =>
-    t("cloneTabOperation"),
-  );
+  const stopShowing = start.operations.showIn(element<HTMLElement>("clone-tab-operations"), ({ id }) => id === operation, () => ({
+    text: t("cloneTabOperation"),
+    paths: [],
+  }));
 
   return {
     kind: "clone",
@@ -122,7 +124,7 @@ export function createCloneTab(url: string, folder: string, start: CloneTabStart
       operation = id;
       const running = start.operations.get(id)?.operation;
       if (running?.kind === "clone") {
-        urlValue.textContent = running.url;
+        showPaths(urlValue, running.url);
         urlLabel.hidden = urlValue.hidden = false;
       }
       markStarted();

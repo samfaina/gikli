@@ -3,9 +3,10 @@
 // clone shows in the tab it opened, and an operation no open tab shows, in the window's own strip.
 
 import { cancelOperation, type CoreEvent, type LongOperation, type RunningOperation } from "./core";
-import { folderName } from "./dom";
+import { folderName, pathNodes } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { describeOperationAction, describeOperationKind } from "./operation-in-progress";
+import type { PathText } from "./path-wrap";
 import { t, type StringKey } from "./strings";
 
 export interface RunningOperations {
@@ -30,7 +31,7 @@ export interface RunningOperations {
    * Shows in the strip `view`, from now on, the long operations `shows` says yes to, each in the words `describe` gives it.
    * Returns what stops it, as when the tab of the strip closes.
    */
-  showIn(view: HTMLElement, shows: (running: RunningOperation) => boolean, describe: (operation: LongOperation) => string): () => void;
+  showIn(view: HTMLElement, shows: (running: RunningOperation) => boolean, describe: (operation: LongOperation) => PathText): () => void;
   /** Shows each strip again, as after a tab opened or closed, which changes which strip an operation belongs to. */
   refresh(): void;
 }
@@ -39,7 +40,7 @@ export interface RunningOperations {
 interface Strip {
   view: HTMLElement;
   shows: (running: RunningOperation) => boolean;
-  describe: (operation: LongOperation) => string;
+  describe: (operation: LongOperation) => PathText;
 }
 
 /** The long operations running, which the strips given to `showIn` show. A cancel that fails goes to `report`. */
@@ -66,16 +67,17 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
     const item = document.createElement("div");
     item.className = "operation";
     item.dataset.testid = "operation";
-    const name = describe(operation);
+    const described = describe(operation);
+    const name = described.text;
     const text = document.createElement("span");
     if (progress === null) {
-      text.textContent = t("operationStarting", { operation: name });
+      text.append(...pathNodes(t("operationStarting", { operation: name }), described.paths));
     } else {
       // The percent is a figure that changes while the user watches, so it is a part of its own (see The Tabular Rule in DESIGN.md).
       const percent = document.createElement("span");
       percent.className = "operation-percent";
       percent.textContent = t("operationPercent", { percent: String(progress.percent) });
-      text.append(`${t("operationProgress", { operation: name, phase: progress.phase })} `, percent);
+      text.append(...pathNodes(`${t("operationProgress", { operation: name, phase: progress.phase })} `, described.paths), percent);
     }
     const bar = document.createElement("progress");
     bar.max = 100;
@@ -203,14 +205,17 @@ export function pathInProject(folder: string, root: string): string {
 
 /**
  * What `operation` does, in a few words, naming `repository` as the Repository it runs in, or naming none when `repository` is
- * null, as where the tab names the Project and it holds that one Repository.
+ * null, as where the tab names the Project and it holds that one Repository. Its paths, the Repository's and a clone's URL, are
+ * the ones that break after a separator where the words are drawn.
  */
-export function describeOperation(operation: LongOperation, repository: string | null): string {
-  const said = (alone: StringKey, within: StringKey, values: Record<string, string> = {}): string =>
-    repository === null ? t(alone, values) : t(within, { ...values, repository });
+export function describeOperation(operation: LongOperation, repository: string | null): PathText {
+  const said = (alone: StringKey, within: StringKey, values: Record<string, string> = {}): PathText => ({
+    text: repository === null ? t(alone, values) : t(within, { ...values, repository }),
+    paths: repository === null ? [] : [repository],
+  });
   switch (operation.kind) {
     case "clone":
-      return t("operationClone", { url: operation.url });
+      return { text: t("operationClone", { url: operation.url }), paths: [operation.url] };
     case "addFiles":
       return said("operationAddFiles", "operationAddFilesIn");
     case "unstageFiles":
