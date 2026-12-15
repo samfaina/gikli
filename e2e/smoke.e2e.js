@@ -1611,6 +1611,50 @@ describe("gikli", () => {
     assert.equal(fs.existsSync(target), false, "the clone left no folder behind");
   });
 
+  it("lets the tab of a clone that failed reopen the form with its URL and folder, and the new clone takes its place", async () => {
+    const sandbox = process.env.GIKLI_E2E_SANDBOX;
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    const target = path.join(sandbox, "retried clone");
+    const missing = pathToFileURL(path.join(sandbox, "no remote.git")).href;
+    await expectTabInView(startup);
+    await openCloneForm();
+    await startClone(target, path.join(sandbox, "no remote.git"));
+    await expectTabInView(target);
+    await $('[data-testid="clone-tab"] [data-testid="clone-result"]').waitForDisplayed({ timeout: 30000 });
+    await untilMarker(target, "cloneFailed");
+    // Another clone started from the form after it leaves the form holding the values of that one, not of the failed tab.
+    await openCloneForm();
+    const after = await cloneIntoNewTab("clone after the failed one");
+    assert.deepEqual(await openTabs(), [startup, target, after]);
+    await chooseTab(target);
+
+    // The form comes filled with the failed clone's URL and folder, and Cancel leaves the tab as it was.
+    await $('[data-testid="clone-tab-edit"]').click();
+    await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000 });
+    assert.equal(await $('[data-testid="clone-url"]').getValue(), missing);
+    assert.equal(await $('[data-testid="clone-folder"]').getValue(), target);
+    assert.equal(await $('[data-testid="start-clone"]').isEnabled(), true, "the clone can start");
+    await $('[data-testid="cancel-clone"]').click();
+    await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000, reverse: true });
+    assert.deepEqual(await openTabs(), [startup, target, after], "the failed tab stays where it was");
+    await expectTabInView(target);
+    assert.equal(await $('[data-testid="clone-tab"]').isDisplayed(), true);
+    await untilMarker(target, "cloneFailed");
+
+    // With the URL changed to the smoke test's remote, the clone starts in the failed tab's place and becomes the Project.
+    await $('[data-testid="clone-tab-edit"]').click();
+    await $('[data-testid="clone"]').waitForDisplayed({ timeout: 30000 });
+    await $('[data-testid="clone-url"]').setValue(pathToFileURL(process.env.GIKLI_E2E_REMOTE).href);
+    await $('[data-testid="start-clone"]').click();
+    await untilCloned(target);
+    assert.deepEqual(await openTabs(), [startup, target, after], "one tab for the clone, in the failed tab's place");
+    await expectRepositoryRoot(target);
+
+    await closeTab(target);
+    await closeTab(after);
+    await expectTabInView(startup);
+  });
+
   it("asks before closing a tab while an operation runs in its Project, and keeps the tab or cancels the operation and closes it", async () => {
     const sandbox = process.env.GIKLI_E2E_SANDBOX;
     const branch = "smoke/busy";
