@@ -112,7 +112,8 @@ const TEXT_ON = {
   // Also the local side of a diff that holds edits not saved, over its card.
   "--warning-ink": ["--warning-bg", "--panel"],
   "--error-ink": ["--error-bg"],
-  "--panel": ["--ink", "--ink-muted"],
+  // Also the count of Repositories no longer valid, on the Repository selector: its number in `panel` on a `warning-ink` pill.
+  "--panel": ["--ink", "--ink-muted", "--warning-ink"],
 };
 for (const status of ["modified", "added", "deleted", "renamed", "copied", "untracked", "ignored", "conflicted"]) {
   TEXT_ON[`--status-${status}`] = [...(TEXT_ON[`--status-${status}`] ?? []), "--panel", "--panel-hover", "--selection", "--row-current"];

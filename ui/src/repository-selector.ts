@@ -6,7 +6,9 @@
 import { addRepository, ignoreRepository, removeRepository, type Project, type Repository } from "./core";
 import { icon } from "./icons";
 import { pathInProject } from "./operations-view";
+import { heldOutOfView, heldStates, markerOf, sameState, type RepositoryMarker, type RepositoryState } from "./repository-state";
 import { t, type StringKey } from "./strings";
+import { showMarker } from "./tab-overflow-menu";
 
 export interface RepositorySelectorHost {
   /** The user chose `repository` as the Repository in view. */
@@ -20,8 +22,16 @@ export interface RepositorySelectorHost {
 export interface RepositorySelector {
   /** The selector, to put left of the title of the view in view. It hides itself when the Project needs no selector. */
   readonly view: HTMLElement;
-  /** Shows the Repositories of `project`, with `inView` as the one the views show. */
-  show(project: Project, inView: Repository | null): void;
+  /**
+   * Shows the Repositories of `project`, with `inView` as the one the views show and `states` as what happens in each, by root: a
+   * Repository with none is calm. An open list stays open, with the focus where it was.
+   */
+  show(project: Project, inView: Repository | null, states: ReadonlyMap<string, RepositoryState>): void;
+  /**
+   * What happens in the Repositories changed, as after a read of their changes or a long operation that started or ended: the
+   * markers, the words that say them and the counts follow, in an open list too, without drawing it again.
+   */
+  update(states: ReadonlyMap<string, RepositoryState>): void;
   /** Closes its list, if it is open. */
   close(): void;
 }
@@ -62,11 +72,21 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
   sizers.setAttribute("aria-hidden", "true");
   const label = document.createElement("span");
   label.className = "repository-selector-label";
-  label.append(name, sizers);
+  // What happens in the Repositories out of view: the first by priority, as a tab marks it, right after the name. The words are in
+  // the button's name.
+  const summary = marker("repository-selector-summary");
+  const shown = document.createElement("span");
+  shown.className = "repository-selector-shown";
+  shown.append(name, summary.slot);
+  label.append(shown, sizers);
   const count = document.createElement("span");
   count.className = "repository-selector-count";
   count.dataset.testid = "repository-selector-count";
-  button.append(icon("folder-git-2"), label, count, icon("chevron-down"));
+  // Repositories no longer valid, in a pill of its own that a sign tells from the found count by its shape too.
+  const invalidCount = document.createElement("span");
+  invalidCount.className = "repository-selector-count repository-selector-count-invalid";
+  invalidCount.dataset.testid = "repository-selector-invalid-count";
+  button.append(icon("folder-git-2"), label, count, invalidCount, icon("chevron-down"));
 
   const menu = document.createElement("div");
   menu.id = `repository-selector-menu-${created}`;
@@ -85,6 +105,20 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
   /** How many rows with buttons the list has drawn, so the id of each is its own. */
   let rows = 0;
 
+  /** What the button and the list drew last, so that what happens in the Repositories changes only what depends on it. */
+  let drawn: {
+    roots: string[];
+    inView: string | null;
+    name: string;
+    found: string | null;
+    invalid: string | null;
+    states: ReadonlyMap<string, RepositoryState>;
+    options: Map<string, { marker: HTMLElement; option: HTMLButtonElement; path: string; title: string }>;
+  } = { roots: [], inView: null, name: "", found: null, invalid: null, states: new Map(), options: new Map() };
+
+  /** Whether the list is being drawn again, which takes the focus from it for a moment without the user leaving it. */
+  let redrawing = false;
+
   button.addEventListener("click", () => {
     if (menu.hidden) {
       open();
@@ -95,7 +129,7 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
   // So that clicking in the list does not take the focus from it, which would close it first.
   menu.addEventListener("mousedown", (event) => event.preventDefault());
   menu.addEventListener("focusout", (event) => {
-    if (!(event.relatedTarget instanceof Node && (menu.contains(event.relatedTarget) || event.relatedTarget === button))) {
+    if (!redrawing && !(event.relatedTarget instanceof Node && (menu.contains(event.relatedTarget) || event.relatedTarget === button))) {
       close();
     }
   });
@@ -135,8 +169,23 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     }
   }
 
-  function show(project: Project, inView: Repository | null): void {
-    close();
+  function show(project: Project, inView: Repository | null, states: ReadonlyMap<string, RepositoryState>): void {
+    // Whatever happens while it is drawn again, the list closes again when the focus leaves it.
+    redrawing = true;
+    try {
+      draw(project, inView, states);
+    } finally {
+      redrawing = false;
+    }
+  }
+
+  function draw(project: Project, inView: Repository | null, states: ReadonlyMap<string, RepositoryState>): void {
+    // An open list stays open, with the focus on the same button when it is still there: the user may be in the middle of it.
+    if (!needsSelector(project)) {
+      close();
+    }
+    const wasOpen = !menu.hidden;
+    const refocus = wasOpen ? focusedChoice() : null;
     view.hidden = !needsSelector(project);
     const shownName = inView === null ? t("repositorySelectorNone") : pathInProject(project.folder, inView.root);
     name.textContent = shownName;
@@ -153,7 +202,20 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     count.textContent = String(found);
     const foundText = found === 1 ? t("repositorySelectorFoundOne") : t("repositorySelectorFoundMany", { count: String(found) });
     count.title = foundText;
-    button.setAttribute("aria-label", [t("repositorySelectorLabel", { name: shownName }), ...(found === 0 ? [] : [foundText])].join(", "));
+    const invalid = project.invalidRepositories.length;
+    invalidCount.hidden = invalid === 0;
+    invalidCount.replaceChildren(icon("triangle-alert"), document.createTextNode(String(invalid)));
+    const invalidText = invalid === 1 ? t("repositorySelectorInvalidOne") : t("repositorySelectorInvalidMany", { count: String(invalid) });
+    invalidCount.title = invalidText;
+    drawn = {
+      roots: project.repositories.map((repository) => repository.root),
+      inView: inView?.root ?? null,
+      name: shownName,
+      found: found === 0 ? null : foundText,
+      invalid: invalid === 0 ? null : invalidText,
+      states: new Map(),
+      options: new Map(),
+    };
 
     const named = (repository: Repository): HTMLElement => {
       const label = document.createElement("span");
@@ -173,7 +235,14 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
       if (current) {
         option.setAttribute("aria-current", "true");
       }
-      option.append(icon("check"), named(repository));
+      const optionMarker = marker("repository-option-marker");
+      option.append(icon("check"), named(repository), optionMarker.slot);
+      drawn.options.set(repository.root, {
+        marker: optionMarker.mark,
+        option,
+        path: pathInProject(project.folder, repository.root),
+        title: "",
+      });
       option.addEventListener("click", () => {
         close();
         button.focus();
@@ -262,9 +331,106 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
         project.ignoredRepositories.map((repository) => row("ignored-repository", repository, null, [add])),
       ),
     );
+    paint(states);
+    if (wasOpen) {
+      // Taking the focus out of the list as it was drawn again may have closed it.
+      menu.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      if (refocus !== null) {
+        (refocus() ?? menu.querySelector<HTMLButtonElement>("button:not(:disabled)") ?? menu).focus();
+      }
+    }
   }
 
-  return { view, show, close };
+  /**
+   * Gives back, once the list is drawn again, the element of it that has the focus now: null when the focus is not in the list.
+   * Each is found by the root of its row and its own test id.
+   */
+  function focusedChoice(): (() => HTMLElement | null) | null {
+    const focused = document.activeElement;
+    if (!(focused instanceof HTMLElement) || !menu.contains(focused)) {
+      return null;
+    }
+    const root = focused.closest<HTMLElement>("[data-root]")?.dataset.root;
+    const testId = focused.dataset.testid;
+    return () =>
+      [...menu.querySelectorAll<HTMLElement>("[data-root]")]
+        .filter((row) => row.dataset.root === root)
+        .flatMap((row) => [row, ...row.querySelectorAll<HTMLElement>("button")])
+        .find((found) => found.matches("button") && found.dataset.testid === testId) ?? null;
+  }
+
+  /** What happens in the Repositories, in the button and in the rows of the list: the markers and the words that say them. */
+  function paint(states: ReadonlyMap<string, RepositoryState>): void {
+    for (const [root, row] of drawn.options) {
+      const state = states.get(root) ?? CALM;
+      const held = heldStates(state).map(stateWords);
+      showMarker(row.marker, markerOf(state));
+      // Written only when it changes, as a title set again under the pointer would bring the system's own tooltip.
+      const title = held.length === 0 ? root : `${root}\n${held.join("\n")}`;
+      if (title !== row.title) {
+        row.title = title;
+        row.option.title = title;
+      }
+      if (held.length === 0) {
+        row.option.removeAttribute("aria-label");
+      } else {
+        row.option.setAttribute("aria-label", t("repositoryOptionLabel", { path: row.path, states: held.join(". ") }));
+      }
+    }
+    const out = heldOutOfView(states, drawn.roots, drawn.inView);
+    showMarker(summary.mark, out[0] ?? null);
+    button.setAttribute(
+      "aria-label",
+      [
+        t("repositorySelectorLabel", { name: drawn.name }),
+        ...(out.length === 0 ? [] : [t("repositorySelectorOutOfView", { states: out.map(stateWords).join(". ") })]),
+        ...(drawn.found === null ? [] : [drawn.found]),
+        ...(drawn.invalid === null ? [] : [drawn.invalid]),
+      ].join(", "),
+    );
+    drawn.states = states;
+  }
+
+  function update(states: ReadonlyMap<string, RepositoryState>): void {
+    if (!drawn.roots.every((root) => sameState(drawn.states.get(root), states.get(root)))) {
+      paint(states);
+    }
+  }
+
+  return { view, show, update, close };
+}
+
+/** A Repository where nothing happens. */
+const CALM: RepositoryState = { running: false, operationInProgress: false, changes: false };
+
+/** What a state says, in words. */
+function stateWords(state: RepositoryMarker): string {
+  switch (state) {
+    case "running":
+      return t("repositoryStateRunning");
+    case "operationInProgress":
+      return t("repositoryStateOperationInProgress");
+    case "changes":
+      return t("repositoryStateChanges");
+  }
+}
+
+/**
+ * A marker, drawn as a Project tab draws its own, and hidden from assistive technology: the words go in names and tooltips. It sits
+ * in a `slot` that keeps its room while the marker is hidden, so that the button and the rows do not change width, and what follows
+ * them does not move, each time what happens in a Repository changes.
+ */
+function marker(testId: string): { slot: HTMLElement; mark: HTMLElement } {
+  const slot = document.createElement("span");
+  slot.className = "repository-marker-slot";
+  slot.setAttribute("aria-hidden", "true");
+  const mark = document.createElement("span");
+  mark.className = "project-tab-marker";
+  mark.dataset.testid = testId;
+  mark.hidden = true;
+  slot.append(mark);
+  return { slot, mark };
 }
 
 /** A button that changes whether the Project holds a Repository. */

@@ -65,6 +65,12 @@ npm run screenshots -- docs/design/after
 | `81-project-one-added` | One added and two still waiting |
 | `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories added: the one the Repository selector chose in view, and the Status area of that one alone. Before the redesign they were stacked in one page that scrolled, which `-full` showed whole; now the page does not scroll, so `-full` is the same as the window |
 | `82-project-other-repository` | Another Repository of the Project in view: the view header stays where it was |
+| `82-repository-selector-summary` | *New.* Shared-ui runs a long operation (a checkout waiting on its hook), mobile-app has a merge in progress and api, in view, has uncommitted changes: the closed Repository selector shows the spinner of the first of those out of view, after api's name, and says nothing of api's own changes (#294) |
+| `82-repository-selector-counts` | *New.* A Repository found in the Project's folder and one no longer valid, beside the spinner: the two counts, the found one in the accent, the other in the warning tone with its triangle-alert, the same height with their numbers on one line (#294) |
+| `82-repository-selector-markers` | *New.* The list of the same Project, open: each Repository ends with the marker it would give a tab (api's ring, mobile-app's dot, shared-ui's spinner), above the groups of those found and no longer valid (#294) |
+| `82-repository-selector-markers-updated` | *New.* The same list, open, once the operation was cancelled from the core with no click in the list: shared-ui's spinner became its ring and the button's marker the dot of mobile-app's merge, with no reopening (#294) |
+| `82-repository-selector-operation` | *New.* The list closed, with the operation over: the button marks the Operation in progress of mobile-app with a dot (#294) |
+| `82-repository-selector-changes` | *New.* The merge aborted: the button marks shared-ui's uncommitted changes with a ring (#294) |
 | `82-project-notification` | *New.* A notification in a Project of several Repositories: it names its Repository, `api`, by its path in the Project's folder, where in a Project of one (`43`, `72`) it names none |
 | `83-git-prompt` | git asking the user something (askpass: a password), its title naming the Project it comes from, as a Repository of the workspace asks |
 | `84-commit-identity-form` | A commit with no name or email configured |

@@ -34,6 +34,11 @@ export interface RunningOperations {
   showIn(view: HTMLElement, shows: (running: RunningOperation) => boolean, describe: (operation: LongOperation) => PathText): () => void;
   /** Shows each strip again, as after a tab opened or closed, which changes which strip an operation belongs to. */
   refresh(): void;
+  /**
+   * Calls `listener` whenever the operations running change: one starts or ends, reports its progress or its hook, or the strips are
+   * shown again. Returns what stops it, as when the tab that listens closes.
+   */
+  onChange(listener: () => void): () => void;
 }
 
 /** One strip of operations, with which operations it shows and how it says what each does. */
@@ -52,9 +57,11 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
   /** The long operations the user asked to cancel and that have not finished yet. */
   const cancelling = new Set<number>();
   const strips = new Set<Strip>();
+  const listeners = new Set<() => void>();
 
   function show(): void {
     strips.forEach(draw);
+    listeners.forEach((listener) => listener());
   }
 
   function draw({ view, shows, describe }: Strip): void {
@@ -144,6 +151,12 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
       };
     },
     refresh: show,
+    onChange(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     handle(event) {
       switch (event.event) {
         case "operationStarted":
