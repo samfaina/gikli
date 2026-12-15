@@ -75,6 +75,7 @@ import { describeError, errorView, type FailureOffer } from "./failures";
 import { createRunningOperations, describeOperation } from "./operations-view";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
 import { promptFolder } from "./prompt-source";
+import { ReopenedTabs } from "./reopened-tabs";
 import { t, type StringKey } from "./strings";
 import { createUnopenedTab, type UnopenedTab } from "./unopened-tab";
 
@@ -1296,44 +1297,59 @@ async function openUnopened(open: OpenTab): Promise<void> {
 }
 
 /**
- * Opens `tabs`, the Project tabs open when gikli last closed, or those the core holds as the page loads again: each in its tab, in
- * their order, its Project opening at once, so its tab marks what happens in it; a Project that does not open gets the tab that says
- * why, in its place. The tab `front` comes into view, or the first one, unless the user brought another into view meanwhile.
+ * The tabs a start reopens while their Projects still open, which place each tab added meanwhile in the strip; null once every one of
+ * them opened or failed to.
+ */
+let reopening: ReopenedTabs | null = null;
+
+/**
+ * Opens `tabs`, the Project tabs open when gikli last closed, or those the core holds as the page loads again, their Projects opening
+ * at once: each tab is added as soon as its Project opens, in the place the record gives it among the tabs added, so it marks what
+ * happens in it; a Project that does not open gets the tab that says why, in its place. A tab the user opens meanwhile goes after
+ * them, as in the core's record. The tab `front`, or the first one, comes into view as soon as it is added, unless the user brought
+ * another into view before.
  */
 async function reopenTabs(tabs: OpenProjectTab[], front: number | null): Promise<void> {
-  const openings = tabs.map((reopened) => openProject(reopened.folder).then((project) => ({ project }), (error: unknown) => ({ error })));
-  let first: OpenTab | null = null;
-  try {
-    for (const [index, reopened] of tabs.entries()) {
-      const opening = await openings[index]!;
-      if (openTabs.some((other) => other.id === reopened.tab)) {
-        continue;
-      }
-      const open =
-        "project" in opening
-          ? addTab(reopened.tab, createProjectTab(opening.project, projectStart(reopened.tab, opening.project)))
-          : addUnopenedTab(reopened, opening.error);
-      first ??= open;
-      if (reopened.tab === front && active === null) {
-        chooseTab(open, "changes");
-      }
+  const reopened = new ReopenedTabs(tabs.map((each) => each.tab), front);
+  reopening = reopened;
+  const added: OpenTab[] = [];
+  const reopen = async (each: OpenProjectTab): Promise<void> => {
+    const opening = await openProject(each.folder).then((project) => ({ project }), (error: unknown) => ({ error }));
+    // The user opened its Project meanwhile, in its tab.
+    if (openTabs.some((other) => other.id === each.tab)) {
+      return;
     }
-  } catch (error) {
+    const open =
+      "project" in opening
+        ? addTab(each.tab, createProjectTab(opening.project, projectStart(each.tab, opening.project)))
+        : addUnopenedTab(each, opening.error);
+    added.push(open);
+    if (active === null && reopened.comesIntoView(each.tab)) {
+      chooseTab(open, "changes");
+    }
+  };
+  const results = await Promise.allSettled(tabs.map(reopen));
+  reopening = null;
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed !== undefined) {
     // The core holds every tab from the start: those the window could not add go, or they would open again at every start unseen.
-    for (const reopened of tabs) {
-      if (!openTabs.some((other) => other.id === reopened.tab)) {
-        void tabClosed(reopened.tab).catch(() => undefined);
+    for (const each of tabs) {
+      if (!openTabs.some((other) => other.id === each.tab)) {
+        void tabClosed(each.tab).catch(() => undefined);
       }
     }
-    throw error;
-  } finally {
-    if (active === null && first !== null) {
-      chooseTab(first, "changes");
-    }
+  }
+  // The tab that was to come into view was not added, or closed: the first one added does.
+  const first = openTabs.find((open) => added.includes(open));
+  if (active === null && first !== undefined) {
+    chooseTab(first, "changes");
+  }
+  if (failed !== undefined) {
+    throw failed.reason;
   }
 }
 
-/** Adds the tab of `reopened`, whose Project did not open with `error`, at the end of the strip, out of view. */
+/** Adds the tab of `reopened`, whose Project did not open with `error`, out of view. */
 function addUnopenedTab(reopened: OpenProjectTab, error: unknown): OpenTab {
   const open: OpenTab = addTab(
     reopened.tab,
@@ -1378,8 +1394,8 @@ function projectStart(id: number, project: Project): ProjectTabStart {
 }
 
 /**
- * Adds the tab `id` that shows `tab`, the views of a Project, a clone or a Project that did not open, at the end of the strip, out of
- * view.
+ * Adds the tab `id` that shows `tab`, the views of a Project, a clone or a Project that did not open, out of view: at the end of the
+ * strip, or while the tabs of a start reopen, where they place it.
  */
 function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab): OpenTab {
   welcomeMessages.replaceChildren();
@@ -1409,10 +1425,11 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab): Op
   // The tab is one stop of the Tab key; Delete closes it from the keyboard.
   close.tabIndex = -1;
   strip.append(choose, close);
-  tabStrip.append(strip);
+  const place = reopening?.place(id, openTabs.map((other) => other.id)) ?? openTabs.length;
+  tabStrip.insertBefore(strip, openTabs[place]?.strip ?? null);
   const open: OpenTab = { id, tab, strip, choose, name, close, marker, unread: new Set(), closing: false, pendingClose: null };
   nameTab(open);
-  openTabs.push(open);
+  openTabs.splice(place, 0, open);
   markTab(open);
   // A long operation in a Repository the tab shows leaves the window's strip for the tab's.
   operations.refresh();
