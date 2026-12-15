@@ -360,6 +360,33 @@ async function chooseInRepositorySelector(selector) {
   await (await displayed(`[data-testid="repository-selector-menu"] ${selector}`)).click();
 }
 
+/**
+ * What the Repository selector of the view in view marks, read from the page: the marker its button shows for the Repositories out of
+ * view, the button's accessible name, and the marker and the tooltip of each Repository's row, by root.
+ */
+function repositorySelectorMarks() {
+  return browser.execute(() => {
+    const view = [...document.querySelectorAll('[data-testid="repository-selector"]')].find((shown) => shown.checkVisibility());
+    return {
+      summary: view?.querySelector('[data-testid="repository-selector-summary"]')?.dataset.marker ?? null,
+      label: view?.querySelector('[data-testid="repository-selector-button"]')?.getAttribute("aria-label") ?? null,
+      rows: Object.fromEntries(
+        [...(view?.querySelectorAll('[data-testid="repository-option"]') ?? [])].map((option) => [
+          option.dataset.root,
+          { marker: option.querySelector('[data-testid="repository-option-marker"]')?.dataset.marker ?? null, title: option.title },
+        ]),
+      ),
+    };
+  });
+}
+
+/** Waits until what the Repository selector marks satisfies `holds`, and gives it. */
+async function untilRepositorySelectorMarks(holds, timeoutMsg) {
+  let marks = await repositorySelectorMarks();
+  await browser.waitUntil(async () => holds((marks = await repositorySelectorMarks())), { timeout: 30000, timeoutMsg });
+  return marks;
+}
+
 /** The Project tab of the Project at `folder`, in the strip above the views. */
 function projectTab(folder) {
   // A path in a CSS string: a backslash escapes what follows it, so it is written twice.
@@ -1208,6 +1235,38 @@ describe("gikli", () => {
         "alpha",
         "the selector names the Repository in view",
       );
+    });
+
+    it("marks in the Repository selector what happens in the Repositories out of view, also while its list is open", async () => {
+      // alpha is in view, and beta has a file git does not track yet: the button marks it, and the row of beta says so in words.
+      const marks = await untilRepositorySelectorMarks((found) => found.summary === "changes", "the button does not mark beta's changes");
+      assert.match(marks.label, /Out of view: Uncommitted changes\./, "the button says it in words");
+      assert.equal(marks.rows[beta].marker, "changes");
+      assert.match(marks.rows[beta].title, /Uncommitted changes/);
+      assert.equal(marks.rows[alpha].marker, null, "alpha has nothing to mark");
+
+      // With beta in view the button leaves out what it has itself, and the row of beta keeps its marker.
+      await chooseInRepositorySelector(`[data-testid="repository-option"][data-root="${cssPath(beta)}"]`);
+      await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(beta), "beta did not come into view");
+      const inView = await untilRepositorySelectorMarks((found) => found.summary === null, "the button marks the Repository in view");
+      assert.doesNotMatch(inView.label, /Out of view/);
+      assert.equal(inView.rows[beta].marker, "changes");
+
+      // A change in alpha while the list is open shows in the list and on the button, with no reopening.
+      await (await displayed('[data-testid="repository-selector-button"]')).click();
+      const menu = await displayed('[data-testid="repository-selector-menu"]');
+      fs.writeFileSync(path.join(alpha, "alpha file.txt"), "alpha\n");
+      const updated = await untilRepositorySelectorMarks(
+        (found) => found.summary === "changes" && found.rows[alpha].marker === "changes",
+        "the open list did not follow alpha's new file",
+      );
+      assert.match(updated.rows[alpha].title, /Uncommitted changes/);
+      assert.equal(await menu.isDisplayed(), true, "the list stayed open");
+      await browser.keys("Escape");
+
+      fs.rmSync(path.join(alpha, "alpha file.txt"));
+      await chooseInRepositorySelector(`[data-testid="repository-option"][data-root="${cssPath(alpha)}"]`);
+      await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(alpha), "alpha did not come back into view");
     });
 
     it("names the Repository in a notification by its path in the Project, as the Project holds two", async () => {

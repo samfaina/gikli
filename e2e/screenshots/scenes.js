@@ -255,6 +255,24 @@ async function selectCommit(page, subject) {
 /** The view of the Repository whose root ends with `name`, in a Project of several: what holds its root. */
 const repositoryView = (page, name) => page.locator("section.repository", { has: page.locator('[data-testid="repository-root"]', { hasText: name }) });
 
+/** The identity a step commits as, for a Repository whose own configuration has none. */
+const WHO = ["-c", "user.name=Anna Vidal", "-c", "user.email=anna@example.com"];
+
+/** The element with this data-testid that shows: a Project of several Repositories has a Repository selector in each tab. */
+const shownTestId = (page, id) => testId(page, id).filter({ visible: true });
+
+/** Closes the open list of the Repository selector with Escape, and takes the focus, and the tooltip it brings, from its button. */
+async function closeRepositorySelector({ page }) {
+  await page.keyboard.press("Escape");
+  await testId(page, "repository-selector-menu").filter({ visible: true }).waitFor({ state: "detached" });
+  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+}
+
+/** Waits until the button of the Repository selector shows the marker `marker` for the Repositories out of view. */
+async function selectorSummary(page, marker) {
+  await shownTestId(page, "repository-selector-summary").and(page.locator(`[data-marker="${marker}"]`)).waitFor();
+}
+
 /** Opens the Repository selector of the view in view. */
 async function openRepositorySelector(page) {
   await testId(page, "repository-selector-button").filter({ visible: true }).click();
@@ -1374,6 +1392,118 @@ export const LAUNCHES = [
           const api = repositoryView(page, "api");
           await api.locator('[data-testid="commit-identity-cancel"]').click();
           await api.locator('[data-testid="commit-identity-dialog"]').waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // A long operation in shared-ui, an Operation in progress in mobile-app and uncommitted changes in api, the Repository in
+        // view: the closed button shows the spinner of the first of those out of view, and says nothing of api's own changes.
+        shot: "82-repository-selector-summary",
+        run: async ({ page, samples, git }) => {
+          const sharedUi = path.join(samples.workspace, "shared-ui");
+          const mobileApp = path.join(samples.workspace, "mobile-app");
+          await git(mobileApp, "switch", "--quiet", "--create", "topic");
+          fs.writeFileSync(path.join(mobileApp, "CHANGELOG.md"), "# Changelog\n\n- The first release.\n");
+          await git(mobileApp, "add", "CHANGELOG.md");
+          await git(mobileApp, ...WHO, "commit", "--quiet", "--message", "Start the changelog");
+          await git(mobileApp, "switch", "--quiet", "main");
+          await git(mobileApp, ...WHO, "merge", "--quiet", "--no-commit", "--no-ff", "topic");
+          fs.appendFileSync(path.join(sharedUi, "README.md"), "\nThe buttons come first.\n");
+          await git(sharedUi, "branch", "topic");
+          fs.writeFileSync(path.join(samples.sandbox, BLOCK_POST_CHECKOUT), "");
+          await page.evaluate(
+            ([project, root]) => {
+              void window.__TAURI_INTERNALS__.invoke("check_out_branch", { project, repository: { root }, name: "topic" }).catch(() => {});
+            },
+            [samples.workspace, sharedUi],
+          );
+          await page.locator('[data-testid="operation"] [data-testid="operation-hook"]').waitFor();
+          await selectorSummary(page, "running");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // A Repository found and not added, and one no longer valid, beside the markers: the two pills, the same height, the second
+        // with its warning sign, after the spinner.
+        shot: "82-repository-selector-counts",
+        run: async ({ page, samples, git, launchAgain }) => {
+          const found = path.join(samples.workspace, "legacy-tools");
+          const docs = path.join(samples.workspace, "docs-site");
+          for (const folder of [found, docs]) {
+            fs.mkdirSync(folder);
+            await git(folder, "init", "--quiet");
+          }
+          await git(docs, ...WHO, "commit", "--quiet", "--allow-empty", "--message", "Start the docs site");
+          await launchAgain([samples.workspace]);
+          await shownTestId(page, "repository-selector-count").waitFor();
+          await addRepository(page, "docs-site");
+          await chooseRepository(page, "api");
+          fs.rmSync(path.join(docs, ".git"), { recursive: true, force: true });
+          await launchAgain([samples.workspace]);
+          await shownTestId(page, "repository-selector-invalid-count").waitFor();
+          await selectorSummary(page, "running");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The list: each Repository ends with the marker it would give a tab, api's ring included, and the groups under them.
+        shot: "82-repository-selector-markers",
+        run: async ({ page }) => {
+          await openRepositorySelector(page);
+          await page.mouse.move(0, 0);
+        },
+        after: closeRepositorySelector,
+      },
+      {
+        // The same list while it is open and the operation ends: its marker and the button's change as they happen.
+        shot: "82-repository-selector-markers-updated",
+        run: async ({ page }) => {
+          await openRepositorySelector(page);
+          // Cancelled from the core, not from the strip: a click there would take the focus from the list, which closes it.
+          await page.evaluate(async () => {
+            const [running] = await window.__TAURI_INTERNALS__.invoke("running_operations");
+            await window.__TAURI_INTERNALS__.invoke("cancel_operation", { id: running.id });
+          });
+          await untilCount(page, byTestId("operation"), 0);
+          await selectorSummary(page, "operationInProgress");
+          await page.mouse.move(0, 0);
+        },
+        after: closeRepositorySelector,
+      },
+      {
+        // The Operation in progress, the first of those out of view once the operation ends: a dot.
+        shot: "82-repository-selector-operation",
+        run: async ({ page }) => {
+          await selectorSummary(page, "operationInProgress");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Only uncommitted changes out of view, in shared-ui: a ring. The Repositories found and no longer valid stay.
+        shot: "82-repository-selector-changes",
+        run: async ({ page, samples, git }) => {
+          await git(path.join(samples.workspace, "mobile-app"), "merge", "--abort");
+          await selectorSummary(page, "changes");
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples, git, launchAgain }) => {
+          // Back to what the steps after it count on: api alone with changes, and nothing found or no longer valid.
+          const sharedUi = path.join(samples.workspace, "shared-ui");
+          // The notification of the hook the cancel ended.
+          const dismiss = page.locator('[data-testid="notification"] [data-testid="dismiss-notification"]');
+          while ((await dismiss.count()) > 0) {
+            await dismiss.first().click();
+          }
+          await git(sharedUi, "checkout", "--", "README.md");
+          await git(sharedUi, "switch", "--quiet", "main");
+          await git(path.join(samples.workspace, "mobile-app"), "switch", "--quiet", "main");
+          await openRepositorySelector(page);
+          await testId(page, "invalid-repository").locator('[data-testid="remove-repository"]').click();
+          await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="repository-selector-invalid-count"]')].every((count) => !count.checkVisibility()));
+          fs.rmSync(path.join(samples.workspace, "docs-site"), { recursive: true, force: true });
+          fs.rmSync(path.join(samples.workspace, "legacy-tools"), { recursive: true, force: true });
+          await launchAgain([samples.workspace]);
+          await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="repository-selector-count"]')].every((count) => !count.checkVisibility()));
+          await untilChangesRead(page);
         },
       },
       {

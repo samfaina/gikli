@@ -1553,12 +1553,22 @@ body {
   display: contents;
 }
 
-.repository-selector-name,
+.repository-selector-shown,
 .repository-selector-sizers > span {
   grid-area: 1 / 1;
 }
 
+/* The name, and the marker of the Repositories out of view right after it. */
+.repository-selector-shown {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The room of the marker is in every sizer, so that it never cuts the widest name short. */
 .repository-selector-sizers > span {
+  padding-inline-end: calc(var(--size-icon-small) + var(--space-3));
   overflow: hidden;
   visibility: hidden;
   white-space: nowrap;
@@ -1585,6 +1595,46 @@ body {
   color: var(--on-accent);
   font: var(--type-small);
   font-weight: var(--weight-strong);
+}
+
+/*
+ * Repositories no longer valid: a pill like the one above in height, font and weight, in the warning tone, with a sign before its
+ * number so that its shape, and not only its colour, tells it from the count of those found.
+ */
+.repository-selector-count-invalid {
+  gap: var(--space-1);
+  background: var(--warning-ink);
+  color: var(--panel);
+}
+
+.repository-selector-button .repository-selector-count-invalid .icon {
+  width: var(--size-icon-count);
+  height: var(--size-icon-count);
+  color: inherit;
+}
+
+/*
+ * What happens in a Repository, as a Project tab marks its Project (`.project-tab-marker`): at the end of its row in the list, and
+ * on the button for those out of view, after the name of the one in view, in a slot that keeps its room while nothing shows. The
+ * spinner is in the accent, and shows in a row whose check is hidden.
+ */
+.repository-marker-slot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+}
+
+.repository-option .repository-marker-slot {
+  margin-left: auto;
+}
+
+.repository-option .project-tab-marker .icon,
+.repository-selector-button .project-tab-marker .icon {
+  color: var(--accent);
+  visibility: visible;
 }
 
 .repository-selector-menu {

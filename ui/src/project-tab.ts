@@ -81,6 +81,7 @@ import { createPushDialog } from "./push-dialog";
 import { createRejectedPushDialog } from "./rejected-push-dialog";
 import { createRenameBranchDialog } from "./rename-branch-dialog";
 import { createRepositorySelector } from "./repository-selector";
+import type { RepositoryState } from "./repository-state";
 import { createStashDialog } from "./stash-dialog";
 import { createStashesView } from "./stashes-view";
 import { createStatusArea } from "./status-area";
@@ -391,7 +392,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     }
     noRepository.changes.hidden = inView !== null;
     statusArea.showOnly(inView?.root ?? null);
-    selector.show(current, inView);
+    selector.show(current, inView, repositoryStates());
     // A screen opened over a view shows the Repository it was opened on: it closes once another is in view. The diff saves its
     // edits first, and stays with the reason when it cannot.
     const shownRoot = diffView.shownRoot();
@@ -471,10 +472,25 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   /** Whether each Repository of the Project has an Operation in progress, by root, as its last read found. */
   const inProgress = new Map<string, boolean>();
 
+  /** What happens in each Repository of the Project, by root, as its last reads and the long operations running tell. */
+  function repositoryStates(): Map<string, RepositoryState> {
+    return new Map(
+      current.repositories.map(({ root }) => [
+        root,
+        {
+          running: start.operations.runningIn((running) => running === root).length > 0,
+          operationInProgress: inProgress.get(root) === true,
+          changes: uncommitted.get(root) === true,
+        },
+      ]),
+    );
+  }
+
   /** Notes what the last read of the Repository at `root` found in `found`, and tells the window when that changes. */
   function note(found: Map<string, boolean>, root: string, value: boolean): void {
     if (roots.has(root) && found.get(root) !== value) {
       found.set(root, value);
+      selector.update(repositoryStates());
       start.stateChanged();
     }
   }
@@ -530,6 +546,9 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     },
     report: (error) => selectorErrors.replaceChildren(errorView(error)),
   });
+
+  // The selector marks a Repository where a long operation starts or ends, as the tab marks the Project.
+  const stopFollowingOperations = start.operations.onChange(() => selector.update(repositoryStates()));
 
   /** The options of the changes view, which end its header. */
   const options = document.createElement("div");
@@ -886,6 +905,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     logView.close();
     stashesView.close();
     stopShowingOperations();
+    stopFollowingOperations();
     stopFollowingModals();
     for (const { repository } of shownRepositories.values()) {
       if (!start.shownElsewhere(repository.root)) {
