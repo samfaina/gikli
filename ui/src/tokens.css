@@ -154,6 +154,8 @@
   --size-tab-min: 96px;
   --size-tab-max: 200px;
   --size-tab-close: 24px;
+  /* How far the row of Project tabs fades at an edge where it cuts a tab off. */
+  --size-tab-fade: 24px;
   --size-icon-small: 14px;
   /* The dot, or ring, a Project tab marks what happens in its Project with. */
   --size-marker: 8px;

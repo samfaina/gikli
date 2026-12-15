@@ -78,6 +78,7 @@ import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./proje
 import { promptFolder } from "./prompt-source";
 import { ReopenedTabs } from "./reopened-tabs";
 import { t, type StringKey } from "./strings";
+import { createTabOverflow, showMarker } from "./tab-overflow-menu";
 import { createUnopenedTab, type UnopenedTab } from "./unopened-tab";
 
 const openButton = element<HTMLButtonElement>("open-folder");
@@ -1496,6 +1497,7 @@ function renameTabs(): void {
   });
   showWindowTitle();
   renamePrompts();
+  tabOverflow.changed();
 }
 
 /**
@@ -1546,19 +1548,34 @@ function runningIn(open: OpenTab, alone = false): RunningOperation[] {
   );
 }
 
-/** What a tab marks about its Project, the first that holds by priority, and the text its tooltip adds for it. */
+/**
+ * What a tab marks about its Project, the first that holds by priority, and the text its tooltip adds for it. `attention` is for the
+ * markers drawn as the `warning-ink` dot, which the button of the tabs the row hides carries too while one of them has it.
+ */
 const MARKERS = [
-  { marker: "running", text: "projectTabRunning", holds: (open: OpenTab) => runningIn(open).length > 0 },
-  { marker: "cloneFailed", text: "projectTabCloneFailed", holds: (open: OpenTab) => open.tab.kind === "clone" && open.tab.failed },
-  { marker: "notOpened", text: "projectTabNotOpened", holds: (open: OpenTab) => open.tab.kind === "unopened" },
+  { marker: "running", text: "projectTabRunning", attention: false, holds: (open: OpenTab) => runningIn(open).length > 0 },
+  { marker: "cloneFailed", text: "projectTabCloneFailed", attention: true, holds: (open: OpenTab) => open.tab.kind === "clone" && open.tab.failed },
+  { marker: "notOpened", text: "projectTabNotOpened", attention: true, holds: (open: OpenTab) => open.tab.kind === "unopened" },
   {
     marker: "operationInProgress",
     text: "projectTabOperationInProgress",
+    attention: true,
     holds: (open: OpenTab) => projectOf(open)?.state.operationInProgress === true,
   },
-  { marker: "notification", text: "projectTabNotification", holds: (open: OpenTab) => open.unread.size > 0 },
-  { marker: "changes", text: "projectTabChanges", holds: (open: OpenTab) => projectOf(open)?.state.changes === true },
-] as const satisfies readonly { marker: string; text: StringKey; holds: (open: OpenTab) => boolean }[];
+  { marker: "notification", text: "projectTabNotification", attention: true, holds: (open: OpenTab) => open.unread.size > 0 },
+  { marker: "changes", text: "projectTabChanges", attention: false, holds: (open: OpenTab) => projectOf(open)?.state.changes === true },
+] as const satisfies readonly { marker: string; text: StringKey; attention: boolean; holds: (open: OpenTab) => boolean }[];
+
+/** What `open` marks about its Project now, if anything: the tab and the menu of every tab both show it. */
+function shownMarker(open: OpenTab): (typeof MARKERS)[number] | undefined {
+  return MARKERS.find(({ holds }) => holds(open));
+}
+
+/** The tooltip of the tab of `open`: its whole folder, and in words what its marker says. */
+function tabTitle(open: OpenTab, shown = shownMarker(open)): string {
+  const folder = open.tab.folder;
+  return shown === undefined ? folder : t(shown.text, { folder });
+}
 
 /**
  * Marks on the tab of `open` what happens in its Project: a spinner while a long operation runs there, or its clone; else a dot for
@@ -1566,23 +1583,49 @@ const MARKERS = [
  * view; else a ring for uncommitted changes. Its tooltip says which.
  */
 function markTab(open: OpenTab, again = false): void {
-  const shown = MARKERS.find(({ holds }) => holds(open));
+  const shown = shownMarker(open);
   // The tooltip follows the marker alone: a title set again while the pointer rests on the tab would bring the system's own. With
   // `again`, as when the tab names another folder, it is set anyway.
   if (!again && open.marker.dataset.marker === shown?.marker) {
     return;
   }
-  const folder = open.tab.folder;
-  open.choose.title = shown === undefined ? folder : t(shown.text, { folder });
-  open.marker.hidden = shown === undefined;
-  if (shown === undefined) {
-    delete open.marker.dataset.marker;
-    open.marker.replaceChildren();
-    return;
-  }
-  open.marker.dataset.marker = shown.marker;
-  open.marker.replaceChildren(...(shown.marker === "running" ? [icon("loader-circle")] : []));
+  open.choose.title = tabTitle(open, shown);
+  showMarker(open.marker, shown?.marker ?? null);
+  tabOverflow.changed();
 }
+
+/**
+ * The button that shows while the row of tabs hides some, and the menu of every open Project it opens. It shows what each tab
+ * marks as the tab does, and chooses a tab as the arrow keys do.
+ */
+const tabOverflow = createTabOverflow<OpenTab>(
+  { row: tabStrip, button: element<HTMLButtonElement>("tab-overflow"), menu: element<HTMLElement>("tab-overflow-menu") },
+  {
+    tabs: () =>
+      openTabs.map((open) => {
+        const shown = shownMarker(open);
+        return {
+          key: open,
+          strip: open.strip,
+          name: tabName(open),
+          title: tabTitle(open, shown),
+          marker: shown?.marker ?? null,
+          attention: shown?.attention === true,
+          inView: open === active,
+        };
+      }),
+    choose: (open) => {
+      // The tab in view is only scrolled to; any other comes into view, which scrolls the row to it too.
+      if (open === active) {
+        open.strip.scrollIntoView({ block: "nearest", inline: "nearest" });
+      } else {
+        chooseTab(open);
+      }
+      open.choose.focus();
+    },
+    focusTabInView: () => active?.choose.focus(),
+  },
+);
 
 /**
  * Brings `open` into view, on `view`, or on the view the user left it on, even from Settings. The core takes it as the tab in front,
@@ -1605,6 +1648,7 @@ function chooseTab(open: OpenTab, view: View = projectOf(open)?.view ?? "changes
     }
   }
   open.strip.scrollIntoView({ block: "nearest", inline: "nearest" });
+  tabOverflow.changed();
   // A clone has no views of a Project yet.
   navigationBar.showProjectViews(open.tab.kind === "project");
   void showView(view);

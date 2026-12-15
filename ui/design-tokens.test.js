@@ -149,8 +149,9 @@ for (const theme of ["light", "dark"]) {
       // The ring of a button in an error message is drawn outside it, on the error's background.
       "--accent": ["--ground", "--panel", "--field", "--error-bg"],
       "--ink-faint": ["--panel", "--field"],
-      // The dot of a tab whose Project has an Operation in progress or an unread notification, on a tab in view or not.
-      "--warning-ink": ["--ground", "--panel"],
+      // The dot of a tab whose Project has an Operation in progress or an unread notification, on a tab in view or not, and the same
+      // dot on the button of the tabs the row hides, at rest, hovered and while its menu is open.
+      "--warning-ink": ["--ground", "--panel", "--field", "--field-hover", "--field-press"],
     };
     for (const [mark, backgrounds] of Object.entries(marks)) {
       for (const background of backgrounds) {

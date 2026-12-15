@@ -110,6 +110,12 @@ function show(element: HTMLElement): void {
     shown.style.left = `${anchor.right + gap}px`;
     return;
   }
+  // An element at the right edge of the window, as a row of the menu of every tab, has its tooltip at its left.
+  if (element.dataset.tooltipSide === "left") {
+    shown.style.top = `${Math.min(Math.max(gap, anchor.top + anchor.height / 2 - size.height / 2), window.innerHeight - size.height - gap)}px`;
+    shown.style.left = `${Math.max(gap, anchor.left - gap - size.width)}px`;
+    return;
+  }
   const below = anchor.bottom + gap + size.height <= window.innerHeight;
   const top = below ? anchor.bottom + gap : Math.max(gap, anchor.top - gap - size.height);
   const left = Math.min(Math.max(gap, anchor.left + anchor.width / 2 - size.width / 2), window.innerWidth - size.width - gap);

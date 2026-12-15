@@ -129,6 +129,21 @@ async function closeProjectTab(page, name) {
 /** The folder a Project's folder is in, with a name too long for the tab that names the Project by it. */
 const LONG_PARENT_FOLDER = "a-parent-folder-whose-name-is-far-too-long-for-its-tab";
 
+/** The Projects that open after the ones the steps before them left, so the tabs do not fit the row of a narrow window. */
+const MORE_PROJECTS = ["orchard", "pier", "quarry", "reef", "silo"];
+
+/** A window narrow enough that the tabs of those Projects do not fit its row. */
+const OVERFLOW_VIEWPORT = { width: 640, height: 900 };
+
+/** Turns the row of Project tabs, as the wheel does, until the tab at `place` is its first: 0 is its start. */
+async function scrollTabRow(page, place) {
+  await page.evaluate((index) => {
+    const row = document.querySelector('[data-testid="project-tabs"]');
+    const tab = row.querySelectorAll('[data-testid="project-tab"]')[index];
+    row.scrollLeft = index === 0 ? 0 : row.scrollLeft + tab.getBoundingClientRect().left - (row.getBoundingClientRect().left + row.clientLeft);
+  }, place);
+}
+
 /** The entry named `name` among the Recent Projects in `place`, the menu of the + or the welcome screen. */
 function recentProject(page, place, name) {
   return page
@@ -1427,6 +1442,52 @@ export const LAUNCHES = [
           await untilCount(page, `${byTestId("project-tab-name")}:has(.project-tab-name-parent)`, 3);
           await untilChangesRead(page);
           await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // More Projects than fit in a narrower window, scrolled to the start of the row: it fades at its end, where it cuts tabs off,
+        // and the button before the + says how many it hides, with no dot since none of them needs attention.
+        shot: "99-project-tabs-overflow",
+        run: async ({ page, samples, git, launchAgain }) => {
+          for (const name of MORE_PROJECTS) {
+            const folder = path.join(samples.demo, "more", name);
+            fs.mkdirSync(folder, { recursive: true });
+            await git(folder, "init", "--quiet");
+            await launchAgain([folder]);
+          }
+          await untilCount(page, byTestId("project-tab"), 4 + MORE_PROJECTS.length);
+          await untilChangesRead(page);
+          shownSize = page.viewportSize();
+          await page.setViewportSize(OVERFLOW_VIEWPORT);
+          await testId(page, "tab-overflow").waitFor();
+          await scrollTabRow(page, 0);
+          await page.waitForFunction(() => document.querySelector('[data-testid="project-tabs"]').dataset.fade === "end");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The row scrolled between its ends, which hides conflict-demo, whose merge is in progress: it fades at both edges, and the
+        // button carries the dot of the tab it hides.
+        shot: "99-project-tabs-overflow-attention",
+        run: async ({ page }) => {
+          await scrollTabRow(page, 2);
+          await page.waitForFunction(() => document.querySelector('[data-testid="project-tabs"]').dataset.fade === "start end");
+          await testId(page, "tab-overflow-dot").waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The menu of every open Project, opened from that button: the tab in view checked and strong, each with its marker.
+        shot: "99-tab-overflow-menu",
+        run: async ({ page }) => {
+          await testId(page, "tab-overflow").click();
+          await testId(page, "tab-overflow-menu").waitFor();
+          await untilCount(page, byTestId("tab-overflow-item"), 4 + MORE_PROJECTS.length);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await closeMenu(page, "tab-overflow-menu");
+          await page.setViewportSize(shownSize);
         },
       },
     ],
