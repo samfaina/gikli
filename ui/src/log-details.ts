@@ -170,12 +170,12 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
     hash.textContent = details.hash;
     field(fields, t("logDetailsHash"), hash);
     field(fields, t("logDetailsAuthor"), t("logDetailsPerson", { name: details.author, email: details.authorEmail }));
-    field(fields, t("logDetailsDate"), dates.format(new Date(details.authoredAt * 1000)));
+    field(fields, t("logDetailsDate"), dateValue(dates.format(new Date(details.authoredAt * 1000))));
     // An amended, rebased or cherry-picked commit was committed later than it was written.
     if (details.committerDiffers || details.committedAt !== details.authoredAt) {
       const person = t("logDetailsPerson", { name: details.committer, email: details.committerEmail });
       const date = dates.format(new Date(details.committedAt * 1000));
-      field(fields, t("logDetailsCommitter"), t("logDetailsCommitted", { person, date }));
+      field(fields, t("logDetailsCommitter"), withDate(t("logDetailsCommitted", { person, date }), date));
     }
     field(fields, t("logDetailsBranches"), branchesView(details));
     content.append(message, fields);
@@ -241,6 +241,25 @@ export function historyButton(path: string, showHistory: (path: string) => void)
   });
   button.addEventListener("dblclick", (event) => event.stopPropagation());
   return button;
+}
+
+/** A date of the details, whose figures keep their width (see The Tabular Rule in DESIGN.md). */
+function dateValue(date: string): HTMLElement {
+  const value = document.createElement("span");
+  value.className = "log-detail-date";
+  value.textContent = date;
+  return value;
+}
+
+/** `text`, which ends with `date` somewhere, with the date as a `dateValue` and the rest as it is. */
+function withDate(text: string, date: string): Node {
+  const at = text.lastIndexOf(date);
+  if (at < 0) {
+    return document.createTextNode(text);
+  }
+  const value = document.createDocumentFragment();
+  value.append(text.slice(0, at), dateValue(date), text.slice(at + date.length));
+  return value;
 }
 
 /** Adds the field `name` with its `value` to the description `list`. */

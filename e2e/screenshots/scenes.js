@@ -1538,6 +1538,26 @@ export const LAUNCHES = [
         },
       },
       {
+        // The Operation strip while a fetch reports its progress as a percent, beside the held checkout: no real operation of this
+        // sample reports one, so the step sends the page the events of a second operation (see emitCoreEvent). Its percent is a figure
+        // that changes while the user watches, so it keeps its width (The Tabular Rule).
+        shot: "86-operation-strip-progress",
+        run: async ({ page, samples }) => {
+          await emitCoreEvent(page, "operationStarted", {
+            id: MADE_UP_OPERATION,
+            operation: { kind: "fetchAll", repository: { root: samples.acmeDocs } },
+            cancellable: true,
+          });
+          await emitCoreEvent(page, "operationProgress", { id: MADE_UP_OPERATION, progress: { phase: "Receiving objects", percent: 34 } });
+          await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 2);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await emitCoreEvent(page, "operationFinished", { id: MADE_UP_OPERATION });
+          await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 1);
+        },
+      },
+      {
         // The question on closing a tab while its checkout runs: cancel the operation and close, or keep the tab.
         shot: "86-close-tab-question",
         run: async ({ page }) => {

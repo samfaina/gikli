@@ -68,10 +68,15 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
     item.dataset.testid = "operation";
     const name = describe(operation);
     const text = document.createElement("span");
-    text.textContent =
-      progress === null
-        ? t("operationStarting", { operation: name })
-        : t("operationProgress", { operation: name, phase: progress.phase, percent: String(progress.percent) });
+    if (progress === null) {
+      text.textContent = t("operationStarting", { operation: name });
+    } else {
+      // The percent is a figure that changes while the user watches, so it is a part of its own (see The Tabular Rule in DESIGN.md).
+      const percent = document.createElement("span");
+      percent.className = "operation-percent";
+      percent.textContent = t("operationPercent", { percent: String(progress.percent) });
+      text.append(`${t("operationProgress", { operation: name, phase: progress.phase })} `, percent);
+    }
     const bar = document.createElement("progress");
     bar.max = 100;
     if (progress !== null) {

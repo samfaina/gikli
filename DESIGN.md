@@ -115,7 +115,6 @@ typography:
     fontSize: "13px"
     fontWeight: 400
     lineHeight: "20px"
-    fontFeature: "\"tnum\" 1"
   body-strong:
     fontFamily: "Inter, system-ui, sans-serif"
     fontSize: "13px"
@@ -461,7 +460,7 @@ Seven line colours (`lane-1` to `lane-7`), used in order by the log graph and it
 **Interface:** Inter (variable, 100 to 900), bundled as `ui/src/fonts/InterVariable.woff2` under the SIL OFL (`ui/public/licenses/Inter-OFL.txt`), with `system-ui, sans-serif` as fallback (`--font-sans`). Provisional per the brief.
 **Code, diffs and hashes:** the system monospace (`--font-mono`).
 
-**Character:** a compact desktop scale where rank comes from weight more than size; tabular figures everywhere so hashes, dates and counts line up.
+**Character:** a compact desktop scale where rank comes from weight more than size; proportional figures in names and running text, tabular figures only where figures line up in a column or change in place (dates, counts, progress).
 
 Each style is one `font` shorthand token (`--type-view-title`, `--type-title`, `--type-body`, `--type-body-strong`, `--type-small`, `--type-label`, `--type-bullet`, `--type-mono`), with `--weight-medium` (500), `--weight-strong` (600), `--tracking-view-title` and `--tracking-label` for the adjustments.
 
@@ -478,7 +477,7 @@ Each style is one `font` shorthand token (`--type-view-title`, `--type-title`, `
 ### Named Rules
 **The Four Sizes Rule.** Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets). A new size needs a new token and a line here.
 
-**The Tabular Rule.** `font-variant-numeric: tabular-nums` is set once on the root; nothing turns it off.
+**The Tabular Rule.** Text uses Inter's proportional figures. `font-variant-numeric: tabular-nums` applies only to text whose figures line up in a column or change in place, so their width must not move: the dates of the Log, the file history and the Stashes (the date column) and of the commit details; the incoming and outgoing counts of the Status area and of the Branches pane; the count on the Repository selector and every other count badge (the tabs the row hides, the files of a group of changes), and what Commit takes in the commit panel (how many files are ticked); and the percent of a running operation in the Operation strip. It is set in one rule at the end of `ui/src/styles.css` (the last, because the `font` shorthand of a component resets it), which lists those components; a new component that shows such figures joins that list, and nothing else sets it, the root least of all. Why: Inter's `tnum` does more than fix the width of the digits. It also draws the hyphen 41 % wider and changes the space and the punctuation, so on the root every hyphen of a Project, Repository, branch or hook name (`gikli-205-wsl`, `post-checkout`) looked spaced out. Mono text (hashes, diffs, `code`, `pre`, `kbd`) needs none: the system monospace has fixed-width figures already. `npm run test:design` checks that one rule sets it and that it names components.
 
 ## Layout
 

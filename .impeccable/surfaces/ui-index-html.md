@@ -19,7 +19,7 @@ related_targets: []
 
 THESIS: gikli draws git as a transit network. Branches are coloured lines, commits are stations, refs are line bullets in their line's colour, and each Changelist is a short line whose files are its stations. It refuses the category default of a grey screen with one accent and anonymous coloured graph strokes.
 
-OWN-WORLD: grey window ground (light) or near-black (dark) under rounded white or graphite cards with 8 px gaps; capsule icon groups for navigation; pill-shaped controls; seven lane colours at bullet strength over the fixed accent `#2f6f5e` / `#5fb89f`; 3 px route lines; ringed stations; Inter, tabular figures, system monospace for hashes and code.
+OWN-WORLD: grey window ground (light) or near-black (dark) under rounded white or graphite cards with 8 px gaps; capsule icon groups for navigation; pill-shaped controls; seven lane colours at bullet strength over the fixed accent `#2f6f5e` / `#5fb89f`; 3 px route lines; ringed stations; Inter with tabular figures only where figures line up, system monospace for hashes and code.
 
 STORY: the user sees at once which branch they are on, which Changelist is active and what is uncommitted. They read history as lines meeting and parting, and act from the view header and the commit card.
 

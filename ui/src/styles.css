@@ -22,7 +22,6 @@ html {
   caret-color: var(--accent);
   scrollbar-color: var(--field-press) transparent;
   font: var(--type-body);
-  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -2678,7 +2677,7 @@ body {
 }
 
 /* What the operation does takes the room, so the bar, the hook and Cancel follow it at the right. */
-.operation span {
+.operation > span {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -4069,4 +4068,25 @@ li.change:hover > .file-history-button {
   overflow: auto;
   font: var(--type-mono);
   overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ Tabular figures */
+
+/*
+ * The one place that sets tabular figures (The Tabular Rule in DESIGN.md): text whose figures line up in a column or change in
+ * place, so their width must not move. Inter's tnum also widens the hyphen and changes spaces and punctuation, so names and
+ * running text keep the proportional figures. A new component that shows such figures joins this list. It comes last because
+ * the `font` shorthand of a component resets `font-variant-numeric`.
+ */
+.log-date,
+.stash-date,
+.log-detail-date,
+.status-counts,
+.branch-marks,
+.repository-selector-count,
+.tab-overflow-count,
+.change-group-count,
+.commit-summary,
+.operation-percent {
+  font-variant-numeric: tabular-nums;
 }

@@ -70,6 +70,7 @@ npm run screenshots -- docs/design/after
 | `85-clone-running` | A long operation under way (a clone waiting on a hook), with progress and Cancel |
 | `85-clone-prompt` | A clone's hook asking for a passphrase: the Prompt's title names the folder the clone goes into, over its tab |
 | `86-dialog-checkout-held` | A dialog whose action runs: the blocked checkout dialog, its checkout held by a hook, with the operation's progress, the hook and Cancel in it, as two Escapes left it |
+| `86-operation-strip-progress` | *New.* The Operation strip, in the blocked checkout dialog that holds the window, with a fetch that reports its progress as a percent ("Receiving objects 34%") beside the held checkout, which reports none: the percent is a figure that changes while the user watches, so it keeps its width. No sample operation reports one, so the step sends the page the events of the fetch |
 | `86-close-tab-question` | *New.* The question on closing a tab while an operation runs in its Project: Keep Tab, or Cancel Operation and Close |
 | `86-closing-tab-checkout-held` | A tab closing, its operations cancelled: the blocked checkout dialog, whose checkout already ended, still says that it runs |
 | `86-close-tab-question-wsl` | *New.* The question on closing a tab while a checkout that cannot be cancelled runs, as git runs inside WSL: Close Tab, a default button, leaves it running, and Keep Tab is the filled primary |
@@ -196,10 +197,10 @@ Every pair of `../current/` and this folder was reviewed side by side, light and
 - The Stash dialog named the Repository by its whole path, cut at the end (`50`).
 - The clone form's title wrote "repository" in lower case (`09`, `10`).
 - The steps took `30-log` before the Branches pane was read, and `52-unstash-dialog` before its warning showed.
+- The hyphen drew at the width of a figure in every text that inherited the root's tabular figures ("acme - docs", "post - checkout": `11`, `42`, `43`, `80`, `85`, `86`…). Tabular figures now apply only where figures line up or change in place, and `86-operation-strip-progress` shows a percent that does (#279).
 
 **Left for the maintainer, as they go against `DESIGN.md`:**
 
-- The Tabular Rule sets `tabular-nums` on the root, and Inter then draws the hyphen at the width of a figure: "acme - docs", "post - checkout" in every text that inherits it (`11`, `42`, `43`, `80`, `85`, `86`…). Fields and buttons, whose `font` shorthand resets it, draw it as it should be.
 - The diff's actions follow its title, so Next File and Save move with the length of the path, and a click on Next File can land on Save (`22`).
 - A lane colour follows the column, not the branch: `main` is green in `30` and orange in `91`, and `feature/dark-mode` changes colour once the Log is filtered by it (`36`).
 - `lane-2`, the second Changelist's colour, is close to `status-untracked`, so its bullet and stations look like those of Unversioned Files (`67`).
@@ -210,6 +211,6 @@ Every pair of `../current/` and this folder was reviewed side by side, light and
 
 **Recorded as issues:**
 
-- Decisions for the maintainer, from the list above: a branch's lane colour (#389), dark fields and overlays (#390), the widths of the file history and Settings cards (#391), and the actions of an Operation in progress, with Abort (#392). Already open: the tabular hyphen (#279), the diff's actions (#359), a disabled control's colour (#376), the second Changelist's colour (#364), and the inert Cancel of a busy dialog (#313).
+- Decisions for the maintainer, from the list above: a branch's lane colour (#389), dark fields and overlays (#390), the widths of the file history and Settings cards (#391), and the actions of an Operation in progress, with Abort (#392). Already open: the diff's actions (#359), a disabled control's colour (#376), the second Changelist's colour (#364), and the inert Cancel of a busy dialog (#313).
 - Work: the push dialog's diff, too narrow to read (#393), and screenshots left with a hover, or with nothing to show in `35-log-long-edges` (#394). Already open: the Operation Log's leading options (#370), stale commit details after a branch is deleted (#377), the Repository by its whole path in notifications (#281), what the commit panel waits for (#368), the settings' errors in the system's words (#374), the Repositories out of view in the selector (#294), the Changes view's path line (#365), and paths wrapped at a hyphen (#287).
 - The smaller findings of the review are listed in the report on #216.
