@@ -642,13 +642,39 @@ async function newRepositoryFromDialog(): Promise<void> {
   }
 }
 
-/** The clone form, in a modal dialog over the window. What the user typed stays until a clone of it starts. */
-const cloneModal = modalDialog(cloneDialog);
+/**
+ * The tab of a clone that failed or was cancelled which the clone form open now was filled from, so that the clone it starts takes
+ * that tab's place in the strip; null when the form was opened from the +. The form's closing without a clone ends the tie.
+ */
+let cloneReplacing: OpenTab | null = null;
 
-/** Opens the clone form, with the focus on the first of its URL and its folder that is empty. */
-async function openCloneForm(): Promise<void> {
+/** The clone form, in a modal dialog over the window. What the user typed stays until a clone of it starts. */
+const cloneModal = modalDialog(cloneDialog, () => {
+  cloneReplacing = null;
+});
+
+/**
+ * Opens the clone form, with the focus on the first of its URL and its folder that is empty. With `replacing`, the tab of a clone
+ * that failed or was cancelled, the clone the form starts takes that tab's place: see {@link cloneReplacing}.
+ */
+async function openCloneForm(replacing: OpenTab | null = null): Promise<void> {
   cloneMessages.replaceChildren();
+  cloneReplacing = replacing;
   cloneModal.open(cancelCloneButton);
+}
+
+/**
+ * Opens the clone form filled with the clone of `open`, a tab whose clone failed or was cancelled, instead of what the form held:
+ * its URL as the user gave it and the folder it went into. The clone the form starts takes the tab's place.
+ */
+async function editAndTryAgain(open: OpenTab): Promise<void> {
+  if (open.tab.kind !== "clone" || !open.tab.failed || !openTabs.includes(open)) {
+    return;
+  }
+  cloneUrlInput.value = open.tab.url;
+  cloneFolderInput.value = open.tab.folder;
+  await openCloneForm(open);
+  await updateCloneUrlChoice();
 }
 
 /** Makes `id` a button of the welcome screen that does `act`: its icon, its name and a line on what it does. */
@@ -766,12 +792,23 @@ async function clone(url: string, folder: string): Promise<void> {
     return;
   }
   cloneMessages.replaceChildren();
+  // The tab of a failed clone the form was filled from, if it is still there: the new tab takes its place in the strip.
+  const replaced = cloneReplacing !== null && openTabs.includes(cloneReplacing) ? cloneReplacing : null;
   // The tab takes the place of the clone form, and the focus.
   cloneModal.close();
-  const tab = createCloneTab(destination, { operations, place: placeTab, close: () => void closeTab(open) });
-  const open = addTab(null, tab);
+  const tab = createCloneTab(url, destination, {
+    operations,
+    place: placeTab,
+    close: () => void closeTab(open),
+    edit: () => void editAndTryAgain(open),
+  });
+  const open = addTab(null, tab, replaced === null ? undefined : openTabs.indexOf(replaced));
   chooseTab(open, "changes");
   open.choose.focus();
+  if (replaced !== null) {
+    // Nothing runs in it, so closing it asks nothing: it is gone, and the new tab, in view, is the one that shows for the clone.
+    removeTab(replaced);
+  }
   let project: Project;
   try {
     project = await cloneRepository(url, destination);
@@ -1446,9 +1483,9 @@ function projectStart(id: number, project: Project): ProjectTabStart {
 
 /**
  * Adds the tab `id` that shows `tab`, the views of a Project, a clone or a Project that did not open, out of view: at the end of the
- * strip, or while the tabs of a start reopen, where they place it.
+ * strip, or while the tabs of a start reopen, where they place it, or, with `at`, at that place of the strip.
  */
-function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab): OpenTab {
+function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab, at?: number): OpenTab {
   welcomeMessages.replaceChildren();
   const strip = document.createElement("div");
   strip.className = "project-tab";
@@ -1477,7 +1514,7 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab): Op
   // The tab is one stop of the Tab key; Delete closes it from the keyboard.
   close.tabIndex = -1;
   strip.append(choose, close);
-  const place = reopening?.place(id, openTabs.map((other) => other.id)) ?? openTabs.length;
+  const place = at ?? reopening?.place(id, openTabs.map((other) => other.id)) ?? openTabs.length;
   tabStrip.insertBefore(strip, openTabs[place]?.strip ?? null);
   const open: OpenTab = { id, tab, strip, choose, name, close, marker, unread: new Set(), closing: false, pendingClose: null };
   openTabs.splice(place, 0, open);

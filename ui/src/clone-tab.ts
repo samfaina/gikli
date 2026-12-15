@@ -1,7 +1,8 @@
 // The tab of a clone, from the moment the clone starts until it ends. The window opens it at once, named after the folder the
 // clone goes into, so the user follows the clone there, cancels it there, and works in other tabs meanwhile. It says which folder
 // the clone goes into and, once git runs, from which URL, then shows the clone's progress and Cancel while it runs, or why it
-// failed or that it was cancelled, with a way to close it. When the clone ends, the window makes the tab the cloned Project.
+// failed or that it was cancelled, with ways to close it or to edit the clone and try again. When the clone ends, the window makes
+// the tab the cloned Project.
 
 import { isFailure, type LongOperation, type RunningOperation } from "./core";
 import { copyTemplates, folderName } from "./dom";
@@ -15,6 +16,8 @@ export interface CloneTab {
   readonly kind: "clone";
   /** The folder the clone goes into, as the core resolved it from the one the user gave: the folder its long operation names. */
   readonly folder: string;
+  /** The URL as the user gave it to the clone, credentials included: what its Edit and Try Again fills the form with. */
+  readonly url: string;
   /** Its view, which goes in the body of the window. */
   readonly body: HTMLElement;
   /** What goes at the foot of the window for it: nothing, as long as it shows a clone. */
@@ -32,7 +35,7 @@ export interface CloneTab {
   readonly running: RunningOperation | undefined;
   /** Whether its clone failed or was cancelled, which its view shows until the tab closes. */
   readonly failed: boolean;
-  /** Shows that its clone failed with `error`, or was cancelled. With `focus`, its Close button takes the focus. */
+  /** Shows that its clone failed with `error`, or was cancelled. With `focus`, its Edit and Try Again button takes the focus. */
   fail(error: unknown, focus: boolean): void;
   /** Shows its view, or with null hides it while one of the window's, as Settings, takes its place. */
   showView(view: ProjectView | null): void;
@@ -55,13 +58,15 @@ export interface CloneTabStart {
   place(body: HTMLElement, foot: HTMLElement): void;
   /** The user asked from its view to close its tab, once its clone failed. */
   close(): void;
+  /** The user asked from its view to edit its clone and try again, once it failed or was cancelled: the window opens the clone form. */
+  edit(): void;
 }
 
 /** How many tabs of clones were created in this page, so the ids of each are its own. */
 let created = 0;
 
-/** Creates the tab of a clone into `folder`, which has just started. */
-export function createCloneTab(folder: string, start: CloneTabStart): CloneTab {
+/** Creates the tab of a clone of `url`, as the user gave it, into `folder`, which has just started. */
+export function createCloneTab(url: string, folder: string, start: CloneTabStart): CloneTab {
   created += 1;
   const {
     copies: [copy],
@@ -76,18 +81,21 @@ export function createCloneTab(folder: string, start: CloneTabStart): CloneTab {
   const messages = element<HTMLElement>("clone-tab-messages");
   const title = element<HTMLElement>("clone-tab-title");
   const urlLabel = element<HTMLElement>("clone-tab-url-label");
-  const url = element<HTMLElement>("clone-tab-url");
+  const urlValue = element<HTMLElement>("clone-tab-url");
   const result = element<HTMLElement>("clone-result");
   const actions = element<HTMLElement>("clone-tab-actions");
   const closeButton = element<HTMLButtonElement>("clone-tab-close");
+  const editButton = element<HTMLButtonElement>("clone-tab-edit");
   title.textContent = t("cloneTabTitle", { name });
   urlLabel.textContent = t("cloneUrlLabel");
   element<HTMLElement>("clone-tab-folder-label").textContent = t("cloneFolderLabel");
   element<HTMLElement>("clone-tab-folder").textContent = folder;
   closeButton.textContent = t("cloneTabClose");
   closeButton.addEventListener("click", start.close);
+  editButton.textContent = t("cloneTabEdit");
+  editButton.addEventListener("click", start.edit);
   // The URL shows as the core gives it with the clone's operation, with any password in it hidden.
-  urlLabel.hidden = url.hidden = true;
+  urlLabel.hidden = urlValue.hidden = true;
 
   /** The id of its clone's long operation, once it started. */
   let operation: number | null = null;
@@ -104,6 +112,7 @@ export function createCloneTab(folder: string, start: CloneTabStart): CloneTab {
   return {
     kind: "clone",
     folder,
+    url,
     body,
     foot,
     get operation() {
@@ -113,8 +122,8 @@ export function createCloneTab(folder: string, start: CloneTabStart): CloneTab {
       operation = id;
       const running = start.operations.get(id)?.operation;
       if (running?.kind === "clone") {
-        url.textContent = running.url;
-        urlLabel.hidden = url.hidden = false;
+        urlValue.textContent = running.url;
+        urlLabel.hidden = urlValue.hidden = false;
       }
       markStarted();
     },
@@ -135,7 +144,7 @@ export function createCloneTab(folder: string, start: CloneTabStart): CloneTab {
       result.hidden = !explained;
       actions.hidden = false;
       if (focus) {
-        closeButton.focus();
+        editButton.focus();
       }
       markStarted();
     },

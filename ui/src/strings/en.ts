@@ -28,6 +28,7 @@ export const en = {
   cloneTabCancelledTitle: "Clone of {name} cancelled",
   cloneTabOperation: "Cloning",
   cloneTabClose: "Close Tab",
+  cloneTabEdit: "Edit and Try Again",
   unopenedTabTitle: "Could not open {name}",
   unopenedTabOpeningTitle: "Opening {name}",
   unopenedTabFolder: "Folder",

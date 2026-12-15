@@ -11,6 +11,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT } from "../post-checkout.js";
 import { ASK_FOR_PASSWORD, createWslDocs, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT } from "./sample-repositories.js";
@@ -116,6 +117,22 @@ async function closeBranchSelector(page) {
     await testId(page, "branch-selector-close").click();
     await selector.waitFor({ state: "hidden" });
   }
+}
+
+/** The marker in the sandbox that makes the next pack of a clone through a `file://` URL wait: see {@link holdNextClone}. */
+const BLOCK_PACK_OBJECTS = "block-pack-objects";
+
+/**
+ * Makes the next clone of a `file://` URL wait, before git has anything to check out, until the step cancels it: the pack the
+ * remote sends goes through a hook of the global configuration that sleeps while {@link BLOCK_PACK_OBJECTS} exists in the sandbox,
+ * and passes every other run through. A clone of a plain path copies the remote without asking it for a pack, so it is no use here.
+ */
+function holdNextClone(samples) {
+  const hook = path.join(samples.sandbox, "pack-objects-hook.sh");
+  const marker = path.join(samples.sandbox, BLOCK_PACK_OBJECTS).replaceAll("\\", "/");
+  fs.writeFileSync(hook, `#!/bin/sh\nif [ -e '${marker}' ]; then\n  rm '${marker}'\n  sleep 300\nfi\nexec "$@"\n`, { mode: 0o755 });
+  execFileSync("git", ["config", "--file", samples.gitconfig, "uploadpack.packObjectsHook", hook.replaceAll("\\", "/")]);
+  fs.writeFileSync(path.join(samples.sandbox, BLOCK_PACK_OBJECTS), "");
 }
 
 /** Closes the Project tab named `name`, which holds nothing that asks first, and waits for it to go. */
@@ -1389,6 +1406,50 @@ export const LAUNCHES = [
           // The hook goes on whatever the answer, and the clone ends as the Project.
           await untilCount(page, byTestId("operation"), 0);
           fs.rmSync(path.join(samples.sandbox, ASK_IN_POST_CHECKOUT), { force: true });
+        },
+      },
+      {
+        // The tab of a clone that failed: why, then Close Tab and the filled Edit and Try Again, which has the focus.
+        shot: "85-clone-failed",
+        run: async ({ page, samples }) => {
+          await chooseToAddProject(page, "toggle-clone");
+          await testId(page, "clone-url").fill(pathToFileURL(path.join(samples.sandbox, "no-remote.git")).href);
+          await testId(page, "clone-folder").fill(path.join(samples.clones, "acme-missing"));
+          await testId(page, "start-clone").click();
+          await testId(page, "clone-tab-edit").waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Edit and Try Again: the clone form, filled with the URL and the folder of the failed clone, over its tab.
+        shot: "85-clone-edit-form",
+        run: async ({ page }) => {
+          await testId(page, "clone-tab-edit").click();
+          await testId(page, "clone-dialog").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "cancel-clone").click();
+          await testId(page, "clone-dialog").waitFor({ state: "hidden" });
+          await closeProjectTab(page, "acme-missing");
+        },
+      },
+      {
+        // The tab of a clone the user cancelled before git had anything to check out: no error to explain, the same two actions.
+        shot: "85-clone-cancelled",
+        run: async ({ page, samples }) => {
+          holdNextClone(samples);
+          await chooseToAddProject(page, "toggle-clone");
+          await testId(page, "clone-url").fill(pathToFileURL(samples.remote).href);
+          await testId(page, "clone-folder").fill(path.join(samples.clones, "acme-stopped"));
+          await testId(page, "start-clone").click();
+          await page.locator('[data-testid="clone-tab"] [data-testid="cancel-operation"]').click();
+          await testId(page, "clone-tab-edit").waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples }) => {
+          await closeProjectTab(page, "acme-stopped");
+          execFileSync("git", ["config", "--file", samples.gitconfig, "--unset", "uploadpack.packObjectsHook"]);
+          fs.rmSync(path.join(samples.sandbox, BLOCK_PACK_OBJECTS), { force: true });
         },
       },
       {

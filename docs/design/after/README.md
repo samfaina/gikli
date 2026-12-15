@@ -70,6 +70,9 @@ npm run screenshots -- docs/design/after
 | `84-commit-identity-form` | A commit with no name or email configured |
 | `85-clone-running` | A long operation under way (a clone waiting on a hook), with progress and Cancel |
 | `85-clone-prompt` | A clone's hook asking for a passphrase: the Prompt's title names the folder the clone goes into, over its tab |
+| `85-clone-failed` | *New.* The tab of a clone that failed: why, then Close Tab and the filled Edit and Try Again at the bottom right, the focus on it |
+| `85-clone-edit-form` | *New.* Edit and Try Again chosen: the clone form filled with the failed clone's URL and folder, over its tab |
+| `85-clone-cancelled` | *New.* The tab of a clone the user cancelled before git had anything to check out: no error, the same two actions |
 | `86-dialog-checkout-held` | A dialog whose action runs: the blocked checkout dialog, its checkout held by a hook, with the operation's progress, the hook and Cancel in it, as two Escapes left it |
 | `86-operation-strip-progress` | *New.* The Operation strip, in the blocked checkout dialog that holds the window, with a fetch that reports its progress as a percent ("Receiving objects 34%") beside the held checkout, which reports none: the percent is a figure that changes while the user watches, so it keeps its width. No sample operation reports one, so the step sends the page the events of the fetch |
 | `86-close-tab-question` | *New.* The question on closing a tab while an operation runs in its Project: Keep Tab, or Cancel Operation and Close |
