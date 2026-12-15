@@ -173,6 +173,8 @@
   --size-view-header: 44px;
   /* The widest the Repository selector gets in a view header, and the count on it. */
   --size-repository-selector-max: 240px;
+  /* The widest the select that filters what a view shows gets in its header (the Operation Log's), whole paths included. */
+  --size-view-filter-max: 560px;
   --size-count: 18px;
   /* The sign in the count of Repositories no longer valid. */
   --size-icon-count: 12px;

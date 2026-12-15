@@ -61,6 +61,9 @@ npm run screenshots -- docs/design/after
 | `11-settings-save-failed` | A setting that could not be saved, as the settings file is read-only: the error under the header of Settings |
 | `12-operation-log` | The operation log (the git commands run), over the Project's views |
 | `12-operation-log-no-project` | The operation log with no Project tab open |
+| `12-operation-log-filtered` | *New.* The operation log over three open Projects, narrowed to `conflict-demo` with the filter at the right end of its header: only its commands show, the select has the `accent-wash` fill and the accent funnel, and Clear reads Clear All (#303) |
+| `12-operation-log-filtered-same-name` | *New.* The same narrowed to the `acme-web` that shares its name with another open Project: its option says its whole path, ending in an ellipsis in the select (#303) |
+| `12-operation-log-filtered-empty` | *New.* Clear All with that Project still chosen: the whole log is empty and the list says there is no git command of the Project yet, naming it (#303) |
 | `80-project-repositories-not-added` | A Project with Repositories found but not added, in the open Repository selector |
 | `81-project-one-added` | One added and two still waiting |
 | `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories added: the one the Repository selector chose in view, and the Status area of that one alone. Before the redesign they were stacked in one page that scrolled, which `-full` showed whole; now the page does not scroll, so `-full` is the same as the window |
