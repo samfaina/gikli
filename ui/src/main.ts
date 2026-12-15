@@ -66,6 +66,7 @@ import {
 import { createCloneTab, type CloneTab } from "./clone-tab";
 import { createCloseTabDialog } from "./close-tab-dialog";
 import { element, folderName, hasShortcutKey, isMac, line } from "./dom";
+import { displayNames, displayText, type DisplayName } from "./tab-names";
 import { gitPathOnOpen } from "./git-path-draft";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
 import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog } from "./modal-dialog";
@@ -208,6 +209,12 @@ interface OpenTab {
 /** The open Project tabs, in the order of the strip. */
 const openTabs: OpenTab[] = [];
 
+/** The name each open tab shows, as {@link renameTabs} last worked it out. */
+const tabNames = new Map<OpenTab, DisplayName>();
+
+/** What each tab last wrote as its name, so that a tab whose name did not change is left as it is. */
+const writtenNames = new WeakMap<OpenTab, string>();
+
 /** The Project tab in view, or null while no tab is open and the welcome screen shows. */
 let active: OpenTab | null = null;
 
@@ -304,12 +311,7 @@ async function showView(view: View): Promise<void> {
   if (active !== null) {
     active.tab.foot.hidden = windowView !== null;
   }
-  document.title =
-    windowView !== null
-      ? t(WINDOW_VIEW_TITLES[windowView])
-      : active !== null
-        ? t("windowTitle", { name: folderName(active.tab.folder) })
-        : t("appTitle");
+  showWindowTitle();
   if (windowView === "operation-log") {
     operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
   }
@@ -320,6 +322,19 @@ async function showView(view: View): Promise<void> {
     markTab(active);
   }
   markView();
+}
+
+/**
+ * Sets the window title: the view of gikli that shows, else the name of the tab in view as its tab shows it, else gikli's own
+ * name.
+ */
+function showWindowTitle(): void {
+  document.title =
+    windowView !== null
+      ? t(WINDOW_VIEW_TITLES[windowView])
+      : active !== null && openTabs.includes(active)
+        ? t("windowTitle", { name: tabName(active) })
+        : t("appTitle");
 }
 
 /**
@@ -824,8 +839,8 @@ function becomeProjectTab(open: OpenTab, id: number, project: Project, hadFocus:
   before.foot.remove();
   open.id = id;
   open.tab = tab;
-  nameTab(open);
-  renamePrompts();
+  // Its folder may differ from the clone's or the one that did not open, and the names of the other tabs follow it.
+  renameTabs();
   // What came about the Project meanwhile, as a hook the cancel of its clone stopped, is news unless the tab shows it now.
   if (!inView || windowView !== null) {
     start.notifications.forEach((notification) => open.unread.add(notification.id));
@@ -1413,6 +1428,7 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab): Op
   choose.tabIndex = -1;
   const name = document.createElement("span");
   name.className = "project-tab-name";
+  name.dataset.testid = "project-tab-name";
   const marker = document.createElement("span");
   marker.className = "project-tab-marker";
   marker.dataset.testid = "project-tab-marker";
@@ -1428,13 +1444,15 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab): Op
   const place = reopening?.place(id, openTabs.map((other) => other.id)) ?? openTabs.length;
   tabStrip.insertBefore(strip, openTabs[place]?.strip ?? null);
   const open: OpenTab = { id, tab, strip, choose, name, close, marker, unread: new Set(), closing: false, pendingClose: null };
-  nameTab(open);
   openTabs.splice(place, 0, open);
+  // Its name, and the names of the tabs whose folder name it shares; the title of a prompt from one of its Repositories, and the
+  // window title, follow.
+  renameTabs();
+  // Its tooltip, until it marks something, is the whole path of its folder.
+  choose.title = tab.folder;
   markTab(open);
   // A long operation in a Repository the tab shows leaves the window's strip for the tab's.
   operations.refresh();
-  // A prompt from one of its Repositories names its Project now.
-  renamePrompts();
   choose.addEventListener("click", () => chooseTab(open));
   close.addEventListener("click", () => void closeTab(open));
   // The middle button closes a tab, as in other tabbed apps; pressing it does not start the browser's autoscroll.
@@ -1452,13 +1470,63 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab): Op
   return open;
 }
 
-/** Names the tab of `open` after the folder of what it shows, with the whole path in its tooltip. */
-function nameTab(open: OpenTab): void {
-  const name = folderName(open.tab.folder);
+/** The name the tab of `open` shows, which the window title, its close button and the question on closing it use too. */
+function tabName(open: OpenTab): string {
+  const name = tabNames.get(open);
+  return name === undefined ? folderName(open.tab.folder) : displayText(name);
+}
+
+/** The name the open tab of `folder` shows, or its folder name when no open tab is of it. */
+function nameOfFolder(folder: string): string {
+  const open = openTabs.find((each) => each.tab.folder === folder);
+  return open === undefined ? folderName(folder) : tabName(open);
+}
+
+/**
+ * Names each open tab after the folder of what it shows, with as much of the path as tells it from the other open tabs
+ * ({@link displayNames}). Called whenever a tab opens or closes or one changes folder, so closing `fork/gikli` turns `work/gikli`
+ * back into `gikli`. The window title and the title of each prompt shown follow.
+ */
+function renameTabs(): void {
+  const names = displayNames(openTabs.map((open) => open.tab.folder));
+  tabNames.clear();
+  openTabs.forEach((open, index) => {
+    tabNames.set(open, names[index]!);
+    nameTab(open, names[index]!);
+  });
+  showWindowTitle();
+  renamePrompts();
+}
+
+/**
+ * Writes `name` in the tab of `open`, in its text, in the accessible name of its button and in the label of its close button. The
+ * parent folders go in a part of their own, which narrows with an ellipsis when the name does not fit while the folder name stays
+ * whole. The tooltip, which holds the whole path, is the marker's to set.
+ */
+function nameTab(open: OpenTab, name: DisplayName): void {
   open.strip.dataset.folder = open.tab.folder;
-  open.name.textContent = name;
-  open.choose.title = open.tab.folder;
-  iconButton(open.close, "x", t("closeProjectTab", { name }));
+  const text = displayText(name);
+  const written = JSON.stringify([text, name.parent]);
+  if (writtenNames.get(open) === written) {
+    return;
+  }
+  writtenNames.set(open, written);
+  const parts: HTMLElement[] = [];
+  if (name.parent !== "") {
+    const parent = document.createElement("span");
+    parent.className = "project-tab-name-parent";
+    parent.textContent = name.parent;
+    parts.push(parent);
+  }
+  const folder = document.createElement("span");
+  folder.className = "project-tab-name-folder";
+  // The separator goes with the folder name, so that a narrowed parent ends in its ellipsis right before it.
+  folder.textContent = name.separator + name.folder;
+  parts.push(folder);
+  open.name.replaceChildren(...parts);
+  // The two parts are blocks of a row, which a screen reader would read apart.
+  open.choose.setAttribute("aria-label", text);
+  iconButton(open.close, "x", t("closeProjectTab", { name: text }));
 }
 
 /**
@@ -1611,7 +1679,8 @@ function removeTab(open: OpenTab): void {
   }
   // A long operation that ran in its Repositories, as one that still ends after its cancel, shows in the window's strip.
   operations.refresh();
-  renamePrompts();
+  // The tabs that shared its folder name are named by it alone again, and a prompt that named it names its folder.
+  renameTabs();
   if (active !== open) {
     return;
   }
@@ -1653,7 +1722,7 @@ async function stopOperations(open: OpenTab, inView: boolean): Promise<boolean> 
     if (inView && active !== open) {
       chooseTab(open);
     }
-    if (!(await closeQuestion.ask(folderName(open.tab.folder), running, (operation) => open.tab.describeOperation(operation))) || !open.closing) {
+    if (!(await closeQuestion.ask(tabName(open), running, (operation) => open.tab.describeOperation(operation))) || !open.closing) {
       return false;
     }
     // What runs now: the question followed it, so an operation that cannot be cancelled and started as the user answered
@@ -1931,7 +2000,7 @@ function closePrompt(id: number): void {
 function namePrompt(prompt: Prompt, title: HTMLElement): void {
   // The tab in view, unless it is being taken out of the window.
   const inView = active !== null && openTabs.includes(active) ? projectOf(active) : null;
-  const name = folderName(promptFolder(prompt.source, inView, projectTabs()));
+  const name = nameOfFolder(promptFolder(prompt.source, inView, projectTabs()));
   title.textContent = t(PROMPT_TITLES[prompt.kind], { name });
 }
 

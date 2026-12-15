@@ -126,6 +126,9 @@ async function closeProjectTab(page, name) {
   await tab.waitFor({ state: "detached" });
 }
 
+/** The folder a Project's folder is in, with a name too long for the tab that names the Project by it. */
+const LONG_PARENT_FOLDER = "a-parent-folder-whose-name-is-far-too-long-for-its-tab";
+
 /** The entry named `name` among the Recent Projects in `place`, the menu of the + or the welcome screen. */
 function recentProject(page, place, name) {
   return page
@@ -1391,6 +1394,38 @@ export const LAUNCHES = [
           await page.locator(`${byTestId("welcome-messages")} ${byTestId("remove-failed-recent-project")}`).click();
           await page.locator(`${byTestId("welcome-messages")} .message-note`).waitFor();
           await untilCount(page, `${byTestId("welcome-recent-projects")} ${byTestId("recent-project")}`, 2);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Once the Recent Projects are done with, three Projects open from the welcome screen, two of them in folders named
+        // acme-web: both tabs show their parent folder, and conflict-demo keeps its folder name alone.
+        shot: "99-project-tabs-same-name",
+        run: async ({ page, samples, git, launchAgain }) => {
+          const mirror = path.join(samples.demo, "mirror", "acme-web");
+          fs.mkdirSync(mirror, { recursive: true });
+          await git(mirror, "init", "--quiet");
+          for (const folder of [samples.conflictDemo, samples.acmeWeb, mirror]) {
+            await launchAgain([folder]);
+          }
+          await untilCount(page, byTestId("project-tab"), 3);
+          await untilCount(page, `${byTestId("project-tab-name")}:has(.project-tab-name-parent)`, 2);
+          await untilChangesRead(page);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // A third acme-web, under a parent folder whose name is too long for its tab: its parent folders narrow with an ellipsis,
+        // and its folder name stays whole and in view.
+        shot: "99-project-tabs-long-name",
+        run: async ({ page, samples, git, launchAgain }) => {
+          const folder = path.join(samples.demo, LONG_PARENT_FOLDER, "acme-web");
+          fs.mkdirSync(folder, { recursive: true });
+          await git(folder, "init", "--quiet");
+          await launchAgain([folder]);
+          await untilCount(page, byTestId("project-tab"), 4);
+          await untilCount(page, `${byTestId("project-tab-name")}:has(.project-tab-name-parent)`, 3);
+          await untilChangesRead(page);
           await page.mouse.move(0, 0);
         },
       },

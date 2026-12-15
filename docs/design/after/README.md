@@ -43,6 +43,8 @@ npm run screenshots -- docs/design/after
 | `96-recent-project-removed` | *New.* The same once Remove from Recent Projects was chosen: a plain note in place of the error, and the entry gone from the list |
 | `97-project-not-opened` | *New.* A start with no folder given, after a close with two tabs open: acme-web, opened at once out of view, marks its changes; the second, in front, a Project whose folder is gone, keeps its tab with the dot, and says why it did not open, with Try Again |
 | `98-project-handed-over-not-opened` | *New.* gikli launched again with a folder that is gone, on the same config folder, while the Operation Log shows: the Operation Log gives way, and why the folder does not open shows on the welcome screen, as for Open Folder… |
+| `99-project-tabs-same-name` | *New.* Three Project tabs opened from the welcome screen, two in folders named `acme-web`: both show their parent folder (`mirror\acme-web`, `projects\acme-web`) and `conflict-demo` keeps its folder name alone |
+| `99-project-tabs-long-name` | *New.* A third `acme-web`, under a parent folder whose name is too long for its tab: the parent folders narrow with an ellipsis and the folder name stays whole and in view |
 | `98-project-handed-over` | *New.* gikli launched again with `long-history` on the same config folder, from the welcome screen: the running window opens it in a tab, as Open Folder… does, and the later launch exits |
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
