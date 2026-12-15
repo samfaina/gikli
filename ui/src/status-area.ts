@@ -155,6 +155,7 @@ function upstreamPart(upstream: Upstream | null): HTMLElement {
   }
   const { incoming, outgoing } = upstream.commits;
   const counts = part("status-counts", t("statusCounts", { incoming: String(incoming), outgoing: String(outgoing) }));
+  counts.className = "status-counts";
   counts.dataset.incoming = String(incoming);
   counts.dataset.outgoing = String(outgoing);
   counts.title = t("statusCountsTitle", { incoming: String(incoming), outgoing: String(outgoing), upstream: upstream.name });

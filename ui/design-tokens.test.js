@@ -219,3 +219,15 @@ test("the CodeMirror theme of the diff takes every color, length and shadow from
   assert.ok(DIFF_THEME.includes("var(--diff-added)"), "the test reads the theme");
   assert.deepEqual(literals, []);
 });
+
+test("tabular figures are set in one rule that names where figures line up or change in place, never on the root", () => {
+  const rules = styleDeclarations(STYLES).filter(({ property, value }) => property === "font-variant-numeric" || /tnum/.test(`${property} ${value}`));
+  assert.equal(rules.length, 1, "one rule holds every font-variant-numeric");
+  const [{ selector, value }] = rules;
+  assert.equal(value, "tabular-nums");
+  const targets = selector.split(",").map((target) => target.trim());
+  assert.ok(targets.length > 1, "it lists the components that opt in");
+  for (const target of targets) {
+    assert.match(target, /^\.[\w-]+/, `${target} is a component, not the root or a tag: Inter's tnum widens the hyphen`);
+  }
+});
