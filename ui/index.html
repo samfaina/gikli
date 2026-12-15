@@ -25,6 +25,9 @@
     <!-- The Project tabs, one for each open Project, and the + that opens, clones or creates one. -->
     <header id="project-strip" class="project-strip">
       <div id="project-tabs" class="project-tabs" role="tablist" data-testid="project-tabs"></div>
+      <!-- While the row hides some tab: how many, and the menu of every open Project. -->
+      <button id="tab-overflow" class="button-ghost tab-overflow" type="button" data-testid="tab-overflow" aria-controls="tab-overflow-menu" hidden></button>
+      <div id="tab-overflow-menu" class="context-menu tab-overflow-menu" role="menu" data-testid="tab-overflow-menu" tabindex="-1" hidden></div>
       <button id="add-project" type="button" data-testid="add-project" aria-haspopup="menu" aria-expanded="false" aria-controls="add-project-menu" disabled></button>
       <div id="add-project-menu" class="context-menu add-project-menu" role="menu" data-testid="add-project-menu" tabindex="-1" hidden>
         <!-- The Recent Projects, above the three ways to open one; with none, nothing. -->

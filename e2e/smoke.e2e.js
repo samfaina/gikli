@@ -1291,6 +1291,203 @@ describe("gikli", () => {
     });
   });
 
+  // The cases build on each other: the first narrows the window and opens the tabs the others use, and the last closes them.
+  describe("with more Project tabs than fit in the row", () => {
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    const sandbox = process.env.GIKLI_E2E_SANDBOX;
+    /** The Projects opened to fill the row, each in a folder of its own with a name of its own. */
+    const projects = [1, 2, 3, 4].map((number) => path.join(sandbox, "overflow", `overflow project ${number}`));
+    /** How wide the window is while the cases run: narrow, so a few tabs fill the row. A window's least width is 480. */
+    const NARROW_WINDOW = 520;
+    /** The size of the window before the cases narrowed it. */
+    let wideWindow;
+
+    const overflowButton = () => $('[data-testid="tab-overflow"]');
+    const overflowMenu = () => $('[data-testid="tab-overflow-menu"]');
+    /** The row of the menu of the tab of the Project at `folder`. */
+    const menuItem = (folder) => $(`[data-testid="tab-overflow-menu"] [data-testid="tab-overflow-item"][data-folder="${cssPath(folder)}"]`);
+
+    /** Which tabs of the row are cut off or out of it, as the page lays them out, by the folder of their Project, and the row's fade. */
+    const rowState = () =>
+      browser.execute(() => {
+        const row = document.querySelector('[data-testid="project-tabs"]');
+        const start = row.getBoundingClientRect().left + row.clientLeft;
+        const end = start + row.clientWidth;
+        const hidden = [...document.querySelectorAll('[data-testid="project-tab"]')]
+          .filter((tab) => {
+            const { left, right } = tab.getBoundingClientRect();
+            return left < start - 1 || right > end + 1;
+          })
+          .map((tab) => tab.dataset.folder);
+        return { hidden, fade: row.dataset.fade ?? null };
+      });
+
+    /** The folder of the tab or the row of the menu that holds the focus, if one does. */
+    const focusedFolder = () =>
+      browser.execute(() => {
+        const focused = document.activeElement;
+        return focused?.closest('[data-testid="project-tab"]')?.dataset.folder ?? focused?.dataset.folder ?? null;
+      });
+
+    /** The folder of the Project of the tab in view. */
+    const folderInView = () =>
+      browser.execute(
+        () => document.querySelector('[data-testid="project-tab-choose"][aria-selected="true"]')?.closest('[data-testid="project-tab"]')?.dataset.folder ?? null,
+      );
+
+    before(async () => {
+      for (const folder of projects) {
+        fs.mkdirSync(folder, { recursive: true });
+        runGit(folder, sandboxGitconfig(sandbox), "init", "--quiet");
+      }
+      wideWindow = await browser.getWindowSize();
+      await browser.setWindowSize(NARROW_WINDOW, wideWindow.height);
+    });
+
+    after(async () => {
+      await browser.setWindowSize(wideWindow.width, wideWindow.height);
+    });
+
+    it("shows no button while every tab fits", async () => {
+      await expectTabInView(startup);
+
+      assert.equal(await overflowButton().isDisplayed(), false);
+      assert.equal((await rowState()).fade, null, "the row fades nowhere");
+    });
+
+    it("shows a button before the + with how many tabs the row hides once they do not fit, and fades the row", async () => {
+      for (const folder of projects) {
+        const restore = await addProjectFromMenu("open-folder", folder);
+        await expectTabInView(folder);
+        await restore();
+      }
+
+      await overflowButton().waitForDisplayed({ timeout: 30000 });
+      const { hidden } = await rowState();
+      assert.ok(hidden.length > 0, "the row hides some tab");
+      await browser.waitUntil(async () => (await overflowButton().$('[data-testid="tab-overflow-count"]').getText()) === String(hidden.length), {
+        timeout: 30000,
+        timeoutMsg: `the button does not say that the row hides ${hidden.length} tabs`,
+      });
+      assert.match(await overflowButton().getAttribute("aria-label"), new RegExp(`^${hidden.length} tabs? (is|are) hidden\\.`));
+      assert.equal(await overflowButton().getAttribute("aria-haspopup"), "menu");
+      assert.notEqual((await rowState()).fade, null, "the row fades where it cuts tabs off");
+      const edges = await browser.execute(() => ({
+        button: document.querySelector('[data-testid="tab-overflow"]').getBoundingClientRect().right,
+        plus: document.querySelector('[data-testid="add-project"]').getBoundingClientRect().left,
+      }));
+      assert.ok(edges.button <= edges.plus, "the button is before the +");
+    });
+
+    it("opens a menu of every open Project in the order of the tabs, the tab in view checked, with the focus on its row", async () => {
+      const last = projects.at(-1);
+
+      await overflowButton().click();
+
+      await overflowMenu().waitForDisplayed({ timeout: 30000 });
+      assert.equal(await overflowButton().getAttribute("aria-expanded"), "true");
+      const listed = await browser.execute(() => [...document.querySelectorAll('[data-testid="tab-overflow-item"]')].map((row) => row.dataset.folder));
+      assert.deepEqual(listed, await openTabs(), "a row for each tab, in their order");
+      assert.equal(await menuItem(last).getAttribute("aria-checked"), "true", "the tab in view is checked");
+      assert.equal(await menuItem(startup).getAttribute("aria-checked"), "false");
+      assert.equal(await focusedFolder(), last, "the focus is on the row of the tab in view");
+    });
+
+    it("moves the focus through the menu with the arrow keys, Home and End, and closes it with Escape, back on its button", async () => {
+      const all = await openTabs();
+
+      await browser.keys(["ArrowUp"]);
+      assert.equal(await focusedFolder(), all.at(-2));
+      await browser.keys(["Home"]);
+      assert.equal(await focusedFolder(), all[0]);
+      await browser.keys(["ArrowUp"]);
+      assert.equal(await focusedFolder(), all.at(-1), "ArrowUp goes round from the first row");
+      await browser.keys(["End"]);
+      assert.equal(await focusedFolder(), all.at(-1));
+      await browser.keys(["Escape"]);
+
+      await overflowMenu().waitForDisplayed({ timeout: 30000, reverse: true });
+      assert.equal(await overflowButton().getAttribute("aria-expanded"), "false");
+      assert.equal(await browser.execute(() => document.activeElement?.dataset.testid), "tab-overflow", "the focus is back on the button");
+    });
+
+    it("chooses a tab the row hides from the menu: it comes into view whole, the row scrolls to it, and it takes the focus", async () => {
+      const [hidden] = (await rowState()).hidden;
+      assert.ok(hidden !== undefined, "a tab is hidden");
+
+      await overflowButton().click();
+      await overflowMenu().waitForDisplayed({ timeout: 30000 });
+      await menuItem(hidden).click();
+
+      await overflowMenu().waitForDisplayed({ timeout: 30000, reverse: true });
+      await expectTabInView(hidden);
+      assert.equal((await rowState()).hidden.includes(hidden), false, "its tab lies wholly in the row");
+      assert.equal(await focusedFolder(), hidden, "the focus is on its tab");
+    });
+
+    it("only scrolls the row to the tab in view when that is the one chosen, after the wheel turned it out of the row", async () => {
+      const inView = await folderInView();
+      await browser.execute(() => {
+        const row = document.querySelector('[data-testid="project-tabs"]');
+        row.scrollLeft = row.scrollLeft === 0 ? row.scrollWidth : 0;
+      });
+      await browser.waitUntil(async () => (await rowState()).hidden.includes(inView), {
+        timeout: 30000,
+        timeoutMsg: "the tab in view is still in the row",
+      });
+
+      await overflowButton().click();
+      await overflowMenu().waitForDisplayed({ timeout: 30000 });
+      await menuItem(inView).click();
+
+      await browser.waitUntil(async () => !(await rowState()).hidden.includes(inView), { timeout: 30000, timeoutMsg: "the row did not scroll to the tab" });
+      await expectTabInView(inView);
+      assert.equal(await focusedFolder(), inView);
+    });
+
+    it("follows the tabs while open, and closes with the focus on the tab in view once they all fit again", async () => {
+      await chooseTab(projects.at(-1));
+      await overflowButton().click();
+      await overflowMenu().waitForDisplayed({ timeout: 30000 });
+
+      // Ctrl+W closes the tab in view wherever the focus is, here in the menu: its row goes, and the menu keeps the focus.
+      await browser.keys([Key.Ctrl, "w"]);
+
+      await browser.waitUntil(async () => !(await openTabs()).includes(projects.at(-1)), { timeout: 30000, timeoutMsg: "the tab did not close" });
+      await browser.waitUntil(async () => (await $$('[data-testid="tab-overflow-item"]')).length === (await openTabs()).length, {
+        timeout: 30000,
+        timeoutMsg: "the menu does not list the tabs left",
+      });
+      if (await overflowButton().isDisplayed()) {
+        assert.equal(await overflowMenu().isDisplayed(), true, "the menu stays while the row hides tabs");
+        assert.equal(await focusedFolder(), await folderInView(), "the focus is on the row of the tab now in view");
+      }
+      // The tabs come out until they fit.
+      for (let guard = 0; guard < projects.length && (await overflowButton().isDisplayed()); guard += 1) {
+        const count = (await openTabs()).length;
+        await browser.keys([Key.Ctrl, "w"]);
+        await browser.waitUntil(async () => (await openTabs()).length === count - 1, { timeout: 30000, timeoutMsg: "the tab did not close" });
+        await browser.pause(300);
+      }
+
+      await overflowButton().waitForDisplayed({ timeout: 30000, reverse: true });
+      await overflowMenu().waitForDisplayed({ timeout: 30000, reverse: true });
+      assert.equal(await focusedFolder(), await folderInView(), "the focus goes to the tab in view");
+      assert.equal((await rowState()).fade, null, "the row fades nowhere once every tab fits");
+    });
+
+    it("leaves the startup Project in view alone, once the tabs opened for the case close", async () => {
+      for (const folder of projects) {
+        if ((await openTabs()).includes(folder)) {
+          await closeTab(folder);
+        }
+      }
+
+      await expectTabInView(startup);
+      assert.deepEqual(await openTabs(), [startup]);
+    });
+  });
+
   // The cases build on each other: the clone that the first one starts runs until the last one cancels it.
   describe("with a clone that runs", () => {
     it("opens the tab of a clone as soon as it starts, with its progress, and the user works in other tabs meanwhile", async () => {

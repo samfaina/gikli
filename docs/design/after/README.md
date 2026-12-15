@@ -45,6 +45,9 @@ npm run screenshots -- docs/design/after
 | `98-project-handed-over-not-opened` | *New.* gikli launched again with a folder that is gone, on the same config folder, while the Operation Log shows: the Operation Log gives way, and why the folder does not open shows on the welcome screen, as for Open Folder… |
 | `99-project-tabs-same-name` | *New.* Three Project tabs opened from the welcome screen, two in folders named `acme-web`: both show their parent folder (`mirror\acme-web`, `projects\acme-web`) and `conflict-demo` keeps its folder name alone |
 | `99-project-tabs-long-name` | *New.* A third `acme-web`, under a parent folder whose name is too long for its tab: the parent folders narrow with an ellipsis and the folder name stays whole and in view |
+| `99-project-tabs-overflow` | *New.* Nine Projects open in a window narrower than their tabs, the row scrolled to its start: it fades at its end, where it cuts tabs off, and the button before the + says how many it hides, with no dot since none of them needs attention |
+| `99-project-tabs-overflow-attention` | *New.* The row scrolled between its ends, which hides `conflict-demo`, whose merge is in progress: it fades at both edges, and the button carries the dot of the tab it hides |
+| `99-tab-overflow-menu` | *New.* The menu of every open Project, opened from that button: the tab in view checked and in strong type, each row with the marker of its tab |
 | `98-project-handed-over` | *New.* gikli launched again with `long-history` on the same config folder, from the welcome screen: the running window opens it in a tab, as Open Folder… does, and the later launch exits |
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
