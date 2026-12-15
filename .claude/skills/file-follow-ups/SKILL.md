@@ -1,12 +1,12 @@
 ---
 name: file-follow-ups
-description: File the work left open after implementing a ticket (unfixed review findings, deferred or out-of-scope items, bugs found on the way) so that each one is born with a final state, its "blocked by" dependencies and its place in the roadmap, and never needs triage. Use at the end of an implement skill, or when asked to file follow-ups.
+description: File the findings that carry forward past a ticket under the "Review findings" rule in CLAUDE.md (a bug the branch caused and cannot fix, a bug that puts the user's work at risk, a conflict with a documented rule) so that each one is born with a final state, its "blocked by" dependencies and its place in the roadmap, and never needs triage. Use at the end of an implement skill, or when asked to file follow-ups.
 argument-hint: "[#ticket] [--confirm]"
 ---
 
 # File follow-ups
 
-Turn what an implementation left open into settled outcomes, so nothing waits on the user to ask and nothing waits on the user to triage. Every candidate leaves this skill in exactly one of these outcomes: **fixed here**, **filed with a final state** (`ready-for-agent` or `ready-for-human`), **parked** as `someday` (unconfirmed bugs only), or **dropped** and listed in the report. Every issue filed also leaves with its dependencies linked and its place in the roadmap set, so the development route stays readable as follow-ups pile up.
+Turn the findings that carry forward past a ticket into settled outcomes, so nothing waits on the user to ask and nothing waits on the user to triage. Every candidate leaves this skill in exactly one of these outcomes: **fixed here**, **filed with a final state** (`ready-for-agent` or `ready-for-human`), **parked** as `someday` (unconfirmed bugs only), or **dropped** and listed in the report. Every issue filed also leaves with its dependencies linked and its place in the roadmap set, so the development route stays readable as follow-ups pile up.
 
 **Never file `needs-triage`.** That state is for issues that come from outside. You hold the full context of this session; deciding later costs more than deciding now.
 
@@ -25,28 +25,28 @@ gh label list --search someday --json name --jq '.[].name' | grep -qx someday \
 
 Work out three things:
 
-- **Generation of this work.** Read the ticket's body. If it has a `Generation: N` line, this work is generation N; if not, it is generation 0. Every issue you file is generation N+1.
-- **Open follow-up count.** `gh issue list --state open --label ready-for-agent --search '"Found while" in:body' --json number`. The cap is 15 unless the repo documents another.
+- **Generation of this work.** `node .claude/skills/file-follow-ups/follow-ups.mjs generation <ticket>` follows the origin lines ("Found while … #N", "Found in … #N") back to an issue that has none and prints how many it followed. That number is N, and every issue you file is generation N+1. The script is the source of truth: a `Generation:` line in a body may be missing or wrong, so do not read it.
+- **Open follow-up count.** `node .claude/skills/file-follow-ups/follow-ups.mjs open-count` prints how many open issues with an origin line are labelled `ready-for-agent` or `ready-for-human`, and their numbers. The cap is 15 unless the repo documents another.
 - **The route.** The ticket's parent issue, usually the spec it was sliced from: `gh api "repos/{owner}/{repo}/issues/<ticket>/parent" --jq '.number'`. A 404 means the ticket has no parent. If it has one, read the parent's goal and list its open sub-issues: `gh api "repos/{owner}/{repo}/issues/<parent>/sub_issues" --jq '.[] | select(.state=="open") | .number'`.
 
 Done when you know the labels, the zones, the generation, whether the queue is at its cap, and the route (a parent and its open sub-issues, or none).
 
 ## 1. Gather candidates
 
-A **candidate** is anything this session left undone that someone may still want done:
+A **candidate** is a finding that carries forward under the "Review findings" rule in `CLAUDE.md`, or work the ticket required that is still undone:
 
-- findings `ui-visual-review` handed back open, including those that contradict `DESIGN.md`;
-- `code-review` findings not fixed: missing or partial requirements, standards findings left alone, pre-existing bugs it surfaced;
-- bugs you noticed outside the ticket's scope;
-- work you deferred or ruled out of scope while implementing.
+- a bug this branch caused that is still unfixed;
+- a bug that puts the user's work at risk (data lost, or written where the user did not mean to), whoever caused it;
+- a conflict between the ticket and a documented rule, including those `ui-visual-review` handed back against `DESIGN.md`;
+- unfinished work of the ticket (step 2).
 
-Done when every source above has been read back from this session and each candidate is written down in one line.
+Every other finding of the session ends with the review that raised it.
+
+Done when the hand-back of `ui-visual-review`, the report of `code-review` and the rest of this session have been read back, and each candidate is written down in one line.
 
 ## 2. Filter and settle
 
 **Unfinished work of the ticket** is a candidate that a step of the calling skill, `CLAUDE.md` or the ticket's acceptance criteria required within this ticket, such as a scene for a state the change touches or `DESIGN.md` updated for a changed token. It is never a follow-up, whatever its size: do it on this branch now. If it cannot be done here, stop and tell the user which step and why.
-
-**Drop** a candidate this branch did not cause, one that was already so before the ticket, unless it is a bug (step 3 tries to reproduce it) or puts the user's work at risk (data lost, or written where the user did not mean to). A redesign redraws a view; the problems the view already had are not its follow-ups.
 
 **Drop** a candidate when it is already fixed on this branch, too small to be worth an issue, or already tracked. Search the tracker for open and closed issues on the same concept (`gh issue list --state all --search "<terms>"`) before keeping it. When an open issue already tracks it and this session found new evidence, add that evidence as a comment on the existing issue, then drop the candidate.
 
@@ -70,7 +70,7 @@ Done when every bug candidate is marked reproduced or unconfirmed.
 
 ## 4. Settle fuzzy scope
 
-For each candidate whose scope is unclear, write the concrete scope you would build: the behaviour, its limits and what is out of scope. If choosing that scope needs a product or design decision that the docs don't settle, it becomes a decision for `ready-for-human`. If not, the candidate is now clear and goes on to classification with that scope.
+For each candidate whose scope is unclear, write the concrete scope you would build: the behaviour, its limits and what is out of scope. If choosing that scope needs a product or design decision that the docs don't settle, a bug becomes a decision for `ready-for-human` and an enhancement is dropped. If not, the candidate is now clear and goes on to classification with that scope.
 
 ## 5. Classify
 
@@ -78,12 +78,12 @@ Give each survivor one category label (`bug` or `enhancement`), any area label t
 
 | Outcome | When |
 |---|---|
-| **`ready-for-human`** | A decision is pending (a contradiction from step 2, a product or design choice from step 4); **or** the work needs outside access, real devices, credentials or hands-on judgement; **or** it touches a protected path or red zone; **or** it is a reproduced bug at generation 2 or later. |
 | **`someday`** | An unconfirmed bug. |
-| **dropped** | An enhancement with no decision pending and no urgency; an enhancement that does not serve the route's goal (step 6); **or** anything not covered above that is generation 2 or later, or that would push the open follow-up count past the cap. |
+| **dropped** | An enhancement with no urgency, unless it is a contradiction from step 2; an enhancement that does not serve the route's goal (step 6); **or** a candidate that would push the open follow-up count past the cap; **or** anything but a reproduced bug at generation 2 or later. |
+| **`ready-for-human`** | A decision is pending (a contradiction from step 2, or a bug whose fix needs a product or design choice, from step 4); **or** the work needs outside access, real devices, credentials or hands-on judgement; **or** it touches a protected path or red zone; **or** it is a reproduced bug at generation 2 or later. |
 | **`ready-for-agent`** | All of these hold: the behaviour is clear, acceptance criteria can be written that an agent can check (unit, e2e or visual checks through `ui-visual-review` count), it agrees with `DESIGN.md` and the ADRs, it needs no outside access, and none of the rows above matched. |
 
-Reproduced bugs at generation 1 are exempt from the queue cap.
+The cap counts every open follow-up, `ready-for-agent` and `ready-for-human` alike, and each issue this run files adds one. Only a reproduced bug this branch caused is exempt from it.
 
 The cap limits what is filed: a candidate past it is dropped, never parked. The report's dropped list is where the user rescues one.
 
@@ -115,14 +115,12 @@ Never plan a link that would close a cycle. If one would, leave it out and menti
 
 ## 7. Write the bodies
 
-One issue per survivor, in the repo's language. Every body starts with the origin line and ends with the generation line:
+One issue per survivor, in the repo's language. Every body starts with the origin line, on a line of its own: `follow-ups.mjs` follows it to count generations.
 
 ```markdown
 Found while implementing #<ticket>.
 
 <body for its state, below>
-
-Generation: <N+1>
 ```
 
 Without a ticket number, write `Found while working on <branch>.` and treat the work as generation 0.

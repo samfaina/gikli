@@ -66,7 +66,7 @@ For **Promote**, show the acceptance criteria and the "Where it is tested" line 
 Apply exactly what the maintainer chose. When they choose another option or add instructions, apply theirs; if what they asked for is unclear, ask once more about this issue before applying.
 
 - **Close:** `gh issue close <n> --reason "not planned" --comment <file>` with the reason, ending with the marker line.
-- **Promote:** rewrite the body as a `ready-for-agent` brief (the template in `file-follow-ups`), keeping its `Found while` line, what it saw, and its `Generation:` line. Swap `someday` for `ready-for-agent`. Link it as blocked by any open ticket whose unmerged branch rewrites the code it changes (`gh api -X POST "repos/{owner}/{repo}/issues/<n>/dependencies/blocked_by" -F issue_id=<blocker id>`). Comment the change.
+- **Promote:** rewrite the body as a `ready-for-agent` brief (the template in `file-follow-ups`), keeping its `Found while` line and what it saw. Swap `someday` for `ready-for-agent`. Link it as blocked by any open ticket whose unmerged branch rewrites the code it changes (`gh api -X POST "repos/{owner}/{repo}/issues/<n>/dependencies/blocked_by" -F issue_id=<blocker id>`). Comment the change.
 - **Ask:** put a decision card (`## Decision needed`, `## Options`, `## Recommendation`) at the top of the body, with the issue's earlier text under `## Background`, and swap `someday` for `ready-for-human`. Comment the change.
 - **Keep:** comment why it stays, in the maintainer's words when they gave any.
 - **Skip:** change nothing; it comes up again on the next run.
