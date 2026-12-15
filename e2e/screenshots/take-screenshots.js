@@ -21,7 +21,7 @@ import { chromium } from "@playwright/test";
 import { hasExited, waitForDevTools } from "../attach.js";
 import { runGitPastIndexLock, sandboxGitEnvironment } from "../sandbox-git.js";
 import { targetDirectory } from "../target-directory.js";
-import { createSampleRepositories } from "./sample-repositories.js";
+import { createSampleRepositories, removeWslDocs } from "./sample-repositories.js";
 import { LAUNCHES, stepFiles, THEMES, VIEWPORT } from "./scenes.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -205,10 +205,15 @@ async function runSteps(application, launched, launchIndex, page, samples, outpu
 async function main() {
   const args = process.argv.slice(2);
   const build = !args.includes("--no-build");
-  const folders = args.filter((arg) => arg !== "--no-build");
+  // With --only=<name>, only the launch of that name: the steps of one Project, to change them quickly.
+  const only = args.find((arg) => arg.startsWith("--only="))?.slice("--only=".length);
+  const folders = args.filter((arg) => arg !== "--no-build" && !arg.startsWith("--only="));
   if (folders.length !== 1) {
-    console.error("Usage: npm run screenshots -- <folder> [--no-build]");
+    console.error("Usage: npm run screenshots -- <folder> [--no-build] [--only=<launch name>]");
     process.exit(2);
+  }
+  if (only !== undefined && !LAUNCHES.some((launched) => launched.name === only)) {
+    throw new Error(`No launch is called ${only}: ${LAUNCHES.map((launched) => launched.name).join(", ")}.`);
   }
   if (process.platform !== "win32") {
     throw new Error("The screenshots are taken on Windows, where gikli runs on WebView2 and Playwright reaches it through CDP.");
@@ -229,15 +234,25 @@ async function main() {
   }
   const application = path.join(target, "debug", "gikli.exe");
 
-  for (const [index, launched] of LAUNCHES.entries()) {
-    console.log(`gikli on ${launched.name}:`);
-    launched.prepare?.({ samples, config: configFolder(samples, index) });
-    const { app, browser, page } = await launch(application, samples, index, launched.project(samples));
-    try {
-      await runSteps(application, launched, index, page, samples, output);
-    } finally {
-      await browser.close().catch(() => {});
-      await stopApp(app);
+  try {
+    for (const [index, launched] of LAUNCHES.entries()) {
+      if (only !== undefined && launched.name !== only) {
+        continue;
+      }
+      console.log(`gikli on ${launched.name}:`);
+      launched.prepare?.({ samples, config: configFolder(samples, index) });
+      const { app, browser, page } = await launch(application, samples, index, launched.project(samples));
+      try {
+        await runSteps(application, launched, index, page, samples, output);
+      } finally {
+        await browser.close().catch(() => {});
+        await stopApp(app);
+      }
+    }
+  } finally {
+    // Only a run that reached acme-wsl made it: removing it would start WSL for nothing.
+    if (samples.wslDocs !== undefined) {
+      removeWslDocs();
     }
   }
   console.log(`The screenshots are in ${output}.`);

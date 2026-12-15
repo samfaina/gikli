@@ -10,6 +10,7 @@ The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every 
   - `workspace`: a Project with three Repositories.
   - `acme-docs`: a checkout blocked by a local change, of a branch with a twin on the same commit, whose checkouts a hook holds while the steps ask it to.
   - `long-history`: a branch forked from the second of 36 commits, whose edge the log cuts short, and a remote to fetch it shallow from.
+  - `acme-wsl`: a Repository inside the default WSL distribution, made with the git there, whose `post-checkout` hook waits on a file, so that a checkout of `feature/faq` runs until the steps let it go. gikli cannot cancel what git does inside WSL. It lives in `/tmp/gikli-screenshots` of the distribution and is removed at the end of the run.
 - **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
 
 ## Taking the set again
@@ -22,9 +23,11 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `long-history`, and, with no folder given, the tabs a last close left open (one of them a folder that is gone). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, and, with no folder given, the tabs a last close left open (one of them a folder that is gone). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
+- Pass `--only=<name>` (a launch's name: `acme-wsl`, `acme-docs`, …) to take only the screenshots of that launch, which is quicker still while you change its steps.
+- It needs WSL with git in its default distribution, for `acme-wsl`: without them it stops there, before that launch, and says so.
 - `e2e/screenshots/scenes.js` holds the steps that bring the app to each screenshot, in the order taken. They find elements by `data-testid`. When the UI moves a control, only the way to reach it there changes.
 - If a step fails, the command stops and names that step. It also leaves `failed-<screenshot>.png` in the folder, showing where the app was.
 - The samples are the same on every run: commits, dates and, in one time zone, hashes, since the dates are written in local time. The paths are those of the checkout where the command ran. The hashes and the stash date differ from the set in `../current/`, most of which was taken before the command existed.
@@ -69,6 +72,11 @@ npm run screenshots -- docs/design/after
 | `86-dialog-checkout-held` | A dialog whose action runs: the blocked checkout dialog, its checkout held by a hook, with the operation's progress, the hook and Cancel in it, as two Escapes left it |
 | `86-close-tab-question` | *New.* The question on closing a tab while an operation runs in its Project: Keep Tab, or Cancel Operation and Close |
 | `86-closing-tab-checkout-held` | A tab closing, its operations cancelled: the blocked checkout dialog, whose checkout already ended, still says that it runs |
+| `86-close-tab-question-wsl` | *New.* The question on closing a tab while a checkout that cannot be cancelled runs, as git runs inside WSL: Close Tab, a default button, leaves it running, and Keep Tab is the filled primary |
+| `86-close-tab-question-wsl-mixed` | *New.* The same with an operation that can be cancelled beside it: Close Tab is the filled danger, as it cancels that one, and the list marks the one that cannot be cancelled. No real Project has both, as its git runs all inside WSL or all on this machine, so the step sends the page the event of the second operation |
+| `86-close-window-question-wsl` | *New.* The question while the window closes: it says the checkout goes on inside WSL after gikli closes, and nothing will show when it ends |
+| `86-window-strip-wsl-checkout-left` | *New.* Close Tab chosen: the welcome screen, and the checkout still running in the window's own Operation strip, with no Cancel and its Repository named by its whole path |
+| `86-close-gikli-question` | *New.* The window closing with no tab left and the checkout in the window's own strip: Close gikli? asks once more, with Keep Window as the filled primary |
 | `87-close-tab-question-again` | The question on closing a tab, back because another checkout started in the closing tab |
 | `88-kept-tab-checkout-cancelled` | The tab kept: its checkout, cancelled in its post-checkout hook once HEAD moved, is done, and a notification says the hook did not finish |
 | `89-hook-failed-notification` | A checkout whose post-checkout hook failed once HEAD moved: done, with a notification that shows what git and the hook wrote |

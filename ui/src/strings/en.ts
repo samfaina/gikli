@@ -55,14 +55,30 @@ export const en = {
   closeTabTitle: "Close {name}?",
   closeTabRunningOne: "An operation still runs in {name}. Closing the tab cancels it.",
   closeTabRunningMany: "Operations still run in {name}. Closing the tab cancels them.",
-  closeTabBusyTitle: "{name} cannot close yet",
-  closeTabNotCancellableOne: "An operation still runs in {name}, and gikli cannot cancel it because git runs inside WSL. Keep the tab until it ends.",
-  closeTabNotCancellableMany: "Operations still run in {name}, and gikli cannot cancel them because git runs inside WSL. Keep the tab until they end.",
-  closeTabNotCancellableSome: "Operations still run in {name}, and gikli cannot cancel some of them because git runs inside WSL. Keep the tab until they end.",
+  closeTabLeaveOne:
+    "An operation still runs in {name}, and gikli cannot cancel it because git runs inside WSL. Closing the tab leaves it running: it goes on and shows in the window until it ends. Left open, this question closes the tab by itself when the operation ends.",
+  closeTabLeaveMany:
+    "Operations still run in {name}, and gikli cannot cancel them because git runs inside WSL. Closing the tab leaves them running: they go on and show in the window until they end. Left open, this question closes the tab by itself when they end.",
+  closeTabLeaveSome:
+    "Operations still run in {name}. Closing the tab cancels those that can be cancelled. gikli cannot cancel the others because git runs inside WSL: they go on and show in the window until they end. Left open, this question closes the tab by itself when they all end.",
+  closingWindowLeaveOne:
+    "An operation still runs in {name}, and gikli cannot cancel it because git runs inside WSL. Closing the tab leaves it running: it goes on inside WSL after gikli closes, and nothing will show when it ends. Left open, this question closes gikli by itself when the operation ends.",
+  closingWindowLeaveMany:
+    "Operations still run in {name}, and gikli cannot cancel them because git runs inside WSL. Closing the tab leaves them running: they go on inside WSL after gikli closes, and nothing will show when they end. Left open, this question closes gikli by itself when they end.",
+  closingWindowLeaveSome:
+    "Operations still run in {name}. Closing the tab cancels those that can be cancelled. gikli cannot cancel the others because git runs inside WSL: they go on inside WSL after gikli closes, and nothing will show when they end. Left open, this question closes gikli by itself when they all end.",
   closeTabNotCancellableItem: "{operation} (cannot be cancelled)",
   closeTabKeep: "Keep Tab",
+  closeTabClose: "Close Tab",
   closeTabCancelOne: "Cancel Operation and Close",
   closeTabCancelMany: "Cancel Operations and Close",
+  closeWindowTitle: "Close gikli?",
+  closeWindowRunningOne:
+    "An operation still runs inside WSL, and gikli cannot cancel it. Closing gikli leaves it running: it goes on inside WSL after gikli closes, and nothing will show when it ends. Left open, this question closes gikli by itself when the operation ends.",
+  closeWindowRunningMany:
+    "Operations still run inside WSL, and gikli cannot cancel them. Closing gikli leaves them running: they go on inside WSL after gikli closes, and nothing will show when they end. Left open, this question closes gikli by itself when they end.",
+  closeWindowKeep: "Keep Window",
+  closeWindowClose: "Close gikli",
   navigationTitle: "Views",
   addProject: "Open, clone or create a Project",
   repositorySelectorLabel: "Repository in view: {name}",

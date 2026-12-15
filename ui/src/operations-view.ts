@@ -15,6 +15,8 @@ export interface RunningOperations {
   merge(running: RunningOperation[]): void;
   /** The long operations running in the Repositories `shows` says yes to. A clone runs in none. */
   runningIn(shows: (root: string) => boolean): RunningOperation[];
+  /** The long operations running that `shows` says yes to, a clone included: what a strip with that `shows` shows. */
+  runningShown(shows: (running: RunningOperation) => boolean): RunningOperation[];
   /** The long operation `id`, while it runs. */
   get(id: number): RunningOperation | undefined;
   /**
@@ -122,6 +124,7 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
   return {
     runningIn: (shows) =>
       [...running.values()].filter(({ operation }) => operation.kind !== "clone" && shows(operation.repository.root)),
+    runningShown: (shows) => [...running.values()].filter(shows),
     get: (id) => running.get(id),
     ended: end,
     cancel,
