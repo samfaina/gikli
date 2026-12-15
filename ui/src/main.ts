@@ -54,6 +54,7 @@ import {
   type CloneUrlForms,
   type CoreEvent,
   type GitCheck,
+  type LongOperation,
   type Notification,
   type OpenProjectTab,
   type OperationLogEntry,
@@ -64,7 +65,7 @@ import {
   type TabForProject,
 } from "./core";
 import { createCloneTab, type CloneTab } from "./clone-tab";
-import { createCloseTabDialog } from "./close-tab-dialog";
+import { createCloseTabDialog, type CloseQuestion } from "./close-tab-dialog";
 import { element, folderName, hasShortcutKey, isMac, line } from "./dom";
 import { displayNames, displayText, type DisplayName } from "./tab-names";
 import { gitPathOnOpen } from "./git-path-draft";
@@ -245,14 +246,20 @@ function cloneTabs(): CloneTab[] {
  * no open tab shows, as a clone whose tab closed, in the window's own strip above the status area, whichever tab is in view.
  */
 const operations = createRunningOperations(report);
-operations.showIn(
-  element<HTMLElement>("window-operations"),
-  ({ id, operation }) =>
-    operation.kind === "clone"
-      ? !cloneTabs().some((tab) => tab.operation === id)
-      : !projectTabs().some((tab) => tab.shows(operation.repository.root)),
-  (operation) => describeOperation(operation, operation.kind === "clone" ? null : operation.repository.root),
-);
+
+/** Whether the window's own strip shows `running`: no open tab shows its Repository, or the tab of its clone. */
+function windowShows({ id, operation }: RunningOperation): boolean {
+  return operation.kind === "clone"
+    ? !cloneTabs().some((tab) => tab.operation === id)
+    : !projectTabs().some((tab) => tab.shows(operation.repository.root));
+}
+
+/** What `operation` does as the window's own strip says it, naming its Repository by its whole path. */
+function describeInWindow(operation: LongOperation): string {
+  return describeOperation(operation, operation.kind === "clone" ? null : operation.repository.root);
+}
+
+operations.showIn(element<HTMLElement>("window-operations"), windowShows, describeInWindow);
 
 /** The notifications raised, by id: each shows in the tab of its Project, and one that opens later takes the ones about it. */
 const raisedNotifications = new Map<number, Notification>();
@@ -375,6 +382,8 @@ function markView(): void {
 
 // Closing the window closes each tab in turn, as closing the tab does, and stops at the first tab that stays: one whose diff edits
 // cannot be saved, with the reason on screen, or one where the user keeps a long operation running. That tab comes into view.
+// Once every tab closed, operations that cannot be cancelled and run in the window's own strip, which no tab asked about, are asked
+// about once more: they go on after gikli closes.
 // A form open in a modal dialog closes first, as Cancel does, so that it does not stay over a tab that leaves the view. The core
 // keeps the tabs open as the window starts closing, for the next start to open again, unless the window stays.
 void getCurrentWindow().onCloseRequested(async (event) => {
@@ -384,6 +393,7 @@ void getCurrentWindow().onCloseRequested(async (event) => {
   }
   closeModals();
   windowClosingNow = true;
+  leftWhileClosing.clear();
   // Best-effort, as the record of the tabs is: the window closes all the same.
   await windowClosing().catch(() => undefined);
   // A tab that failed to close stays as one that would not: the core records the tabs again, as the window stays. The folders handed
@@ -391,6 +401,7 @@ void getCurrentWindow().onCloseRequested(async (event) => {
   const stay = (): void => {
     event.preventDefault();
     windowClosingNow = false;
+    leftWhileClosing.clear();
     void windowStays().catch(report);
     void openHandedOverFolders();
   };
@@ -407,6 +418,24 @@ void getCurrentWindow().onCloseRequested(async (event) => {
       stay();
       return;
     }
+  }
+  // Every tab closed. What the window's own strip still shows, and cannot be cancelled, goes on inside WSL once gikli closes, with
+  // nothing to show when it ends: the user decides once more, unless this very closing asked about it already.
+  const staying = (): RunningOperation[] =>
+    operations.runningShown((running) => windowShows(running) && !running.cancellable && !leftWhileClosing.has(running.id));
+  if (staying().length === 0) {
+    return;
+  }
+  let closeToo: boolean;
+  try {
+    closeToo = await closeQuestion.ask({ about: "window" }, staying, describeInWindow);
+  } catch (error) {
+    stay();
+    report(error);
+    return;
+  }
+  if (!closeToo) {
+    stay();
   }
 });
 
@@ -1091,6 +1120,12 @@ async function openFolder(folder: string, offer?: FailureOffer): Promise<void> {
  */
 let windowClosingNow = false;
 
+/**
+ * The long operations that cannot be cancelled which the user chose to leave running as the closing of the window asked about the
+ * tab that shows them: the closing does not ask about them again once their tabs are gone.
+ */
+const leftWhileClosing = new Set<number>();
+
 /** The opening of the folders handed over so far, which those handed over later wait for, so they open in the order they came. */
 let handOvers: Promise<void> = Promise.resolve();
 
@@ -1746,15 +1781,19 @@ function removeTab(open: OpenTab): void {
 }
 
 /**
- * Asks, while long operations run in the Project of `open`, whether to cancel them and close the tab, and cancels them when the
- * user says so. Says whether the tab can close: when nothing runs there, or once what ran there is cancelled. An operation that
- * started while the user answered is asked about in turn.
+ * Asks, while long operations run in the Project of `open`, whether to close the tab, and cancels those that can be cancelled when
+ * the user says so; those that cannot are left running, and show in the window's own strip once the tab is gone. Says whether the
+ * tab can close: when nothing runs there, or once what ran there is cancelled or left. An operation that started while the user
+ * answered is asked about in turn.
  */
 async function stopOperations(open: OpenTab, inView: boolean): Promise<boolean> {
   /** The operations already cancelled, which may still run a moment before they finish. */
   const cancelled = new Set<number>();
+  /** The operations that cannot be cancelled and that the user chose to leave running. */
+  const left = new Set<number>();
   // An operation in a Repository another open tab shows stays in sight there, so closing this tab leaves it be.
-  const running = (): RunningOperation[] => runningIn(open, true).filter((operation) => !cancelled.has(operation.id));
+  const running = (): RunningOperation[] =>
+    runningIn(open, true).filter((operation) => !cancelled.has(operation.id) && !left.has(operation.id));
   // A clone that has just started is asked about once its operation is here, which takes a moment.
   if (open.tab.kind === "clone") {
     await open.tab.started;
@@ -1766,23 +1805,32 @@ async function stopOperations(open: OpenTab, inView: boolean): Promise<boolean> 
     if (inView && active !== open) {
       chooseTab(open);
     }
-    if (!(await closeQuestion.ask(tabName(open), running, (operation) => open.tab.describeOperation(operation))) || !open.closing) {
+    const question: CloseQuestion = { about: "tab", name: tabName(open), closingWindow: windowClosingNow };
+    if (!(await closeQuestion.ask(question, running, (operation) => open.tab.describeOperation(operation))) || !open.closing) {
       return false;
     }
-    // What runs now: the question followed it, so an operation that cannot be cancelled and started as the user answered
-    // brings the question back.
+    // What runs now: the question followed it, so an operation that started as the user answered is asked about in turn.
     const answered = running();
-    if (answered.some((operation) => !operation.cancellable)) {
+    const cancellable = answered.filter((operation) => operation.cancellable);
+    for (const operation of answered) {
+      if (!operation.cancellable) {
+        left.add(operation.id);
+        if (windowClosingNow) {
+          leftWhileClosing.add(operation.id);
+        }
+      }
+    }
+    if (cancellable.length === 0) {
       continue;
     }
-    answered.forEach((operation) => cancelled.add(operation.id));
+    cancellable.forEach((operation) => cancelled.add(operation.id));
     // From here until it closes or stays, what its dialogs' actions end with waits to see which: an action whose operation is
     // cancelled may end before the cancel returns, or while the question is back.
     if (open.tab.kind === "project") {
       open.tab.closing();
     }
     try {
-      await Promise.all(answered.map((operation) => operations.cancel(operation.id)));
+      await Promise.all(cancellable.map((operation) => operations.cancel(operation.id)));
     } catch (error) {
       report(error);
       return false;

@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT } from "../post-checkout.js";
-import { ASK_FOR_PASSWORD, HOLD_CHECKOUT } from "./sample-repositories.js";
+import { ASK_FOR_PASSWORD, createWslDocs, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];
@@ -257,6 +257,27 @@ async function chooseRepository(page, name) {
 
 /** The size of the window before a step made it narrower, to give it back. */
 let shownSize = null;
+
+/** The id of the operation the steps of acme-wsl make up, which no real operation has: see {@link emitCoreEvent}. */
+const MADE_UP_OPERATION = 9001;
+
+/**
+ * Sends the page an event as the core does. Only for the state no real Repository reaches: a Project's git runs all inside WSL or
+ * all on this machine, so no Project has an operation that can be cancelled beside one that cannot.
+ */
+function emitCoreEvent(page, event, payload) {
+  return page.evaluate(
+    (sent) => window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "gikli://event", payload: sent }),
+    { event, payload },
+  );
+}
+
+/** Asks the window to close, as its close button does, without waiting for it to: the question that comes first holds it. */
+function closeWindow(page) {
+  return page.evaluate(() => {
+    void window.__TAURI_INTERNALS__.invoke("plugin:window|close", { label: window.__TAURI_INTERNALS__.metadata.currentWindow.label });
+  });
+}
 
 /** The paths in acme-web the steps use. */
 const CART = "src/components/cart.ts";
@@ -1587,6 +1608,104 @@ export const LAUNCHES = [
           });
           await page.keyboard.press("Tab");
           await page.waitForFunction(() => document.activeElement?.dataset.testid === "notification-hook-output");
+        },
+      },
+    ],
+  },
+  {
+    // A Repository inside WSL, whose post-checkout hook waits on a file: gikli cannot cancel its checkout, which runs until the
+    // steps let the hook go. The steps leave gikli with it still running, as the user can.
+    name: "acme-wsl",
+    project: (samples) => samples.wslDocs,
+    // Made just before the launch, as WSL may stop while the earlier launches run, and take /tmp with it. It stops the run, saying
+    // why, on a machine with no WSL with git.
+    prepare: ({ samples }) => {
+      samples.wslDocs = createWslDocs(samples.sandbox);
+    },
+    steps: [
+      {
+        // The question on closing a tab while a checkout that cannot be cancelled runs: keep the tab, or close it and leave the
+        // checkout running.
+        shot: "86-close-tab-question-wsl",
+        run: async ({ page, samples }) => {
+          await page.locator('[data-testid="repository-root"]').waitFor();
+          await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
+          await untilChangesRead(page);
+          fs.writeFileSync(path.join(samples.sandbox, HOLD_WSL_CHECKOUT), "");
+          await openBranchSelector(page);
+          await selectorBranch(page, "local", "feature/faq").click();
+          await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 1);
+          await testId(page, "project-tab-close").click();
+          await testId(page, "close-tab-dialog").waitFor();
+        },
+      },
+      {
+        // An operation that can be cancelled beside it, which no real Project has (see emitCoreEvent): closing cancels that one
+        // and leaves the checkout running.
+        shot: "86-close-tab-question-wsl-mixed",
+        run: async ({ page, samples }) => {
+          await emitCoreEvent(page, "operationStarted", {
+            id: MADE_UP_OPERATION,
+            operation: { kind: "fetchAll", repository: { root: samples.wslDocs } },
+            cancellable: true,
+          });
+          await untilCount(page, byTestId("close-tab-operation"), 2);
+        },
+        after: async ({ page }) => {
+          await emitCoreEvent(page, "operationFinished", { id: MADE_UP_OPERATION });
+          await untilCount(page, byTestId("close-tab-operation"), 1);
+        },
+      },
+      {
+        // The window closing asks about the same tab, with the same actions: the checkout goes on inside WSL after gikli closes.
+        shot: "86-close-window-question-wsl",
+        run: async ({ page }) => {
+          await testId(page, "close-tab-keep").click();
+          await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
+          await closeWindow(page);
+          await testId(page, "close-tab-dialog").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "close-tab-keep").click();
+          await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // Close Tab: the tab is gone, the welcome screen shows, and the checkout, still running, shows in the window's own
+        // Operation strip, with no Cancel, naming its Repository by its whole path.
+        shot: "86-window-strip-wsl-checkout-left",
+        run: async ({ page }) => {
+          await testId(page, "project-tab-close").click();
+          await testId(page, "close-tab-dialog").waitFor();
+          await testId(page, "close-tab-cancel-operations").click();
+          await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
+          await testId(page, "welcome").waitFor();
+          await untilCount(page, '[data-testid="window-operations"] [data-testid="operation"]', 1);
+        },
+      },
+      {
+        // The window closing, with no tab left and the checkout in the window's own strip: one last question before gikli closes.
+        shot: "86-close-gikli-question",
+        run: async ({ page }) => {
+          await closeWindow(page);
+          await testId(page, "close-tab-dialog").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "close-tab-keep").click();
+          await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
+          await testId(page, "welcome").waitFor();
+        },
+      },
+      {
+        // Leaving gikli with the checkout still running, with nothing from outside: Close gikli closes the window.
+        run: async ({ page, samples }) => {
+          await closeWindow(page);
+          await testId(page, "close-tab-dialog").waitFor();
+          const closed = page.waitForEvent("close");
+          await testId(page, "close-tab-cancel-operations").click();
+          await closed;
+          // Nothing holds the hook once gikli is gone.
+          fs.rmSync(path.join(samples.sandbox, HOLD_WSL_CHECKOUT), { force: true });
         },
       },
     ],

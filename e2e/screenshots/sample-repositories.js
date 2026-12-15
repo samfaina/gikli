@@ -20,6 +20,12 @@ export const ASK_FOR_PASSWORD = "ask-for-password";
 /** The marker in the sandbox that holds every checkout in acme-docs while it exists: see {@link createAcmeDocs}. */
 export const HOLD_CHECKOUT = "hold-checkout";
 
+/** The marker in the sandbox that holds every checkout in acme-wsl while it exists: see {@link createWslDocs}. */
+export const HOLD_WSL_CHECKOUT = "hold-wsl-checkout";
+
+/** Where acme-wsl is inside the default WSL distribution. The same on every run, so that its path shows the same in a screenshot. */
+const WSL_SAMPLES_FOLDER = "/tmp/gikli-screenshots";
+
 /** The text of the password prompt {@link ASK_FOR_PASSWORD} raises. */
 const PASSWORD_PROMPT = "Password for 'https://laura@git.example.com': ";
 
@@ -511,3 +517,68 @@ const FAQ_RETURNS_MD = `
 
 An item can be sent back within 30 days, in its box.
 `;
+
+/** Runs `args` as a program inside the default WSL distribution, in `folder` when given, and returns what it wrote. */
+function inWsl(args, folder) {
+  const run = spawnSync("wsl.exe", [...(folder === undefined ? [] : ["--cd", folder]), "--exec", ...args], { encoding: "utf8" });
+  if (run.status !== 0) {
+    throw new Error(`${args.join(" ")} failed inside WSL: ${run.stderr || run.error}`);
+  }
+  return run.stdout;
+}
+
+/**
+ * acme-wsl: a Repository inside the default WSL distribution, with main, feature/faq and review/faq, made with the git there, which
+ * is the git gikli runs for it: gikli cannot cancel what that git does. Its own post-checkout hook holds every checkout while
+ * {@link HOLD_WSL_CHECKOUT} is in `sandbox`, which the hook reads through `/mnt`, as a hook that waits on a file does. The hold
+ * ends by itself after 5 minutes, so a run that fails before it removes the marker leaves no process behind for good.
+ *
+ * Windows only, and needs WSL with git in its default distribution: it throws without them. Returns the folder as Windows sees it,
+ * under `\\wsl.localhost`, which is the one gikli opens. Remove it with {@link removeWslDocs}.
+ */
+export function createWslDocs(sandbox) {
+  const present = spawnSync("wsl.exe", ["--exec", "git", "--version"], { encoding: "utf8" });
+  if (present.status !== 0) {
+    throw new Error("The screenshots of closing a tab over git inside WSL need WSL with git in its default distribution.");
+  }
+  const distribution = inWsl(["printenv", "WSL_DISTRO_NAME"]).trim();
+  const hold = inWsl(["wslpath", "-a", path.join(sandbox, HOLD_WSL_CHECKOUT)]).trim();
+  removeWslDocs();
+  const linux = `${WSL_SAMPLES_FOLDER}/acme-wsl`;
+  inWsl(["mkdir", "-p", linux]);
+  const folder = path.win32.join(`\\\\wsl.localhost\\${distribution}`, ...linux.split("/").filter(Boolean));
+  const git = (...args) =>
+    inWsl(["git", "-c", "init.defaultBranch=main", "-c", `user.name=${LAURA.name}`, "-c", `user.email=${LAURA.email}`, ...args], linux);
+  const commit = (message, date, files) => {
+    write(folder, files);
+    git("add", "--all");
+    inWsl(
+      ["env", `GIT_AUTHOR_DATE=${date}:00`, `GIT_COMMITTER_DATE=${date}:00`, "git", "-c", `user.name=${LAURA.name}`, "-c", `user.email=${LAURA.email}`, "commit", "--quiet", "--message", message],
+      linux,
+    );
+  };
+  git("init", "--quiet");
+  commit("Start the docs", "2026-01-13T09:10", { "README.md": "# acme-wsl\n\nThe help pages of the Acme storefront, in WSL.\n", "docs/faq.md": FAQ_MD });
+  git("switch", "--quiet", "--create", "feature/faq");
+  commit("Answer the questions on returns", "2026-01-13T15:20", { "docs/faq.md": FAQ_MD + FAQ_RETURNS_MD });
+  git("branch", "review/faq");
+  git("switch", "--quiet", "main");
+  const hook = path.join(folder, ".git", "hooks", "post-checkout");
+  fs.writeFileSync(
+    hook,
+    `#!/bin/sh
+waited=0
+while [ -e '${hold}' ] && [ "$waited" -lt 3000 ]; do
+  sleep 0.1
+  waited=$((waited + 1))
+done
+`,
+  );
+  inWsl(["chmod", "+x", `${linux}/.git/hooks/post-checkout`]);
+  return folder;
+}
+
+/** Removes what {@link createWslDocs} made inside WSL, if WSL answers. */
+export function removeWslDocs() {
+  spawnSync("wsl.exe", ["--exec", "rm", "-rf", WSL_SAMPLES_FOLDER], { stdio: "ignore" });
+}
