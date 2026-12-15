@@ -1,5 +1,5 @@
 ---
-name: implement
+name: implement-ticket
 description: Implement a gikli ticket or spec: test-first, the visual review when it changes ui/, code review, commit, and the few findings that carry forward filed at the end. Adapted from Matt Pocock's implement skill (MIT).
 argument-hint: "<ticket or spec> [--confirm-follow-ups | --no-follow-ups]"
 disable-model-invocation: true
