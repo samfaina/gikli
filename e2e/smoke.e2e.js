@@ -1214,6 +1214,83 @@ describe("gikli", () => {
     });
   });
 
+  // The cases build on each other: the first opens the tabs the others use, and the last closes them.
+  describe("with two Projects whose folders have the same name", () => {
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    const sandbox = process.env.GIKLI_E2E_SANDBOX;
+    const folderName = path.basename(startup);
+    const fork = path.join(sandbox, "fork", folderName);
+    const solo = path.join(sandbox, "solo", "only one of its name");
+    /** What the startup Project's tab shows once another open tab's folder has its name too: the parent folder, then the name. */
+    const startupName = `${path.basename(path.dirname(startup))}${path.sep}${folderName}`;
+    const forkName = `fork${path.sep}${folderName}`;
+
+    /** The name the tab of the Project at `folder` shows. Read from the page: WebKitWebDriver gives the text of some elements as empty. */
+    const tabName = (folder) =>
+      browser.execute(
+        (shown) =>
+          document.querySelector(`[data-testid="project-tab"][data-folder="${CSS.escape(shown)}"] [data-testid="project-tab-name"]`)?.textContent ?? null,
+        folder,
+      );
+
+    /** Waits until the tab of the Project at `folder` shows `name`. */
+    const untilTabName = (folder, name) =>
+      browser.waitUntil(async () => (await tabName(folder)) === name, {
+        timeout: 30000,
+        timeoutMsg: `the tab of ${folder} does not show ${name}`,
+      });
+
+    before(() => {
+      const gitconfig = sandboxGitconfig(sandbox);
+      for (const folder of [fork, solo]) {
+        fs.mkdirSync(folder, { recursive: true });
+        runGit(folder, gitconfig, "init", "--quiet");
+      }
+    });
+
+    it("shows the parent folder in the tabs of both, and in the window title while one is in view, and the folder name alone in the others", async () => {
+      await expectTabInView(startup);
+      assert.equal(await tabName(startup), folderName, "a folder name no other tab shares is shown alone");
+
+      const restoreFork = await addProjectFromMenu("open-folder", fork);
+      await expectTabInView(fork);
+      await restoreFork();
+      const restoreSolo = await addProjectFromMenu("open-folder", solo);
+      await expectTabInView(solo);
+      await restoreSolo();
+
+      await untilTabName(startup, startupName);
+      await untilTabName(fork, forkName);
+      assert.equal(await tabName(solo), path.basename(solo), "the tab whose folder name is its own shows it alone");
+      assert.equal(await browser.getTitle(), `${path.basename(solo)} – gikli`);
+      await chooseTab(fork);
+      assert.equal(await browser.getTitle(), `${forkName} – gikli`);
+      await chooseTab(startup);
+      assert.equal(await browser.getTitle(), `${startupName} – gikli`);
+    });
+
+    it("keeps the whole path in the tooltip and names the tab in its close button", async () => {
+      const choose = projectTab(fork).$('[data-testid="project-tab-choose"]');
+      assert.ok((await choose.getAttribute("title")).includes(fork), "the tooltip holds the whole path");
+      assert.equal(await projectTab(fork).$('[data-testid="project-tab-close"]').getAttribute("aria-label"), `Close ${forkName}`);
+      assert.equal(await projectTab(startup).$('[data-testid="project-tab-close"]').getAttribute("aria-label"), `Close ${startupName}`);
+    });
+
+    it("names the other tab by its folder name alone again once one of them closes", async () => {
+      // The tab with a folder name of its own closes first: the two that share one keep their names.
+      await closeTab(solo);
+      assert.equal(await tabName(startup), startupName);
+      assert.equal(await tabName(fork), forkName);
+
+      await closeTab(fork);
+
+      await untilTabName(startup, folderName);
+      await expectTabInView(startup);
+      assert.equal(await browser.getTitle(), `${folderName} – gikli`);
+      assert.equal(await projectTab(startup).$('[data-testid="project-tab-close"]').getAttribute("aria-label"), `Close ${folderName}`);
+    });
+  });
+
   // The cases build on each other: the clone that the first one starts runs until the last one cancels it.
   describe("with a clone that runs", () => {
     it("opens the tab of a clone as soon as it starts, with its progress, and the user works in other tabs meanwhile", async () => {

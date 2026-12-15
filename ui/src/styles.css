@@ -1286,11 +1286,29 @@ body {
   text-align: left;
 }
 
+/*
+ * The name is the folder name, with the parent folders before it when another tab's folder has the same name. When it does not fit,
+ * the parent folders narrow with an ellipsis and the folder name stays whole; a name that is the folder name alone ends in an
+ * ellipsis, and so does a folder name longer than the tab itself.
+ */
 .project-tab-name {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.project-tab-name-parent {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.project-tab-name-folder {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /*
