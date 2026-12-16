@@ -263,6 +263,23 @@ function createAcmeDocs(folder, gitconfig, sandbox) {
   return folder;
 }
 
+/** The branch {@link switchToDeepFilesBranch} creates. */
+export const DEEP_FILES_BRANCH = "feature/payments";
+
+/**
+ * Creates {@link DEEP_FILES_BRANCH} in the Repository at `folder`, leaves it checked out and commits on it two files deep in the
+ * tree, whose paths are longer than a narrow list is wide.
+ */
+export function switchToDeepFilesBranch(folder, gitconfig) {
+  const history = repository(folder, gitconfig);
+  history.git("switch", "--quiet", "--create", DEEP_FILES_BRANCH);
+  const methods = "src/components/checkout/payment-methods";
+  history.commit("Offer the payment methods at checkout", ANNA, "2026-03-10T10:00", {
+    [`${methods}/payment-method-selector.ts`]: "export const selectors = [\"card\", \"transfer\"];\n",
+    [`${methods}/payment-method-summary.ts`]: "export const summary = \"Paid by card\";\n",
+  });
+}
+
 /** How many commits main has in long-history: more than the log draws an edge across whole (`LONG_EDGE`, 30 rows). */
 export const LONG_HISTORY_COMMITS = 36;
 

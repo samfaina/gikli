@@ -21,7 +21,7 @@ import {
 } from "./core";
 import { createDiffPreview } from "./diff-view";
 import { type ClosingTab } from "./closing-tab";
-import { folderName, type Elements } from "./dom";
+import { folderName, showPaths, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { fillCommitRow } from "./listed-commit";
 import { note } from "./log-details";
@@ -305,7 +305,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
       item.className = "change push-file";
       item.dataset.testid = "push-file";
       item.dataset.path = path;
-      item.textContent = path;
+      showPaths(item, path);
       item.addEventListener("click", () => showFile(commit, path));
       listed.append(item);
     }
