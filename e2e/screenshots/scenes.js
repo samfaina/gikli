@@ -649,6 +649,21 @@ export const LAUNCHES = [
       },
       { shot: "11-settings", run: ({ page }) => toggleSettings(page, true) },
       {
+        // Escape hid the tooltip of Close Settings, which the keyboard brought: Settings stay, the focus on the button.
+        shot: "11-settings-tooltip-dismissed",
+        run: async ({ page }) => {
+          await tooltipBefore(page, "git-path");
+          await dismissTooltip(page);
+          await testId(page, "settings").waitFor();
+        },
+        // With no tooltip showing, Escape leaves Settings, which the steps that follow open again.
+        after: async ({ page }) => {
+          await page.keyboard.press("Escape");
+          await testId(page, "settings").waitFor({ state: "hidden" });
+          await toggleSettings(page, true);
+        },
+      },
+      {
         // The git on the PATH, tested: gikli can use it.
         shot: "11-settings-git-tested",
         run: ({ page }) => testGitPath(page, gitOnPath(), "info"),
