@@ -197,6 +197,9 @@ npm run screenshots -- docs/design/after
 | `54-push-dialog` | Push: the commits it will send, their files and a diff |
 | `55-rejected-push-dialog` | A rejected push: Merge / Rebase |
 | `56-rejected-push-dialog-merging` | *New.* The same while its merge runs, held by a `pre-merge-commit` hook: Merge, Rebase and Cancel disabled, and the Cancel of the pull in the Operation strip (#353) |
+| `57-push-dialog-many-commits` | *New.* Push with twenty commits: they take a third of the box and scroll, over the files and the diff of the one selected (#393) |
+| `58-push-dialog-nothing-to-push` | *New.* Push with nothing to send: the room of one row where the commits would be, and the message says so (#393) |
+| `59-push-dialog-long-paths` | *New.* Push of files deep in the tree: their paths, longer than their column is wide, wrap after a separator, each file's name in view (#393) |
 
 ## Conflicts and operations left half done
 

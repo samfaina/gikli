@@ -3628,8 +3628,6 @@ details[open] > .branch-directory-name::before {
 
 /* ------------------------------------------------------------------ File history, stashes and push */
 
-/* A list beside the selected item's changes and files, as the Stashes view and the push dialog lay them out; the file history
-   screen has its own layout, further down. */
 .file-history {
   display: flex;
   flex: 1 1 0;
@@ -3646,12 +3644,7 @@ details[open] > .branch-directory-name::before {
   width: 6em;
 }
 
-.file-history-body {
-  display: flex;
-  flex: 1 1 0;
-  min-height: 0;
-}
-
+/* The list and the diff the file history and the push dialog share; each lays them out further down. */
 .file-history-list {
   flex: 1 1 0;
   min-width: 0;
@@ -3683,32 +3676,12 @@ details[open] > .branch-directory-name::before {
   color: var(--accent);
 }
 
-.file-history-side {
-  display: flex;
-  flex: 0 0 45%;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-4) var(--space-5);
-  border-left: var(--line-hairline) solid var(--rule);
-}
-
 .file-history-preview {
   flex: 2 1 0;
   min-height: 120px;
   border-radius: var(--radius-md);
   overflow: hidden;
   box-shadow: var(--shadow-card);
-}
-
-.file-history-side .log-changes-content {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: auto;
-}
-
-.file-history-side .log-changes-content ul {
-  padding-left: 0;
 }
 
 .file-history-this-file {
@@ -4012,12 +3985,11 @@ li.change:hover > .file-history-button {
 }
 
 /*
- * The push dialog, a wide modal dialog as tall as the window lets it: the tree of Repository, current branch and target, then the
- * commits it sends beside what each changed, in an outlined box that takes the room left.
+ * The push dialog, a wide modal dialog as tall as the window lets it: the tree of Repository, current branch and target, then, in
+ * an outlined box that takes the room left, the commits it sends and under them what the one selected changed.
  */
 .push-dialog {
   height: 100%;
-  overflow: hidden;
 }
 
 .push-tree {
@@ -4027,15 +3999,63 @@ li.change:hover > .file-history-button {
 }
 
 .push-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
   min-height: var(--size-pane-min);
   border: var(--line-hairline) solid var(--rule);
   border-radius: var(--radius-lg);
   overflow: hidden;
 }
 
-/* The commits take more room than what the selected one changed, so their subjects can be read. */
-.push-body .file-history-side {
-  flex-basis: 40%;
+/* The commits take the room their rows need, at least one and up to a third of the box, and scroll past that. */
+.push-commits {
+  flex: 0 0 auto;
+  min-height: var(--size-row);
+  max-height: 33%;
+  border-bottom: var(--line-hairline) solid var(--rule);
+}
+
+/* The keyboard's focus shows on the row selected; on the list itself only while it has none, inside the box. */
+.push-commits:focus-visible {
+  outline: none;
+}
+
+.push-commits:empty:focus-visible {
+  outline: var(--focus-ring) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+/* Under them, the files of the commit selected, then the changes of one of them, which get most of the width. */
+.push-selected {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.push-files-pane,
+.push-preview-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-4) var(--space-5);
+}
+
+.push-files-pane {
+  flex: 0 0 max(25%, var(--size-push-files-min));
+  border-right: var(--line-hairline) solid var(--rule);
+}
+
+.push-preview-pane {
+  flex: 1 1 0;
+}
+
+.push-files {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
 }
 
 /* The diff of the file sits in the outlined box, so it is outlined too, never raised as a card in the card. */
@@ -4123,6 +4143,16 @@ li.change:hover > .file-history-button {
 
 .push-file {
   cursor: default;
+}
+
+/*
+ * A long path wraps, after a separator, rather than lose the name of its file to an ellipsis in the narrow column. The lines
+ * it goes on in are indented, so that one path does not run into the next.
+ */
+.push-files .push-file {
+  padding-left: var(--space-5);
+  text-indent: calc(-1 * var(--space-5));
+  white-space: normal;
 }
 
 /* Push tags and what it sends go first among the actions, at the left. */

@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 
 import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT } from "../post-checkout.js";
 import { heldMarker, installHoldingPreMergeCommit } from "../pre-merge-commit.js";
-import { ASK_FOR_PASSWORD, createWslDocs, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT } from "./sample-repositories.js";
+import { ASK_FOR_PASSWORD, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, switchToDeepFilesBranch } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];
@@ -71,6 +71,15 @@ const selectorBranch = (page, group, name) => page.locator(`[data-testid="branch
 
 /** The row of the log whose subject is `subject`. */
 const logRow = (page, subject) => testId(page, "log-row").filter({ has: page.locator(".log-subject", { hasText: subject }) });
+
+/** Waits until the diff of the file selected in the push dialog is drawn. */
+const untilPushDiffDrawn = (page) => page.locator('[data-testid="push-dialog"] .cm-merge-b .cm-lineNumbers .cm-gutterElement').nth(1).waitFor();
+
+/** Closes the push dialog with its Cancel. */
+async function closePushDialog(page) {
+  await testId(page, "push-cancel").click();
+  await testId(page, "push-dialog").waitFor({ state: "hidden" });
+}
 
 /** Waits until no read of the changes is under way: the Refresh button is disabled during one. */
 async function untilChangesRead(page) {
@@ -1172,7 +1181,7 @@ export const LAUNCHES = [
           await testId(page, "open-push").first().click();
           await untilCount(page, byTestId("push-commit"), 2);
           await testId(page, "push-file").first().waitFor();
-          await page.locator('[data-testid="push-dialog"] .cm-merge-b .cm-lineNumbers .cm-gutterElement').nth(1).waitFor();
+          await untilPushDiffDrawn(page);
         },
       },
       {
@@ -1204,8 +1213,7 @@ export const LAUNCHES = [
           await page.locator('[data-testid="rejected-push-message"] .message-error').waitFor();
           await testId(page, "rejected-push-cancel").click();
           await testId(page, "rejected-push-dialog").waitFor({ state: "hidden" });
-          await testId(page, "push-cancel").click();
-          await testId(page, "push-dialog").waitFor({ state: "hidden" });
+          await closePushDialog(page);
           await git(samples.acmeWeb, "merge", "--abort");
           await git(samples.acmeWeb, "config", "--unset", "core.hooksPath");
           await git(samples.acmeWeb, "rm", "--quiet", "--cached", "--", CONTRIBUTING);
@@ -2274,6 +2282,53 @@ export const LAUNCHES = [
           await testId(page, "log-list").evaluate((list) => {
             list.scrollTop = 0;
           });
+        },
+      },
+      {
+        // Push with more commits than their third of the box holds: they scroll, over the files and the diff of the one selected.
+        // The remote-tracking branch is moved back, as though the remote lacked the last twenty commits.
+        shot: "57-push-dialog-many-commits",
+        run: async ({ page, samples, git }) => {
+          await git(samples.longHistory, "update-ref", "refs/remotes/origin/main", "main~20");
+          await showChanges(page);
+          await testId(page, "open-push").first().click();
+          await untilCount(page, byTestId("push-commit"), 20);
+          await testId(page, "push-file").first().waitFor();
+          await untilPushDiffDrawn(page);
+        },
+        after: async ({ page, samples, git }) => {
+          await closePushDialog(page);
+          await git(samples.longHistory, "update-ref", "refs/remotes/origin/main", "main");
+        },
+      },
+      {
+        // Push with nothing to send: the room of one row where the commits would be.
+        shot: "58-push-dialog-nothing-to-push",
+        run: async ({ page }) => {
+          await testId(page, "open-push").first().click();
+          await page.locator('[data-testid="push-message"]', { hasText: "already has every commit" }).waitFor();
+        },
+        after: async ({ page }) => {
+          await closePushDialog(page);
+          await openLog(page);
+        },
+      },
+      {
+        // Push with files whose paths are longer than their column is wide: each wraps after a separator, its name in view.
+        shot: "59-push-dialog-long-paths",
+        run: async ({ page, samples }) => {
+          switchToDeepFilesBranch(samples.longHistory, samples.gitconfig);
+          await showChanges(page);
+          await testId(page, "open-push").first().click();
+          await untilCount(page, byTestId("push-commit"), 1);
+          await untilCount(page, byTestId("push-file"), 2);
+          await untilPushDiffDrawn(page);
+        },
+        after: async ({ page, samples, git }) => {
+          await closePushDialog(page);
+          await git(samples.longHistory, "switch", "--quiet", "main");
+          await git(samples.longHistory, "branch", "--quiet", "--delete", "--force", DEEP_FILES_BRANCH);
+          await openLog(page);
         },
       },
       {

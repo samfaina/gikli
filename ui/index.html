@@ -535,18 +535,22 @@
               </ul>
             </li>
           </ul>
-          <div class="file-history-body push-body">
-            <div id="push-commits" class="file-history-list" data-testid="push-commits" role="listbox" tabindex="0"></div>
-            <aside class="file-history-side">
-              <div class="log-pane-header">
-                <h3 id="push-files-title"></h3>
+          <div class="push-body">
+            <div id="push-commits" class="file-history-list push-commits" data-testid="push-commits" role="listbox" tabindex="0"></div>
+            <div class="push-selected">
+              <div class="push-files-pane">
+                <div class="log-pane-header">
+                  <h3 id="push-files-title"></h3>
+                </div>
+                <div id="push-files" class="log-changes-content push-files" data-testid="push-files"></div>
               </div>
-              <div id="push-files" class="log-changes-content push-files" data-testid="push-files"></div>
-              <div class="log-pane-header">
-                <h3 id="push-preview-title"></h3>
+              <div class="push-preview-pane">
+                <div class="log-pane-header">
+                  <h3 id="push-preview-title"></h3>
+                </div>
+                <div id="push-preview" class="file-history-preview diff-content" data-testid="push-preview"></div>
               </div>
-              <div id="push-preview" class="file-history-preview diff-content" data-testid="push-preview"></div>
-            </aside>
+            </div>
           </div>
           <div id="push-message" class="modal-message" data-testid="push-message" role="status"></div>
           <div class="modal-actions">

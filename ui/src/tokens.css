@@ -178,12 +178,14 @@
   --size-count: 18px;
   /* The sign in the count of Repositories no longer valid. */
   --size-icon-count: 12px;
-  /* The least height of a screen that takes the room of its view (the diff, the Stashes, a file history), and of the commits of Push. */
+  /* The least height of a screen that takes the room of its view (the diff, the Stashes, a file history), and of the box of the commits and their changes in Push. */
   --size-pane-min: 240px;
   /* The widest the groups of Settings get, so their lines stay short enough to read. */
   --size-settings: 720px;
   /* The column of the files of a stash, beside its diff. */
   --size-stash-files: 280px;
+  /* The least width of the column of a commit's files in Push, beside the diff. */
+  --size-push-files-min: 160px;
   /* The mark in a diff's gutter beside each changed line. */
   --size-change-mark: 3px;
   /* The side cards of the Log: the Branches pane at its left, the selected commit at its right. */
