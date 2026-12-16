@@ -98,6 +98,7 @@ npm run screenshots -- docs/design/after
 | `88-kept-tab-checkout-cancelled` | The tab kept: its checkout, cancelled in its post-checkout hook once HEAD moved, is done, and a notification says the hook did not finish |
 | `89-hook-failed-notification` | A checkout whose post-checkout hook failed once HEAD moved: done, with a notification that shows what git and the hook wrote |
 | `89-hook-failed-notification-focused` | *New.* The block of what git and the hook wrote, reached with Tab, with the focus ring |
+| `89-blocked-checkout-refused` | *New.* The blocked checkout dialog's action refused while a checkout from the branch selector waits on its hook in the same Repository: the message says which operation runs, and the Operation strip has its Cancel (#312) |
 
 ## Local changes and commit
 

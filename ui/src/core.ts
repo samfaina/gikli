@@ -542,7 +542,9 @@ export type Failure =
   | { kind: "operationActionFailed"; folder: string; operation: OperationKind; action: OperationAction }
   | { kind: "notificationGone"; id: number }
   | { kind: "notificationActionNotOffered"; id: number }
-  | { kind: "promptGone"; id: number };
+  | { kind: "promptGone"; id: number }
+  /** Another action holds the Repository, so this one did not start: a Repository runs one long operation at a time. */
+  | { kind: "operationRunning"; operation: LongOperation };
 
 /** One git command gikli ran, with its raw output. A password in a URL shows as `***`. */
 export interface OperationLogEntry {

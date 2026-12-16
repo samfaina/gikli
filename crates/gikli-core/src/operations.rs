@@ -3,7 +3,12 @@
 //! git reports and the hook it waits on in between. The user can cancel one. gikli never does: it
 //! cannot tell a hook waiting on the console from a slow one. Nothing else in the core waits for
 //! them.
+//!
+//! A Repository runs one at a time (ADR-0013): an action claims the Repository before its first
+//! step, holds it until it ends, and meanwhile any other that would start one there is refused.
 
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -12,7 +17,7 @@ use serde::Serialize;
 use crate::events::{Event, EventBus};
 use crate::lock;
 use crate::process_tree::Cancellation;
-use crate::{OperationAction, OperationKind, Repository};
+use crate::{Failure, OperationAction, OperationKind, Repository};
 
 /// A long operation, as the views show it while it runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -103,6 +108,33 @@ pub enum LongOperation {
     },
 }
 
+impl LongOperation {
+    /// The Repository it runs in. A clone has none yet.
+    fn repository(&self) -> Option<&Repository> {
+        match self {
+            Self::Clone { .. } => None,
+            Self::AddFiles { repository }
+            | Self::UnstageFiles { repository }
+            | Self::RollbackFiles { repository }
+            | Self::CommitFiles { repository }
+            | Self::FetchAll { repository }
+            | Self::FetchBranch { repository, .. }
+            | Self::FetchRemote { repository, .. }
+            | Self::Push { repository, .. }
+            | Self::Pull { repository, .. }
+            | Self::DeleteRemoteBranch { repository, .. }
+            | Self::CheckOut { repository, .. }
+            | Self::Merge { repository, .. }
+            | Self::CherryPick { repository, .. }
+            | Self::Revert { repository, .. }
+            | Self::TakeOperationAction { repository, .. }
+            | Self::ResolveConflicts { repository }
+            | Self::ApplyStash { repository }
+            | Self::FetchRestOfHistory { repository, .. } => Some(repository),
+        }
+    }
+}
+
 /// How far one phase of a long operation has come, as git reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -147,7 +179,7 @@ pub struct RunningOperation {
 }
 
 /// The long operations of the core: the ones running, announced as they start, advance and
-/// finish.
+/// finish, and the Repositories the actions that run them hold.
 pub(crate) struct LongOperations {
     state: Mutex<State>,
     events: Arc<EventBus>,
@@ -157,6 +189,11 @@ pub(crate) struct LongOperations {
 struct State {
     next_id: u64,
     running: Vec<Tracked>,
+    /// The Repositories an action holds, by root, each with the long operation its refusals
+    /// name: the one it runs or ran last, or before its first one, the one it is about.
+    claimed: HashMap<PathBuf, LongOperation>,
+    /// The roots of the held Repositories a read was turned away from, to read again once free.
+    turned_away: HashSet<PathBuf>,
 }
 
 /// A long operation running, with what cancels it.
@@ -171,6 +208,34 @@ impl State {
             .iter_mut()
             .map(|tracked| &mut tracked.shown)
             .find(|running| running.id == id)
+    }
+}
+
+/// A Repository held by one action, from its first step to its last. It is free once this goes.
+pub(crate) struct Claim<'a> {
+    operations: &'a LongOperations,
+    root: PathBuf,
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        let mut state = lock(&self.operations.state);
+        state.claimed.remove(&self.root);
+        if state.turned_away.remove(&self.root) {
+            let repository = Repository {
+                root: self.root.clone(),
+            };
+            self.operations
+                .events
+                .send(Event::FilesChanged { repository });
+        }
+    }
+}
+
+/// Why an action is refused while another holds its Repository for `held`.
+fn refusal(held: &LongOperation) -> Failure {
+    Failure::OperationRunning {
+        operation: held.clone(),
     }
 }
 
@@ -217,7 +282,58 @@ impl LongOperations {
         }
     }
 
-    /// Runs `work` as `operation`, which the user can cancel if it is `cancellable`. `work`
+    /// Claims `repository` for an action about `operation`, before its first step, so that the
+    /// steps of the action do not refuse each other. While another action holds it, this returns
+    /// [`Failure::OperationRunning`] with the long operation of that one.
+    pub fn claim(
+        &self,
+        repository: &Repository,
+        operation: LongOperation,
+    ) -> Result<Claim<'_>, Failure> {
+        match lock(&self.state).claimed.entry(repository.root.clone()) {
+            Entry::Occupied(held) => Err(refusal(held.get())),
+            Entry::Vacant(free) => {
+                free.insert(operation);
+                Ok(Claim {
+                    operations: self,
+                    root: repository.root.clone(),
+                })
+            }
+        }
+    }
+
+    /// Claims as [`Self::claim`] does, for a read with something left to do in `repository`.
+    /// While another action holds it, this returns None, and once it is free sends
+    /// [`Event::FilesChanged`], for the views to read it again.
+    pub fn claim_or_read_later(
+        &self,
+        repository: &Repository,
+        operation: LongOperation,
+    ) -> Option<Claim<'_>> {
+        let mut state = lock(&self.state);
+        if state.claimed.contains_key(&repository.root) {
+            state.turned_away.insert(repository.root.clone());
+            return None;
+        }
+        state.claimed.insert(repository.root.clone(), operation);
+        Some(Claim {
+            operations: self,
+            root: repository.root.clone(),
+        })
+    }
+
+    /// Refuses as [`Self::claim`] does while an action holds `repository`, claiming nothing: for
+    /// an action that has to read the Repository to know what it is about, so that a refused one
+    /// runs no git. Its claim, which comes before its first change, is what keeps others out.
+    pub fn check_free(&self, repository: &Repository) -> Result<(), Failure> {
+        match lock(&self.state).claimed.get(&repository.root) {
+            Some(held) => Err(refusal(held)),
+            None => Ok(()),
+        }
+    }
+
+    /// Runs `work` as `operation`, which the user can cancel if it is `cancellable`, in a
+    /// Repository the action running it has claimed, if it runs in one. `work`
     /// receives what it tells the views through and what cancels it. [`Event::OperationStarted`]
     /// goes out before it, and [`Event::OperationFinished`] after it whatever its result. Nothing
     /// is locked while `work` runs.
@@ -232,6 +348,13 @@ impl LongOperations {
             let mut state = lock(&self.state);
             let id = state.next_id;
             state.next_id += 1;
+            if let Some(repository) = operation.repository() {
+                let held = state.claimed.get_mut(&repository.root);
+                debug_assert!(held.is_some(), "{operation:?} runs without its claim");
+                if let Some(held) = held {
+                    held.clone_from(&operation);
+                }
+            }
             state.running.push(Tracked {
                 shown: RunningOperation {
                     id,

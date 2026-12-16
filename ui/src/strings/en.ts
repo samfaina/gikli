@@ -749,6 +749,7 @@ export const en = {
   diffDiscardEdits: "Discard My Edits…",
   confirmDiffDiscardEdits: "Discard your edits to {path} and read the file again?",
   failurePromptGone: "This prompt is no longer waiting for an answer.",
+  failureOperationRunning: "{operation} is running in this Repository. Wait for it to finish, then try again.",
   trustFolder: "Trust This Folder…",
   removeLock: "Remove the Lock…",
   confirmTrustFolder:

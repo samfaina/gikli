@@ -66,6 +66,11 @@ impl AwaitingMergeStore {
             })
     }
 
+    /// Whether anything waits.
+    pub fn holds_any(&self) -> bool {
+        self.file.exists()
+    }
+
     /// Takes what waits, if anything does, so that one restore alone brings it back, even when
     /// another one in this window or another reads the merge over at the same time. What cannot be
     /// read does not wait: its stash stays in the stash list, for the user to apply.

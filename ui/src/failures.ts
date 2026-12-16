@@ -16,6 +16,7 @@ import {
 import { line } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { describeOperationAction, describeOperationKind } from "./operation-in-progress";
+import { describeOperation } from "./operations-view";
 import { STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
 import { t, type StringKey } from "./strings";
 
@@ -507,5 +508,8 @@ function describeFailure(failure: Failure): string {
       return t("failureNotificationActionNotOffered");
     case "promptGone":
       return t("failurePromptGone");
+    case "operationRunning":
+      // In the words of its row in the Operation strip, which names no Repository where the tab names the only one.
+      return t("failureOperationRunning", { operation: describeOperation(failure.operation, null).text });
   }
 }

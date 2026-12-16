@@ -1908,6 +1908,32 @@ export const LAUNCHES = [
           await page.waitForFunction(() => document.activeElement?.dataset.testid === "notification-hook-output");
         },
       },
+      {
+        // The blocked checkout dialog's action while a checkout from the branch selector waits on its hook in the same
+        // Repository: it is refused, and the dialog says which operation runs (#312). The local change blocks main, and the
+        // other checkout, of the twin of the branch HEAD is on, starts behind the dialog that holds the window.
+        shot: "89-blocked-checkout-refused",
+        run: async ({ page, samples }) => {
+          await openBranchSelector(page);
+          await selectorBranch(page, "local", "main").click();
+          await testId(page, "blocked-checkout-dialog").waitFor();
+          fs.writeFileSync(path.join(samples.sandbox, HOLD_CHECKOUT), "");
+          await testId(page, "status-branch").first().dispatchEvent("click");
+          await testId(page, "branch-group-local").waitFor();
+          await selectorBranch(page, "local", "feature/faq").dispatchEvent("click");
+          await page.locator('[data-testid="blocked-checkout-dialog"] [data-testid="operations"] [data-testid="operation-hook"]').waitFor();
+          await testId(page, "blocked-checkout-save").click();
+          await page.locator('[data-testid="blocked-checkout-message"] .message-error').waitFor();
+          await page.mouse.move(0, 0);
+          await page.waitForTimeout(QUIET);
+        },
+        after: async ({ page, samples }) => {
+          fs.rmSync(path.join(samples.sandbox, HOLD_CHECKOUT), { force: true });
+          await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 0);
+          await testId(page, "blocked-checkout-cancel").click();
+          await testId(page, "blocked-checkout-dialog").waitFor({ state: "hidden" });
+        },
+      },
     ],
   },
   {
