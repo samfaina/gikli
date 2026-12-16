@@ -401,6 +401,26 @@ function releaseCancels(page) {
 }
 
 /**
+ * Keeps the page's next call of `command` from reaching the core, until the step sends it with `window.__screenshotsSendHeld`,
+ * which is null while no call is held.
+ */
+function holdCall(page, command) {
+  return page.evaluate((command) => {
+    const realFetch = window.fetch;
+    window.__screenshotsSendHeld = null;
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith(`/${command}`)) {
+        return realFetch(input, init);
+      }
+      window.fetch = realFetch;
+      return new Promise((resolve, reject) => {
+        window.__screenshotsSendHeld = () => void realFetch(input, init).then(resolve, reject);
+      });
+    };
+  }, command);
+}
+
+/**
  * How long a step waits, in milliseconds, for what the page would do with an answer it just had: a dialog shows an error or reads
  * the status area again within a few milliseconds.
  */
@@ -1932,6 +1952,32 @@ export const LAUNCHES = [
           await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 0);
           await testId(page, "blocked-checkout-cancel").click();
           await testId(page, "blocked-checkout-dialog").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // Commit and Push refused at its push: a checkout takes the Repository between the two, and waits on its hook. The commit
+        // panel says the commit is made, and why the push was not started (#312). The step keeps the push's call from the core
+        // until the checkout runs.
+        shot: "89-commit-push-refused",
+        run: async ({ page, samples }) => {
+          await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("set_show_push_dialog_for_commit_and_push", { show: false }));
+          await holdCall(page, "push_after_commit");
+          await testId(page, "commit-message").fill("Retitle the FAQ");
+          await testId(page, "commit-and-push-submit").click();
+          await page.waitForFunction(() => window.__screenshotsSendHeld !== null);
+          fs.writeFileSync(path.join(samples.sandbox, HOLD_CHECKOUT), "");
+          await openBranchSelector(page);
+          await selectorBranch(page, "local", "review/faq").click();
+          await page.locator('[data-testid="operations"] [data-testid="operation-hook"]').waitFor();
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          await testId(page, "commit-result").getByText("Committed, but not pushed.").waitFor();
+          await page.mouse.move(0, 0);
+          await page.waitForTimeout(QUIET);
+        },
+        after: async ({ page, samples }) => {
+          fs.rmSync(path.join(samples.sandbox, HOLD_CHECKOUT), { force: true });
+          await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 0);
+          await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("set_show_push_dialog_for_commit_and_push", { show: true }));
         },
       },
     ],
