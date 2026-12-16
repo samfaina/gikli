@@ -30,6 +30,14 @@ export function startingField(fields: readonly FormField[]): number | null {
   return first === -1 ? null : first;
 }
 
+/**
+ * What a form selects in the text of the field it starts on: all of a single-line one, which the user types anew, and nothing
+ * of a multi-line one, with the caret at the end, so that the first key adds to the text and does not replace it.
+ */
+export function startingSelection({ multiline }: { multiline: boolean }): "all" | "end" {
+  return multiline ? "end" : "all";
+}
+
 /** The primary action of a form in a modal dialog, as Ctrl+Enter depends on it. */
 export interface PrimaryAction {
   shown: boolean;

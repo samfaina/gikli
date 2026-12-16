@@ -116,6 +116,8 @@ npm run screenshots -- docs/design/after
 | `06-unversioned-context-menu` | The menu of an unversioned file |
 | `07-new-changelist-form` | A new Changelist |
 | `07-new-changelist-form-shortcut` | The tooltip of a form's primary action, which names its shortcut (Ctrl+Enter) |
+| `07-rename-changelist-form` | *New.* Rename Changelist, open on Name with all its text selected (#347) |
+| `07-comment-changelist-form` | *New.* Comment on a Changelist that has a comment of more lines than the field shows: nothing selected, the text scrolled to its end, where the caret is (the screenshots hide it) (#347) |
 | `08-changes-ignored-files` | With the ignored files shown |
 | `62-commit-panel-message` | The commit panel with a message |
 | `62-commit-panel-shortcut` | The tooltip of Commit, which names its shortcut (Ctrl+Enter) |

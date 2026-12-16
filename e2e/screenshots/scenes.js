@@ -122,6 +122,17 @@ async function closeBranchSelector(page) {
   }
 }
 
+/** A comment of a Changelist, of more lines than the field of its form shows. */
+const CHANGELIST_COMMENT = "Show the item count in the cart heading.\nThe copy comes from design.\nCheck the empty cart before the commit.";
+
+/** Saves `comment` as the comment of the only Changelist, in the form of Comment on a Changelist. */
+async function saveChangelistComment(page, comment) {
+  await testId(page, "comment-changelist").click();
+  await testId(page, "changelist-form-comment").fill(comment);
+  await testId(page, "changelist-form-submit").click();
+  await testId(page, "changelist-form").waitFor({ state: "hidden" });
+}
+
 /** The marker in the sandbox that makes the next pack of a clone through a `file://` URL wait: see {@link holdNextClone}. */
 const BLOCK_PACK_OBJECTS = "block-pack-objects";
 
@@ -621,6 +632,49 @@ export const LAUNCHES = [
         after: async ({ page }) => {
           await testId(page, "changelist-form-cancel").click();
           await testId(page, "changelist-form").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // Rename Changelist, which opens on Name with all its text selected.
+        shot: "07-rename-changelist-form",
+        run: async ({ page }) => {
+          await testId(page, "rename-changelist").click();
+          await testId(page, "changelist-form").waitFor();
+          await page.waitForFunction(() => {
+            const field = document.querySelector('[data-testid="changelist-form-name"]');
+            const { selectionStart, selectionEnd, value } = field;
+            return document.activeElement === field && value !== "" && selectionStart === 0 && selectionEnd === value.length;
+          });
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "changelist-form-cancel").click();
+          await testId(page, "changelist-form").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // Comment on a Changelist that has a comment, of more lines than the field shows: nothing selected, the caret at the end.
+        shot: "07-comment-changelist-form",
+        run: async ({ page }) => {
+          await saveChangelistComment(page, CHANGELIST_COMMENT);
+          await testId(page, "changelist-comment").waitFor();
+          await testId(page, "comment-changelist").click();
+          await testId(page, "changelist-form").waitFor();
+          await page.waitForFunction(() => {
+            const field = document.querySelector('[data-testid="changelist-form-comment"]');
+            const { selectionStart, selectionEnd, value, scrollTop, scrollHeight, clientHeight } = field;
+            const atEnd = selectionStart === value.length && selectionEnd === value.length;
+            return document.activeElement === field && atEnd && scrollTop > 0 && scrollTop + clientHeight >= scrollHeight - 1;
+          });
+          await page.mouse.move(0, 0);
+        },
+        // With no comment again, as the steps that follow found the Changelist.
+        after: async ({ page }) => {
+          await testId(page, "changelist-form-cancel").click();
+          await testId(page, "changelist-form").waitFor({ state: "hidden" });
+          await saveChangelistComment(page, "");
+          await testId(page, "changelist-comment").waitFor({ state: "hidden" });
+          await page.waitForFunction(() => document.querySelector('[data-testid="commit-message"]')?.value === "");
         },
       },
       {
