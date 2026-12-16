@@ -340,6 +340,7 @@ const STYLES = "styles/main.css";
 const CONTRIBUTING = "docs/CONTRIBUTING.md";
 const PRODUCT = "src/pages/product.ts";
 const ENV_EXAMPLE = ".env.example";
+const GITIGNORE = ".gitignore";
 
 /** A pre-commit hook that writes more lines than the block of its output shows, and fails. */
 const FAILING_PRE_COMMIT = `#!/bin/sh
@@ -542,6 +543,23 @@ export const LAUNCHES = [
         after: async ({ page }) => {
           await testId(page, "group-by-folder").click();
           await testId(page, "change-folder").first().waitFor();
+        },
+      },
+      {
+        // A range from Shift+click, and a row added with Ctrl+click past the one it leaves out.
+        shot: "02-changes-multiple-selection",
+        run: async ({ page }) => {
+          await changeRow(page, CONTRIBUTING).click();
+          await changeRow(page, CART).click({ modifiers: ["Shift"] });
+          await changeRow(page, GITIGNORE).click({ modifiers: ["Control"] });
+          await untilCount(page, '[data-testid="change"].selected', 3);
+          await page.mouse.move(0, 0);
+        },
+        // Ctrl+click on the only selected row empties the selection, as the steps that follow found it.
+        after: async ({ page }) => {
+          await changeRow(page, CART).click();
+          await changeRow(page, CART).click({ modifiers: ["Control"] });
+          await untilCount(page, '[data-testid="change"].selected', 0);
         },
       },
       {
