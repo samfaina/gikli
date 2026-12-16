@@ -9,6 +9,7 @@ import { hasShortcutKey, line, pathNodes } from "./dom";
 import { describeError } from "./failures";
 import { createModalDialog, modalActions, modalError, modalField } from "./modal-dialog";
 import { t, type StringKey } from "./strings";
+import type { ClosingTab } from "./tab-lifecycle";
 
 const CHANGE = '[data-testid="change"]';
 
@@ -210,7 +211,7 @@ export interface ChangelistFormRequest {
  * A form about a Changelist, in a modal dialog that opens when something opens the form. Once saved it closes and calls `saved`;
  * when it cannot save, it shows why.
  */
-export function changelistForm(saved: () => void): { view: HTMLDialogElement; open: (request: ChangelistFormRequest) => void } {
+export function changelistForm(saved: () => void, tab: ClosingTab): { view: HTMLDialogElement; open: (request: ChangelistFormRequest) => void } {
   const form = document.createElement("form");
   form.className = "modal-form";
   const title = document.createElement("h2");
@@ -252,19 +253,23 @@ export function changelistForm(saved: () => void): { view: HTMLDialogElement; op
     const thisRequest = request;
     submit.disabled = true;
     message.textContent = "";
+    let failure: { error: unknown } | null = null;
     try {
       await thisRequest.save({ name: name.input.value, description: description.input.value, comment: comment.input.value });
-      if (request === thisRequest) {
-        modal.close();
-      }
-      saved();
     } catch (error) {
-      if (request === thisRequest) {
-        message.textContent = describeError(error);
-      }
-    } finally {
-      submit.disabled = false;
+      failure = { error };
     }
+    tab.whenOpen(() => {
+      submit.disabled = false;
+      if (failure === null) {
+        if (request === thisRequest) {
+          modal.close();
+        }
+        saved();
+      } else if (request === thisRequest) {
+        message.textContent = describeError(failure.error);
+      }
+    });
   });
   return {
     view: modal.dialog,

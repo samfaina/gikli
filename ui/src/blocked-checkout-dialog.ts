@@ -5,7 +5,7 @@
 import { confirm } from "@tauri-apps/plugin-dialog";
 
 import { checkOutOverLocalChanges, checkoutBlocked, type CheckoutTarget, type OverLocalChanges, type Repository } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, pathNodes, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
@@ -134,24 +134,27 @@ export function createBlockedCheckoutDialog(element: Elements, host: BlockedChec
       failure = { error };
     }
     // While its tab is closing, the dialog goes on saying that the action runs until the tab stays or closes.
-    const tabOpen = await host.settled();
-    busy = false;
-    if (!tabOpen) {
-      // Its tab closed: nothing is read again, opened or shown for it.
-      close();
-      return;
-    }
-    host.headMoved(current.repository);
-    const stillBlocked = failure === null ? null : checkoutBlocked(failure.error);
-    if (failure === null) {
-      close();
-    } else if (stillBlocked !== null) {
-      // The files that block it changed since the dialog opened: it shows the ones that block it now.
-      open(current.repository, current.target, stillBlocked);
-    } else {
-      message.replaceChildren(host.errorView(failure.error));
-      allowChoice(true);
-    }
+    host.whenOpen(
+      () => {
+        busy = false;
+        host.headMoved(current.repository);
+        const stillBlocked = failure === null ? null : checkoutBlocked(failure.error);
+        if (failure === null) {
+          close();
+        } else if (stillBlocked !== null) {
+          // The files that block it changed since the dialog opened: it shows the ones that block it now.
+          open(current.repository, current.target, stillBlocked);
+        } else {
+          message.replaceChildren(host.errorView(failure.error));
+          allowChoice(true);
+        }
+      },
+      () => {
+        // Its tab closed: nothing is read again, opened or shown for it.
+        busy = false;
+        close();
+      },
+    );
   }
 
   return { open, close };

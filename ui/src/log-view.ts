@@ -45,6 +45,7 @@ import {
   type Upstream,
 } from "./core";
 import { type Elements } from "./dom";
+import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
 import { icon, iconButton, labelWithIcon } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { LANE_WIDTH, laneCenter, linePath, type NodePlace } from "./log-graph";
@@ -53,7 +54,9 @@ import { pathInProject } from "./operations-view";
 import { t } from "./strings";
 
 /** What the log view needs from the window around it. */
-export interface LogViewHost {
+export interface LogViewHost extends ClosingTab {
+  /** Reads the log of `repository` again with `read`, as {@link TabLifecycle.read} says when, so that a kept tab reads it once. */
+  readAgain(repository: Repository, read: () => void): void;
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** The folder of the Project shown, which the notification of a hook of a checkout is about, or null once its tab closed. */
@@ -197,7 +200,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     goToCommit: (hash) => void goToCommit(hash, hash.slice(0, SHORT_HASH_LENGTH)),
     showFileHistory: (shown, path) => host.showFileHistory(shown, path),
   });
-  const menu = createCommitMenu(view, (error) => message.replaceChildren(host.errorView(error)), [
+  const failed = (error: unknown): void => host.whenOpen(() => message.replaceChildren(host.errorView(error)));
+  const menu = createCommitMenu(view, failed, [
     {
       testId: "commit-check-out",
       label: () => t("logCommitMenuCheckOut"),
@@ -386,21 +390,22 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     if (shown === null || project === null) {
       return;
     }
+    let failure: { error: unknown } | null = null;
     try {
       await checkOutRevision(project, shown, hash);
     } catch (error) {
-      const blocked = checkoutBlocked(error);
-      if (blocked === null) {
-        throw error;
-      }
-      host.checkoutBlocked(shown, { kind: "revision", revision: hash }, blocked);
-    } finally {
+      failure = { error };
+    }
+    host.whenOpen(() => {
       // A checkout that failed may still have moved HEAD, as when a hook after it fails.
       host.headMoved(shown);
-      if (repository === shown) {
-        refresh();
+      const blocked = failure === null ? null : checkoutBlocked(failure.error);
+      if (blocked !== null) {
+        host.checkoutBlocked(shown, { kind: "revision", revision: hash }, blocked);
+      } else if (failure !== null) {
+        message.replaceChildren(host.errorView(failure.error));
       }
-    }
+    });
   }
 
   function refreshIfShown(toRefresh: Repository): void {
@@ -604,18 +609,28 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     // The branch chosen when the fetch starts, as the user may choose another while it runs.
     const picked = chosen;
     fetchButton.disabled = true;
+    await fetched(fetchButton, shown, () => (picked === null ? fetchAll(shown) : fetchBranch(shown, picked)));
+  }
+
+  /** Runs `fetch`, which `button` asked for, and reads the log of `shown` again, or says why it failed. */
+  async function fetched(button: HTMLButtonElement, shown: Repository, fetch: () => Promise<unknown>): Promise<void> {
+    let failure: { error: unknown } | null = null;
     try {
-      await (picked === null ? fetchAll(shown) : fetchBranch(shown, picked));
-      if (repository === shown) {
-        refresh();
-      }
+      await fetch();
     } catch (error) {
-      if (repository === shown) {
-        message.replaceChildren(host.errorView(error));
-      }
-    } finally {
-      fetchButton.disabled = false;
+      failure = { error };
     }
+    host.whenOpen(() => {
+      button.disabled = false;
+      if (repository !== shown) {
+        return;
+      }
+      if (failure === null) {
+        host.readAgain(shown, refresh);
+      } else {
+        message.replaceChildren(host.errorView(failure.error));
+      }
+    });
   }
 
   /** Offers the searches the user ran, newest first, with their options, beside the search field. */
@@ -764,18 +779,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       return;
     }
     fetchRestButton.disabled = true;
-    try {
-      await fetchRestOfHistory(shown);
-      if (repository === shown) {
-        refresh();
-      }
-    } catch (error) {
-      if (repository === shown) {
-        message.replaceChildren(host.errorView(error));
-      }
-    } finally {
-      fetchRestButton.disabled = false;
-    }
+    await fetched(fetchRestButton, shown, () => fetchRestOfHistory(shown));
   }
 
   /** Saves whether long edges are drawn whole, and reads the log again to draw them so. */

@@ -2,7 +2,7 @@
 // cleans the name as it is typed, and checks and renames the branch; this only draws the dialog.
 
 import { cleanBranchName, isFailure, localBranches, renameBranch, type Repository } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { cleanAsTyped } from "./new-branch-dialog";
@@ -105,20 +105,19 @@ export function createRenameBranchDialog(element: Elements, host: RenameBranchDi
       }
     }
     // While its tab is closing, the dialog goes on saying that it renames until the tab stays or closes.
-    if (!(await host.settled())) {
-      return;
-    }
-    host.branchesMoved(current.repository);
-    if (shown !== current) {
-      return;
-    }
-    if (failure === null) {
-      close();
-    } else {
-      message.replaceChildren(host.errorView(failure.error));
-      renameButton.disabled = false;
-      nameInput.focus();
-    }
+    host.whenOpen(() => {
+      host.branchesMoved(current.repository);
+      if (shown !== current) {
+        return;
+      }
+      if (failure === null) {
+        close();
+      } else {
+        message.replaceChildren(host.errorView(failure.error));
+        renameButton.disabled = false;
+        nameInput.focus();
+      }
+    });
   }
 
   return { open, close };

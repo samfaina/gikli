@@ -3,7 +3,7 @@
 // when there is nothing to stash or the Repository cannot stash; this only draws the dialog.
 
 import { currentBranch, stash, stashes, type Repository, type StashUnavailable } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import { dialogOpenings, type ClosingTab } from "./tab-lifecycle";
 import { type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { pathInProject } from "./operations-view";
@@ -46,9 +46,10 @@ export function createStashDialog(element: Elements, host: StashDialogHost): Sta
   const status = element<HTMLElement>("stash-dialog-status");
 
   let repositories: Repository[] = [];
-  /** Tells the answer about the Repository chosen last from one about a Repository chosen before. */
-  let latestChoice = 0;
-  let stashing = false;
+  /** Tells the answers about the Repository chosen now from those about one chosen before, here or in an earlier opening. */
+  const openings = dialogOpenings();
+  /** Whether the Repository chosen can stash, as far as its reads tell. */
+  let allowed = false;
 
   title.textContent = t("stashDialogTitle");
   element<HTMLElement>("stash-dialog-repository-label").textContent = t("stashDialogRepository");
@@ -57,9 +58,7 @@ export function createStashDialog(element: Elements, host: StashDialogHost): Sta
   element<HTMLElement>("stash-dialog-include-untracked-label").textContent = t("stashDialogIncludeUntracked");
   stashButton.textContent = t("stashDialogStash");
   cancelButton.textContent = t("stashDialogCancel");
-  const modal = modalDialog(view, () => {
-    latestChoice += 1;
-  });
+  const modal = modalDialog(view, () => openings.renew());
   view.querySelector("form")!.addEventListener("submit", (event) => {
     event.preventDefault();
     void stashChanges();
@@ -86,18 +85,25 @@ export function createStashDialog(element: Elements, host: StashDialogHost): Sta
     return repositories[Number(repositorySelect.value)] ?? null;
   }
 
+  /** Enables Stash while the Repository chosen can stash and no stash runs, one of an earlier opening included. */
+  function allowStash(): void {
+    stashButton.disabled = !allowed || openings.running();
+  }
+
   /** Shows the branch HEAD of the chosen Repository is on, and whether it can stash at all. */
   async function showChosen(): Promise<void> {
     const repository = chosen();
-    const thisChoice = ++latestChoice;
+    openings.renew();
+    const stillChosen = openings.current();
     status.replaceChildren();
     branch.textContent = "";
-    stashButton.disabled = true;
+    allowed = false;
+    allowStash();
     if (repository === null) {
       return;
     }
     const [head, listed] = await Promise.allSettled([currentBranch(repository), stashes(repository)]);
-    if (thisChoice !== latestChoice) {
+    if (!stillChosen()) {
       return;
     }
     if (head.status === "fulfilled") {
@@ -112,7 +118,8 @@ export function createStashDialog(element: Elements, host: StashDialogHost): Sta
       status.textContent = t(STASH_UNAVAILABLE_LABELS[listed.value.unavailable]);
       return;
     }
-    stashButton.disabled = stashing;
+    allowed = true;
+    allowStash();
   }
 
   async function stashChanges(): Promise<void> {
@@ -120,9 +127,8 @@ export function createStashDialog(element: Elements, host: StashDialogHost): Sta
     if (repository === null || stashButton.disabled) {
       return;
     }
-    const thisChoice = latestChoice;
-    stashing = true;
-    stashButton.disabled = true;
+    const action = openings.start();
+    allowStash();
     status.textContent = t("stashDialogStashing");
     let failure: { error: unknown } | null = null;
     try {
@@ -135,24 +141,25 @@ export function createStashDialog(element: Elements, host: StashDialogHost): Sta
       failure = { error };
     }
     // While its tab is closing, the dialog goes on saying that it stashes until the tab stays or closes.
-    const tabOpen = await host.settled();
-    stashing = false;
-    if (!tabOpen) {
-      return;
-    }
-    if (failure === null) {
-      host.stashed(repository);
-    }
-    if (thisChoice !== latestChoice) {
-      return;
-    }
-    stashButton.disabled = false;
-    if (failure === null) {
-      close();
-    } else {
-      status.replaceChildren(host.errorView(failure.error));
-      messageInput.focus();
-    }
+    host.whenOpen(
+      () => {
+        action.end();
+        allowStash();
+        if (failure === null) {
+          host.stashed(repository);
+        }
+        if (!action.inDialog()) {
+          return;
+        }
+        if (failure === null) {
+          close();
+        } else {
+          status.replaceChildren(host.errorView(failure.error));
+          messageInput.focus();
+        }
+      },
+      () => action.end(),
+    );
   }
 
   return { open, close };

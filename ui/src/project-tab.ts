@@ -44,7 +44,6 @@ import { createBlockedCheckoutDialog } from "./blocked-checkout-dialog";
 import { createBlockedMergeDialog } from "./blocked-merge-dialog";
 import { createBranchSelector } from "./branch-selector";
 import { createChangeSelection } from "./change-selection";
-import { type ClosingTab } from "./closing-tab";
 import {
   changeDetails,
   changeList,
@@ -85,6 +84,7 @@ import type { RepositoryState } from "./repository-state";
 import { createStashDialog } from "./stash-dialog";
 import { createStashesView } from "./stashes-view";
 import { createStatusArea } from "./status-area";
+import { stripHolder, type TabLifecycle } from "./tab-lifecycle";
 import { createUnmergedCommitsView } from "./unmerged-commits";
 import { createUnstashDialog } from "./unstash-dialog";
 import { t, type StringKey } from "./strings";
@@ -140,19 +140,8 @@ export interface ProjectTab {
   /** What its tab marks: whether its Repositories have uncommitted changes, and whether one has an Operation in progress. */
   readonly state: ProjectState;
   /**
-   * Its tab is closing: the long operations of its Project are being cancelled so that it closes. Until the close ends, with
-   * `kept` or `close`, what the actions of its dialogs and of its branch selector end with is held, as are the reads its events ask
-   * for. Nothing changes while a close is already under way.
-   */
-  closing(): void;
-  /**
-   * The close under way ended with its tab kept, as when the user kept it once its question came back, or a cancel failed: what was
-   * held applies now, in the order it ended, as if it had just ended. Nothing happens while no close is under way.
-   */
-  kept(): void;
-  /**
    * Lets go of what it holds, as its tab closes: its file history, the reads of its Log and its Stashes, and the watchers of its
-   * Repositories that no other tab shows. Its edits are saved first, with `saveEdits`. What was held while it was closing is dropped.
+   * Repositories that no other tab shows. Its edits are saved first, with `saveEdits`, and its lifecycle is told it closed before.
    */
   close(): void;
 }
@@ -169,6 +158,8 @@ export interface ProjectState {
 export interface ProjectTabStart {
   /** The notifications raised about its Project. */
   notifications: Notification[];
+  /** What becomes of what its actions, dialogs and events end with as it closes, stays or opens again. */
+  lifecycle: TabLifecycle;
   /**
    * Puts its views in the page: `body` where the views of the window's body go, and `foot` where those at its foot go. It is called
    * before anything is drawn in them, so that a screen reader announces what their live regions show from the start.
@@ -248,52 +239,15 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   /** The Project as it was last shown. */
   let current = project;
 
-  /** Whether its tab closed. */
-  let closed = false;
-
   /**
-   * While its tab is closing, the long operations of its Project being cancelled so that it closes: what tells whether the tab
-   * stayed (true) or closed (false) once it is one or the other. Null while no close is under way.
+   * What the actions of its views, its dialogs and its branch selector end with, and the reads its events ask for, go through
+   * here: it applies them while the tab is open, holds them while it is closing and drops them once it closed.
    */
-  let closing: { settled: Promise<boolean>; settle(stays: boolean): void } | null = null;
+  const { lifecycle } = start;
+  const { whenOpen } = lifecycle;
 
-  /**
-   * The folder of its Project while its tab is open, closing included, and null once it closed: a dialog's action does not start
-   * then.
-   */
-  const shownProject = (): string | null => (closed ? null : folder);
-
-  /** What its dialogs wait on once their action ended. */
-  const settled: ClosingTab["settled"] = () => closing?.settled ?? Promise.resolve(!closed);
-
-  /**
-   * Runs `act` at once while its tab is open; while it is closing, holds it until the tab stays, in the order it came; and drops it
-   * once the tab closed. What the actions of its dialogs end with, and the reads they ask for, go through here.
-   */
-  function whenOpen(act: () => void): void {
-    if (closing !== null) {
-      void closing.settled.then((stays) => {
-        // Asked again, as another close may have started since.
-        if (stays) {
-          whenOpen(act);
-        }
-      });
-    } else if (!closed) {
-      act();
-    }
-  }
-
-  /** `act`, run as {@link whenOpen} runs it. */
-  function whileOpen<A extends unknown[]>(act: (...args: A) => void): (...args: A) => void {
-    return (...args) => whenOpen(() => act(...args));
-  }
-
-  /** Ends the close under way, if any, with the tab kept (`stays`) or closed. */
-  function settle(stays: boolean): void {
-    const ending = closing;
-    closing = null;
-    ending?.settle(stays);
-  }
+  /** The folder of its Project while its tab is open, closing included, and null once it closed: an action does not start then. */
+  const shownProject = (): string | null => (lifecycle.isClosed() ? null : folder);
 
   /** The view the file history was last asked for from: it opens over Changes or over the Log. */
   let fileHistoryOwner: ProjectView = "changes";
@@ -522,14 +476,23 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       return operation;
     },
     take: async (repository, action) => {
+      let failure: { error: unknown } | null = null;
       try {
         await takeOperationAction(folder, repository, action);
       } catch (error) {
-        report(error);
-      } finally {
-        // An action that failed may still have moved HEAD, as when a hook after a commit fails.
-        headMoved(repository);
+        failure = { error };
       }
+      // While the tab is closing, the buttons of the operation stay disabled until it stays or closes.
+      await new Promise<void>((done) =>
+        whenOpen(() => {
+          if (failure !== null) {
+            report(failure.error);
+          }
+          // An action that failed may still have moved HEAD, as when a hook after a commit fails.
+          headMoved(repository);
+          done();
+        }, done),
+      );
     },
   };
 
@@ -547,11 +510,12 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       showRepositoryInView();
     },
     // A Repository the user adds comes into view.
-    changed: (changed, added) => {
-      selectorErrors.replaceChildren();
-      show(changed, added ?? undefined);
-    },
-    report: (error) => selectorErrors.replaceChildren(errorView(error)),
+    changed: (changed, added) =>
+      whenOpen(() => {
+        selectorErrors.replaceChildren();
+        show(changed, added ?? undefined);
+      }),
+    report: (error) => whenOpen(() => selectorErrors.replaceChildren(errorView(error))),
   });
 
   // The selector marks a Repository where a long operation starts or ends, as the tab marks the Project.
@@ -563,6 +527,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const logView = createLogView(element, {
     errorView,
+    whenOpen,
+    readAgain: (repository, read) => lifecycle.read(repository.root, "log", read),
     project: shownProject,
     opened: () => setView("log"),
     // As when it closes with Escape, or after a revert, whose commit waits in Changes.
@@ -578,8 +544,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     },
     newBranch: (repository, base, baseName) => newBranchDialog.open(repository, base, baseName),
     headMoved: (repository) => headMoved(repository),
-    // A checkout from the Log that ends while its tab is closing opens the dialog once the tab stays.
-    checkoutBlocked: whileOpen((repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked)),
+    checkoutBlocked: (repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked),
     renameBranch: (repository, name) => renameBranchDialog.open(repository, name),
     deleteBranches: (repository, ticked) => deleteBranchesDialog.open(repository, ticked),
     undoCommit: async (repository, commit) => {
@@ -603,14 +568,16 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       // The inverse of the first one waits in the working tree for the commit panel, beside the changes, which reads it from there:
       // one that stops on a conflict opens the conflicts dialog too.
       await revertCommits(repository, commits);
-      logView.close();
-      headMoved(repository);
+      whenOpen(() => {
+        logView.close();
+        headMoved(repository);
+      });
     },
   });
 
   const branchSelector = createBranchSelector(element, {
     errorView,
-    settled,
+    whenOpen,
     project: shownProject,
     newBranch: (repository) => newBranchDialog.open(repository, { kind: "head" }, "HEAD"),
     headMoved: (repository) => headMoved(repository),
@@ -622,7 +589,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const localCommitsDialog = createLocalCommitsDialog(element, {
     errorView,
-    settled,
+    whenOpen,
     project: shownProject,
     headMoved: (repository) => headMoved(repository),
     checkoutBlocked: (repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked),
@@ -630,7 +597,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const newBranchDialog = createNewBranchDialog(element, {
     errorView,
-    settled,
+    whenOpen,
     project: shownProject,
     branchesMoved: (repository) => headMoved(repository),
     checkoutBlocked: (repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked),
@@ -638,34 +605,34 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const blockedCheckoutDialog = createBlockedCheckoutDialog(element, {
     errorView,
-    settled,
+    whenOpen,
     project: shownProject,
     headMoved: (repository) => headMoved(repository),
   });
 
   const blockedMergeDialog = createBlockedMergeDialog(element, {
     errorView,
-    settled,
+    whenOpen,
     project: shownProject,
     headMoved: (repository) => headMoved(repository),
   });
 
   const pullDialog = createPullDialog(element, {
     errorView,
-    settled,
+    whenOpen,
     project: shownProject,
     branchesMoved: (repository) => headMoved(repository),
   });
 
   const renameBranchDialog = createRenameBranchDialog(element, {
     errorView,
-    settled,
+    whenOpen,
     branchesMoved: (repository) => headMoved(repository),
   });
 
   const deleteBranchesDialog = createDeleteBranchesDialog(element, {
     errorView,
-    settled,
+    whenOpen,
     project: shownProject,
     branchesMoved: (repository) => headMoved(repository),
   });
@@ -674,22 +641,34 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const conflictsDialog = createConflictsDialog(element, {
     errorView,
-    settled,
+    whenOpen,
     project: shownProject,
     conflictsChanged: (repository) => headMoved(repository),
   });
 
+  /** Reads the status area of the Repository at `root` again, as {@link TabLifecycle.read} says when. */
+  function readStatus(root: string): void {
+    lifecycle.read(root, "status", () => statusArea.refresh(root));
+  }
+
+  /** Reads the changes of the Repository at `root` again. */
+  function readChangesOf(root: string): void {
+    lifecycle.read(root, "changes", () => shownRepositories.get(root)?.refresh());
+  }
+
+  /** Reads the stashes of `repository` again, when the Stashes show it. */
+  function readStashes(repository: Repository): void {
+    lifecycle.read(repository.root, "stashes", () => stashesView.refreshIfShown(repository));
+  }
+
   /**
    * HEAD of `repository` moved, or its branches changed: the status area, its changes and the log, when it shows it, are read
-   * again at once, without waiting for the watcher. While its tab is closing they are read once it stays, and once it closed not at
-   * all, as when an action of the branch selector or of a dialog ends then.
+   * again at once, without waiting for the watcher.
    */
   function headMoved(repository: Repository): void {
-    whenOpen(() => {
-      statusArea.refresh(repository.root);
-      shownRepositories.get(repository.root)?.refresh();
-      logView.refreshIfShown(repository);
-    });
+    readStatus(repository.root);
+    readChangesOf(repository.root);
+    lifecycle.read(repository.root, "log", () => logView.refreshIfShown(repository));
   }
 
   const fileHistoryView = createFileHistoryView(element, {
@@ -715,6 +694,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const stashesView = createStashesView(element, {
     errorView,
+    whenOpen,
+    readAgain: (repository, read) => lifecycle.read(repository.root, "stashes", read),
     opened: () => setView("stashes"),
     // As when it closes with Escape.
     closed: () => {
@@ -729,22 +710,22 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const unstashDialog = createUnstashDialog(element, {
     errorView,
-    settled,
+    whenOpen,
     project: shownProject,
-    unstashed: whileOpen((repository) => {
+    unstashed: (repository) => {
       // A branch from a stash moves HEAD, and any unstash changes the files and the stashes.
       headMoved(repository);
-      stashesView.refreshIfShown(repository);
-    }),
+      readStashes(repository);
+    },
   });
 
   const stashDialog = createStashDialog(element, {
     errorView,
-    settled,
-    stashed: whileOpen((repository) => {
-      shownRepositories.get(repository.root)?.refresh();
-      stashesView.refreshIfShown(repository);
-    }),
+    whenOpen,
+    stashed: (repository) => {
+      readChangesOf(repository.root);
+      readStashes(repository);
+    },
   });
 
   /** Opens the stash dialog on `repository`, offering every Repository the tab shows. */
@@ -758,18 +739,18 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const rejectedPushDialog = createRejectedPushDialog(element, {
     errorView,
-    settled,
+    whenOpen,
     branchesMoved: (repository) => headMoved(repository),
   });
 
   const pushDialog = createPushDialog(element, {
     errorView,
-    settled,
+    whenOpen,
     pushRejected: (repository, target, tags, pushed) => rejectedPushDialog.open(repository, target, tags, pushed),
     closed: () => {
       screenOn.push = null;
     },
-    branchesMoved: whileOpen((repository) => statusArea.refresh(repository.root)),
+    branchesMoved: (repository) => readStatus(repository.root),
   });
 
   show(project);
@@ -788,11 +769,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
    */
   function followModals(): () => void {
     const home = operationsStrip.nextElementSibling;
-    /** The modal dialogs of the tab that show, in the order they opened. */
-    const shown: HTMLDialogElement[] = [];
+    /** Which of the modal dialogs of the tab holds the strip. */
+    const holder = stripHolder<HTMLDialogElement>();
     const place = (): void => {
-      const top = shown.at(-1);
-      const card = top?.querySelector<HTMLElement>(".modal-dialog");
+      const card = holder.holder()?.querySelector<HTMLElement>(".modal-dialog");
       if (card === undefined || card === null) {
         if (operationsStrip.nextElementSibling !== home) {
           foot.insertBefore(operationsStrip, home);
@@ -809,13 +789,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         if (!(target instanceof HTMLDialogElement) || !target.classList.contains("modal")) {
           continue;
         }
-        const at = shown.indexOf(target);
-        if (at !== -1) {
-          shown.splice(at, 1);
-        }
-        if (target.open) {
-          shown.push(target);
-        }
+        holder.changed(target, target.open);
       }
       place();
     });
@@ -855,11 +829,14 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     refreshChanges: () => {
       // A setting of what the changes view shows changed: its options show it too.
       void showViewOptions();
-      for (const { refresh } of shownRepositories.values()) {
-        refresh();
+      readEveryChanges();
+    },
+    refreshDiff: () => {
+      const root = diffView.shownRoot();
+      if (root !== null) {
+        readDiff(root);
       }
     },
-    refreshDiff: () => void diffView.refresh(),
     report,
     shows: (root) => shownRepositories.has(root),
     describeOperation: describeRunning,
@@ -872,27 +849,29 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         operationInProgress: [...inProgress.values()].some(Boolean),
       };
     },
-    closing: () => {
-      if (closing !== null || closed) {
-        return;
-      }
-      let settleWith: (stays: boolean) => void = () => {};
-      const ending = new Promise<boolean>((resolve) => (settleWith = resolve));
-      closing = { settled: ending, settle: settleWith };
-    },
-    kept: () => settle(true),
     close,
   };
 
+  function readEveryChanges(): void {
+    for (const root of shownRepositories.keys()) {
+      readChangesOf(root);
+    }
+  }
+
+  /** Reads again the file the diff shows, when it is one of the Repository at `root`. */
+  function readDiff(root: string): void {
+    lifecycle.read(root, "diff", () => {
+      if (diffView.shownRoot() === root) {
+        void diffView.refresh();
+      }
+    });
+  }
+
   function close(): void {
-    closed = true;
-    // What was held while it was closing goes, as what ends from now on does.
-    settle(false);
     // Each dialog and popup closes as if the user closed it: the core hears of the conflicts dialog, and pending reads and timers
     // stop. A dialog whose action is running stays until it ends, as when the user closes it; the local commits, blocked checkout,
     // blocked merge and rejected push dialogs then leave the tab alone, as their tab tells them it closed. The branch selector and the other
-    // dialogs close at once, and what their action ends with reads nothing again: `headMoved`, and the callbacks of the stash,
-    // unstash and push dialogs, do nothing once closed.
+    // dialogs close at once, and what their action ends with is dropped, as the lifecycle of a closed tab says.
     for (const dialog of [
       branchSelector,
       unmergedCommitsView,
@@ -944,22 +923,22 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           showNotifications();
         }
         break;
-      // While its tab is closing, what these ask for waits to see whether the tab stays, as what its dialogs' actions end with does:
-      // the operations cancelled to close it finish then.
+      // While its tab is closing, what these ask for waits to see whether the tab stays, as what its actions end with does: the
+      // operations cancelled to close it finish then. The reads are merged, so that each view is read once when it stays.
       case "operationFinished":
         // A fetch, a commit or a clone can move a branch or its upstream.
-        whenOpen(() => statusArea.refresh());
+        for (const root of shownRepositories.keys()) {
+          readStatus(root);
+        }
         break;
       case "filesChanged": {
         const { repository } = event.payload;
-        whenOpen(() => {
-          shownRepositories.get(repository.root)?.refresh();
-          statusArea.refresh(repository.root);
-          stashesView.refreshIfShown(repository);
-          if (diffView.shownRoot() === repository.root) {
-            void diffView.refresh();
-          }
-        });
+        if (shownRepositories.has(repository.root)) {
+          readChangesOf(repository.root);
+          readStatus(repository.root);
+          readStashes(repository);
+          readDiff(repository.root);
+        }
         break;
       }
       case "conflictsLeft": {
@@ -1059,17 +1038,21 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     input.checked = checked;
     input.addEventListener("change", async () => {
       input.disabled = true;
+      let failure: { error: unknown } | null = null;
       try {
         await save(input.checked);
-        for (const { refresh } of shownRepositories.values()) {
-          refresh();
-        }
       } catch (error) {
-        input.checked = !input.checked;
-        projectView.prepend(errorView(error));
-      } finally {
-        input.disabled = false;
+        failure = { error };
       }
+      whenOpen(() => {
+        input.disabled = false;
+        if (failure === null) {
+          readEveryChanges();
+        } else {
+          input.checked = !input.checked;
+          projectView.prepend(errorView(failure.error));
+        }
+      });
     });
     label.append(input, document.createTextNode(text));
     return label;
@@ -1101,15 +1084,20 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     fetchButton.title = t("fetchAllRemotesTitle", { repository: pathInProject(folder, repository.root) });
     fetchButton.addEventListener("click", async () => {
       fetchButton.disabled = true;
+      let failure: { error: unknown } | null = null;
       try {
         await fetchAll(repository);
       } catch (error) {
-        changes.prepend(errorView(error));
-        drawnChanges = null;
-      } finally {
-        fetchButton.disabled = false;
-        statusArea.refresh(repository.root);
+        failure = { error };
       }
+      whenOpen(() => {
+        fetchButton.disabled = false;
+        if (failure !== null) {
+          changes.prepend(errorView(failure.error));
+          drawnChanges = null;
+        }
+        readStatus(repository.root);
+      });
     });
     const pushButton = document.createElement("button");
     pushButton.type = "button";
@@ -1124,27 +1112,35 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     labelWithIcon(pullButton, "arrow-down-to-line", t("pullOpen"));
     pullButton.addEventListener("click", () => pullDialog.open(repository));
     // Outside the rows, which are drawn again on every read: what the user is typing stays.
-    const form = changelistForm(() => void refreshChanges());
+    const form = changelistForm(() => readChangesOf(repository.root), lifecycle);
     const changes = document.createElement("div");
     changes.dataset.testid = "changes";
     // What the rows show. Rows drawn again under the mouse lose the click or the drag that started on
     // them, so a read that finds the same leaves them alone. null when something else is on show.
     let drawnChanges: string | null = null;
     const runChangelistAction = async (action: () => Promise<unknown>): Promise<void> => {
+      let failure: { error: unknown } | null = null;
       try {
         await action();
-        void refreshChanges();
       } catch (error) {
-        changes.prepend(errorView(error));
-        drawnChanges = null;
+        failure = { error };
       }
+      whenOpen(() => {
+        if (failure === null) {
+          readChangesOf(repository.root);
+        } else {
+          changes.prepend(errorView(failure.error));
+          drawnChanges = null;
+        }
+      });
     };
     const describeChange = (change: Change): string => [t(STATUS_LABELS[change.status]), ...changeDetails(change)].join(" · ");
     const selection = createChangeSelection({
       repository,
       changes,
       run: (action) => void runChangelistAction(action),
-      changed: () => void refreshChanges(),
+      changed: () => readChangesOf(repository.root),
+      whenOpen,
       describeError,
       describeChange,
       showFileHistory: (path) => {
@@ -1159,12 +1155,12 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       ticks,
       ticksChanged: () => showTicks(changes, ticks),
       project: () => folder,
+      whenOpen,
       describeChange,
-      committed: () => void refreshChanges(),
+      committed: () => readChangesOf(repository.root),
       openPushDialog: () => openPushDialog(repository),
-      // A push that goes through once its tab closed tells its commit panel nothing.
-      pushRejected: (target, pushed) => rejectedPushDialog.open(repository, target, "none", whileOpen(pushed)),
-      branchesMoved: () => statusArea.refresh(repository.root),
+      pushRejected: (target, pushed) => rejectedPushDialog.open(repository, target, "none", pushed),
+      branchesMoved: () => readStatus(repository.root),
       errorView,
     });
     const newChangelist = changelistButton("new-changelist", t("newChangelist"), () =>
@@ -1359,8 +1355,20 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           return;
         }
         buttons.forEach((other) => (other.disabled = true));
+        let ended: { outcome: Awaited<ReturnType<typeof actOnNotification>> } | { error: unknown };
         try {
-          const outcome = await actOnNotification(notification.id, action);
+          ended = { outcome: await actOnNotification(notification.id, action) };
+        } catch (error) {
+          ended = { error };
+        }
+        whenOpen(() => {
+          // A notification that stays, as after showing the commits, can be acted on again.
+          buttons.forEach((other) => (other.disabled = false));
+          if ("error" in ended) {
+            report(ended.error);
+            return;
+          }
+          const { outcome } = ended;
           switch (outcome.outcome) {
             case "branchesChanged":
             case "headMoved":
@@ -1375,15 +1383,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
               conflictsDialog.open(outcome.payload);
               break;
             case "stashesChanged":
-              stashesView.refreshIfShown(outcome.payload);
+              readStashes(outcome.payload);
               break;
           }
-          // A notification that stays, as after showing the commits, can be acted on again.
-          buttons.forEach((other) => (other.disabled = false));
-        } catch (error) {
-          report(error);
-          buttons.forEach((other) => (other.disabled = false));
-        }
+        });
       });
       return button;
     });

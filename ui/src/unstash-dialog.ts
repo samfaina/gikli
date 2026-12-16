@@ -4,7 +4,7 @@
 // keeps a stash that conflicts; this only draws the dialog.
 
 import { applyStash, cleanBranchName, stashBranch, unstashPlan, type Repository, type Stash, type Unstashed } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import type { ClosingTab } from "./tab-lifecycle";
 import { type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { cleanAsTyped } from "./new-branch-dialog";
@@ -147,21 +147,24 @@ export function createUnstashDialog(element: Elements, host: UnstashDialogHost):
       failure = { error };
     }
     // While its tab is closing, the dialog goes on saying that it unstashes until the tab stays or closes.
-    const tabOpen = await host.settled();
-    busy = false;
-    enable();
-    if (!tabOpen) {
-      return;
-    }
-    host.unstashed(current.repository);
-    if (thisOpen !== latestOpen) {
-      return;
-    }
-    if (failure === null) {
-      close();
-    } else {
-      status.replaceChildren(host.errorView(failure.error));
-    }
+    host.whenOpen(
+      () => {
+        busy = false;
+        enable();
+        host.unstashed(current.repository);
+        if (thisOpen !== latestOpen) {
+          return;
+        }
+        if (failure === null) {
+          close();
+        } else {
+          status.replaceChildren(host.errorView(failure.error));
+        }
+      },
+      () => {
+        busy = false;
+      },
+    );
   }
 
   return { open, close };

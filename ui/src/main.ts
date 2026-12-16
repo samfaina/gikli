@@ -82,6 +82,7 @@ import { belongsToProject, projectOptions, type FilterProject, type ProjectOptio
 import { promptFolder } from "./prompt-source";
 import { ReopenedTabs } from "./reopened-tabs";
 import { t, type StringKey } from "./strings";
+import { tabLifecycle, type TabLifecycle } from "./tab-lifecycle";
 import { createTabOverflow, showMarker } from "./tab-overflow-menu";
 import { createUnopenedTab, type UnopenedTab } from "./unopened-tab";
 
@@ -211,10 +212,8 @@ interface OpenTab {
   readonly marker: HTMLElement;
   /** The notifications about its Project that came while it was out of view, by id, until it comes into view. */
   readonly unread: Set<number>;
-  /** Whether it is closing, its edits being saved: opening its Project again meanwhile keeps it. */
-  closing: boolean;
-  /** The close under way, which says whether the tab closed, or null while none is. */
-  pendingClose: Promise<boolean> | null;
+  /** Its close: the one under way, if any, and what becomes of what its views end with meanwhile. */
+  readonly lifecycle: TabLifecycle;
 }
 
 /** The open Project tabs, in the order of the strip. */
@@ -882,11 +881,10 @@ async function becomeProject(open: OpenTab, clone: CloneTab, project: Project): 
   if (other !== undefined) {
     removeTab(open);
     // As when the user opens the Project again: a close of its tab under way stops.
-    other.closing = false;
     if (other.tab.kind === "unopened") {
       becomeProjectTab(other, shown.tab, project, false);
     }
-    projectOf(other)?.kept();
+    other.lifecycle.keep();
     projectOf(other)?.show(project);
     if (inView) {
       // Settings or the Operation Log, if one shows, stays.
@@ -907,7 +905,7 @@ async function becomeProject(open: OpenTab, clone: CloneTab, project: Project): 
 function becomeProjectTab(open: OpenTab, id: number, project: Project, hadFocus: boolean): void {
   const before = open.tab;
   const inView = active === open;
-  const start = projectStart(id, project);
+  const start = projectStart(id, project, open.lifecycle);
   // The views of the Project first, so that the tab's stay if they cannot be made.
   const tab = createProjectTab(project, start);
   before.close();
@@ -1349,16 +1347,15 @@ async function showInItsTab(project: Project): Promise<void> {
   void refreshRecentProjects();
   if (open === undefined) {
     // The Project the user opened comes into view, even from Settings.
-    chooseTab(addTab(shown.tab, createProjectTab(project, projectStart(shown.tab, project))), "changes");
+    chooseTab(addProjectTab(shown.tab, project), "changes");
     return;
   }
-  open.closing = false;
   // A tab whose Project did not open becomes the Project's, as it opened now.
   if (open.tab.kind === "unopened") {
     becomeProjectTab(open, shown.tab, project, false);
   }
-  // What its dialogs held while it was closing applies now that it stays.
-  projectOf(open)?.kept();
+  // Opening it again settles a close under way: what its actions held while it was closing applies now that it stays.
+  open.lifecycle.keep();
   projectOf(open)?.show(project);
   chooseTab(open);
 }
@@ -1418,7 +1415,7 @@ async function reopenTabs(tabs: OpenProjectTab[], front: number | null): Promise
     }
     const open =
       "project" in opening
-        ? addTab(each.tab, createProjectTab(opening.project, projectStart(each.tab, opening.project)))
+        ? addProjectTab(each.tab, opening.project)
         : addUnopenedTab(each, opening.error);
     added.push(open);
     if (active === null && reopened.comesIntoView(each.tab)) {
@@ -1468,9 +1465,16 @@ function placeTab(body: HTMLElement, foot: HTMLElement): void {
   windowFoot.append(foot);
 }
 
+/** Adds the tab `id` of `project`, out of view. */
+function addProjectTab(id: number, project: Project): OpenTab {
+  const lifecycle = tabLifecycle();
+  return addTab(id, createProjectTab(project, projectStart(id, project, lifecycle)), undefined, lifecycle);
+}
+
 /** What the views of `project` start with in the tab `id`: the notifications raised about it, and what they need of the window. */
-function projectStart(id: number, project: Project): ProjectTabStart {
+function projectStart(id: number, project: Project, lifecycle: TabLifecycle): ProjectTabStart {
   return {
+    lifecycle,
     notifications: [...raisedNotifications.values()].filter((notification) => notification.project === project.folder),
     place: placeTab,
     viewChanged: () => {
@@ -1493,9 +1497,10 @@ function projectStart(id: number, project: Project): ProjectTabStart {
 
 /**
  * Adds the tab `id` that shows `tab`, the views of a Project, a clone or a Project that did not open, out of view: at the end of the
- * strip, or while the tabs of a start reopen, where they place it, or, with `at`, at that place of the strip.
+ * strip, or while the tabs of a start reopen, where they place it, or, with `at`, at that place of the strip. The views of a
+ * Project come with the `lifecycle` they were created with.
  */
-function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab, at?: number): OpenTab {
+function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab, at?: number, lifecycle = tabLifecycle()): OpenTab {
   welcomeMessages.replaceChildren();
   const strip = document.createElement("div");
   strip.className = "project-tab";
@@ -1526,7 +1531,7 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab, at?
   strip.append(choose, close);
   const place = at ?? reopening?.place(id, openTabs.map((other) => other.id)) ?? openTabs.length;
   tabStrip.insertBefore(strip, openTabs[place]?.strip ?? null);
-  const open: OpenTab = { id, tab, strip, choose, name, close, marker, unread: new Set(), closing: false, pendingClose: null };
+  const open: OpenTab = { id, tab, strip, choose, name, close, marker, unread: new Set(), lifecycle };
   openTabs.splice(place, 0, open);
   // Its name, and the names of the tabs whose folder name it shares; the title of a prompt from one of its Repositories, and the
   // window title, follow.
@@ -1742,51 +1747,40 @@ function chooseTab(open: OpenTab, view: View = projectOf(open)?.view ?? "changes
  * Closes `open` once its diff edits are saved and, when long operations run in its Project, once the user chose to cancel them;
  * the tab next to it comes into view, or the welcome screen after the last one. When the edits cannot be saved the tab stays, in
  * view, with the reason in its diff; when the user keeps the operations running, it stays too. With `inView`, as when the window
- * closes, the tab comes into view before the question, so the user sees what it is about. Says whether the tab closed.
+ * closes, the tab comes into view before the question, so the user sees what it is about. Says whether the tab closed. What its
+ * lifecycle decides is in `tab-lifecycle.ts`: a second close joins the first, and opening its Project again keeps it.
  */
 function closeTab(open: OpenTab, inView = false): Promise<boolean> {
-  // Already closing, as on a second click while the edits are saved or the question is open, or when the window closes
-  // meanwhile: the first close decides, and each learns what it decided.
-  if (open.pendingClose === null) {
-    // Closed already, as when the window closes and the user had closed the tab just before.
-    if (!openTabs.includes(open)) {
-      return Promise.resolve(true);
-    }
-    open.pendingClose = closeNow(open, inView).finally(() => {
-      open.pendingClose = null;
-    });
-  }
-  return open.pendingClose;
-}
-
-/** Closes `open`, no other close of it being under way: see {@link closeTab}. */
-async function closeNow(open: OpenTab, inView: boolean): Promise<boolean> {
-  open.closing = true;
-  if (open.tab.kind === "project" && !(await open.tab.saveEdits())) {
-    open.closing = false;
-    chooseTab(open, "changes");
-    return false;
-  }
-  let stopped = false;
-  try {
-    // Its Project opened again meanwhile, which keeps the tab.
-    stopped = open.closing && (await stopOperations(open, inView)) && open.closing;
-  } finally {
-    // The tab stays, also when asking or cancelling threw: what its dialogs' actions ended with while their operations were being
-    // cancelled applies now.
-    if (!stopped) {
-      open.closing = false;
-      projectOf(open)?.kept();
-    }
-  }
-  if (!stopped) {
-    return false;
-  }
-  // Unless closed meanwhile by an earlier close, as when its Project opened again and the user closed it once more.
-  if (openTabs.includes(open)) {
-    removeTab(open);
-  }
-  return true;
+  return open.lifecycle.requestClose<RunningOperation>({
+    ready: async () => {
+      if (open.tab.kind === "project" && !(await open.tab.saveEdits())) {
+        chooseTab(open, "changes");
+        return false;
+      }
+      // A clone that has just started is asked about once its operation is here, which takes a moment.
+      if (open.tab.kind === "clone") {
+        await open.tab.started;
+      }
+      return true;
+    },
+    // An operation in a Repository another open tab shows stays in sight there, so closing this tab leaves it be.
+    running: () => runningIn(open, true),
+    ask: (running) => {
+      if (inView && active !== open) {
+        chooseTab(open);
+      }
+      const question: CloseQuestion = { about: "tab", name: tabName(open), closingWindow: windowClosingNow };
+      return closeQuestion.ask(question, running, (operation) => open.tab.describeOperation(operation));
+    },
+    leave: (operation) => {
+      if (windowClosingNow) {
+        leftWhileClosing.add(operation.id);
+      }
+    },
+    cancel: (operation) => operations.cancel(operation.id),
+    failed: report,
+    remove: () => removeTab(open),
+  });
 }
 
 /**
@@ -1798,6 +1792,8 @@ function removeTab(open: OpenTab): void {
   // As from the Close button of a clone that failed.
   const hadFocus = open.strip.contains(document.activeElement) || open.tab.body.contains(document.activeElement);
   openTabs.splice(index, 1);
+  // What its views end with from now on is dropped, as what they held while it was closing is.
+  open.lifecycle.closed();
   open.tab.close();
   open.strip.remove();
   open.tab.body.remove();
@@ -1826,64 +1822,6 @@ function removeTab(open: OpenTab): void {
   void showView(windowView ?? "changes");
   if (hadFocus) {
     addProjectButton.focus();
-  }
-}
-
-/**
- * Asks, while long operations run in the Project of `open`, whether to close the tab, and cancels those that can be cancelled when
- * the user says so; those that cannot are left running, and show in the window's own strip once the tab is gone. Says whether the
- * tab can close: when nothing runs there, or once what ran there is cancelled or left. An operation that started while the user
- * answered is asked about in turn.
- */
-async function stopOperations(open: OpenTab, inView: boolean): Promise<boolean> {
-  /** The operations already cancelled, which may still run a moment before they finish. */
-  const cancelled = new Set<number>();
-  /** The operations that cannot be cancelled and that the user chose to leave running. */
-  const left = new Set<number>();
-  // An operation in a Repository another open tab shows stays in sight there, so closing this tab leaves it be.
-  const running = (): RunningOperation[] =>
-    runningIn(open, true).filter((operation) => !cancelled.has(operation.id) && !left.has(operation.id));
-  // A clone that has just started is asked about once its operation is here, which takes a moment.
-  if (open.tab.kind === "clone") {
-    await open.tab.started;
-  }
-  for (;;) {
-    if (running().length === 0) {
-      return true;
-    }
-    if (inView && active !== open) {
-      chooseTab(open);
-    }
-    const question: CloseQuestion = { about: "tab", name: tabName(open), closingWindow: windowClosingNow };
-    if (!(await closeQuestion.ask(question, running, (operation) => open.tab.describeOperation(operation))) || !open.closing) {
-      return false;
-    }
-    // What runs now: the question followed it, so an operation that started as the user answered is asked about in turn.
-    const answered = running();
-    const cancellable = answered.filter((operation) => operation.cancellable);
-    for (const operation of answered) {
-      if (!operation.cancellable) {
-        left.add(operation.id);
-        if (windowClosingNow) {
-          leftWhileClosing.add(operation.id);
-        }
-      }
-    }
-    if (cancellable.length === 0) {
-      continue;
-    }
-    cancellable.forEach((operation) => cancelled.add(operation.id));
-    // From here until it closes or stays, what its dialogs' actions end with waits to see which: an action whose operation is
-    // cancelled may end before the cancel returns, or while the question is back.
-    if (open.tab.kind === "project") {
-      open.tab.closing();
-    }
-    try {
-      await Promise.all(cancellable.map((operation) => operations.cancel(operation.id)));
-    } catch (error) {
-      report(error);
-      return false;
-    }
   }
 }
 

@@ -3,7 +3,7 @@
 // them back; this only draws the dialog.
 
 import { currentBranch, deleteBranches, localBranches, type Repository } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
@@ -125,20 +125,19 @@ export function createDeleteBranchesDialog(element: Elements, host: DeleteBranch
       failure = { error };
     }
     // While its tab is closing, the dialog goes on saying that it deletes until the tab stays or closes.
-    if (!(await host.settled())) {
-      return;
-    }
-    // Some branches may have gone before one git could not delete.
-    host.branchesMoved(current.repository);
-    if (shown !== current) {
-      return;
-    }
-    if (failure === null) {
-      close();
-    } else {
-      message.replaceChildren(host.errorView(failure.error));
-      void listBranches(current, null);
-    }
+    host.whenOpen(() => {
+      // Some branches may have gone before one git could not delete.
+      host.branchesMoved(current.repository);
+      if (shown !== current) {
+        return;
+      }
+      if (failure === null) {
+        close();
+      } else {
+        message.replaceChildren(host.errorView(failure.error));
+        void listBranches(current, null);
+      }
+    });
   }
 
   return { open, close };

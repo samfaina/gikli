@@ -20,7 +20,7 @@ import {
   type Repository,
 } from "./core";
 import { createDiffPreview } from "./diff-view";
-import { type ClosingTab } from "./closing-tab";
+import { dialogOpenings, type ClosingTab } from "./tab-lifecycle";
 import { folderName, showPaths, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { fillCommitRow } from "./listed-commit";
@@ -85,6 +85,8 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   let latestRead = 0;
   let latestSelection = 0;
   let latestFile = 0;
+  /** Tells the push of an earlier opening from the dialog shown now. */
+  const openings = dialogOpenings();
 
   title.textContent = t("pushTitle");
   cancelButton.textContent = t("pushCancel");
@@ -136,6 +138,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   commitList.addEventListener("keydown", onKey);
 
   function open(toShow: Repository): void {
+    openings.renew();
     repository = toShow;
     plan = null;
     tagsCheck.checked = false;
@@ -158,6 +161,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
 
   /** Forgets the push the dialog showed, once it closed. */
   function forget(): void {
+    openings.renew();
     window.clearTimeout(typingPause);
     repository = null;
     plan = null;
@@ -356,6 +360,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     const tags: PushTags = tagsCheck.checked ? (tagsChoice.value as PushTags) : "none";
     pushButton.disabled = true;
     message.textContent = t("pushPushing", { target: `${target.remote}/${target.branch}` });
+    const action = openings.start();
     let failure: { error: unknown } | null = null;
     try {
       await push(shown, target, tags);
@@ -363,27 +368,27 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
       failure = { error };
     }
     // While its tab is closing, the dialog goes on saying that it pushes until the tab stays or closes.
-    if (!(await host.settled())) {
-      return;
-    }
-    host.branchesMoved(shown);
-    if (repository !== shown) {
-      return;
-    }
-    if (failure === null) {
-      close();
-      return;
-    }
-    const { error } = failure;
-    message.replaceChildren(host.errorView(error));
-    pushButton.disabled = false;
-    if (isFailure(error) && error.kind === "pushRejected") {
-      host.pushRejected(shown, target, tags, () => {
-        if (repository === shown) {
-          close();
-        }
-      });
-    }
+    host.whenOpen(() => {
+      action.end();
+      host.branchesMoved(shown);
+      if (!action.inDialog()) {
+        return;
+      }
+      if (failure === null) {
+        close();
+        return;
+      }
+      const { error } = failure;
+      message.replaceChildren(host.errorView(error));
+      pushButton.disabled = false;
+      if (isFailure(error) && error.kind === "pushRejected") {
+        host.pushRejected(shown, target, tags, () => {
+          if (action.inDialog()) {
+            close();
+          }
+        });
+      }
+    });
   }
 
   /** Defines the remote the user named, fetches it, and reads the push again with it. */
@@ -394,6 +399,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     }
     defineButton.disabled = true;
     message.textContent = t("pushDefining");
+    const action = openings.start();
     let failure: { error: unknown } | null = null;
     try {
       await addRemote(shown, defineName.value.trim(), defineUrl.value);
@@ -401,22 +407,23 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
       failure = { error };
     }
     // While its tab is closing, the dialog goes on saying that it defines the remote until the tab stays or closes.
-    const tabOpen = await host.settled();
-    if (tabOpen && failure === null) {
-      host.branchesMoved(shown);
-    }
-    try {
-      if (!tabOpen || repository !== shown) {
-        return;
-      }
+    const allowDefine = (): void => {
+      defineButton.disabled = false;
+    };
+    host.whenOpen(() => {
+      action.end();
       if (failure === null) {
-        await read(null);
+        host.branchesMoved(shown);
+      }
+      if (!action.inDialog()) {
+        allowDefine();
+      } else if (failure === null) {
+        void read(null).finally(allowDefine);
       } else {
         message.replaceChildren(host.errorView(failure.error));
+        allowDefine();
       }
-    } finally {
-      defineButton.disabled = false;
-    }
+    }, allowDefine);
   }
 
   return { open, close };

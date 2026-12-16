@@ -28,9 +28,10 @@ import type { CommitTicks } from "./commit-ticks";
 import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
 import { createModalDialog, modalActions, modalCheck, modalField } from "./modal-dialog";
 import { t } from "./strings";
+import type { ClosingTab } from "./tab-lifecycle";
 
 /** What the panel needs from the view of the Repository around it. */
-export interface CommitPanelHost {
+export interface CommitPanelHost extends ClosingTab {
   repository: Repository;
   /** The files the commit takes, which the rows of the changes tick. */
   ticks: CommitTicks;
@@ -114,7 +115,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
   submitAndPush.type = "button";
   submitAndPush.dataset.testid = "commit-and-push-submit";
 
-  const identity = identityForm(host.repository, host.errorView, () => void commit());
+  const identity = identityForm(host, () => void commit());
   const warning = warningForm(() => void commitUnlessMergeLeavesOut());
   const mergeCheck = mergeCheckForm(host.describeChange, () => void commit());
   const options = document.createElement("div");
@@ -266,25 +267,37 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     return true;
   }
 
+  /** Ends a step of committing, so that the next one can start. */
+  function endCommitting(): void {
+    committing = false;
+    updateSubmit();
+  }
+
   /** Commits, unless the Repository is somewhere the user should hear about first. */
   async function commitUnlessWarned(): Promise<void> {
     if (!startCommitting()) {
       return;
     }
+    let checked: { found: CommitWarning | null } | { error: unknown };
     try {
-      const found = await commitWarning(host.repository);
-      if (found !== null) {
-        warning.ask(found);
-        return;
-      }
+      checked = { found: await commitWarning(host.repository) };
     } catch (error) {
-      showResult(host.errorView(error, () => void commitUnlessWarned()));
-      return;
-    } finally {
-      committing = false;
-      updateSubmit();
+      checked = { error };
     }
-    await commitUnlessMergeLeavesOut();
+    // With nothing to ask, the commit goes on whatever became of the tab: the user asked for it.
+    if ("found" in checked && checked.found === null) {
+      endCommitting();
+      await commitUnlessMergeLeavesOut();
+      return;
+    }
+    host.whenOpen(() => {
+      endCommitting();
+      if ("error" in checked) {
+        showResult(host.errorView(checked.error, () => void commitUnlessWarned()));
+      } else if (checked.found !== null) {
+        warning.ask(checked.found);
+      }
+    });
   }
 
   /** Commits, unless a merge is in progress and the commit leaves out changes, which the user confirms first. */
@@ -292,21 +305,25 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     if (!startCommitting()) {
       return;
     }
-    let leftOut: Change[];
+    let checked: { leftOut: Change[] } | { error: unknown };
     try {
-      leftOut = await changesLeftOutOfMerge();
+      checked = { leftOut: await changesLeftOutOfMerge() };
     } catch (error) {
-      showResult(host.errorView(error, () => void commitUnlessMergeLeavesOut()));
-      return;
-    } finally {
-      committing = false;
-      updateSubmit();
+      checked = { error };
     }
-    if (leftOut.length > 0) {
-      mergeCheck.ask(leftOut);
+    if ("leftOut" in checked && checked.leftOut.length === 0) {
+      endCommitting();
+      await commit();
       return;
     }
-    await commit();
+    host.whenOpen(() => {
+      endCommitting();
+      if ("error" in checked) {
+        showResult(host.errorView(checked.error, () => void commitUnlessMergeLeavesOut()));
+      } else {
+        mergeCheck.ask(checked.leftOut);
+      }
+    });
   }
 
   /**
@@ -332,12 +349,14 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     if (!startCommitting()) {
       return;
     }
+    // The panel shows only in the window of a Project.
+    const project = host.project();
+    if (project === null) {
+      endCommitting();
+      return;
+    }
+    let outcome: CommitOutcome;
     try {
-      // The panel shows only in the window of a Project.
-      const project = host.project();
-      if (project === null) {
-        return;
-      }
       /** What kept the next revert from following a commit that went through, if anything did. */
       let nextRevertFailed: unknown = null;
       try {
@@ -356,49 +375,86 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
         }
         nextRevertFailed = error;
       }
-      // The next commit is a new one unless the user says otherwise.
-      amend.checked = false;
-      if ((await settings()).clearCommitMessageAfterCommit) {
-        message.value = "";
-        prefilled = "";
-        prefilledFor = "";
-        // What a read made during the commit asked for would fill the box that was just cleared.
-        prefillRequests++;
-      } else {
-        prefilled = null;
-      }
-      identity.close();
-      void loadPreviousMessages();
-      host.committed();
-      if (pushAfter) {
-        await pushAfterCommitted();
-      }
-      if (nextRevertFailed !== null) {
-        result.prepend(host.errorView(nextRevertFailed));
-      }
+      outcome = { clear: (await settings()).clearCommitMessageAfterCommit, nextRevertFailed };
     } catch (error) {
+      outcome = { error };
+    }
+    const pushes = pushAfter && !("error" in outcome);
+    /** What is left to show once the commit, and the push after it, ended. */
+    const done = (): void => {
+      if (!("error" in outcome) && outcome.nextRevertFailed !== null) {
+        result.prepend(host.errorView(outcome.nextRevertFailed));
+      }
+      endCommitting();
+    };
+    // While its tab is closing, the panel goes on committing until the tab stays or closes.
+    host.whenOpen(() => {
+      showCommit(outcome);
+      if (!pushes) {
+        done();
+      }
+    });
+    // The push of Commit and push is part of what the user asked for: it goes on whatever became of the tab.
+    if (pushes) {
+      await pushAfterCommitted(done);
+    }
+  }
+
+  /** Shows how a commit ended. */
+  function showCommit(outcome: CommitOutcome): void {
+    if ("error" in outcome) {
+      const { error } = outcome;
       if (isFailure(error) && error.kind === "commitIdentityMissing") {
         identity.ask(error.nameMissing, error.emailMissing);
       } else {
         showResult(host.errorView(error, () => void commit()));
       }
-    } finally {
-      committing = false;
-      updateSubmit();
+      return;
     }
+    // The next commit is a new one unless the user says otherwise.
+    amend.checked = false;
+    if (outcome.clear) {
+      message.value = "";
+      prefilled = "";
+      prefilledFor = "";
+      // What a read made during the commit asked for would fill the box that was just cleared.
+      prefillRequests++;
+    } else {
+      prefilled = null;
+    }
+    identity.close();
+    void loadPreviousMessages();
+    host.committed();
   }
 
-  /** The push of Commit and push, once its commit went through. A failed push leaves the commit made, and offers the push again. */
-  async function pushAfterCommitted(): Promise<void> {
+  /**
+   * The push of Commit and push, once its commit went through, with `then` once it showed how it ended. A failed push leaves the
+   * commit made, and offers the push again.
+   */
+  async function pushAfterCommitted(then: () => void): Promise<void> {
+    let pushed: { after: Awaited<ReturnType<typeof pushAfterCommit>> } | { error: unknown };
     try {
-      const after = await pushAfterCommit(host.repository);
+      pushed = { after: await pushAfterCommit(host.repository) };
+    } catch (error) {
+      pushed = { error };
+    }
+    host.whenOpen(() => {
+      showPush(pushed);
+      then();
+    });
+  }
+
+  function showPush(pushed: { after: Awaited<ReturnType<typeof pushAfterCommit>> } | { error: unknown }): void {
+    if ("after" in pushed) {
+      const { after } = pushed;
       if (after.kind === "dialog") {
         host.openPushDialog();
       } else {
         showResult(t("commitAndPushPushed", { target: `${after.target.remote}/${after.target.branch}` }));
         host.branchesMoved();
       }
-    } catch (error) {
+    } else {
+      const { error } = pushed;
       const failed = host.errorView(error, () => void pushAgain());
       // A refused push says it was not started, which alone would read as if the commit was not made either.
       if (isFailure(error) && error.kind === "operationRunning") {
@@ -422,12 +478,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     if (!startCommitting()) {
       return;
     }
-    try {
-      await pushAfterCommitted();
-    } finally {
-      committing = false;
-      updateSubmit();
-    }
+    await pushAfterCommitted(endCommitting);
   }
 
   view.addEventListener("submit", (event) => {
@@ -496,6 +547,9 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     ticked: draw,
   };
 }
+
+/** How a commit ended: whether to clear its message and what kept the next revert from following it, or why it failed. */
+type CommitOutcome = { clear: boolean; nextRevertFailed: unknown } | { error: unknown };
 
 /** A form that asks before a commit, with `content` above its buttons, and lets the user commit anyway or leave it. */
 function askingForm(testId: string, content: HTMLElement[], proceed: () => void): { view: HTMLElement; open: () => void; close: () => void } {
@@ -574,8 +628,7 @@ function mergeCheckForm(
 
 /** A form that asks for the name or email git is missing, in a modal dialog, saves them and goes on with the commit. */
 function identityForm(
-  repository: Repository,
-  errorView: CommitPanelHost["errorView"],
+  host: CommitPanelHost,
   saved: () => void,
 ): { view: HTMLElement; ask: (nameMissing: boolean, emailMissing: boolean) => void; close: () => void } {
   const form = document.createElement("form");
@@ -627,19 +680,24 @@ function identityForm(
       label.hidden ? null : input.value;
     save.disabled = true;
     message.textContent = "";
+    let failure: { error: unknown } | null = null;
     try {
-      await setCommitIdentity(repository, answerTo(name), answerTo(email), everywhere.checked);
-      // Closed meanwhile, the commit was cancelled: the name and email are saved, and nothing is committed.
-      if (!modal.isOpen()) {
+      await setCommitIdentity(host.repository, answerTo(name), answerTo(email), everywhere.checked);
+    } catch (error) {
+      failure = { error };
+    }
+    host.whenOpen(() => {
+      save.disabled = false;
+      if (failure !== null) {
+        message.replaceChildren(host.errorView(failure.error));
         return;
       }
-      close();
-      saved();
-    } catch (error) {
-      message.replaceChildren(errorView(error));
-    } finally {
-      save.disabled = false;
-    }
+      // Closed meanwhile, the commit was cancelled: the name and email are saved, and nothing is committed.
+      if (modal.isOpen()) {
+        close();
+        saved();
+      }
+    });
   });
 
   return {

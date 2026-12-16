@@ -12,7 +12,7 @@ import {
   type Repository,
   type SideChange,
 } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, pathNodes, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import type { StringKey } from "./strings";
@@ -149,17 +149,16 @@ export function createConflictsDialog(element: Elements, host: ConflictsDialogHo
           resolved = { error };
         }
         // While its tab is closing, the buttons stay disabled until the tab stays or closes.
-        if (!(await host.settled())) {
-          return;
-        }
-        if ("left" in resolved) {
-          show(current, resolved.left);
-        } else {
-          buttons.forEach((other) => (other.disabled = false));
-          showError(current, resolved.error);
-        }
-        // A command that failed may still have resolved some files.
-        host.conflictsChanged(current.repository);
+        host.whenOpen(() => {
+          if ("left" in resolved) {
+            show(current, resolved.left);
+          } else {
+            buttons.forEach((other) => (other.disabled = false));
+            showError(current, resolved.error);
+          }
+          // A command that failed may still have resolved some files.
+          host.conflictsChanged(current.repository);
+        });
       });
       return control;
     }

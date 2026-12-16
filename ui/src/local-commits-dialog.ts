@@ -4,7 +4,7 @@
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { checkOutRemoteBranch, checkoutBlocked, localCommitsWouldBeLost, type CheckoutTarget, type LocalCommits, type Repository } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
@@ -104,24 +104,27 @@ export function createLocalCommitsDialog(element: Elements, host: LocalCommitsDi
       failure = { error };
     }
     // While its tab is closing, the dialog goes on saying that the action runs until the tab stays or closes.
-    const tabOpen = await host.settled();
-    busy = false;
-    if (!tabOpen) {
-      // Its tab closed: nothing is read again, opened or shown for it.
-      close();
-      return;
-    }
-    host.headMoved(current.repository);
-    const blocked = failure === null ? null : checkoutBlocked(failure.error);
-    if (failure === null) {
-      close();
-    } else if (blocked !== null) {
-      close();
-      host.checkoutBlocked(current.repository, { kind: "remoteBranch", name: remoteBranch, localCommits }, blocked);
-    } else {
-      message.replaceChildren(host.errorView(failure.error));
-      allowChoice(true);
-    }
+    host.whenOpen(
+      () => {
+        busy = false;
+        host.headMoved(current.repository);
+        const blocked = failure === null ? null : checkoutBlocked(failure.error);
+        if (failure === null) {
+          close();
+        } else if (blocked !== null) {
+          close();
+          host.checkoutBlocked(current.repository, { kind: "remoteBranch", name: remoteBranch, localCommits }, blocked);
+        } else {
+          message.replaceChildren(host.errorView(failure.error));
+          allowChoice(true);
+        }
+      },
+      () => {
+        // Its tab closed: nothing is read again, opened or shown for it.
+        busy = false;
+        close();
+      },
+    );
   }
 
   return { open, close };

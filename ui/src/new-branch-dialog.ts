@@ -4,7 +4,7 @@
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { checkoutBlocked, cleanBranchName, createBranch, newBranchPrefixes, type CheckoutTarget, type NewBranchBase, type Repository } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
@@ -154,27 +154,26 @@ export function createNewBranchDialog(element: Elements, host: NewBranchDialogHo
       failure = { error };
     }
     // While its tab is closing, the dialog goes on saying that it creates the branch until the tab stays or closes.
-    if (!(await host.settled())) {
-      return;
-    }
-    if (failure === null) {
-      host.branchesMoved(current.repository);
-    }
-    if (shown !== current) {
-      return;
-    }
-    const blocked = failure === null ? null : checkoutBlocked(failure.error);
-    if (failure === null) {
-      close();
-    } else if (blocked !== null) {
-      // Not created: the branch is created once the files no longer block checking it out.
-      close();
-      host.checkoutBlocked(current.repository, { kind: "newBranch", name, base: current.base }, blocked);
-    } else {
-      message.replaceChildren(host.errorView(failure.error));
-      createButton.disabled = false;
-      nameInput.focus();
-    }
+    host.whenOpen(() => {
+      if (failure === null) {
+        host.branchesMoved(current.repository);
+      }
+      if (shown !== current) {
+        return;
+      }
+      const blocked = failure === null ? null : checkoutBlocked(failure.error);
+      if (failure === null) {
+        close();
+      } else if (blocked !== null) {
+        // Not created: the branch is created once the files no longer block checking it out.
+        close();
+        host.checkoutBlocked(current.repository, { kind: "newBranch", name, base: current.base }, blocked);
+      } else {
+        message.replaceChildren(host.errorView(failure.error));
+        createButton.disabled = false;
+        nameInput.focus();
+      }
+    });
   }
 
   return { open, close };

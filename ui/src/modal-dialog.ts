@@ -3,10 +3,12 @@
 // action does, and gives the focus back where it was. The shortcuts of the tabs wait while one shows. A form in it starts on the
 // field the user has to fill, and Ctrl+Enter, Cmd+Enter on a Mac, saves it from anywhere in it, unless its primary action is a
 // danger one. A dialog of a Project tab shows only while its tab is in view: one that opens, or is open, while its tab is out of
-// view waits for the tab to come back.
+// view waits for the tab to come back. What the order of events decides of that and of closing is in `tab-lifecycle.ts`; this
+// shows, focuses and listens.
 
 import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
 import { shortcutRuns, startingField, startingSelection, takesShortcut } from "./modal-form";
+import { modalShowing } from "./tab-lifecycle";
 
 /** A modal dialog open, on screen or waiting for its Project tab to come into view. */
 interface OpenDialog {
@@ -16,20 +18,18 @@ interface OpenDialog {
   setAside: () => void;
   /** Shows it again, as its tab came back into view. */
   showAgain: () => void;
+  /** Whether it waits for its Project tab to come into view. */
+  waits: () => boolean;
 }
 
 /** The modal dialogs open now, on screen or waiting, in the order they last showed: the last on screen is on top. */
 const openDialogs = new Map<HTMLDialogElement, OpenDialog>();
-
-/** Those of {@link openDialogs} that wait for their Project tab to come into view. */
-const waiting = new Set<HTMLDialogElement>();
 
 /** Forgets the dialogs that left the page while open, as with the tab they were in: they no longer hold anything. */
 function forgetRemoved(): void {
   for (const dialog of [...openDialogs.keys()]) {
     if (!dialog.isConnected) {
       openDialogs.delete(dialog);
-      waiting.delete(dialog);
     }
   }
 }
@@ -37,7 +37,7 @@ function forgetRemoved(): void {
 /** Whether a modal dialog shows, which holds the shortcuts of the tabs. One that waits for its tab holds nothing. */
 export function isModalOpen(): boolean {
   forgetRemoved();
-  return [...openDialogs.keys()].some((dialog) => !waiting.has(dialog));
+  return [...openDialogs.values()].some(({ waits }) => !waits());
 }
 
 /** Does what the safest action of every modal dialog open does, as before the window closes. */
@@ -60,12 +60,10 @@ function outOfView(dialog: HTMLDialogElement): boolean {
 function followTabs(): void {
   forgetRemoved();
   // Over a copy, as a dialog that shows again goes last.
-  for (const [dialog, { setAside, showAgain }] of [...openDialogs]) {
-    if (waiting.has(dialog) && !outOfView(dialog)) {
-      waiting.delete(dialog);
+  for (const [dialog, { setAside, showAgain, waits }] of [...openDialogs]) {
+    if (waits() && !outOfView(dialog)) {
       showAgain();
-    } else if (!waiting.has(dialog) && outOfView(dialog)) {
-      waiting.add(dialog);
+    } else if (!waits() && outOfView(dialog)) {
       setAside();
     }
   }
@@ -77,7 +75,7 @@ new MutationObserver(followTabs).observe(document.documentElement, { attributes:
 /** The dialog on top of those on screen, the one shown last, or null when none shows. */
 function onTop(): OpenDialog | null {
   forgetRemoved();
-  return [...openDialogs].filter(([dialog]) => dialog.open && !waiting.has(dialog)).at(-1)?.[1] ?? null;
+  return [...openDialogs].filter(([dialog, { waits }]) => dialog.open && !waits()).at(-1)?.[1] ?? null;
 }
 
 // Escape does what the safest action of the dialog on top does, which may leave the dialog open, as while its action runs, wherever
@@ -160,12 +158,7 @@ export interface ModalDialog {
 export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: string) => void = () => {}, dismiss?: () => void): ModalDialog {
   /** What had the focus before the dialog opened, and what finds where it goes back when that is gone; null while closed. */
   let opener: { before: Element | null; returnTo: (() => HTMLElement | null) | undefined } | null = null;
-  /** What had the focus in the dialog when it was set aside, which takes it again when the dialog shows again. */
-  let focusedAside: Element | null = null;
-  /** Whether the dialog is being set aside, so that its `close` event does not close it. */
-  let settingAside = false;
-  /** Where the dialog starts when it shows: what {@link ModalDialog.open} was given, until it shows. */
-  let start: HTMLElement | null = null;
+  const showing = modalShowing<HTMLElement>();
 
   /** Shows the dialog over the window, on top of any other on screen. */
   const showOnTop = (): void => {
@@ -179,15 +172,12 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
 
   /** Ends what opening the dialog started, once whichever way it closed. */
   const finish = (): void => {
-    if (opener === null) {
+    if (!showing.closes() || opener === null) {
       return;
     }
     const { before, returnTo } = opener;
     opener = null;
     openDialogs.delete(dialog);
-    waiting.delete(dialog);
-    focusedAside = null;
-    start = null;
     if (!focusOn(before)) {
       focusOn(returnTo?.() ?? null);
     }
@@ -196,19 +186,15 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
   // The event comes a moment after the dialog closed, by when it can have opened again, for what closing it started. A dialog set
   // aside as its tab left the view stays open.
   dialog.addEventListener("close", () => {
-    if (settingAside) {
-      settingAside = false;
-      return;
-    }
-    // One that left the page, as with the tab it was in, holds nothing any more.
-    if (dialog.open || waiting.has(dialog) || opener === null || !dialog.isConnected) {
+    // Also ignored: one that left the page, as with the tab it was in, which holds nothing any more.
+    if (showing.closeEvent(dialog.open, dialog.isConnected) === "ignore") {
       return;
     }
     // Closed by the browser rather than by `close`, which ends at once: as on a second request to close it with no click between,
     // which Escape no longer makes, as the page takes it wherever the focus is. It does what Escape does, and shows again when
     // that keeps it open, with the focus on what in it takes it first.
     safest();
-    if (opener !== null && !dialog.open && !waiting.has(dialog)) {
+    if (showing.reshows(dialog.open)) {
       showOnTop();
     }
   });
@@ -251,55 +237,52 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
 
   /** Shows the dialog over the window, with the focus where it starts. */
   const show = (focus: HTMLElement): void => {
-    start = null;
     showOnTop();
     focusStart(focus);
   };
 
   const modal: ModalDialog = {
     open(focus, returnTo) {
-      if (opener !== null) {
-        if (waiting.has(dialog)) {
-          start = focus;
-        } else {
-          focusStart(focus);
+      if (!showing.isOpen()) {
+        opener = { before: document.activeElement, returnTo };
+        openDialogs.set(dialog, {
+          dismiss: safest,
+          setAside: () => {
+            const focused = dialog.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+            if (showing.leavesView(dialog.open, focused)) {
+              dialog.close();
+            }
+          },
+          showAgain: () => {
+            const again = showing.comesBack();
+            if (again === null) {
+              return;
+            }
+            if ("start" in again) {
+              show(again.start);
+            } else {
+              showOnTop();
+              focusOn(again.focused);
+            }
+          },
+          waits: showing.waits,
+        });
+        const primary = primaryAction(dialog);
+        if (primary !== null && takesShortcut(primary)) {
+          announcePrimaryActionShortcut(primary.button);
         }
-        return;
-      }
-      opener = { before: document.activeElement, returnTo };
-      openDialogs.set(dialog, {
-        dismiss: safest,
-        setAside: () => {
-          focusedAside = dialog.contains(document.activeElement) ? document.activeElement : null;
-          if (dialog.open) {
-            settingAside = true;
-            dialog.close();
-          }
-        },
-        showAgain: () => {
-          if (start !== null) {
-            show(start);
-          } else {
-            showOnTop();
-            focusOn(focusedAside);
-          }
-          focusedAside = null;
-        },
-      });
-      const primary = primaryAction(dialog);
-      if (primary !== null && takesShortcut(primary)) {
-        announcePrimaryActionShortcut(primary.button);
       }
       // Out of view, it waits for its tab, which it would otherwise hold without showing.
-      if (outOfView(dialog)) {
-        waiting.add(dialog);
-        start = focus;
-        return;
+      switch (showing.opens(focus, outOfView(dialog))) {
+        case "show":
+          show(focus);
+          break;
+        case "focus":
+          focusStart(focus);
+          break;
       }
-      show(focus);
     },
     close(returnValue) {
-      waiting.delete(dialog);
       if (dialog.open) {
         dialog.close(returnValue);
       } else if (returnValue !== undefined) {
@@ -307,7 +290,7 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
       }
       finish();
     },
-    isOpen: () => opener !== null,
+    isOpen: showing.isOpen,
   };
   return modal;
 }
