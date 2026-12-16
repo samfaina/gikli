@@ -12,6 +12,7 @@ import { Key } from "webdriverio";
 import { appEnvironment } from "./app-environment.js";
 import { doubleClickUntilDisplayed } from "./double-click.js";
 import { BLOCK_POST_CHECKOUT, installFailingPostCheckout, installHoldingPostCheckout } from "./post-checkout.js";
+import { heldMarker, installHoldingPreMergeCommit } from "./pre-merge-commit.js";
 import { commitStaged, FIXTURE_IDENTITY, runGit, runGitPastIndexLock, sandboxGitconfig } from "./sandbox-git.js";
 import { targetDirectory } from "./target-directory.js";
 
@@ -2361,6 +2362,96 @@ describe("gikli", () => {
         timeoutMsg: "the older commit did not come",
       });
     });
+  });
+
+  it("keeps the rejected push dialog open while its merge runs, and shows there how it ended", async () => {
+    const sandbox = process.env.GIKLI_E2E_SANDBOX;
+    const gitconfig = sandboxGitconfig(sandbox);
+    const remote = path.join(sandbox, "rejected remote.git");
+    const mine = path.join(sandbox, "rejected push");
+    const theirs = path.join(sandbox, "rejected theirs");
+    const git = (cwd, ...args) => runGit(cwd, gitconfig, ...args);
+    const commitFile = (cwd, file) => {
+      fs.writeFileSync(path.join(cwd, file), `${file}\n`);
+      git(cwd, "add", "--", file);
+      commitStaged(cwd, gitconfig, file);
+    };
+    fs.mkdirSync(remote);
+    fs.mkdirSync(mine);
+    git(remote, "init", "--quiet", "--bare");
+    git(mine, "init", "--quiet");
+    // The app's git commits the merge, and the sandbox's global configuration names nobody.
+    git(mine, "config", "user.name", "gikli");
+    git(mine, "config", "user.email", "gikli@example.com");
+    // The app's git and the case's write the same line endings, so the case can abort the merge the app left.
+    git(mine, "config", "core.autocrlf", "false");
+    commitFile(mine, "first.txt");
+    git(mine, "remote", "add", "origin", remote);
+    git(mine, "push", "--quiet", "--set-upstream", "origin", "main");
+    git(sandbox, "clone", "--quiet", remote, theirs);
+    commitFile(theirs, "theirs.txt");
+    git(theirs, "push", "--quiet", "origin", "main");
+    commitFile(mine, "mine.txt");
+    const hold = path.join(sandbox, "hold rejected push");
+    const refusal = path.join(sandbox, "refuse rejected push");
+    installHoldingPreMergeCommit(mine, gitconfig, hold, refusal);
+    const restore = await addProjectFromMenu("open-folder", mine);
+    await expectTabInView(mine);
+    await restore();
+
+    try {
+      await expectRepositoryRoot(mine);
+      await $('[data-testid="open-push"]').click();
+      const push = $('[data-testid="push-start"]');
+      await push.waitForDisplayed({ timeout: 30000 });
+      await push.waitForEnabled({ timeout: 30000 });
+      await push.click();
+      const dialog = $('[data-testid="rejected-push-dialog"]');
+      await dialog.waitForDisplayed({ timeout: 30000 });
+      const merge = $('[data-testid="rejected-push-merge"]');
+      const cancel = $('[data-testid="rejected-push-cancel"]');
+      await browser.execute((selector) => {
+        window.__e2eDialogCloses = 0;
+        document.querySelector(selector).addEventListener("close", () => (window.__e2eDialogCloses += 1));
+      }, inTabInView('[data-testid="rejected-push-dialog"]'));
+
+      fs.writeFileSync(hold, "");
+      fs.writeFileSync(refusal, "");
+      await merge.click();
+      await browser.waitUntil(() => fs.existsSync(heldMarker(hold)), { timeout: 30000, timeoutMsg: "the merge did not reach its hook" });
+
+      assert.equal(await cancel.isEnabled(), false, "Cancel is disabled while the merge runs");
+      // The second Escape is the one the browser would take to close the dialog (#397).
+      await browser.keys("Escape");
+      await browser.keys("Escape");
+      await delay(DIALOG_SETTLE_TIME);
+      assert.equal(await dialog.isDisplayed(), true, "Escape leaves the dialog whose merge runs");
+      assert.equal(await browser.execute(() => window.__e2eDialogCloses), 0, "the dialog never closed");
+
+      fs.rmSync(hold);
+
+      await $('[data-testid="rejected-push-message"] .message-error').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await cancel.isEnabled(), true, "Cancel is back once the merge failed");
+      // The hook that refused left the merge for the user to commit or abort.
+      await runGitPastIndexLock(mine, gitconfig, "merge", "--abort");
+      await merge.click();
+
+      await dialog.waitForDisplayed({ timeout: 30000, reverse: true });
+      await $('[data-testid="push-dialog"]').waitForDisplayed({ timeout: 30000, reverse: true });
+      assert.equal(git(remote, "rev-parse", "main"), git(mine, "rev-parse", "main"), "the merge was pushed");
+    } finally {
+      fs.rmSync(hold, { force: true });
+      await browser.execute(() => delete window.__e2eDialogCloses);
+      // A case that failed halfway leaves the dialogs open, over the tab it closes next.
+      for (const testId of ["rejected-push-cancel", "push-cancel"]) {
+        const button = $(`[data-testid="${testId}"]`);
+        if (await button.isDisplayed()) {
+          await button.click().catch((error) => console.warn(`closing ${testId} failed: ${error.message}`));
+        }
+      }
+      await closeTab(mine);
+      await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
+    }
   });
 
   // These come after the cases that assert the exact list of changes, because they add to it.
