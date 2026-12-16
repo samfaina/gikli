@@ -70,8 +70,9 @@ pub struct TextDiff {
     /// difference, from the top of the file down. Nothing is hidden without differences.
     pub collapsed: Vec<UnchangedRegion>,
     /// The lines of the local side that hold a conflict, each from the `<<<<<<<` line git wrote
-    /// to its `>>>>>>>` line, from the top of the file down. The markers have the size the file's
-    /// `conflict-marker-size` attribute says, or 7. Empty unless the file is in conflict.
+    /// to its `>>>>>>>` line, from the top of the file down. The markers are as long as the file's
+    /// `conflict-marker-size` attribute said when git wrote them, or 7. Empty unless the file is
+    /// in conflict.
     pub conflicts: Vec<LineRange>,
 }
 
@@ -300,7 +301,7 @@ fn file_diff(
         && changes.is_conflicted(Path::new(path))
     {
         if let Some(local) = &text.local {
-            text.conflicts = conflict_blocks(local, file.conflict_marker_size()?);
+            text.conflicts = file.conflicts_in(local)?;
         }
         // Each side of a conflict is read whole: the side that matches HEAD is not hidden as unchanged.
         let conflicts = &text.conflicts;
@@ -779,20 +780,37 @@ impl<'a> ComparedFile<'a> {
         })
     }
 
-    /// How long git writes the conflict markers of this file: what its `conflict-marker-size`
-    /// attribute says, when that is a size git can use.
-    fn conflict_marker_size(&self) -> Result<usize, Failure> {
-        let invocation =
-            self.run(&["check-attr", "-z", "conflict-marker-size", "--", self.path])?;
-        if !invocation.success {
-            return Err(self.unreadable(&invocation));
+    /// The conflict blocks git wrote into `local`, what this file holds, with markers as long as
+    /// its `conflict-marker-size` attribute said then.
+    fn conflicts_in(&self, local: &str) -> Result<Vec<LineRange>, Failure> {
+        let on_disk = self.marker_size_attribute(&[])?;
+        if !on_disk.success {
+            return Err(self.unreadable(&on_disk));
         }
-        // The path, the attribute and its value, each ended by a NUL.
-        let value = invocation.stdout.split(|byte| *byte == 0).nth(2);
-        Ok(value
-            .and_then(|value| std::str::from_utf8(value).ok()?.parse().ok())
-            .filter(|size| *size > 0)
-            .unwrap_or(DEFAULT_CONFLICT_MARKER_SIZE))
+        let on_disk = marker_size(&on_disk.stdout);
+        // git reads the attributes before it brings in the other side, which may change them. HEAD
+        // still has the ones from then, unless they were not committed, which the disk covers.
+        // git before 2.40 cannot read those of a commit: there the default size stands in for a
+        // size the other side added.
+        let in_head = self.marker_size_attribute(&["--source=HEAD"])?;
+        let sizes = if in_head.success {
+            [marker_size(&in_head.stdout), on_disk]
+        } else {
+            [on_disk, DEFAULT_CONFLICT_MARKER_SIZE]
+        };
+        Ok(sizes
+            .into_iter()
+            .map(|size| conflict_blocks(local, size))
+            .find(|blocks| !blocks.is_empty())
+            .unwrap_or_default())
+    }
+
+    /// Asks git for the `conflict-marker-size` attribute of this file, where `options` say.
+    fn marker_size_attribute(&self, options: &[&str]) -> Result<Invocation, Failure> {
+        let mut args = vec!["check-attr", "-z"];
+        args.extend(options);
+        args.extend(["conflict-marker-size", "--", self.path]);
+        self.run(&args)
     }
 
     /// What the index has of this file, if anything.
@@ -914,6 +932,17 @@ fn line_count(text: Option<&str>) -> usize {
 
 /// How long git writes a conflict marker, unless the `conflict-marker-size` attribute says otherwise.
 const DEFAULT_CONFLICT_MARKER_SIZE: usize = 7;
+
+/// How long the `conflict-marker-size` attribute in `output`, what `git check-attr -z` says of one
+/// file, makes a conflict marker.
+fn marker_size(output: &[u8]) -> usize {
+    // The path, the attribute and its value, each ended by a NUL.
+    let value = output.split(|byte| *byte == 0).nth(2);
+    value
+        .and_then(|value| std::str::from_utf8(value).ok()?.parse().ok())
+        .filter(|size| *size > 0)
+        .unwrap_or(DEFAULT_CONFLICT_MARKER_SIZE)
+}
 
 /// Whether `line` is a conflict marker of `marker`, as git writes them: `size` times the marker,
 /// then the end of the line or a space and what git names that side with.

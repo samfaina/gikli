@@ -1357,27 +1357,40 @@ fn a_conflicted_file_shows_where_git_wrote_its_conflicts() {
     assert_eq!(text.conflicts, vec![lines(1, 6)]);
 }
 
-/// Merges a change to `notes.md` that conflicts with what HEAD did to it, with `attributes` as the
-/// Repository's `.gitattributes` and `above` as lines both sides keep over the one they change.
-fn conflicted_notes(sandbox: &Sandbox, attributes: &str, above: &str) -> TestRepository {
+/// A repository whose branches `main`, checked out, and `other` change the same line of `notes.md`,
+/// with `attributes` as its `.gitattributes`, `theirs_attributes` as what `other` makes of it, and
+/// `above` as lines both keep over the one they change.
+fn diverged_notes(
+    sandbox: &Sandbox,
+    attributes: &str,
+    theirs_attributes: &str,
+    above: &str,
+) -> TestRepository {
     let repository = sandbox.repository("app");
     repository.write(".gitattributes", attributes);
     repository.write("notes.md", &format!("{above}base\n"));
     repository.commit_all("Base");
     repository.git(&["switch", "--quiet", "--create", "other"]);
+    repository.write(".gitattributes", theirs_attributes);
     repository.write("notes.md", &format!("{above}theirs\n"));
     repository.commit_all("Theirs");
     repository.git(&["switch", "--quiet", "main"]);
     repository.write("notes.md", &format!("{above}ours\n"));
     repository.commit_all("Ours");
-    assert!(!repository.git_succeeds(&["merge", "--quiet", "other"]));
     repository
 }
+
+fn merge_other_into_a_conflict(repository: &TestRepository) {
+    assert!(!repository.git_succeeds(&["merge", "--quiet", "other"]));
+}
+
+const MARKERS_OF_12: &str = "*.md conflict-marker-size=12\n";
 
 #[test]
 fn a_conflict_with_markers_of_another_size_shows_where_git_wrote_it() {
     let sandbox = Sandbox::new();
-    let repository = conflicted_notes(&sandbox, "*.md conflict-marker-size=12\n", "");
+    let repository = diverged_notes(&sandbox, MARKERS_OF_12, MARKERS_OF_12, "");
+    merge_other_into_a_conflict(&repository);
 
     let diff = read_diff(&sandbox.gikli(), &repository, "notes.md");
 
@@ -1394,7 +1407,8 @@ fn markers_of_another_size_than_the_files_are_text() {
     let sandbox = Sandbox::new();
     // What a file about conflicts quotes, at git's default size and at one longer than its own.
     let quoted = "<<<<<<< HEAD\none\n>>>>>>> other\n<<<<<<<<<<<<< HEAD\ntwo\n>>>>>>>>>>>>> other\n";
-    let repository = conflicted_notes(&sandbox, "*.md conflict-marker-size=12\n", quoted);
+    let repository = diverged_notes(&sandbox, MARKERS_OF_12, MARKERS_OF_12, quoted);
+    merge_other_into_a_conflict(&repository);
 
     let diff = read_diff(&sandbox.gikli(), &repository, "notes.md");
 
@@ -1404,7 +1418,50 @@ fn markers_of_another_size_than_the_files_are_text() {
 #[test]
 fn a_marker_size_git_cannot_use_leaves_markers_of_the_default_size() {
     let sandbox = Sandbox::new();
-    let repository = conflicted_notes(&sandbox, "*.md conflict-marker-size=0\n", "");
+    let unusable = "*.md conflict-marker-size=0\n";
+    let repository = diverged_notes(&sandbox, unusable, unusable, "");
+    merge_other_into_a_conflict(&repository);
+
+    let diff = read_diff(&sandbox.gikli(), &repository, "notes.md");
+
+    assert_eq!(text_of(&diff).conflicts, vec![lines(0, 5)]);
+}
+
+/// git writes the markers before it brings in what the other side did to `.gitattributes`.
+#[test]
+fn a_marker_size_the_other_side_adds_leaves_the_markers_git_wrote_without_it() {
+    let sandbox = Sandbox::new();
+    let repository = diverged_notes(&sandbox, "", MARKERS_OF_12, "");
+    merge_other_into_a_conflict(&repository);
+
+    let diff = read_diff(&sandbox.gikli(), &repository, "notes.md");
+
+    assert_eq!(text_of(&diff).conflicts, vec![lines(0, 5)]);
+}
+
+#[test]
+fn a_marker_size_the_other_side_takes_away_still_finds_the_markers_git_wrote_with_it() {
+    let sandbox = Sandbox::new();
+    let repository = diverged_notes(&sandbox, MARKERS_OF_12, "", "");
+    merge_other_into_a_conflict(&repository);
+
+    let diff = read_diff(&sandbox.gikli(), &repository, "notes.md");
+
+    // git before 2.40 cannot read the attributes a commit has, and only those still say 12.
+    let expected = if sandbox.git_is_at_least(2, 40) {
+        vec![lines(0, 5)]
+    } else {
+        Vec::new()
+    };
+    assert_eq!(text_of(&diff).conflicts, expected);
+}
+
+#[test]
+fn a_marker_size_that_is_not_committed_finds_the_markers_git_wrote_with_it() {
+    let sandbox = Sandbox::new();
+    let repository = diverged_notes(&sandbox, "", "", "");
+    repository.write(".gitattributes", MARKERS_OF_12);
+    merge_other_into_a_conflict(&repository);
 
     let diff = read_diff(&sandbox.gikli(), &repository, "notes.md");
 
