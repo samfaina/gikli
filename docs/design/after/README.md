@@ -196,6 +196,7 @@ npm run screenshots -- docs/design/after
 | `53-pull-dialog` | Pull |
 | `54-push-dialog` | Push: the commits it will send, their files and a diff |
 | `55-rejected-push-dialog` | A rejected push: Merge / Rebase |
+| `56-rejected-push-dialog-merging` | *New.* The same while its merge runs, held by a `pre-merge-commit` hook: Merge, Rebase and Cancel disabled, and the Cancel of the pull in the Operation strip (#353) |
 
 ## Conflicts and operations left half done
 

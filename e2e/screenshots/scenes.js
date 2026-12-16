@@ -14,6 +14,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT } from "../post-checkout.js";
+import { heldMarker, installHoldingPreMergeCommit } from "../pre-merge-commit.js";
 import { ASK_FOR_PASSWORD, createWslDocs, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
@@ -40,6 +41,21 @@ const NARROW_VIEWPORT = { width: 860, height: 900 };
 
 /** A window 700 px wide, where the paths of the tab of a clone and of the Operation strip break across lines (#287). */
 const PATH_VIEWPORT = { width: 700, height: 900 };
+
+/** The files in the sandbox that hold the merge of the rejected push, and have its hook refuse it. */
+const HOLD_MERGE = "hold-merge";
+const REFUSE_MERGE = "refuse-merge";
+
+/** Waits until the file at `file` exists, as a hook writes it once git runs it. */
+async function untilExists(page, file) {
+  const until = Date.now() + 30000;
+  while (!fs.existsSync(file)) {
+    if (Date.now() > until) {
+      throw new Error(`${file} did not appear`);
+    }
+    await page.waitForTimeout(100);
+  }
+}
 
 /** The CSS selector of the element with this data-testid. */
 const byTestId = (id) => `[data-testid="${id}"]`;
@@ -1165,11 +1181,36 @@ export const LAUNCHES = [
           await testId(page, "push-start").click();
           await testId(page, "rejected-push-dialog").waitFor();
         },
-        after: async ({ page }) => {
+      },
+      {
+        // Merge, held by a pre-merge-commit hook: the dialog stays, its actions and Cancel disabled, over the Cancel of the pull.
+        shot: "56-rejected-push-dialog-merging",
+        run: async ({ page, samples, git }) => {
+          const hold = path.join(samples.sandbox, HOLD_MERGE);
+          const refusal = path.join(samples.sandbox, REFUSE_MERGE);
+          // git merges only onto an index that matches HEAD, so what is staged in acme-web waits in the working tree.
+          await git(samples.acmeWeb, "reset", "--quiet");
+          installHoldingPreMergeCommit(samples.acmeWeb, samples.gitconfig, hold, refusal);
+          fs.writeFileSync(hold, "");
+          fs.writeFileSync(refusal, "");
+          await testId(page, "rejected-push-merge").click();
+          await untilExists(page, heldMarker(hold));
+          // The changes behind the dialog are read once the merge brought its file in, so that they show the same each time.
+          await changeRow(page, "docs/DEPLOY.md").waitFor();
+        },
+        after: async ({ page, samples, git }) => {
+          // The hook refuses once it goes on, so nothing is merged or pushed, and acme-web goes back to what it was.
+          fs.rmSync(path.join(samples.sandbox, HOLD_MERGE));
+          await page.locator('[data-testid="rejected-push-message"] .message-error').waitFor();
           await testId(page, "rejected-push-cancel").click();
           await testId(page, "rejected-push-dialog").waitFor({ state: "hidden" });
           await testId(page, "push-cancel").click();
           await testId(page, "push-dialog").waitFor({ state: "hidden" });
+          await git(samples.acmeWeb, "merge", "--abort");
+          await git(samples.acmeWeb, "config", "--unset", "core.hooksPath");
+          await git(samples.acmeWeb, "rm", "--quiet", "--cached", "--", CONTRIBUTING);
+          await git(samples.acmeWeb, "add", "--", GITIGNORE);
+          await untilChangesRead(page);
         },
       },
       {

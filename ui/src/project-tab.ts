@@ -889,8 +889,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     // What was held while it was closing goes, as what ends from now on does.
     settle(false);
     // Each dialog and popup closes as if the user closed it: the core hears of the conflicts dialog, and pending reads and timers
-    // stop. A dialog whose action is running stays until it ends, as when the user closes it; the local commits, blocked checkout
-    // and blocked merge dialogs then leave the tab alone, as their tab tells them it closed. The branch selector and the other
+    // stop. A dialog whose action is running stays until it ends, as when the user closes it; the local commits, blocked checkout,
+    // blocked merge and rejected push dialogs then leave the tab alone, as their tab tells them it closed. The branch selector and the other
     // dialogs close at once, and what their action ends with reads nothing again: `headMoved`, and the callbacks of the stash,
     // unstash and push dialogs, do nothing once closed.
     for (const dialog of [
