@@ -1719,6 +1719,60 @@ body {
   margin-left: var(--space-4);
 }
 
+/*
+ * The label of a button that says more than one thing, as Clear and Clear All: both strings share one cell, the one not shown
+ * invisible, so the button is as wide as the longer and what follows it does not move when the label changes.
+ */
+.button-label-stack {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.button-label-stack > * {
+  grid-area: 1 / 1;
+}
+
+.button-label-room {
+  visibility: hidden;
+}
+
+/*
+ * A select that filters what the view shows, at the right end of the header, apart from its actions and options, before the close
+ * button only: the funnel at its left names its job. While it narrows the view, its pill takes accent-wash and the funnel the
+ * accent, so the view reads as narrowed.
+ */
+.view-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.view-filter > .icon {
+  position: absolute;
+  left: var(--space-4);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.view-filter > select {
+  min-width: 0;
+  max-width: var(--size-view-filter-max);
+  padding-left: calc(var(--space-4) + var(--size-icon) + var(--space-3));
+  /* As wide as the option chosen, not the longest one, where the engine can (elsewhere it is as wide as the longest). */
+  field-sizing: content;
+  text-overflow: ellipsis;
+}
+
+.view-filter.filtering > select {
+  background-color: var(--accent-wash);
+}
+
+.view-filter.filtering > .icon {
+  color: var(--accent);
+}
+
 .git-status {
   margin: 0;
   color: var(--ink-muted);
@@ -2664,9 +2718,10 @@ body {
   color: var(--ink-muted);
 }
 
-/* While the log is empty, a note says so. */
+/* While the log is empty, a note says so; it may name a Project by its path. */
 .operation-log-entries > p {
   padding: var(--space-4) 0;
+  overflow-wrap: anywhere;
 }
 
 /* An entry: the folder git ran in, the command, what git wrote, and how it ended when it did not end well. */

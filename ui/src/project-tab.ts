@@ -130,6 +130,11 @@ export interface ProjectTab {
   report(error: unknown, retry?: () => void, offer?: FailureOffer): void;
   /** Whether it shows the Repository at `root`. */
   shows(root: string): boolean;
+  /**
+   * The root of each Repository registered in its Project as it was last shown, those still valid and those no longer valid: the
+   * folders the git commands of the Project run in, besides its own folder.
+   */
+  readonly repositoryRoots: readonly string[];
   /** What a long operation in one of its Repositories does, naming the Repository only where the Project holds several. */
   describeOperation(operation: LongOperation): PathText;
   /** What its tab marks: whether its Repositories have uncommitted changes, and whether one has an Operation in progress. */
@@ -177,6 +182,8 @@ export interface ProjectTabStart {
   operations: RunningOperations;
   /** Its {@link ProjectTab.state} may have changed, as after a read of its changes or of its status area. */
   stateChanged(): void;
+  /** Its {@link ProjectTab.repositoryRoots} may have changed, as after a Repository was added to its Project, ignored or removed. */
+  repositoriesChanged(): void;
 }
 
 /** How many Project tabs were created in this page, so the ids of each are its own. */
@@ -856,6 +863,9 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     report,
     shows: (root) => shownRepositories.has(root),
     describeOperation: describeRunning,
+    get repositoryRoots() {
+      return [...current.repositories, ...current.invalidRepositories].map(({ root }) => root);
+    },
     get state() {
       return {
         changes: [...uncommitted.values()].some(Boolean),
@@ -1018,6 +1028,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     // The notifications name their Repository the same way, so they are drawn again as the count of Repositories changes.
     showNotifications();
     start.stateChanged();
+    // The Operation Log, narrowed to this Project, shows the commands of its Repositories as they are now.
+    start.repositoriesChanged();
   }
 
   /** Fills `options` with the options of the changes view: grouping by folder and showing ignored files. */

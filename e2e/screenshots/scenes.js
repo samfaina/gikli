@@ -171,6 +171,23 @@ function recentProject(page, place, name) {
     .filter({ has: page.locator(".recent-project-name", { hasText: new RegExp(`^${name}$`) }) });
 }
 
+/**
+ * Narrows the Operation Log to the Project whose option in the filter ends with `ending`, or to every Project with null. The option
+ * says the Project's folder name, or its whole path while another open Project shares the name.
+ */
+async function chooseLogProject(page, ending) {
+  const filter = testId(page, "operation-log-filter");
+  const value = await filter.evaluate(
+    (select, wanted) => [...select.options].find((option) => (wanted === null ? option.value === "" : option.textContent.endsWith(wanted)))?.value,
+    ending,
+  );
+  if (value === undefined) {
+    throw new Error(`the filter of the Operation Log offers no Project ending in ${ending}`);
+  }
+  await filter.selectOption({ value });
+  await page.mouse.move(0, 0);
+}
+
 /** Opens the + of the strip above the views, and chooses `item` in its menu: open-folder, toggle-clone or new-repository. */
 async function chooseToAddProject(page, item) {
   await testId(page, "add-project").click();
@@ -1672,6 +1689,43 @@ export const LAUNCHES = [
           await untilCount(page, `${byTestId("project-tab-name")}:has(.project-tab-name-parent)`, 2);
           await untilChangesRead(page);
           await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The Operation Log over the three Projects, narrowed to conflict-demo: only its commands show, the select (funnel in the
+        // accent, accent-wash fill) says which Project, and Clear reads Clear All.
+        shot: "12-operation-log-filtered",
+        run: async ({ page }) => {
+          await testId(page, "toggle-operation-log").click();
+          await testId(page, "operation-log").waitFor();
+          await chooseLogProject(page, "conflict-demo");
+          await testId(page, "log-entry").first().waitFor();
+        },
+      },
+      {
+        // The same with the Project that shares its name with another open one: the select names it by its whole path.
+        shot: "12-operation-log-filtered-same-name",
+        run: async ({ page, samples }) => {
+          await chooseLogProject(page, path.join("projects", "acme-web"));
+          await testId(page, "log-entry").first().waitFor();
+          const label = await testId(page, "operation-log-filter").evaluate((select) => select.selectedOptions[0].textContent);
+          if (!label.includes(path.sep)) {
+            throw new Error(`the option of ${samples.acmeWeb} should say its whole path, and says ${label}`);
+          }
+        },
+      },
+      {
+        // Clear All, with the Project still chosen, empties the whole log: the list says there is no command of that Project yet.
+        shot: "12-operation-log-filtered-empty",
+        run: async ({ page }) => {
+          await testId(page, "clear-operation-log").click();
+          await testId(page, "operation-log-empty").waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await chooseLogProject(page, null);
+          await page.keyboard.press("Escape");
+          await testId(page, "operation-log").waitFor({ state: "hidden" });
         },
       },
       {

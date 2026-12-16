@@ -66,7 +66,7 @@ import {
 } from "./core";
 import { createCloneTab, type CloneTab } from "./clone-tab";
 import { createCloseTabDialog, type CloseQuestion } from "./close-tab-dialog";
-import { element, folderName, hasShortcutKey, isMac, line } from "./dom";
+import { element, folderName, hasShortcutKey, isMac, line, showPaths } from "./dom";
 import type { PathText } from "./path-wrap";
 import { displayNames, displayText, type DisplayName } from "./tab-names";
 import { gitPathOnOpen } from "./git-path-draft";
@@ -77,6 +77,8 @@ import { installTooltips } from "./tooltip";
 import { describeError, errorView, type FailureOffer } from "./failures";
 import { createRunningOperations, describeOperation } from "./operations-view";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
+import { createLogEntries } from "./operation-log-entries";
+import { belongsToProject, projectOptions, type FilterProject, type ProjectOption } from "./operation-log-filter";
 import { promptFolder } from "./prompt-source";
 import { ReopenedTabs } from "./reopened-tabs";
 import { t, type StringKey } from "./strings";
@@ -120,6 +122,8 @@ const operationLogMessages = element<HTMLElement>("operation-log-messages");
 const operationLogEntries = element<HTMLElement>("operation-log-entries");
 const softWrapInput = element<HTMLInputElement>("operation-log-soft-wrap");
 const clearOperationLogButton = element<HTMLButtonElement>("clear-operation-log");
+const logFilterField = element<HTMLElement>("operation-log-filter-field");
+const logFilterSelect = element<HTMLSelectElement>("operation-log-filter");
 const useCredentialHelperInput = element<HTMLInputElement>("use-credential-helper");
 const cloneSubmodulesInput = element<HTMLInputElement>("clone-submodules-recursively");
 const diffLocalSideEditableInput = element<HTMLInputElement>("diff-local-side-editable");
@@ -168,7 +172,11 @@ testGitButton.textContent = t("testGit");
 saveGitPathButton.textContent = t("saveGitPath");
 element<HTMLElement>("operation-log-title").textContent = t("operationLog");
 element<HTMLElement>("operation-log-soft-wrap-label").textContent = t("softWrap");
-clearOperationLogButton.textContent = t("clearOperationLog");
+showClearLabel(false);
+// The filter of the Operation Log: no visible label, so its accessible name and its tooltip say what it filters by.
+logFilterSelect.setAttribute("aria-label", t("filterByProject"));
+logFilterSelect.title = t("filterByProject");
+logFilterField.prepend(icon("funnel"));
 element<HTMLElement>("use-credential-helper-label").textContent = t("useCredentialHelper");
 element<HTMLElement>("use-credential-helper-hint").textContent = t("useCredentialHelperHint");
 element<HTMLElement>("clone-submodules-recursively-label").textContent = t("cloneSubmodulesRecursively");
@@ -1479,6 +1487,7 @@ function projectStart(id: number, project: Project): ProjectTabStart {
         markTab(created);
       }
     },
+    repositoriesChanged: showLogFilter,
   };
 }
 
@@ -1571,6 +1580,8 @@ function renameTabs(): void {
   showWindowTitle();
   renamePrompts();
   tabOverflow.changed();
+  // The tabs the filter of the Operation Log offers are the ones that open, close or become a Project.
+  showLogFilter();
 }
 
 /**
@@ -1981,71 +1992,170 @@ window.addEventListener(
   true,
 );
 
-/** How many operation log entries a window shows, as many as the core keeps. */
-const SHOWN_LOG_ENTRIES = 1000;
+/** How many operation log entries a window keeps, as many as the core keeps: a limit of the whole log, which the filter only hides. */
+const KEPT_LOG_ENTRIES = 1000;
 
-/** The ids of the operation log entries this window shows, oldest first, matching the views in {@link operationLogEntries}. */
-const shownLogIds: number[] = [];
+/** Every entry of the operation log this window holds, with which of them show while a Project is chosen. */
+const logEntries = createLogEntries(KEPT_LOG_ENTRIES, belongsToProject);
 
-/** Entries with a lower id were cleared: a late read of the log must not bring them back. */
-let logClearedBefore = 0;
+/** The folder of the Project the operation log is narrowed to, or null while it shows every entry. Each window keeps its own. */
+let logFilterFolder: string | null = null;
 
-/** Adds a new entry at the end of the operation log view, unless the view already shows it. */
-function appendLogEntry(entry: OperationLogEntry): void {
-  const last = shownLogIds[shownLogIds.length - 1];
-  if (entry.id < logClearedBefore || (last !== undefined && entry.id <= last)) {
+/** The Projects the filter offers now: those open in a tab, in the order of the tabs. */
+let logFilterOptions: ProjectOption[] = [];
+
+/** How the filter last narrowed the log, so that it is drawn again only when what it shows may differ. */
+let appliedLogFilter = "";
+
+/** Whether the list shows entries, and not the text that says there is none. */
+function showsLogEntries(): boolean {
+  return operationLogEntries.firstElementChild?.classList.contains("log-entry") === true;
+}
+
+/** Whether the list is scrolled to its end, or near it. */
+function logAtEnd(): boolean {
+  return operationLogEntries.scrollTop + operationLogEntries.clientHeight >= operationLogEntries.scrollHeight - 4;
+}
+
+/** Draws the entries that show, or says there is none, and scrolls to the end, or leaves the list where it is with `"keep"`. */
+function showLog(scroll: "end" | "keep"): void {
+  const top = operationLogEntries.scrollTop;
+  const shown = logEntries.visible();
+  if (shown.length === 0) {
+    showLogEmpty();
     return;
   }
-  const atEnd =
-    operationLogEntries.scrollTop + operationLogEntries.clientHeight >= operationLogEntries.scrollHeight - 4;
-  if (shownLogIds.length === 0) {
-    operationLogEntries.replaceChildren();
+  operationLogEntries.replaceChildren(...shown.map(logEntryView));
+  operationLogEntries.scrollTop = scroll === "end" ? operationLogEntries.scrollHeight : top;
+}
+
+/** Adds a new entry at the end of the operation log view, unless the log already has it or the filter hides it. */
+function appendLogEntry(entry: OperationLogEntry): void {
+  const atEnd = logAtEnd();
+  const appended = logEntries.append(entry);
+  if (!appended.added) {
+    return;
   }
-  shownLogIds.push(entry.id);
-  operationLogEntries.append(logEntryView(entry));
-  while (shownLogIds.length > SHOWN_LOG_ENTRIES) {
-    shownLogIds.shift();
+  // The limit is of the whole log: the oldest entry went, and if the list showed it, it goes from there too.
+  if (appended.droppedShown) {
     operationLogEntries.firstElementChild?.remove();
   }
-  // Follows new commands, unless the user scrolled up to read older ones.
-  if (atEnd) {
-    operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
+  if (appended.shown) {
+    if (!showsLogEntries()) {
+      operationLogEntries.replaceChildren();
+    }
+    operationLogEntries.append(logEntryView(entry));
+    // Follows new commands, unless the user scrolled up to read older ones.
+    if (atEnd) {
+      operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
+    }
+  } else if (appended.droppedShown && logEntries.visible().length === 0) {
+    showLogEmpty();
   }
 }
 
 /** Puts `entries`, read from the core, before the entries that arrived as events meanwhile. */
 function mergeLogEntries(entries: OperationLogEntry[]): void {
-  const first = shownLogIds[0];
-  const older = entries.filter((entry) => entry.id >= logClearedBefore && (first === undefined || entry.id < first));
-  const room = Math.max(0, SHOWN_LOG_ENTRIES - shownLogIds.length);
-  const kept = older.slice(Math.max(0, older.length - room));
-  if (kept.length > 0) {
-    if (shownLogIds.length === 0) {
-      operationLogEntries.replaceChildren();
-    }
-    shownLogIds.unshift(...kept.map((entry) => entry.id));
-    operationLogEntries.prepend(...kept.map(logEntryView));
-    operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
-  }
-  if (shownLogIds.length === 0) {
-    showLogEmpty();
+  if (logEntries.merge(entries) || !showsLogEntries()) {
+    showLog("end");
   }
 }
 
-/** Drops every entry whose id is below `before`, as the user cleared the log. */
+/** Drops every entry whose id is below `before`, as the user cleared the log, whatever the filter shows. */
 function clearLogEntries(before: number): void {
-  logClearedBefore = Math.max(logClearedBefore, before);
-  while (shownLogIds.length > 0 && shownLogIds[0]! < logClearedBefore) {
-    shownLogIds.shift();
-    operationLogEntries.firstElementChild?.remove();
-  }
-  if (shownLogIds.length === 0) {
-    showLogEmpty();
+  if (logEntries.clear(before) || !showsLogEntries()) {
+    showLog("end");
   }
 }
 
+/** What the filter narrows the log by: the Project open in a tab at `folder`, with its Repositories as they are now. */
+function logFilterProject(folder: string | null): FilterProject | null {
+  const tab = folder === null ? undefined : projectTabs().find((each) => each.folder === folder);
+  return tab === undefined ? null : { folder: tab.folder, roots: tab.repositoryRoots };
+}
+
+/**
+ * Offers in the filter of the operation log each Project open in a tab, in the order of the tabs, after All Projects, and shows
+ * the log as the choice narrows it. Called whenever a tab opens, closes or becomes a Project, and whenever the Repositories of a
+ * Project change. The tab of a clone that has not ended, or that failed, is no Project yet and is not offered; when the tab of the
+ * chosen Project closes, the choice goes back to All Projects.
+ */
+function showLogFilter(): void {
+  logFilterOptions = projectOptions([...new Set(projectTabs().map((tab) => tab.folder))]);
+  if (logFilterFolder !== null && !logFilterOptions.some(({ folder }) => folder === logFilterFolder)) {
+    logFilterFolder = null;
+  }
+  const offered = JSON.stringify(logFilterOptions);
+  if (logFilterSelect.dataset.offered !== offered) {
+    logFilterSelect.dataset.offered = offered;
+    logFilterSelect.replaceChildren(
+      new Option(t("allProjects"), ""),
+      ...logFilterOptions.map(({ folder, label }) => new Option(label, folder)),
+    );
+  }
+  logFilterSelect.value = logFilterFolder ?? "";
+  applyLogFilter(false);
+}
+
+/**
+ * Narrows the log to the Project chosen, or shows every entry. `scrollToEnd`, when the user changed the choice, scrolls the list to
+ * its end as opening the Operation Log does; a change of the Repositories of the Project keeps the list where it is.
+ */
+function applyLogFilter(scrollToEnd: boolean): void {
+  const project = logFilterProject(logFilterFolder);
+  logEntries.filterBy(project);
+  const filtering = project !== null;
+  logFilterField.classList.toggle("filtering", filtering);
+  showClearLabel(filtering);
+  const applied = JSON.stringify(project);
+  if (applied === appliedLogFilter && !scrollToEnd) {
+    return;
+  }
+  appliedLogFilter = applied;
+  showLog(scrollToEnd || logAtEnd() ? "end" : "keep");
+}
+
+logFilterSelect.addEventListener("change", () => {
+  logFilterFolder = logFilterSelect.value === "" ? null : logFilterSelect.value;
+  applyLogFilter(true);
+});
+
+/**
+ * Writes the label of Clear: Clear, or Clear All while a Project is chosen. Its room is always that of Clear All, so that Soft wrap
+ * after it does not move when the filter narrows the log.
+ */
+function showClearLabel(all: boolean): void {
+  // Called whenever the filter is applied, which a tab opening or closing does too: the label is drawn only when it changes.
+  if (clearOperationLogButton.dataset.label === String(all)) {
+    return;
+  }
+  clearOperationLogButton.dataset.label = String(all);
+  const shown = document.createElement("span");
+  shown.className = "button-label";
+  shown.textContent = t(all ? "clearAllOperationLog" : "clearOperationLog");
+  const room = document.createElement("span");
+  room.className = "button-label-room";
+  room.setAttribute("aria-hidden", "true");
+  room.textContent = t("clearAllOperationLog");
+  const stack = document.createElement("span");
+  stack.className = "button-label-stack";
+  stack.append(shown, room);
+  clearOperationLogButton.replaceChildren(stack);
+}
+
+/**
+ * Says in the list that there is no entry: of the whole log, or of the Project chosen, naming it. The name is a path when another
+ * open Project shares it, so it is drawn as a path is.
+ */
 function showLogEmpty(): void {
-  operationLogEntries.replaceChildren(line("operation-log-empty", t("operationLogEmpty")));
+  const chosen = logFilterOptions.find(({ folder }) => folder === logFilterFolder);
+  const empty = line("operation-log-empty", "");
+  if (chosen === undefined) {
+    empty.textContent = t("operationLogEmpty");
+  } else {
+    showPaths(empty, t("operationLogEmptyFor", { project: chosen.label }), [chosen.label]);
+  }
+  operationLogEntries.replaceChildren(empty);
 }
 
 function logEntryView(entry: OperationLogEntry): HTMLElement {

@@ -1109,12 +1109,67 @@ describe("gikli", () => {
       assert.deepEqual(await marked(), [true, false, false]);
     });
 
+    it("narrows the Operation Log to the Project of a tab, and keeps the choice while the window runs", async () => {
+      const inside = (folder, project) => folder === project || folder.startsWith(project + path.sep);
+      // The text, not what is visible (the entries scrolled out of the log's card have none to an engine's WebDriver), read in one
+      // call: the log holds up to 1000 entries by now.
+      const folders = () =>
+        browser.execute(() => [...document.querySelectorAll('[data-testid="log-entry"] .log-folder')].map((shown) => shown.textContent));
+      const filter = $('[data-testid="operation-log-filter"]');
+      // Sets the choice and fires the change a pick fires: the engines differ on whether a click on an option does.
+      const choose = (value) =>
+        browser.execute((wanted) => {
+          const select = document.querySelector('[data-testid="operation-log-filter"]');
+          select.value = wanted;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }, value);
+      await chooseTab(clone);
+      await $('[data-testid="toggle-operation-log"]').click();
+      await $('[data-testid="operation-log"]').waitForDisplayed({ timeout: 30000 });
+
+      // All Projects first, then each Project open in a tab, in the order of the tabs, by its folder name.
+      const offered = await Promise.all(await $$('[data-testid="operation-log-filter"] option').map(async (option) => [await option.getValue(), await option.getText()]));
+      assert.deepEqual(offered, [["", "All Projects"], [startup, path.basename(startup)], [clone, "clone"]]);
+      assert.equal(await filter.getAttribute("aria-label"), "Filter by Project", "it has no visible label, so its accessible name says what it filters by");
+      assert.equal(await $('[data-testid="clear-operation-log"] .button-label').getText(), "Clear");
+      assert.ok((await folders()).some((folder) => !inside(folder, clone)), "the log holds the commands of the other Project too");
+
+      await choose(clone);
+      await browser.waitUntil(async () => (await folders()).every((folder) => inside(folder, clone)), { timeout: 30000, timeoutMsg: "the log still shows commands of another Project" });
+      assert.ok((await folders()).length > 0, "the Project has commands to show");
+      assert.equal(await $('[data-testid="clear-operation-log"] .button-label').getText(), "Clear All", "Clear empties the whole log while a Project is chosen");
+      assert.match(await $('[data-testid="operation-log-filter-field"]').getAttribute("class"), /\bfiltering\b/, "the select reads as narrowing the log");
+
+      // The choice survives leaving the Operation Log and coming back.
+      await $('[data-testid="operation-log-close"]').click();
+      await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+      await $('[data-testid="toggle-operation-log"]').click();
+      await $('[data-testid="operation-log"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await filter.getValue(), clone);
+
+      await choose("");
+      await browser.waitUntil(async () => (await folders()).some((folder) => !inside(folder, clone)), { timeout: 30000, timeoutMsg: "All Projects did not show every command again" });
+      assert.equal(await $('[data-testid="clear-operation-log"] .button-label').getText(), "Clear");
+
+      await choose(clone);
+      await $('[data-testid="operation-log-close"]').click();
+      await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+    });
+
     it("closes a tab with its ×, and the tab beside it comes into view", async () => {
       await closeTab(clone);
 
       await expectTabInView(startup);
       assert.deepEqual(await openTabs(), [startup]);
       await expectRepositoryRoot(startup);
+
+      // The Project the Operation Log was narrowed to is gone: the choice goes back to All Projects.
+      await $('[data-testid="toggle-operation-log"]').click();
+      await $('[data-testid="operation-log"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await $('[data-testid="operation-log-filter"]').getValue(), "");
+      assert.equal((await $$('[data-testid="operation-log-filter"] option')).length, 2, "All Projects and the Project still open");
+      await $('[data-testid="operation-log-close"]').click();
+      await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
     });
   });
 
