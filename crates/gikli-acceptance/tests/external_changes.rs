@@ -225,6 +225,7 @@ fn feature_following_origin_main(incoming: usize, outgoing: usize) -> CurrentBra
         name: "feature".to_owned(),
         upstream: Some(Upstream {
             name: "origin/main".to_owned(),
+            on_remote: true,
             commits: Some(IncomingOutgoing { incoming, outgoing }),
         }),
     }

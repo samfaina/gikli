@@ -1,7 +1,7 @@
 //! The branch selector and the branches pane of the log: every branch of a Repository, grouped
 //! and searched.
 
-use gikli_acceptance::{Sandbox, TestRepository, opened, upstream};
+use gikli_acceptance::{Sandbox, TestRepository, local_upstream, opened, upstream};
 use gikli_core::{
     Branch, BranchNode, Branches, CurrentBranch, Failure, Gikli, LogFilter, RefKind, RefLabel,
     Repository, Upstream,
@@ -107,6 +107,7 @@ fn local_branches_show_their_incoming_and_outgoing_commits() {
                 "gone",
                 Some(Upstream {
                     name: "origin/deleted".to_owned(),
+                    on_remote: true,
                     commits: None,
                 })
             ),
@@ -126,6 +127,40 @@ fn local_branches_show_their_incoming_and_outgoing_commits() {
             "origin",
             vec![branch("origin/main", RefKind::Remote)]
         )]
+    );
+}
+
+/// The core says where each upstream is, so the log does not offer to fetch a branch that follows
+/// another local branch.
+#[test]
+fn each_upstream_says_whether_it_is_on_a_remote() {
+    let sandbox = Sandbox::new();
+    let work = sandbox.repository("work");
+    work.commit_at(1, "First");
+    with_origin(&sandbox, &work);
+    work.git(&["branch", "--set-upstream-to", "origin/main"]);
+    work.git(&["branch", "topic", "--track", "main"]);
+    work.git(&["branch", "orphan", "--track", "main"]);
+    work.git(&["config", "branch.orphan.merge", "refs/heads/deleted"]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+
+    let branches = gikli.branches(&root, "").expect("list the branches");
+
+    assert_eq!(
+        branches.local,
+        vec![
+            local_branch("main", upstream("origin/main", 0, 0)),
+            local_branch(
+                "orphan",
+                Some(Upstream {
+                    name: "deleted".to_owned(),
+                    on_remote: false,
+                    commits: None,
+                })
+            ),
+            local_branch("topic", local_upstream("main", 0, 0)),
+        ]
     );
 }
 

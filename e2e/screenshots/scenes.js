@@ -283,6 +283,9 @@ async function chooseInBranchesPane(page, name) {
   await untilLogRead(page);
 }
 
+/** What the log's branches pane says of the upstream of the local branch `name`. */
+const upstreamMark = (page, name) => page.locator(`[data-testid="log-branches-list"] [data-testid="branch"][data-name="${name}"] [data-testid="branch-marks"]`);
+
 /**
  * Shows the tooltip of the button before the one with the data-testid `next`, by the keyboard, as switching the theme between
  * the two screenshots can take the hover, and the tooltip with it, away.
@@ -973,6 +976,43 @@ export const LAUNCHES = [
           await tooltipBefore(page, "log-refresh");
         },
         after: ({ page }) => dismissTooltip(page),
+      },
+      {
+        // The same branch once it follows main, a local branch: there is nothing to fetch for it alone either.
+        shot: "36-log-fetch-local-upstream-tooltip",
+        run: async ({ page, samples, git }) => {
+          await git(samples.acmeWeb, "branch", "--set-upstream-to=main", "bugfix/header-overflow");
+          await testId(page, "log-refresh").click();
+          // The branches pane says how far the branch is from main once it has read the new upstream.
+          await upstreamMark(page, "bugfix/header-overflow").filter({ hasText: /\d/ }).waitFor();
+          await untilLogRead(page);
+          // The pointer left on Refresh would show it hovered.
+          await page.mouse.move(0, 0);
+          await tooltipBefore(page, "log-refresh");
+        },
+        after: ({ page }) => dismissTooltip(page),
+      },
+      {
+        // The same branch once it follows a branch of origin that is not there: its tooltip says the upstream is gone.
+        shot: "36-log-fetch-gone-upstream-tooltip",
+        run: async ({ page, samples, git }) => {
+          await git(samples.acmeWeb, "config", "branch.bugfix/header-overflow.remote", "origin");
+          await git(samples.acmeWeb, "config", "branch.bugfix/header-overflow.merge", "refs/heads/bugfix/header-overflow");
+          await testId(page, "log-refresh").click();
+          await upstreamMark(page, "bugfix/header-overflow").filter({ hasText: "gone" }).waitFor();
+          await untilLogRead(page);
+          // The pointer left on Refresh would show it hovered.
+          await page.mouse.move(0, 0);
+          await tooltipBefore(page, "log-refresh");
+        },
+        // The branch without an upstream again.
+        after: async ({ page, samples, git }) => {
+          await dismissTooltip(page);
+          await git(samples.acmeWeb, "branch", "--unset-upstream", "bugfix/header-overflow");
+          await testId(page, "log-refresh").click();
+          await upstreamMark(page, "bugfix/header-overflow").waitFor({ state: "detached" });
+          await untilLogRead(page);
+        },
       },
       {
         // A remote branch with a long name picked: Fetch ends it in an ellipsis, and its tooltip names it whole and says it fetches it

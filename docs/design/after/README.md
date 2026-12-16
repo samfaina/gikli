@@ -157,6 +157,8 @@ npm run screenshots -- docs/design/after
 | `36-log-filtered-by-branch` | The log filtered by a branch |
 | `36-log-fetch-branch-tooltip` | *New.* The same: Fetch names the local branch picked, and its tooltip says it fetches that branch alone, from its upstream, by name |
 | `36-log-fetch-no-upstream-tooltip` | *New.* A local branch with no upstream picked: the tooltip of Fetch says there is nothing to fetch for it alone |
+| `36-log-fetch-local-upstream-tooltip` | *New.* The same branch once it follows `main`, a local branch: the tooltip of Fetch says it has no upstream on a remote, as for one with no upstream (#421) |
+| `36-log-fetch-gone-upstream-tooltip` | *New.* The same branch once its upstream on `origin` is not there, as the Branches pane marks it: the tooltip of Fetch says the upstream is gone from its remote (#421) |
 | `36-log-fetch-long-remote-branch` | *New.* A remote branch with a long name picked: Fetch ends it in an ellipsis, and its tooltip names it whole and says it fetches it alone, from its remote |
 | `37-log-text-search` | A text search |
 | `38-log-go-to` | The "Go to hash, branch or tag" field |

@@ -36,6 +36,7 @@ fn on_branch_following(name: &str, upstream: &str) -> CurrentBranch {
         name: name.to_owned(),
         upstream: Some(Upstream {
             name: upstream.to_owned(),
+            on_remote: true,
             commits: Some(IncomingOutgoing {
                 incoming: 0,
                 outgoing: 0,
@@ -416,6 +417,7 @@ fn rebasing_the_local_commits_puts_them_on_top_of_the_remote_branch() {
             name: "feature/login".to_owned(),
             upstream: Some(Upstream {
                 name: "origin/feature/login".to_owned(),
+                on_remote: true,
                 commits: Some(IncomingOutgoing {
                     incoming: 0,
                     outgoing: 1,
@@ -547,6 +549,7 @@ fn every_local_change_blocks_a_rebase_onto_the_remote_branch_until_it_is_saved()
             name: "feature/login".to_owned(),
             upstream: Some(Upstream {
                 name: "origin/feature/login".to_owned(),
+                on_remote: true,
                 commits: Some(IncomingOutgoing {
                     incoming: 0,
                     outgoing: 1,

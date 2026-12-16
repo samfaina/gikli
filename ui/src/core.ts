@@ -1335,6 +1335,8 @@ export interface IncomingOutgoing {
 export interface Upstream {
   /** Its name as the user knows it, such as `origin/main`. */
   name: string;
+  /** Whether it is on a remote, rather than another local branch. Only one on a remote can be fetched. */
+  onRemote: boolean;
   /** null when it is gone, as when it was deleted on the remote and a fetch pruned it. */
   commits: IncomingOutgoing | null;
 }

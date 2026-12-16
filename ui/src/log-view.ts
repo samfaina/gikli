@@ -42,6 +42,7 @@ import {
   type RefLabel,
   type Repository,
   type TextSearch,
+  type Upstream,
 } from "./core";
 import { type Elements } from "./dom";
 import { icon, iconButton, labelWithIcon } from "./icons";
@@ -556,13 +557,18 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
     // Until the branches are read, the log does not know the upstream yet.
     const local = branchesOf(listed.local).find((listedBranch) => sameLabel(listedBranch.label, picked));
-    titleFetchButton(
-      local === undefined
-        ? t("fetchLocalBranchTitle", { branch })
-        : local.upstream === null
-          ? t("fetchLocalBranchNoUpstreamTitle", { branch })
-          : t("fetchLocalBranchFromTitle", { branch, upstream: local.upstream.name }),
-    );
+    titleFetchButton(local === undefined ? t("fetchLocalBranchTitle", { branch }) : localBranchFetchTitle(branch, local.upstream));
+  }
+
+  /** What the fetch button says in its tooltip of the local branch `branch`, which follows `upstream`. */
+  function localBranchFetchTitle(branch: string, upstream: Upstream | null): string {
+    // The core fetches only an upstream on a remote, and one that is gone from there cannot be fetched either.
+    if (upstream === null || !upstream.onRemote) {
+      return t("fetchLocalBranchNoUpstreamTitle", { branch });
+    }
+    return upstream.commits === null
+      ? t("fetchLocalBranchGoneTitle", { branch, upstream: upstream.name })
+      : t("fetchLocalBranchFromTitle", { branch, upstream: upstream.name });
   }
 
   /** Puts `text` on the fetch button after its icon, in a label a long branch name ends in an ellipsis in. */
