@@ -2211,6 +2211,10 @@ impl Gikli {
         if let Some(Left::ToRevert(waiting)) = left {
             self.revert_next(runner, repository, waiting)?;
         }
+        // The commit may have concluded a merge local changes wait for. They come back before the
+        // action lets the Repository go, so that no restore is left to refuse what follows it, as
+        // the push of Commit and push.
+        self.restore_saved_if_merge_over(project, runner, repository)?;
         self.read_changes(repository)
     }
 
@@ -2980,6 +2984,10 @@ impl Gikli {
     /// when it shows only for protected branches and the target is not one. A Repository without
     /// a remote has no target, so the dialog opens to offer to define one.
     pub fn push_after_commit(&self, repository: &Repository) -> Result<PushAfterCommit, Failure> {
+        // With no dialog ever to open, what follows is a push, so a refused one runs no git.
+        if !self.settings().show_push_dialog_for_commit_and_push {
+            self.operations.check_free(repository)?;
+        }
         let plan = self.push_plan(repository, None)?;
         let settings = self.settings();
         match plan.target {
@@ -4120,9 +4128,8 @@ impl Gikli {
         runner: &GitRunner,
         repository: &Repository,
     ) -> Result<(), Failure> {
-        let store = AwaitingMergeStore::in_git_dir(&in_progress::git_dir(runner, repository)?);
         // Claimed only when there is something to restore, so that a read refuses no action.
-        if !store.holds_any() {
+        if !Self::saved_waits_for_merge(runner, repository)? {
             return Ok(());
         }
         let operation = LongOperation::ApplyStash {
@@ -4132,10 +4139,30 @@ impl Gikli {
             return Ok(());
         };
         // Read again, as another action may have started a merge before this one claimed.
-        if in_progress::read(runner, repository)?.is_some() || conflicts::any(runner, repository)? {
+        self.restore_saved_if_merge_over(project, runner, repository)
+    }
+
+    /// Restores as [`Self::restore_saved_for_merge`] does, when some wait and the merge is over,
+    /// for an action that holds `repository`.
+    fn restore_saved_if_merge_over(
+        &self,
+        project: &Path,
+        runner: &GitRunner,
+        repository: &Repository,
+    ) -> Result<(), Failure> {
+        if !Self::saved_waits_for_merge(runner, repository)?
+            || in_progress::read(runner, repository)?.is_some()
+            || conflicts::any(runner, repository)?
+        {
             return Ok(());
         }
         self.restore_saved_for_merge(project, runner, repository)
+    }
+
+    /// Whether local changes saved around a merge of `repository` wait to be restored.
+    fn saved_waits_for_merge(runner: &GitRunner, repository: &Repository) -> Result<bool, Failure> {
+        let git_dir = in_progress::git_dir(runner, repository)?;
+        Ok(AwaitingMergeStore::in_git_dir(&git_dir).holds_any())
     }
 
     /// Restores the local changes saved around a merge of `repository`, a Repository of the Project

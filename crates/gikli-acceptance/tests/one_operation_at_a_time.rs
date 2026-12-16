@@ -44,6 +44,9 @@ const HOLDS_ON_ONE: &str = r#"[ "$(git symbolic-ref --quiet --short HEAD)" = one
 /// A condition that holds in the Repository whose folder is called `work`, and in no other.
 const HOLDS_IN_WORK: &str = r#"[ "$(basename "$(pwd)")" = work ]"#;
 
+/// A `post-checkout` that holds the checkout that moves HEAD to `here`, and no other.
+const HOLDS_ON_HERE: &str = r#"[ "$(git symbolic-ref --quiet --short HEAD)" = here ]"#;
+
 fn checking_out_one(root: &Repository) -> Failure {
     Failure::OperationRunning {
         operation: LongOperation::CheckOut {
@@ -149,6 +152,9 @@ fn a_fetch_is_refused_while_a_commit_waits_in_its_pre_commit_hook() {
     let (work, root) = with_branches(&sandbox, &gikli);
     let remote = sandbox.bare_remote("remote.git");
     work.add_remote("origin", &remote);
+    gikli
+        .set_show_push_dialog_for_commit_and_push(false)
+        .expect("push with no dialog");
     let hook = sandbox.held_hook("pre-commit", "true");
 
     let (committed, (refused, logged)) = hook.while_held(
@@ -157,6 +163,7 @@ fn a_fetch_is_refused_while_a_commit_waits_in_its_pre_commit_hook() {
             let before = gikli.operation_log().len();
             let refused = vec![
                 gikli.fetch_all(&root),
+                gikli.push_after_commit(&root).map(|_| ()),
                 gikli.fetch_branch(&root, &label("main")),
                 gikli.fetch_rest_of_history(&root),
                 gikli
@@ -307,12 +314,12 @@ fn saved_changes_wait_while_another_operation_holds_the_repository() {
         Some(OperationKind::Merge)
     );
     work.git(&["merge", "--abort"]);
-    work.write("new.txt", "new\n");
-    let hook = sandbox.held_hook("pre-commit", "true");
+    work.git(&["branch", "here"]);
+    let hook = sandbox.held_hook("post-checkout", HOLDS_ON_HERE);
     let events = gikli.subscribe();
 
-    let (committed, (read, other_while_held)) = hook.while_held(
-        || gikli.commit_files(&root.root, &root, &["new.txt".to_owned()], "Add new"),
+    let (checked_out, (read, other_while_held)) = hook.while_held(
+        || gikli.check_out_branch(&root.root, &root, "here"),
         || {
             let read = gikli.operation_in_progress(&root.root, &root);
             (read, fs::read_to_string(work.root().join("other.txt")))
@@ -321,7 +328,7 @@ fn saved_changes_wait_while_another_operation_holds_the_repository() {
 
     assert_eq!(read, Ok(None));
     assert_eq!(other_while_held.expect("read other"), "other\n");
-    committed.expect("the commit goes on");
+    checked_out.expect("the checkout goes on");
     assert!(
         events.try_iter().any(|event| event
             == Event::FilesChanged {
