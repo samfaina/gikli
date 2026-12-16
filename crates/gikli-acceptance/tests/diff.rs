@@ -1357,6 +1357,60 @@ fn a_conflicted_file_shows_where_git_wrote_its_conflicts() {
     assert_eq!(text.conflicts, vec![lines(1, 6)]);
 }
 
+/// Merges a change to `notes.md` that conflicts with what HEAD did to it, with `attributes` as the
+/// Repository's `.gitattributes` and `above` as lines both sides keep over the one they change.
+fn conflicted_notes(sandbox: &Sandbox, attributes: &str, above: &str) -> TestRepository {
+    let repository = sandbox.repository("app");
+    repository.write(".gitattributes", attributes);
+    repository.write("notes.md", &format!("{above}base\n"));
+    repository.commit_all("Base");
+    repository.git(&["switch", "--quiet", "--create", "other"]);
+    repository.write("notes.md", &format!("{above}theirs\n"));
+    repository.commit_all("Theirs");
+    repository.git(&["switch", "--quiet", "main"]);
+    repository.write("notes.md", &format!("{above}ours\n"));
+    repository.commit_all("Ours");
+    assert!(!repository.git_succeeds(&["merge", "--quiet", "other"]));
+    repository
+}
+
+#[test]
+fn a_conflict_with_markers_of_another_size_shows_where_git_wrote_it() {
+    let sandbox = Sandbox::new();
+    let repository = conflicted_notes(&sandbox, "*.md conflict-marker-size=12\n", "");
+
+    let diff = read_diff(&sandbox.gikli(), &repository, "notes.md");
+
+    let text = text_of(&diff);
+    assert_eq!(
+        text.local.as_deref(),
+        Some("<<<<<<<<<<<< HEAD\nours\n============\ntheirs\n>>>>>>>>>>>> other\n")
+    );
+    assert_eq!(text.conflicts, vec![lines(0, 5)]);
+}
+
+#[test]
+fn markers_of_another_size_than_the_files_are_text() {
+    let sandbox = Sandbox::new();
+    // What a file about conflicts quotes, at git's default size and at one longer than its own.
+    let quoted = "<<<<<<< HEAD\none\n>>>>>>> other\n<<<<<<<<<<<<< HEAD\ntwo\n>>>>>>>>>>>>> other\n";
+    let repository = conflicted_notes(&sandbox, "*.md conflict-marker-size=12\n", quoted);
+
+    let diff = read_diff(&sandbox.gikli(), &repository, "notes.md");
+
+    assert_eq!(text_of(&diff).conflicts, vec![lines(6, 11)]);
+}
+
+#[test]
+fn a_marker_size_git_cannot_use_leaves_markers_of_the_default_size() {
+    let sandbox = Sandbox::new();
+    let repository = conflicted_notes(&sandbox, "*.md conflict-marker-size=0\n", "");
+
+    let diff = read_diff(&sandbox.gikli(), &repository, "notes.md");
+
+    assert_eq!(text_of(&diff).conflicts, vec![lines(0, 5)]);
+}
+
 #[test]
 fn a_file_not_in_conflict_has_no_conflicts_whatever_it_holds() {
     let sandbox = Sandbox::new();

@@ -70,7 +70,8 @@ pub struct TextDiff {
     /// difference, from the top of the file down. Nothing is hidden without differences.
     pub collapsed: Vec<UnchangedRegion>,
     /// The lines of the local side that hold a conflict, each from the `<<<<<<<` line git wrote
-    /// to its `>>>>>>>` line, from the top of the file down. Empty unless the file is in conflict.
+    /// to its `>>>>>>>` line, from the top of the file down. The markers have the size the file's
+    /// `conflict-marker-size` attribute says, or 7. Empty unless the file is in conflict.
     pub conflicts: Vec<LineRange>,
 }
 
@@ -158,15 +159,15 @@ pub(crate) fn read(
     let file = ComparedFile::new(runner, changes, path, &head_path);
     let content = file.working_tree_against_head(settings)?;
     let neighbors = changes.neighbors_of(Path::new(path), settings.change_grouping);
-    Ok(file_diff(
+    file_diff(
         changes,
-        path,
+        &file,
         original_path,
         None,
         content,
         neighbors,
         settings,
-    ))
+    )
 }
 
 /// Reads the diff of the file at `path` in `changes` on `side` of the index. A conflicted file is
@@ -182,9 +183,7 @@ pub(crate) fn read_side(
     if side == StagingSide::Unstaged && changes.is_conflicted(Path::new(path)) {
         let file = ComparedFile::new(runner, changes, path, path);
         let content = file.working_tree_against_head(settings)?;
-        return Ok(file_diff(
-            changes, path, None, None, content, neighbors, settings,
-        ));
+        return file_diff(changes, &file, None, None, content, neighbors, settings);
     }
     let original_path = match side {
         StagingSide::Staged => changes.staged_original_path_of(Path::new(path)),
@@ -196,15 +195,15 @@ pub(crate) fn read_side(
         StagingSide::Staged => file.index_against_head()?,
         StagingSide::Unstaged => file.working_tree_against_index(settings)?,
     };
-    Ok(file_diff(
+    file_diff(
         changes,
-        path,
+        &file,
         original_path,
         Some(side),
         content,
         neighbors,
         settings,
-    ))
+    )
 }
 
 /// Reads what the commit `revision` names in `repository` changed in the file at `path`, against
@@ -289,21 +288,20 @@ fn head_path_of(path: &str, original_path: Option<&Path>) -> String {
 
 fn file_diff(
     changes: &ChangeSet,
-    path: &str,
+    file: &ComparedFile,
     original_path: Option<PathBuf>,
     side: Option<StagingSide>,
     mut content: DiffContent,
     (previous_file, next_file): (Option<PathBuf>, Option<PathBuf>),
     settings: &Settings,
-) -> FileDiff {
+) -> Result<FileDiff, Failure> {
+    let path = file.path;
     if let DiffContent::Text(text) = &mut content
         && changes.is_conflicted(Path::new(path))
     {
-        text.conflicts = text
-            .local
-            .as_deref()
-            .map(conflict_blocks)
-            .unwrap_or_default();
+        if let Some(local) = &text.local {
+            text.conflicts = conflict_blocks(local, file.conflict_marker_size()?);
+        }
         // Each side of a conflict is read whole: the side that matches HEAD is not hidden as unchanged.
         let conflicts = &text.conflicts;
         text.collapsed.retain(|region| {
@@ -312,7 +310,7 @@ fn file_diff(
                 .all(|block| region.local.end <= block.start || block.end <= region.local.start)
         });
     }
-    FileDiff {
+    Ok(FileDiff {
         repository: changes.repository.clone(),
         path: PathBuf::from(path),
         original_path,
@@ -323,7 +321,7 @@ fn file_diff(
         previous_file,
         next_file,
         content,
-    }
+    })
 }
 
 /// Writes `text`, which has `\n` between lines, as the file at `path` in `root`, when what is there
@@ -781,6 +779,22 @@ impl<'a> ComparedFile<'a> {
         })
     }
 
+    /// How long git writes the conflict markers of this file: what its `conflict-marker-size`
+    /// attribute says, when that is a size git can use.
+    fn conflict_marker_size(&self) -> Result<usize, Failure> {
+        let invocation =
+            self.run(&["check-attr", "-z", "conflict-marker-size", "--", self.path])?;
+        if !invocation.success {
+            return Err(self.unreadable(&invocation));
+        }
+        // The path, the attribute and its value, each ended by a NUL.
+        let value = invocation.stdout.split(|byte| *byte == 0).nth(2);
+        Ok(value
+            .and_then(|value| std::str::from_utf8(value).ok()?.parse().ok())
+            .filter(|size| *size > 0)
+            .unwrap_or(DEFAULT_CONFLICT_MARKER_SIZE))
+    }
+
     /// What the index has of this file, if anything.
     fn index_entry(&self) -> Result<Option<StoredEntry>, Failure> {
         let invocation = self.run(&[
@@ -899,29 +913,29 @@ fn line_count(text: Option<&str>) -> usize {
 }
 
 /// How long git writes a conflict marker, unless the `conflict-marker-size` attribute says otherwise.
-const CONFLICT_MARKER_SIZE: usize = 7;
+const DEFAULT_CONFLICT_MARKER_SIZE: usize = 7;
 
-/// Whether `line` is a conflict marker of `marker`, as git writes them: the marker, then the end of
-/// the line or a space and what git names that side with.
-fn is_marker(line: &str, marker: char) -> bool {
+/// Whether `line` is a conflict marker of `marker`, as git writes them: `size` times the marker,
+/// then the end of the line or a space and what git names that side with.
+fn is_marker(line: &str, marker: char, size: usize) -> bool {
     let mut rest = line.chars();
     rest.by_ref()
-        .take(CONFLICT_MARKER_SIZE)
+        .take(size)
         .filter(|found| *found == marker)
         .count()
-        == CONFLICT_MARKER_SIZE
+        == size
         && matches!(rest.next(), None | Some(' '))
 }
 
-/// The conflict blocks git wrote into `text`, from the top down: each from its `<<<<<<<` line to
-/// its `>>>>>>>` line.
-fn conflict_blocks(text: &str) -> Vec<LineRange> {
+/// The conflict blocks git wrote into `text` with markers of `size` characters, from the top down:
+/// each from its `<` marker to its `>` marker.
+fn conflict_blocks(text: &str, size: usize) -> Vec<LineRange> {
     let mut blocks = Vec::new();
     let mut start = None;
     for (index, line) in text.split('\n').enumerate() {
-        if is_marker(line, '<') {
+        if is_marker(line, '<', size) {
             start = Some(index);
-        } else if is_marker(line, '>')
+        } else if is_marker(line, '>', size)
             && let Some(first) = start.take()
         {
             blocks.push(LineRange {
@@ -1061,7 +1075,7 @@ mod tests {
     #[test]
     fn a_conflict_block_runs_from_its_first_marker_to_its_last() {
         let text = "server:\n<<<<<<< HEAD\n  port: 9090\n=======\n  port: 8443\n>>>>>>> feature/tls\nlogging:\n";
-        assert_eq!(conflict_blocks(text), vec![lines(1, 6)]);
+        assert_eq!(conflict_blocks(text, 7), vec![lines(1, 6)]);
     }
 
     #[test]
@@ -1081,6 +1095,6 @@ mod tests {
             ">>>>>>> other",
         ]
         .join("\n");
-        assert_eq!(conflict_blocks(&text), vec![lines(3, 10)]);
+        assert_eq!(conflict_blocks(&text, 7), vec![lines(3, 10)]);
     }
 }
