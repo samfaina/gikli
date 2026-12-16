@@ -6,7 +6,7 @@
 // view waits for the tab to come back.
 
 import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
-import { shortcutRuns, startingField, takesShortcut } from "./modal-form";
+import { shortcutRuns, startingField, startingSelection, takesShortcut } from "./modal-form";
 
 /** A modal dialog open, on screen or waiting for its Project tab to come into view. */
 interface OpenDialog {
@@ -140,9 +140,10 @@ function primaryAction(dialog: HTMLDialogElement): { button: HTMLButtonElement; 
 export interface ModalDialog {
   /**
    * Opens the dialog over the window. A form in it starts on its first field that is empty and that saving needs, marked with
-   * `aria-required`, or else on its first field, the text in it selected; a dialog with no form, or a form with no field, starts
-   * on `focus`, its safest action. When it closes, the focus goes back to what had it before, or, when that cannot take it any
-   * more, as when the rows it was on were drawn again, to what `returnTo` finds then. Open already, it only takes the focus again.
+   * `aria-required`, or else on its first field, the text of a single-line one selected and the caret at the end of the text of
+   * a multi-line one; a dialog with no form, or a form with no field, starts on `focus`, its safest action. When it closes, the
+   * focus goes back to what had it before, or, when that cannot take it any more, as when the rows it was on were drawn again,
+   * to what `returnTo` finds then. Open already, it only takes the focus again.
    */
   open(focus: HTMLElement, returnTo?: () => HTMLElement | null): void;
   /** Closes the dialog with `returnValue`, giving the focus back at once. */
@@ -236,8 +237,15 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
   const focusStart = (focus: HTMLElement): void => {
     const field = formStart(dialog);
     (field ?? focus).focus();
-    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) {
+      return;
+    }
+    if (startingSelection({ multiline: field instanceof HTMLTextAreaElement }) === "all") {
       field.select();
+    } else {
+      // The field can hold a caret or a selection from the last time, and a text longer than it shows from the top.
+      field.setSelectionRange(field.value.length, field.value.length);
+      field.scrollTop = field.scrollHeight;
     }
   };
 

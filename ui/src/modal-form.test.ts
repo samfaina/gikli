@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { shortcutRuns, startingField, takesShortcut, type FormField, type PrimaryAction } from "./modal-form.ts";
+import { shortcutRuns, startingField, startingSelection, takesShortcut, type FormField, type PrimaryAction } from "./modal-form.ts";
 
 /** A field the user can reach, with text in it and not needed to save, unless `changes` says otherwise. */
 const field = (changes: Partial<FormField> = {}): FormField => ({ reachable: true, required: false, empty: false, autofocus: false, ...changes });
@@ -50,6 +50,16 @@ describe("where a form in a modal dialog starts", () => {
   it("starts nowhere when no field can be reached, so the dialog starts on its safest action", () => {
     assert.equal(startingField([]), null);
     assert.equal(startingField([field({ reachable: false })]), null);
+  });
+
+  it("selects the text of a single-line field it starts on", () => {
+    // Rename Changelist: Name, which the user types anew.
+    assert.equal(startingSelection({ multiline: false }), "all");
+  });
+
+  it("puts the caret at the end of the text of a multi-line field it starts on", () => {
+    // Comment on a Changelist: the comment the user came to edit, which the first key must not replace.
+    assert.equal(startingSelection({ multiline: true }), "end");
   });
 });
 
