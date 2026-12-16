@@ -122,7 +122,7 @@ use git::{GitProgram, GitRunner, Invocation, UnfinishedHook};
 use hidden_changes::{HiddenChanges, Hiding};
 use notifications::{Deletion, Notifications, Rewritten};
 use operation_log::OperationLog;
-use operations::LongOperations;
+use operations::{Claim, LongOperations};
 use project::{ProjectRegistry, RememberedProject};
 use prompts::PromptBridge;
 use search_history::SearchHistory;
@@ -906,6 +906,12 @@ pub enum Failure {
         folder: PathBuf,
         message: String,
     },
+    /// Another action holds the Repository, as `operation`, its Long operation, is running or was
+    /// the last it ran: a Repository runs one at a time, so this action did not start, and nothing
+    /// changed (ADR-0013).
+    OperationRunning {
+        operation: LongOperation,
+    },
 }
 
 impl Gikli {
@@ -1318,6 +1324,7 @@ impl Gikli {
             remote: upstream.remote.clone(),
             branch: upstream.branch.clone(),
         };
+        let _claim = self.operations.claim(repository, operation.clone())?;
         let args = delete_branches::delete_remote_branch_args(upstream);
         let invocation = self.run_operation(&runner, operation, root, &as_args(&args))?;
         if !invocation.success {
@@ -1362,9 +1369,10 @@ impl Gikli {
         repository: &Repository,
         action: OperationAction,
     ) -> Result<NotificationOutcome, Failure> {
+        let claim = self.claim_operation_action(repository, action)?;
         self.run_operation_action(repository, action, &mut None)?;
         self.notifications.withdraw(notification.id);
-        self.operation_in_progress(&notification.project, repository)?;
+        self.read_operation_in_progress(&notification.project, repository, Some(&claim))?;
         Ok(NotificationOutcome::HeadMoved(repository.clone()))
     }
 
@@ -1811,6 +1819,7 @@ impl Gikli {
         let operation = LongOperation::AddFiles {
             repository: repository.clone(),
         };
+        let _claim = self.operations.claim(repository, operation.clone())?;
         let invocation = self.run_operation(&runner, operation, &repository.root, args)?;
         if !invocation.success {
             return Err(failure_of(
@@ -1830,6 +1839,10 @@ impl Gikli {
     /// unstages both of its paths.
     pub fn unstage_files(&self, repository: &Repository, paths: &[String]) -> Result<(), Failure> {
         let runner = self.runner(&repository.root)?;
+        let operation = LongOperation::UnstageFiles {
+            repository: repository.clone(),
+        };
+        let _claim = self.operations.claim(repository, operation.clone())?;
         let status = read_status(&runner, repository, false)?;
         let staged = status.staged_paths(paths);
         if staged.is_empty() {
@@ -1850,9 +1863,6 @@ impl Gikli {
         };
         let input = commit::CommitInput::write(root, &git_dir, &selection, "")
             .map_err(|_| not_unstaged())?;
-        let operation = LongOperation::UnstageFiles {
-            repository: repository.clone(),
-        };
         let command = input.unstage_command(has_commits);
         let invocation = self.run_operation(&runner, operation, root, &as_args(&command))?;
         if !invocation.success {
@@ -1973,6 +1983,10 @@ impl Gikli {
         delete_added_files: bool,
     ) -> Result<ChangeSet, Failure> {
         let runner = self.runner(&repository.root)?;
+        let operation = LongOperation::RollbackFiles {
+            repository: repository.clone(),
+        };
+        let _claim = self.operations.claim(repository, operation.clone())?;
         let status = read_status(&runner, repository, true)?;
         let paths = plan.paths();
         if rollback::plan(&status, &paths, plan.side) != *plan {
@@ -1982,9 +1996,6 @@ impl Gikli {
         if commands.is_empty() {
             return self.read_changes(repository);
         }
-        let operation = LongOperation::RollbackFiles {
-            repository: repository.clone(),
-        };
         let failed = self
             .operations
             .run(operation, runner.runs_natively(), |run| {
@@ -2096,6 +2107,7 @@ impl Gikli {
         message: &str,
         kind: commit::CommitKind,
     ) -> Result<ChangeSet, Failure> {
+        let _claim = self.claim_commit(repository)?;
         let runner = self.commit_runner(repository, message, kind)?;
         let status = read_status(&runner, repository, true)?;
         // git commits no index with a Conflict left in it.
@@ -2123,6 +2135,7 @@ impl Gikli {
         message: &str,
         kind: commit::CommitKind,
     ) -> Result<ChangeSet, Failure> {
+        let _claim = self.claim_commit(repository)?;
         let runner = self.commit_runner(repository, message, kind)?;
         let git_dir = runner
             .git_dir(&repository.root)
@@ -2167,6 +2180,14 @@ impl Gikli {
             }
         }
         Ok(runner)
+    }
+
+    /// Claims `repository` for a commit, with the revert it may go on with.
+    fn claim_commit(&self, repository: &Repository) -> Result<Claim<'_>, Failure> {
+        let operation = LongOperation::CommitFiles {
+            repository: repository.clone(),
+        };
+        self.operations.claim(repository, operation)
     }
 
     /// Makes `commit`, once it is known to have something to record, as [`Self::make_commit`]
@@ -2665,6 +2686,7 @@ impl Gikli {
     /// The fetch runs as a [`LongOperation`] that reports its progress and that the user can
     /// cancel.
     pub fn fetch_rest_of_history(&self, repository: &Repository) -> Result<(), Failure> {
+        self.operations.check_free(repository)?;
         let runner = self.runner(&repository.root)?;
         let root = &repository.root;
         let remote = shallow::remote_to_fetch_from(&runner, repository)?.ok_or_else(|| {
@@ -2676,6 +2698,7 @@ impl Gikli {
             repository: repository.clone(),
             remote: remote.clone(),
         };
+        let _claim = self.operations.claim(repository, operation.clone())?;
         let fallback = Failure::HistoryNotFetched {
             folder: root.clone(),
             remote: remote.clone(),
@@ -2722,15 +2745,16 @@ impl Gikli {
     /// cancel. A Repository without a remote returns [`Failure::NoRemoteToFetchFrom`].
     pub fn fetch_all(&self, repository: &Repository) -> Result<(), Failure> {
         let runner = self.runner(&repository.root)?;
+        let operation = LongOperation::FetchAll {
+            repository: repository.clone(),
+        };
+        let _claim = self.operations.claim(repository, operation.clone())?;
         let remotes = sync::remotes(&runner, repository)?;
         if remotes.is_empty() {
             return Err(Failure::NoRemoteToFetchFrom {
                 folder: repository.root.clone(),
             });
         }
-        let operation = LongOperation::FetchAll {
-            repository: repository.clone(),
-        };
         self.fetch(
             &runner,
             repository,
@@ -2746,6 +2770,7 @@ impl Gikli {
     /// branch without an upstream on a remote returns [`Failure::NoUpstream`], and a remote branch
     /// no remote fetches into [`Failure::NoRemoteToFetchFrom`].
     pub fn fetch_branch(&self, repository: &Repository, branch: &RefLabel) -> Result<(), Failure> {
+        self.operations.check_free(repository)?;
         let runner = self.runner(&repository.root)?;
         let source = sync::branch_source(&runner, repository, branch)?;
         let operation = LongOperation::FetchBranch {
@@ -2753,6 +2778,7 @@ impl Gikli {
             remote: source.remote.clone(),
             branch: branch.name.clone(),
         };
+        let _claim = self.operations.claim(repository, operation.clone())?;
         let remotes = [source.remote.clone()];
         self.fetch(
             &runner,
@@ -2814,6 +2840,12 @@ impl Gikli {
         target: &PushTarget,
         tags: PushTags,
     ) -> Result<(), Failure> {
+        let operation = LongOperation::Push {
+            repository: repository.clone(),
+            remote: target.remote.clone(),
+            branch: target.branch.clone(),
+        };
+        let _claim = self.operations.claim(repository, operation)?;
         match self.push_once(repository, target, tags) {
             Err(rejected @ Failure::PushRejected { .. }) => {
                 let settings = self.settings();
@@ -2843,6 +2875,12 @@ impl Gikli {
         method: UpdateMethod,
         remember: bool,
     ) -> Result<(), Failure> {
+        let operation = LongOperation::Pull {
+            repository: repository.clone(),
+            remote: target.remote.clone(),
+            branch: target.branch.clone(),
+        };
+        let _claim = self.operations.claim(repository, operation)?;
         if remember {
             self.change_settings(|settings| {
                 settings.auto_update_if_push_rejected = true;
@@ -2983,6 +3021,12 @@ impl Gikli {
         options: PullOptions,
     ) -> Result<Option<OperationInProgress>, Failure> {
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
+        let operation = LongOperation::Pull {
+            repository: repository.clone(),
+            remote: source.remote.clone(),
+            branch: source.branch.clone(),
+        };
+        let claim = self.operations.claim(repository, operation)?;
         let branch = pull::current_branch(&runner, repository)?;
         options.check()?;
         push::check_remote_branch(
@@ -3018,7 +3062,7 @@ impl Gikli {
         }
         // Only a source the pull got to integrate is remembered, so a mistyped branch is not.
         pull::remember(&runner, repository, &branch, source)?;
-        self.operation_in_progress(project, repository)
+        self.read_operation_in_progress(project, repository, Some(&claim))
     }
 
     /// Merges `branch` into the current branch of `repository`, a Repository of the Project at
@@ -3035,9 +3079,10 @@ impl Gikli {
         branch: &RefLabel,
     ) -> Result<Option<OperationInProgress>, Failure> {
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
+        let claim = self.claim_merge(repository, branch)?;
         let planned = merge::plan(&runner, repository, branch)?;
         self.run_merge(&runner, project, repository, branch, &planned)?;
-        self.operation_in_progress(project, repository)
+        self.read_operation_in_progress(project, repository, Some(&claim))
     }
 
     /// Merges `branch` into the current branch of `repository`, a Repository of the Project at
@@ -3058,6 +3103,7 @@ impl Gikli {
         branch: &RefLabel,
     ) -> Result<Option<OperationInProgress>, Failure> {
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
+        let claim = self.claim_merge(repository, branch)?;
         let planned = merge::plan(&runner, repository, branch)?;
         let store = AwaitingMergeStore::in_git_dir(&in_progress::git_dir(&runner, repository)?);
         let saved = self.save_local_changes(repository)?;
@@ -3074,10 +3120,23 @@ impl Gikli {
             drop(saved);
             kept?;
         } else {
-            self.restore_local_changes(project, saved)?;
+            self.restore_saved(project, saved)?;
         }
         merged?;
-        self.operation_in_progress(project, repository)
+        self.read_operation_in_progress(project, repository, Some(&claim))
+    }
+
+    /// Claims `repository` for a merge of `branch`, with the steps around it.
+    fn claim_merge(
+        &self,
+        repository: &Repository,
+        branch: &RefLabel,
+    ) -> Result<Claim<'_>, Failure> {
+        let operation = LongOperation::Merge {
+            repository: repository.clone(),
+            branch: branch.name.clone(),
+        };
+        self.operations.claim(repository, operation)
     }
 
     /// Cherry-picks `commits` of `repository`, a Repository of the Project at `project`, onto its
@@ -3109,6 +3168,11 @@ impl Gikli {
         commits: &[String],
     ) -> Result<Option<OperationInProgress>, Failure> {
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
+        let operation = LongOperation::CherryPick {
+            repository: repository.clone(),
+            commits: commits.len(),
+        };
+        let claim = self.operations.claim(repository, operation)?;
         let commits = cherry_pick::commits_to_pick(&runner, repository, commits)?;
         if let Some(operation) = in_progress::read(&runner, repository)? {
             return Err(Failure::OperationAlreadyInProgress {
@@ -3122,7 +3186,7 @@ impl Gikli {
         if let Some(done) = self.pick(&runner, repository, runs)? {
             self.tell_of_unfinished_hook(project, repository, &done);
         }
-        self.operation_in_progress(project, repository)
+        self.read_operation_in_progress(project, repository, Some(&claim))
     }
 
     /// Cherry-picks `runs` onto the current branch of `repository` through `runner`, which takes
@@ -3215,6 +3279,11 @@ impl Gikli {
         commits: &[String],
     ) -> Result<PreparedRevert, Failure> {
         let runner = self.runner(&repository.root)?;
+        let operation = LongOperation::Revert {
+            repository: repository.clone(),
+            commit: commits.first().cloned().unwrap_or_default(),
+        };
+        let _claim = self.operations.claim(repository, operation)?;
         let commits = revert::commits_to_revert(&runner, repository, commits)?;
         if let Some(operation) = in_progress::read(&runner, repository)? {
             return Err(Failure::OperationAlreadyInProgress {
@@ -3451,6 +3520,11 @@ impl Gikli {
         let runner = self.runner(&repository.root)?;
         let root = &repository.root;
         let url = url.trim();
+        let operation = LongOperation::FetchRemote {
+            repository: repository.clone(),
+            remote: name.to_owned(),
+        };
+        let _claim = self.operations.claim(repository, operation.clone())?;
         if sync::remotes(&runner, repository)?
             .iter()
             .any(|remote| remote == name)
@@ -3483,10 +3557,6 @@ impl Gikli {
                 },
             ));
         }
-        let operation = LongOperation::FetchRemote {
-            repository: repository.clone(),
-            remote: name.to_owned(),
-        };
         let remotes = [name.to_owned()];
         let fetched = self.fetch(
             &runner,
@@ -3759,6 +3829,7 @@ impl Gikli {
         over: &OverLocalChanges,
     ) -> Result<CurrentBranch, Failure> {
         let runner = self.runner(&repository.root)?;
+        let _claim = self.claim_checkout(repository, target)?;
         let planned = checkout::plan(&runner, repository, target)?;
         match over {
             OverLocalChanges::Discard { files } => {
@@ -3782,7 +3853,7 @@ impl Gikli {
                     // The reads follow git again from here on, as the rebase stopped (ADR-0012).
                     drop(saved);
                 } else {
-                    self.restore_local_changes(project, saved)?;
+                    self.restore_saved(project, saved)?;
                 }
                 checked_out
             }
@@ -3835,8 +3906,22 @@ impl Gikli {
         repository: &Repository,
         target: &CheckoutTarget,
     ) -> Result<CurrentBranch, Failure> {
+        let _claim = self.claim_checkout(repository, target)?;
         let planned = checkout::plan(runner, repository, target)?;
         self.run_checkout(runner, project, repository, planned)
+    }
+
+    /// Claims `repository` for a checkout of `target`, with the steps around it.
+    fn claim_checkout(
+        &self,
+        repository: &Repository,
+        target: &CheckoutTarget,
+    ) -> Result<Claim<'_>, Failure> {
+        let operation = LongOperation::CheckOut {
+            repository: repository.clone(),
+            target: target.name().to_owned(),
+        };
+        self.operations.claim(repository, operation)
     }
 
     /// Runs `planned`, a checkout in `repository`, a Repository of the Project at `project`, as a
@@ -3977,6 +4062,18 @@ impl Gikli {
         project: &Path,
         repository: &Repository,
     ) -> Result<Option<OperationInProgress>, Failure> {
+        self.read_operation_in_progress(project, repository, None)
+    }
+
+    /// Reads as [`Self::operation_in_progress`] does, for an action that holds `repository` with
+    /// `claim`, or for the read alone, which claims it only to restore the local changes saved
+    /// around a merge, and leaves them waiting for a later read while another action holds it.
+    fn read_operation_in_progress(
+        &self,
+        project: &Path,
+        repository: &Repository,
+        claim: Option<&Claim<'_>>,
+    ) -> Result<Option<OperationInProgress>, Failure> {
         let runner = self.runner(&repository.root)?;
         let in_conflict = conflicts::any(&runner, repository)?;
         if !in_conflict {
@@ -3988,7 +4085,11 @@ impl Gikli {
             LeftWaiting::of(&runner, repository)?.give_up();
         }
         if operation.is_none() && !in_conflict {
-            self.restore_saved_for_merge(project, &runner, repository)?;
+            if claim.is_some() {
+                self.restore_saved_for_merge(project, &runner, repository)?;
+            } else {
+                self.restore_saved_for_merge_if_free(project, &runner, repository)?;
+            }
         }
         let stopped = NotificationKind::RebaseStopped {
             repository: repository.clone(),
@@ -4011,6 +4112,32 @@ impl Gikli {
         Ok(operation)
     }
 
+    /// Restores as [`Self::restore_saved_for_merge`] does, when some wait and no action holds
+    /// `repository`.
+    fn restore_saved_for_merge_if_free(
+        &self,
+        project: &Path,
+        runner: &GitRunner,
+        repository: &Repository,
+    ) -> Result<(), Failure> {
+        let store = AwaitingMergeStore::in_git_dir(&in_progress::git_dir(runner, repository)?);
+        // Claimed only when there is something to restore, so that a read refuses no action.
+        if !store.holds_any() {
+            return Ok(());
+        }
+        let operation = LongOperation::ApplyStash {
+            repository: repository.clone(),
+        };
+        let Some(_claim) = self.operations.claim_or_read_later(repository, operation) else {
+            return Ok(());
+        };
+        // Read again, as another action may have started a merge before this one claimed.
+        if in_progress::read(runner, repository)?.is_some() || conflicts::any(runner, repository)? {
+            return Ok(());
+        }
+        self.restore_saved_for_merge(project, runner, repository)
+    }
+
     /// Restores the local changes saved around a merge of `repository`, a Repository of the Project
     /// at `project`, that stopped half done, as [`Self::merge_over_local_changes`] saved them, once
     /// the merge is over, if any wait. They come back once: whoever takes them restores them, and a
@@ -4026,7 +4153,7 @@ impl Gikli {
         let Some(saved) = store.take() else {
             return Ok(());
         };
-        match self.restore_local_changes(project, saved) {
+        match self.restore_saved(project, saved) {
             Ok(_) | Err(Failure::StashNotFound { .. }) => Ok(()),
             Err(failure) => Err(failure),
         }
@@ -4085,6 +4212,7 @@ impl Gikli {
         side: ConflictSide,
     ) -> Result<Vec<ConflictedFile>, Failure> {
         let runner = self.runner(&repository.root)?;
+        let _claim = self.claim_resolving(repository)?;
         let commands = conflicts::taking_side(&runner, repository, paths, side)?;
         self.resolve_conflicts(&runner, repository, &commands)?;
         self.conflicts(project, repository)
@@ -4101,9 +4229,18 @@ impl Gikli {
         paths: &[String],
     ) -> Result<Vec<ConflictedFile>, Failure> {
         let runner = self.runner(&repository.root)?;
+        let _claim = self.claim_resolving(repository)?;
         let command = conflicts::marking_resolved(&runner, repository, paths)?;
         self.resolve_conflicts(&runner, repository, &[command])?;
         self.conflicts(project, repository)
+    }
+
+    /// Claims `repository` for resolving its conflicts.
+    fn claim_resolving(&self, repository: &Repository) -> Result<Claim<'_>, Failure> {
+        let operation = LongOperation::ResolveConflicts {
+            repository: repository.clone(),
+        };
+        self.operations.claim(repository, operation)
     }
 
     /// Runs `commands`, the arguments after `git` that resolve conflicts in `repository`, in
@@ -4163,8 +4300,28 @@ impl Gikli {
         repository: &Repository,
         action: OperationAction,
     ) -> Result<Option<OperationInProgress>, Failure> {
+        let claim = self.claim_operation_action(repository, action)?;
         self.run_operation_action_going_on(repository, action)?;
-        self.operation_in_progress(project, repository)
+        self.read_operation_in_progress(project, repository, Some(&claim))
+    }
+
+    /// Claims `repository` for taking `action` on the operation half done in it, with the commits
+    /// it goes on with. With nothing half done this returns [`Failure::NoOperationInProgress`].
+    fn claim_operation_action(
+        &self,
+        repository: &Repository,
+        action: OperationAction,
+    ) -> Result<Claim<'_>, Failure> {
+        self.operations.check_free(repository)?;
+        let runner = self.runner(&repository.root)?;
+        let operation =
+            in_progress::read(&runner, repository)?.ok_or(Failure::NoOperationInProgress)?;
+        let operation = LongOperation::TakeOperationAction {
+            repository: repository.clone(),
+            operation: operation.kind,
+            action,
+        };
+        self.operations.claim(repository, operation)
     }
 
     /// Takes `action` on the operation half done in `repository`, as [`Self::run_operation_action`]
@@ -4551,6 +4708,7 @@ impl Gikli {
         options: UnstashOptions,
     ) -> Result<Unstashed, Failure> {
         let runner = self.runner(&repository.root)?;
+        let _claim = self.claim_applying_stash(repository)?;
         let mut args = vec!["stash", "apply", "--quiet"];
         if options.restore_index {
             args.splice(0..0, stash::RESTORING_THE_INDEX);
@@ -4573,11 +4731,20 @@ impl Gikli {
         name: &str,
     ) -> Result<Unstashed, Failure> {
         let runner = self.runner(&repository.root)?;
+        let _claim = self.claim_applying_stash(repository)?;
         new_branch::check_name(&runner, repository, name)?;
         // Given the stash's commit and not its place in the list, git drops nothing itself.
         let [option, setting] = stash::RESTORING_THE_INDEX;
         let args = [option, setting, "stash", "branch", name, hash];
         self.bring_back(&runner, project, repository, hash, &args, true)
+    }
+
+    /// Claims `repository` for applying a stash to it.
+    fn claim_applying_stash(&self, repository: &Repository) -> Result<Claim<'_>, Failure> {
+        let operation = LongOperation::ApplyStash {
+            repository: repository.clone(),
+        };
+        self.operations.claim(repository, operation)
     }
 
     /// Brings the stash `hash` back into `repository` with `args`, the arguments after `git` that
@@ -4751,6 +4918,21 @@ impl Gikli {
     /// (ADR-0012). That holds also for changes kept to restore later, which hid nothing from the
     /// reads while they waited.
     pub fn restore_local_changes(
+        &self,
+        project: &Path,
+        saved: SavedLocalChanges,
+    ) -> Result<RestoredLocalChanges, Failure> {
+        // Refused, the changes stay in the stash list.
+        let _claim = match saved.stash {
+            Some(_) => Some(self.claim_applying_stash(&saved.repository)?),
+            None => None,
+        };
+        self.restore_saved(project, saved)
+    }
+
+    /// Restores `saved` as [`Self::restore_local_changes`] does, for an action that holds its
+    /// Repository already.
+    fn restore_saved(
         &self,
         project: &Path,
         mut saved: SavedLocalChanges,

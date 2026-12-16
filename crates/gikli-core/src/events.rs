@@ -45,6 +45,7 @@ pub enum Event {
     OperationFinished { id: u64 },
     /// Files of a watched Repository changed, in its working tree or in its git directory,
     /// outside gikli: its changes should be read again. A burst of changes is announced once.
+    /// Also sent once a Repository is free that a read with something left to do found held.
     FilesChanged { repository: Repository },
     /// An operation gikli ran left files of `repository` in conflict: the conflicts dialog opens
     /// to resolve them.

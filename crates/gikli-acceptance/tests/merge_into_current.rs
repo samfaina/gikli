@@ -282,9 +282,9 @@ fn while_a_merge_over_local_changes_is_stopped_the_reads_show_them_gone_until_th
 
 /// Committed from the commit panel, the merge is a commit of a selection, which hides local changes
 /// from git until it ends. Its `post-commit` hook runs once the merge is over but before the commit
-/// ends, and the changes watcher can read the operation in progress then. The saved changes are
-/// restored, and the read that should put them back in their Changelists overlaps the commit, so
-/// it cannot: the first read once the commit ends does.
+/// ends, and the changes watcher can read the operation in progress then. The commit still holds
+/// the Repository, so the read leaves the saved changes waiting, and the first read once the commit
+/// ends restores them in their Changelists.
 #[test]
 fn committing_the_merge_from_the_commit_panel_while_it_is_read_restores_the_local_changes_in_their_changelists()
  {
@@ -315,6 +315,9 @@ fn committing_the_merge_from_the_commit_panel_while_it_is_read_restores_the_loca
 
     committed.expect("commit the merge");
     assert_eq!(in_progress.expect("read the operation in progress"), None);
+    gikli
+        .operation_in_progress(work.root(), &root)
+        .expect("read again, the Repository free");
     assert_eq!(
         work.git(&["rev-parse", "HEAD^2"]),
         work.git(&["rev-parse", "other"]),

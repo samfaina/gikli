@@ -35,6 +35,19 @@ pub enum CheckoutTarget {
     },
 }
 
+impl CheckoutTarget {
+    /// What it goes by: the name of its branch or tag, or its revision.
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Self::Branch { name }
+            | Self::Tag { name }
+            | Self::NewBranch { name, .. }
+            | Self::RemoteBranch { name, .. } => name,
+            Self::Revision { revision } => revision,
+        }
+    }
+}
+
 /// What happens to the commits of a local branch that a checkout of the remote branch it follows
 /// would lose, as the user chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
