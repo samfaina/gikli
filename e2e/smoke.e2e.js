@@ -800,6 +800,39 @@ describe("gikli", () => {
     await showChanges();
   });
 
+  it("hides a tooltip with Escape and leaves Settings in view, which a second Escape leaves", async () => {
+    // The Project given at startup leaves Settings as it opens, so it opens first.
+    await expectRepositoryRoot(process.env.GIKLI_E2E_REPOSITORY);
+    await $('[data-testid="toggle-settings"]').click();
+    const settings = await $('[data-testid="settings"]');
+    await settings.waitForDisplayed({ timeout: 30000 });
+    await $('[data-testid="settings-close"]').moveTo();
+    const tooltip = () =>
+      browser.execute(() => {
+        const shown = document.getElementById("tooltip");
+        return shown === null || shown.hidden ? null : shown.textContent;
+      });
+    await browser.waitUntil(async () => (await tooltip()) === "Close Settings", {
+      timeout: 30000,
+      timeoutMsg: "no tooltip on the close button of Settings",
+    });
+
+    await browser.keys([Key.Escape]);
+    await browser.pause(500);
+    assert.equal(await tooltip(), null, "Escape hides the tooltip");
+    assert.equal(await settings.isDisplayed(), true, "the Escape that hid the tooltip left Settings");
+    // A key held down repeats its keydown, which WebDriver does not do, so the page sends one itself: it is the same press.
+    await browser.execute(() => {
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", repeat: true, bubbles: true }));
+    });
+    await browser.pause(500);
+    assert.equal(await settings.isDisplayed(), true, "holding the Escape that hid the tooltip left Settings");
+
+    await browser.keys([Key.Escape]);
+    await settings.waitForDisplayed({ timeout: 30000, reverse: true });
+    await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+  });
+
   it("opens only the folder given at startup, and none of the tabs recorded at the last close, and records its tab", async () => {
     const startup = process.env.GIKLI_E2E_REPOSITORY;
 

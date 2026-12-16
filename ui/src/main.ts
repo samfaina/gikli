@@ -73,7 +73,7 @@ import { gitPathOnOpen } from "./git-path-draft";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
 import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog } from "./modal-dialog";
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
-import { installTooltips } from "./tooltip";
+import { hidTooltip, installTooltips } from "./tooltip";
 import { describeError, errorView, type FailureOffer } from "./failures";
 import { createRunningOperations, describeOperation } from "./operations-view";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
@@ -375,9 +375,9 @@ for (const id of ["settings-close", "operation-log-close"]) {
 }
 
 // Escape leaves a view of gikli too, from anywhere in the window, unless what has the focus took it first, as a modal dialog
-// over the view does, a prompt included.
+// over the view does, a prompt included, or it hid a tooltip. A key held down is one press, so its repeats do nothing.
 window.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || windowView === null || isModalOpen()) {
+  if (event.key !== "Escape" || event.repeat || event.defaultPrevented || event.isComposing || windowView === null || isModalOpen() || hidTooltip(event)) {
     return;
   }
   event.preventDefault();

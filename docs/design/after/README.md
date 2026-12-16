@@ -55,6 +55,7 @@ npm run screenshots -- docs/design/after
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
 | `11-settings`, `11-settings-git-tested` | Settings over the Project's views, and the result of testing the git path |
+| `11-settings-tooltip-dismissed` | *New.* Settings still in view after Escape hid the tooltip of Close Settings, the focus on that button (#341) |
 | `11-settings-git-missing` | The result of testing a path where there is no git |
 | `11-settings-git-path-unsaved` | A path to git typed and not saved, kept when the user leaves Settings and comes back |
 | `11-settings-no-project` | Settings with no Project tab open |

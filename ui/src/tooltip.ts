@@ -21,6 +21,8 @@ let byPointer = false;
 /** The owner's title while it is moved aside. */
 let movedTitle: string | null = null;
 let timer: number | undefined;
+/** The last Escape that hid a tooltip on screen. */
+let hidingEscape: KeyboardEvent | null = null;
 
 /** Shows the title of an element as a tooltip, on every element of the page, now and later. */
 export function installTooltips(): void {
@@ -59,9 +61,21 @@ export function installTooltips(): void {
   document.addEventListener("scroll", () => dismiss(), true);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      // A hidden tooltip has no box, and neither has one left in a dialog that closed.
+      if (tooltip !== null && tooltip.getClientRects().length > 0) {
+        hidingEscape = event;
+      }
       dismiss();
     }
   });
+}
+
+/**
+ * Whether `event` hid a tooltip on screen, for what would take the same Escape to do more, as leaving a view. The event is not
+ * marked as handled, so a modal dialog still closes on it.
+ */
+export function hidTooltip(event: KeyboardEvent): boolean {
+  return event === hidingEscape;
 }
 
 /** The element `target` is in that has a title, if any. */
