@@ -15,6 +15,9 @@ use crate::{Failure, RefKind, RefLabel, Repository, failure_of, git_failed_to_st
 pub struct Upstream {
     /// Its name as the user knows it, such as `origin/main`.
     pub name: String,
+    /// Whether it is on a remote, rather than another local branch. Only one on a remote can be
+    /// fetched.
+    pub on_remote: bool,
     /// How far the local branch is from it. None when it is gone: the branch is configured to
     /// follow it, and it no longer exists, as when someone deleted it on the remote and a fetch
     /// pruned it.
@@ -105,8 +108,7 @@ pub(crate) fn branch_source(
             )?;
             let merge = configured(runner, repository, &format!("branch.{}.merge", branch.name))?;
             match (remote, merge) {
-                // `.` is the Repository itself: the upstream is another local branch.
-                (Some(remote), Some(reference)) if remote != "." => {
+                (Some(remote), Some(reference)) if is_remote(&remote) => {
                     Ok(BranchSource { remote, reference })
                 }
                 _ => Err(no_upstream()),
@@ -122,6 +124,12 @@ pub(crate) fn branch_source(
         }
         RefKind::Head | RefKind::Tag => Err(no_upstream()),
     }
+}
+
+/// Whether `remote`, as the configuration of a branch names it, is a remote: `.` is the Repository
+/// itself, so the upstream is another local branch.
+pub(crate) fn is_remote(remote: &str) -> bool {
+    remote != "."
 }
 
 /// The value of the configuration `key` in `repository`, if it is set.
@@ -320,9 +328,9 @@ pub(crate) fn remotes(runner: &GitRunner, repository: &Repository) -> Result<Vec
     Ok(listed.lines().map(str::to_owned).collect())
 }
 
-/// What `for-each-ref` writes of each local branch: its full name, and that of its upstream, empty
-/// when it has none.
-const BRANCH_FORMAT: &str = "--format=%(refname)%00%(upstream)";
+/// What `for-each-ref` writes of each local branch: its full name, that of its upstream and the
+/// remote of that upstream, the last two empty when it has none.
+const BRANCH_FORMAT: &str = "--format=%(refname)%00%(upstream)%00%(upstream:remotename)";
 
 /// The local branches of `repository`, by name, each with how far it is from its upstream.
 pub(crate) fn local_branches(
@@ -378,6 +386,8 @@ struct BranchRef<'a> {
     reference: &'a str,
     /// Empty when the branch has none.
     upstream: &'a str,
+    /// The remote the upstream is on, or `.` for a local branch. Empty when the branch has none.
+    remote: &'a str,
 }
 
 /// The local branches `listed` in [`BRANCH_FORMAT`].
@@ -385,10 +395,11 @@ fn branch_refs(listed: &str) -> Vec<BranchRef<'_>> {
     listed
         .lines()
         .filter_map(|line| {
-            let (reference, upstream) = line.split_once('\0')?;
+            let mut fields = line.split('\0');
             Some(BranchRef {
-                reference,
-                upstream,
+                reference: fields.next()?,
+                upstream: fields.next()?,
+                remote: fields.next()?,
             })
         })
         .collect()
@@ -427,6 +438,7 @@ fn with_upstreams(
             "" => None,
             upstream => Some(Upstream {
                 name: short_name(upstream).to_owned(),
+                on_remote: is_remote(branch.remote),
                 commits: match existing.contains(upstream) {
                     true => Some(count(runner, repository, branch.reference, upstream)?),
                     false => None,

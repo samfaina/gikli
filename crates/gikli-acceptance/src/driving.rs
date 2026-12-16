@@ -104,11 +104,20 @@ pub fn push_target(remote: &str, branch: &str) -> PushTarget {
     }
 }
 
-/// The upstream `name` of a branch, with `incoming` commits the branch does not have and
-/// `outgoing` commits the upstream does not have.
+/// The upstream `name` of a branch, on a remote, with `incoming` commits the branch does not have
+/// and `outgoing` commits the upstream does not have.
 pub fn upstream(name: &str, incoming: usize, outgoing: usize) -> Option<Upstream> {
     Some(Upstream {
         name: name.to_owned(),
+        on_remote: true,
         commits: Some(IncomingOutgoing { incoming, outgoing }),
+    })
+}
+
+/// The upstream of a branch that follows the local branch `name`, counted as [`upstream`].
+pub fn local_upstream(name: &str, incoming: usize, outgoing: usize) -> Option<Upstream> {
+    upstream(name, incoming, outgoing).map(|upstream| Upstream {
+        on_remote: false,
+        ..upstream
     })
 }

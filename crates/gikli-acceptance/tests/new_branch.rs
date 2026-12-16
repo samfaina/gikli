@@ -292,6 +292,7 @@ fn a_new_branch_from_a_remote_branch_follows_it_as_git_is_configured() {
             name: "feature/x".to_owned(),
             upstream: Some(Upstream {
                 name: "origin/feature/x".to_owned(),
+                on_remote: true,
                 commits: Some(IncomingOutgoing {
                     incoming: 0,
                     outgoing: 0

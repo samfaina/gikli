@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::git::GitRunner;
 use crate::listed_commit::{self, ListedCommit};
 use crate::sync::{
-    configured, default_remote, fetch_destinations, fetched_from, head_branch, remotes,
+    configured, default_remote, fetch_destinations, fetched_from, head_branch, is_remote, remotes,
 };
 use crate::{Failure, Repository, details, git_failed_to_start};
 
@@ -296,8 +296,7 @@ pub(crate) fn upstream(
     let remote = configured(runner, repository, &format!("branch.{branch}.remote"))?;
     let merge = configured(runner, repository, &format!("branch.{branch}.merge"))?;
     Ok(match (remote, merge) {
-        // `.` is the Repository itself: the upstream is another local branch.
-        (Some(remote), Some(merge)) if remote != "." => {
+        (Some(remote), Some(merge)) if is_remote(&remote) => {
             merge.strip_prefix("refs/heads/").map(|name| PushTarget {
                 remote,
                 branch: name.to_owned(),

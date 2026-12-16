@@ -1,7 +1,7 @@
 //! Fetch from the remotes, and how far each branch is from its upstream, which the status area
 //! shows for the current branch.
 
-use gikli_acceptance::{Sandbox, TestRepository, opened, upstream};
+use gikli_acceptance::{Sandbox, TestRepository, local_upstream, opened, upstream};
 use gikli_core::{
     CurrentBranch, Event, ExplainedMessage, Explanation, Failure, Gikli, LocalBranch,
     LongOperation, NextStep, Progress, RefKind, RefLabel, Upstream,
@@ -90,6 +90,7 @@ fn fetching_every_remote_prunes_a_remote_branch_deleted_there_and_its_local_bran
                 name: "side".to_owned(),
                 upstream: Some(Upstream {
                     name: "origin/side".to_owned(),
+                    on_remote: true,
                     commits: None,
                 }),
             },
@@ -643,7 +644,7 @@ fn a_branch_that_follows_another_local_branch_counts_against_it() {
         gikli.current_branch(&root),
         Ok(CurrentBranch::Branch {
             name: "topic".to_owned(),
-            upstream: upstream("main", 0, 1),
+            upstream: local_upstream("main", 0, 1),
         })
     );
     assert_eq!(counted_by_git(&mine, "topic", "main"), (0, 1));

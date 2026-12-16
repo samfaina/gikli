@@ -114,6 +114,7 @@ export const en = {
   fetchLocalBranchTitle: "Fetch {branch} alone, from its upstream",
   fetchLocalBranchFromTitle: "Fetch {branch} alone, from its upstream {upstream}",
   fetchLocalBranchNoUpstreamTitle: "{branch} has no upstream on a remote, so there is nothing to fetch for it alone",
+  fetchLocalBranchGoneTitle: "The upstream of {branch}, {upstream}, is gone from its remote",
   fetchRemoteBranchTitle: "Fetch {branch} alone, from its remote",
   pushOpen: "Push…",
   pushTitle: "Push",
