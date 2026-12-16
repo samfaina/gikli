@@ -399,7 +399,13 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
         host.branchesMoved();
       }
     } catch (error) {
-      showResult(host.errorView(error, () => void pushAgain()));
+      const failed = host.errorView(error, () => void pushAgain());
+      // A refused push says it was not started, which alone would read as if the commit was not made either.
+      if (isFailure(error) && error.kind === "operationRunning") {
+        showResult(t("commitAndPushNotPushed"), failed);
+      } else {
+        showResult(failed);
+      }
       // A push that failed may still have moved remote branches.
       host.branchesMoved();
       if (isFailure(error) && error.kind === "pushRejected") {

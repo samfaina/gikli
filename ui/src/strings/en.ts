@@ -307,6 +307,7 @@ export const en = {
   commitAndPushSubmit: "Commit and Push…",
   commitAndPushSubmitAmend: "Amend Commit and Push…",
   commitAndPushPushed: "Pushed to {target}.",
+  commitAndPushNotPushed: "Committed, but not pushed.",
   commitAmend: "Amend last commit",
   commitPreviousMessages: "Previous messages",
   commitWarningDetachedHead: "HEAD is on no branch, so this commit will be on none either and can get lost. Commit anyway?",
@@ -749,7 +750,7 @@ export const en = {
   diffDiscardEdits: "Discard My Edits…",
   confirmDiffDiscardEdits: "Discard your edits to {path} and read the file again?",
   failurePromptGone: "This prompt is no longer waiting for an answer.",
-  failureOperationRunning: "{operation} is running in this Repository. Wait for it to finish, then try again.",
+  failureOperationRunning: "Not started: this Repository was busy ({operation}). Try again once it has finished.",
   trustFolder: "Trust This Folder…",
   removeLock: "Remove the Lock…",
   confirmTrustFolder:
