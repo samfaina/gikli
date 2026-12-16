@@ -4,6 +4,7 @@ import { addFiles, forceAddFiles, moveChanges, unstageFiles, type Change, type C
 import { hasShortcutKey } from "./dom";
 import { createModalDialog, modalActions, modalCheck, modalError, modalField } from "./modal-dialog";
 import { createRollbackForm } from "./rollback-form";
+import { createRowSelection, type RowGroup } from "./row-selection";
 import { t } from "./strings";
 
 const CHANGE = '[data-testid="change"]';
@@ -12,9 +13,6 @@ const STAGED_CHANGES = '[data-testid="staged-changes"]';
 const UNSTAGED_CHANGES = '[data-testid="unstaged-changes"]';
 const UNVERSIONED_FILES = '[data-testid="unversioned-files"]';
 const IGNORED_FILES = '[data-testid="ignored-files"]';
-
-/** The groups of rows the user can select in: rows of different groups have different actions, so they are never selected together. */
-type RowGroup = "changelist" | "staged" | "unstaged" | "unversioned" | "ignored";
 
 const ROWS_OF: Record<RowGroup, string> = {
   changelist: `${CHANGELIST} ${CHANGE}`,
@@ -73,12 +71,6 @@ export interface ChangeSelection {
 export function createChangeSelection(host: ChangeSelectionHost): ChangeSelection {
   const { repository, changes } = host;
   let changeSet: ChangeSet | null = null;
-  let selected = new Set<string>();
-  /** The group the selected rows are in. */
-  let selectedGroup: RowGroup = "changelist";
-  /** The row a Shift+click extends the selection from. */
-  let anchor: string | null = null;
-
   const rowAt = (target: EventTarget | null): HTMLElement | null => (target instanceof Element ? target.closest<HTMLElement>(CHANGE) : null);
   const groupOf = (row: HTMLElement): RowGroup =>
     row.closest(CHANGELIST)
@@ -92,25 +84,20 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
             : "ignored";
   const rowsOf = (group: RowGroup): HTMLElement[] => [...changes.querySelectorAll<HTMLElement>(ROWS_OF[group])];
   const pathOf = (row: HTMLElement): string => row.dataset.path as string;
+  /** Which rows are selected, which the rows are drawn from. */
+  const selection = createRowSelection((group) => rowsOf(group).map(pathOf));
 
   const showSelection = (): void => {
     for (const row of changes.querySelectorAll<HTMLElement>(CHANGE)) {
       const group = groupOf(row);
       row.draggable = group === "changelist";
-      row.classList.toggle("selected", group === selectedGroup && selected.has(pathOf(row)));
+      row.classList.toggle("selected", selection.has(group, pathOf(row)));
     }
   };
-  const selectOnly = (row: HTMLElement): void => {
-    selected = new Set([pathOf(row)]);
-    selectedGroup = groupOf(row);
-    anchor = pathOf(row);
-    showSelection();
-  };
-  /** A menu or a drag acts on the selection, or on the row alone when it is outside the selection. */
+  /** A menu or a drag starts on `row`. */
   const includeInSelection = (row: HTMLElement): void => {
-    if (groupOf(row) !== selectedGroup || !selected.has(pathOf(row))) {
-      selectOnly(row);
-    }
+    selection.include(groupOf(row), pathOf(row));
+    showSelection();
   };
 
   changes.addEventListener("click", (event) => {
@@ -119,27 +106,8 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
     if (row === null || (event.target instanceof HTMLInputElement && event.target.type === "checkbox")) {
       return;
     }
-    if (groupOf(row) !== selectedGroup) {
-      selectOnly(row);
-      return;
-    }
-    const path = pathOf(row);
-    if (event.shiftKey && anchor !== null) {
-      const paths = rowsOf(selectedGroup).map(pathOf);
-      const from = paths.indexOf(anchor);
-      const to = paths.indexOf(path);
-      selected = new Set(from === -1 ? [path] : paths.slice(Math.min(from, to), Math.max(from, to) + 1));
-      anchor = from === -1 ? path : anchor;
-      showSelection();
-    } else if (hasShortcutKey(event)) {
-      if (!selected.delete(path)) {
-        selected.add(path);
-      }
-      anchor = path;
-      showSelection();
-    } else {
-      selectOnly(row);
-    }
+    selection.click(groupOf(row), pathOf(row), { range: event.shiftKey, toggle: hasShortcutKey(event) });
+    showSelection();
   });
 
   const form = moveForm(host);
@@ -190,14 +158,15 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
     item.textContent = text;
     item.addEventListener("click", () => {
       const path = menuRow?.dataset.path;
-      const group = selectedGroup;
+      const group = selection.group();
       const backToRow = (): HTMLElement | null => rowsOf(group).find((drawn) => pathOf(drawn) === path) ?? null;
       // The row as drawn now: a read since the menu opened can have drawn the rows again.
       backToRow()?.focus();
       closeMenu();
       // A read since the menu opened can have found that nothing selected is a change any more.
-      if (selected.size > 0) {
-        act([...selected], backToRow);
+      const paths = selection.paths();
+      if (paths.length > 0) {
+        act(paths, backToRow);
       }
     });
     return item;
@@ -242,7 +211,7 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
     event.preventDefault();
     includeInSelection(row);
     menuRow = row;
-    const items = itemsOf[selectedGroup];
+    const items = itemsOf[selection.group()];
     menu.replaceChildren(...items);
     menu.hidden = false;
     menu.style.left = `${Math.min(event.clientX, window.innerWidth - menu.offsetWidth)}px`;
@@ -258,7 +227,7 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
     }
     includeInSelection(row);
     draggedFrom = repository.root;
-    const dragged: DraggedChanges = { root: repository.root, paths: [...selected] };
+    const dragged: DraggedChanges = { root: repository.root, paths: selection.paths() };
     event.dataTransfer.setData(DRAGGED_CHANGES, JSON.stringify(dragged));
     event.dataTransfer.effectAllowed = "move";
   });
@@ -310,8 +279,7 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
     rollbackForm: rollback.view,
     drawn: (drawnSet) => {
       changeSet = drawnSet;
-      const paths = new Set(rowsOf(selectedGroup).map(pathOf));
-      selected = new Set([...selected].filter((path) => paths.has(path)));
+      selection.drawn();
       showSelection();
     },
   };

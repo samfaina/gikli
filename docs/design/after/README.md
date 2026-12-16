@@ -108,6 +108,7 @@ npm run screenshots -- docs/design/after
 | `01-changes` | The main view: the active Changelist, Unversioned Files and the commit panel |
 | `01-changes-fetch-tooltip` | *New.* Fetch all remotes in the header of Changes, focused by the keyboard: its tooltip says it fetches every remote of the Repository and prunes the remote branches gone from them |
 | `02-changes-flat` | The same list, not grouped by folder |
+| `02-changes-multiple-selection` | *New.* Several changes selected at once, with one left out between them |
 | `03-change-context-menu` | The context menu of a change |
 | `04-move-to-changelist-form` | Moving to another Changelist |
 | `05-rollback-form` | Confirming a Rollback |
