@@ -2862,9 +2862,11 @@ describe("gikli", () => {
       assert.equal(await keydownOnLocalSide({ key: "\u00e5", code: "BracketLeft", keyCode: 221, ctrlKey: true }), true);
       await expectCursorOn("line 2 changed");
 
+      // The Spanish layout types \ with AltGr too, on the key left of 1, which CodeMirror binds with Ctrl+Alt to reindent.
       for (const [key, code, keyCode] of [
         ["]", "BracketRight", 187],
         ["[", "BracketLeft", 186],
+        ["\\", "Backquote", 220],
       ]) {
         assert.equal(await keydownOnLocalSide({ key, code, keyCode, ctrlKey: true, altKey: true }), false, `AltGr types ${key}`);
       }

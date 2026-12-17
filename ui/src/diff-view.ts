@@ -95,6 +95,12 @@ const indentByKeyPosition = Prec.high(
 );
 
 /**
+ * CodeMirror's `defaultKeymap` without Ctrl+Alt+\\, which reindents the selected lines: AltGr+\\ arrives as it, so a layout that types
+ * the backslash with AltGr could not type it. With no language set, reindenting only takes the indentation away.
+ */
+const editingKeymap = defaultKeymap.filter((binding) => binding.key !== "Mod-Alt-\\");
+
+/**
  * What the local side says of its indent shortcut while it can be edited: in its tooltip, which goes under the label of the side,
  * the element with the id `label`, and to assistive technology.
  */
@@ -445,7 +451,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
           }),
           history(),
           // Tab is left to move the focus, as in any field.
-          keymap.of([...defaultKeymap, ...historyKeymap]),
+          keymap.of([...editingKeymap, ...historyKeymap]),
           indentByKeyPosition,
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
