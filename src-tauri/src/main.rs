@@ -1442,16 +1442,9 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<Menu<
     )
 }
 
-/// Ends a gikli whose app or window could not be made, saying why.
-fn failed_to_start(error: impl std::fmt::Display) -> ! {
-    let message = format!("gikli failed to start: {error}");
-    // Tauri's release build already says in a dialog of its own that the WebView2 runtime is
-    // missing, so gikli adds none.
-    if cfg!(all(windows, not(debug_assertions))) && tauri::webview_version().is_err() {
-        start_report::write(&message);
-        std::process::exit(1);
-    }
-    start_report::stop(&message)
+/// Why gikli ends when its app or its window cannot be made.
+fn failed_to_start(error: &tauri::Error) -> String {
+    format!("gikli failed to start: {error}")
 }
 
 fn main() {
@@ -1466,7 +1459,7 @@ fn main() {
     let Some(config_folder) = config_folder(std::env::var_os("GIKLI_CONFIG_FOLDER"), || {
         dirs::config_dir().map(|folder| folder.join(identifier))
     }) else {
-        start_report::stop(
+        start_report::say_and_exit(
             "gikli finds no folder to keep its settings in; set GIKLI_CONFIG_FOLDER to one.",
         );
     };
@@ -1476,12 +1469,12 @@ fn main() {
     let instance = match instance::claim(&config_folder, startup.0.as_deref(), HANDOVER_WAIT) {
         Ok(Launch::First(instance)) => Some(instance),
         Ok(Launch::HandedOver) => return,
-        Err(ClaimError::NotHandedOver(error)) => start_report::stop(&format!(
+        Err(ClaimError::NotHandedOver(error)) => start_report::say_and_exit(&format!(
             "gikli already runs on {}, and did not answer within {} s: {error}",
             config_folder.display(),
             HANDOVER_WAIT.as_secs()
         )),
-        Err(ClaimError::FolderNotUnicode) => start_report::stop(&format!(
+        Err(ClaimError::FolderNotUnicode) => start_report::say_and_exit(&format!(
             "gikli already runs on {}, and cannot open a folder whose path is not valid Unicode.",
             config_folder.display()
         )),
@@ -1504,10 +1497,6 @@ fn main() {
         .manage(startup)
         .manage(HandedOver::default())
         .setup(move |app| {
-            if let Some(instance) = instance {
-                let handle = app.handle().clone();
-                instance.serve(move |folder| take_handover(&handle, folder));
-            }
             let mut gikli = Gikli::new(HostEnvironment::current(), &config_folder);
             // Without prompts gikli still runs, and what needs an answer fails with a message.
             if let Err(error) =
@@ -1526,7 +1515,22 @@ fn main() {
             app.manage(gikli);
             // Said here: an error that setup returns, Tauri turns into a panic.
             if let Err(error) = open_window(app) {
-                failed_to_start(error);
+                // Let go before saying why, which may wait for the user: a later launch then
+                // finds no gikli, and says why itself, rather than that this one did not answer.
+                drop(instance);
+                let message = failed_to_start(&error);
+                // Tauri's release build already says in a dialog of its own that the WebView2
+                // runtime is missing, so gikli adds none.
+                if cfg!(all(windows, not(debug_assertions))) && tauri::webview_version().is_err() {
+                    start_report::write(&message);
+                    std::process::exit(1);
+                }
+                start_report::say_and_exit(&message);
+            }
+            // Served once there is a window to open the folders in.
+            if let Some(instance) = instance {
+                let handle = app.handle().clone();
+                instance.serve(move |folder| take_handover(&handle, folder));
             }
             // Over the window, which does not wait for the user to close it.
             if let Some(message) = unsaid {
@@ -1688,7 +1692,7 @@ fn main() {
             handed_over_folders
         ])
         .build(context)
-        .unwrap_or_else(|error| failed_to_start(error));
+        .unwrap_or_else(|error| start_report::say_and_exit(&failed_to_start(&error)));
     app.run(|_, _| {});
 }
 

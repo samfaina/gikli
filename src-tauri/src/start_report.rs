@@ -9,7 +9,7 @@
 use std::io::Write;
 
 /// Says `message`, why gikli does not start, and ends the process with a failure.
-pub fn stop(message: &str) -> ! {
+pub fn say_and_exit(message: &str) -> ! {
     if !write(message) {
         #[cfg(windows)]
         windows::dialog(message);
@@ -18,13 +18,16 @@ pub fn stop(message: &str) -> ! {
 }
 
 /// Writes `message` to the error output, or else on Windows to the console of the process that
-/// launched gikli. False when neither took it, so it still has to be shown.
+/// launched gikli. False when there is neither, so it still has to be shown, which only happens on
+/// Windows.
 pub fn write(message: &str) -> bool {
     #[cfg(windows)]
     if !windows::has_error_output() {
         return windows::write_to_parent_console(message).is_ok();
     }
-    writeln!(std::io::stderr(), "{message}").is_ok()
+    // An error output that fails, as a pipe nobody reads, leaves nothing else to do.
+    let _ = writeln!(std::io::stderr(), "{message}");
+    true
 }
 
 #[cfg(windows)]

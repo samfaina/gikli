@@ -106,7 +106,9 @@ To open a folder at startup, pass it as the first argument (`gikli <folder>`) or
 gikli hands that folder, resolved against the directory it was launched from, to the running one,
 which opens it in a tab as Open Folder… does, brings its window to the front and exits. Launched
 again with no folder, it only brings the running window to the front. When the running gikli does
-not answer within 10 s, the later launch exits with the reason on its error output.
+not answer within 10 s, the later launch exits and says why on its error output; the Windows release
+build, which has none of its own, says it on the console of the process that launched it, or else in
+a dialog.
 
 gikli keeps its settings (`settings.json`) and its Projects (`projects.json`) in the app's config
 folder (on Windows, `%APPDATA%\dev.gikli.app`). To keep them somewhere else, set
