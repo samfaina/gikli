@@ -3,7 +3,7 @@
 // The core integrates, pushes again and remembers the choice; this draws the dialog.
 
 import { updateAndPush, type PushTags, type PushTarget, type Repository, type UpdateMethod } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { offeredAction } from "./offered-action";
@@ -98,21 +98,24 @@ export function createRejectedPushDialog(element: Elements, host: RejectedPushDi
       failure = { error };
     }
     // While its tab is closing, the dialog goes on saying that it updates until the tab stays or closes.
-    const tabOpen = await host.settled();
-    rejected.end();
-    if (!tabOpen) {
-      // Its tab closed: nothing is read again, opened or shown for it.
-      close();
-      return;
-    }
-    host.branchesMoved(shown.repository);
-    if (failure === null) {
-      close();
-      shown.pushed?.();
-    } else {
-      message.replaceChildren(host.errorView(failure.error));
-      allowChoice(true);
-    }
+    host.whenOpen(
+      () => {
+        rejected.end();
+        host.branchesMoved(shown.repository);
+        if (failure === null) {
+          close();
+          shown.pushed?.();
+        } else {
+          message.replaceChildren(host.errorView(failure.error));
+          allowChoice(true);
+        }
+      },
+      () => {
+        // Its tab closed: nothing is read again, opened or shown for it.
+        rejected.end();
+        close();
+      },
+    );
   }
 
   return { open, close };

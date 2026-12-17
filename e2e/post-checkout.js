@@ -74,6 +74,26 @@ fi
 }
 
 /**
+ * Makes every commit in `repository` wait in its `pre-commit` while the file `hold` exists, and go on once it is gone. It goes in
+ * the hooks of the repository that {@link installHoldingPostCheckout} made its own, so it needs that call first. The hold ends by
+ * itself, so a case that fails before it removes `hold` leaves no process behind.
+ */
+export function installHoldingPreCommit(repository, hold) {
+  const marker = hold.replaceAll("\\", "/");
+  fs.writeFileSync(
+    path.join(repository, ".git", "hooks", "pre-commit"),
+    `#!/bin/sh
+waited=0
+while [ -e '${marker}' ] && [ "$waited" -lt 3000 ]; do
+  sleep 0.1
+  waited=$((waited + 1))
+done
+`,
+    { mode: 0o755 },
+  );
+}
+
+/**
  * Makes every `post-checkout` in `repository` fail at once, once it wrote `lines` lines, as a hook that found something wrong: a
  * checkout there is done, as git moved HEAD before the hook ran, with a notification of the failed hook that shows what it wrote.
  * The hook is the repository's own, as `core.hooksPath` in its configuration takes the place of the global one.

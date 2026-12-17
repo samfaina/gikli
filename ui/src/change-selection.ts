@@ -6,6 +6,7 @@ import { createModalDialog, modalActions, modalCheck, modalError, modalField } f
 import { createRollbackForm } from "./rollback-form";
 import { createRowSelection, type RowGroup } from "./row-selection";
 import { t } from "./strings";
+import type { ClosingTab } from "./tab-lifecycle";
 
 const CHANGE = '[data-testid="change"]';
 const CHANGELIST = '[data-testid="changelist"]';
@@ -40,7 +41,7 @@ const NEW_CHANGELIST = "";
 let draggedFrom: string | null = null;
 
 /** What the selection needs from the view of the Repository around it. */
-export interface ChangeSelectionHost {
+export interface ChangeSelectionHost extends ClosingTab {
   repository: Repository;
   /** Where the rows of the changes are drawn, again on every read. */
   changes: HTMLElement;
@@ -116,6 +117,7 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
     describeChange: host.describeChange,
     rolledBack: host.changed,
     describeError: host.describeError,
+    whenOpen: host.whenOpen,
   });
 
   const menu = document.createElement("div");
@@ -348,19 +350,23 @@ function moveForm(host: ChangeSelectionHost): {
     const thisMove = moving;
     submit.disabled = true;
     message.textContent = "";
+    let failure: { error: unknown } | null = null;
     try {
       await moveChanges(host.repository, thisMove, target, makeActive.checked);
-      if (moving === thisMove) {
-        modal.close();
-      }
-      host.changed();
     } catch (error) {
-      if (moving === thisMove) {
-        message.textContent = host.describeError(error);
-      }
-    } finally {
-      submit.disabled = false;
+      failure = { error };
     }
+    host.whenOpen(() => {
+      submit.disabled = false;
+      if (failure === null) {
+        if (moving === thisMove) {
+          modal.close();
+        }
+        host.changed();
+      } else if (moving === thisMove) {
+        message.textContent = host.describeError(failure.error);
+      }
+    });
   });
   return {
     view: modal.dialog,

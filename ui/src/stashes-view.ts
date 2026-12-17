@@ -24,6 +24,7 @@ import {
 import { STATUS_LABELS } from "./changes-list";
 import { createDiffPreview } from "./diff-view";
 import { type Elements } from "./dom";
+import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
 import { labelWithIcon } from "./icons";
 import { cell } from "./listed-commit";
 import { stepSelection } from "./list-step";
@@ -32,7 +33,9 @@ import { STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
 import { t } from "./strings";
 
 /** What the stashes tab needs from the window around it. */
-export interface StashesViewHost {
+export interface StashesViewHost extends ClosingTab {
+  /** Reads the stashes of `repository` again with `read`, as {@link TabLifecycle.read} says when, so that a kept tab reads it once. */
+  readAgain(repository: Repository, read: () => void): void;
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
   /** The stashes opened, and are the view in view. */
@@ -478,15 +481,27 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
 
   /** Runs `change`, a drop or a clear, and reads the stashes again, whatever came of it. */
   async function act(change: () => Promise<Stashes>): Promise<void> {
+    const acted = repository;
+    if (acted === null) {
+      return;
+    }
     dropButton.disabled = true;
     clearButton.disabled = true;
+    let failure: { error: unknown } | null = null;
     try {
       await change();
-      await read();
     } catch (error) {
-      await read();
-      message.replaceChildren(host.errorView(error));
+      failure = { error };
     }
+    host.whenOpen(() => {
+      host.readAgain(acted, () =>
+        void read().then(() => {
+          if (failure !== null) {
+            message.replaceChildren(host.errorView(failure.error));
+          }
+        }),
+      );
+    });
   }
 
   return { open, refreshIfShown, close };

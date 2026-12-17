@@ -11,7 +11,7 @@ import { Key } from "webdriverio";
 
 import { appEnvironment } from "./app-environment.js";
 import { doubleClickUntilDisplayed } from "./double-click.js";
-import { BLOCK_POST_CHECKOUT, installFailingPostCheckout, installHoldingPostCheckout } from "./post-checkout.js";
+import { BLOCK_POST_CHECKOUT, installFailingPostCheckout, installHoldingPostCheckout, installHoldingPreCommit } from "./post-checkout.js";
 import { heldMarker, installHoldingPreMergeCommit } from "./pre-merge-commit.js";
 import { commitStaged, FIXTURE_IDENTITY, runGit, runGitPastIndexLock, sandboxGitconfig } from "./sandbox-git.js";
 import { targetDirectory } from "./target-directory.js";
@@ -204,6 +204,30 @@ async function stopCountingStatusReads() {
     window.__e2eReadsObserver?.disconnect();
     delete window.__e2eReadsObserver;
     delete window.__e2eReads;
+  });
+}
+
+/** Counts from now on the calls of the command `command` the page sends, until {@link stopCountingCalls}. */
+async function countCalls(command) {
+  await browser.execute((counted) => {
+    const before = window.fetch;
+    window.__e2eCalls = 0;
+    window.__e2eBeforeCounting = before;
+    window.fetch = (input, init) => {
+      if (String(input).endsWith(`/${counted}`)) {
+        window.__e2eCalls += 1;
+      }
+      return before(input, init);
+    };
+  }, command);
+}
+
+/** Puts back the `fetch` {@link countCalls} replaced, and returns how many calls it counted. */
+function stopCountingCalls() {
+  return browser.execute(() => {
+    window.fetch = window.__e2eBeforeCounting ?? window.fetch;
+    delete window.__e2eBeforeCounting;
+    return window.__e2eCalls;
   });
 }
 
@@ -1984,6 +2008,77 @@ describe("gikli", () => {
     }
   });
 
+  it("leaves the closed tab and the other tabs alone when a Commit and Push from its commit panel ends after its tab closed, and still pushes", async () => {
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+    const repository = await openHeldRepository("committing", { localChange: true });
+    const { workspace, held, hold } = repository;
+    // The app's git commits, and the sandbox's global configuration names nobody.
+    runGit(held, gitconfig, "config", "user.name", "gikli");
+    runGit(held, gitconfig, "config", "user.email", "gikli@example.com");
+    const remote = path.join(process.env.GIKLI_E2E_SANDBOX, "committing remote.git");
+    fs.mkdirSync(remote);
+    runGit(remote, gitconfig, "init", "--quiet", "--bare");
+    runGit(held, gitconfig, "remote", "add", "origin", remote);
+    runGit(held, gitconfig, "push", "--quiet", "--set-upstream", "origin", "main");
+    installHoldingPreCommit(held, hold);
+    const message = "Committed once its tab had closed";
+    fs.writeFileSync(hold, "");
+    const showPushDialog = (show) =>
+      browser.execute((value) => window.__TAURI_INTERNALS__.invoke("set_show_push_dialog_for_commit_and_push", { show: value }), show);
+    try {
+      // Commit and Push pushes at once, without the push dialog.
+      await showPushDialog(false);
+      await $('[data-testid="commit-message"]').setValue(message);
+      await $('[data-testid="commit-and-push-submit"]').waitForEnabled({ timeout: 30000 });
+      await $('[data-testid="commit-and-push-submit"]').click();
+      await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
+      // Kept by the page, which the tab takes them out of as it closes: its changes with its commit panel, and its status area.
+      await browser.execute(
+        (panel, status) => {
+          window.__e2eClosedViews = [panel, status].map((selector) => document.querySelector(selector).parentElement);
+        },
+        inTabInView('[data-testid="commit-panel"]'),
+        inTabInView('[data-testid="status-branch"]'),
+      );
+
+      await clickCloseTab(held);
+
+      await projectTab(held).waitForExist({ timeout: 30000, reverse: true });
+      await expectTabInView(workspace);
+      await browser.execute(() => {
+        const observer = new MutationObserver(() => (window.__e2eClosedChanges += 1));
+        for (const view of window.__e2eClosedViews) {
+          observer.observe(view, { childList: true, subtree: true, characterData: true, attributes: true });
+        }
+      });
+      // A read the tab started while it was open answers within the quiet time, before the count starts.
+      await delay(CLOSED_TAB_QUIET);
+      await browser.execute(() => (window.__e2eClosedChanges = 0));
+      fs.rmSync(hold);
+      await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000, reverse: true });
+      assert.equal(runGit(held, gitconfig, "log", "-1", "--format=%s"), `${message}\n`, "the commit went through");
+      await browser.waitUntil(async () => runGit(remote, gitconfig, "log", "-1", "--format=%s", "main") === `${message}\n`, {
+        timeout: 30000,
+        timeoutMsg: "the commit was not pushed once its tab had closed",
+      });
+      // What the closed tab would read or show once the commit ended happens within the quiet time.
+      await delay(CLOSED_TAB_QUIET);
+      assert.equal(await browser.execute(() => window.__e2eClosedChanges), 0, "the closed tab read or showed something");
+      assert.deepEqual(await openTabs(), [startup, workspace], "no tab opened or closed");
+      await expectTabInView(workspace);
+      assert.equal(await displayedCount('[data-testid="commit-identity-dialog"]'), 0, "no dialog opened");
+      assert.equal(await displayedCount(".message-error"), 0, "no error shows");
+    } finally {
+      await showPushDialog(true);
+      await browser.execute(() => {
+        delete window.__e2eClosedViews;
+        delete window.__e2eClosedChanges;
+      });
+      await closeHeldRepository(repository);
+    }
+  });
+
   describe("while a tab closes, its operations being cancelled", () => {
     /**
      * Opens a held Repository in a tab of its own, holds a checkout from its blocked checkout dialog, closes the tab and answers to
@@ -2078,6 +2173,11 @@ describe("gikli", () => {
           timeoutMsg: `the checkout of ${TWIN_BRANCH} did not wait on its hook`,
         });
         await expectDialogStillRuns();
+        // Far enough apart for the watcher to report each on its own.
+        for (let written = 1; written <= 5; written += 1) {
+          fs.writeFileSync(path.join(held, `written while closing ${written}.txt`), "new\n");
+          await delay(1000);
+        }
 
         await releaseCancels();
 
@@ -2086,6 +2186,8 @@ describe("gikli", () => {
         assert.match(await $('[data-testid="close-tab-operations"]').getText(), new RegExp(`Checking out ${TWIN_BRANCH}`));
         await expectDialogStillRuns();
         assert.equal(await browser.execute(() => window.__e2eReads), 0, "the closing tab read its status area again");
+        // The reads the core is asked for: the status area draws the last of them alone, so its redraws do not count them.
+        await countCalls("current_branch");
         await $('[data-testid="close-tab-keep"]').click();
         await question.waitForDisplayed({ timeout: 30000, reverse: true });
 
@@ -2097,6 +2199,10 @@ describe("gikli", () => {
           timeout: 30000,
           timeoutMsg: "the tab that stayed did not read its status area again",
         });
+        // What else the tab would read happens within the quiet time.
+        await delay(CLOSED_TAB_QUIET);
+        const reads = await stopCountingCalls();
+        assert.ok(reads >= 1 && reads <= 2, `the tab that stayed read its status area ${reads} times after 5 changes while it was closing`);
 
         // The checkout of the twin ends once its hook ends, so that the tab then closes without asking.
         fs.rmSync(hold);
@@ -2104,6 +2210,88 @@ describe("gikli", () => {
           timeout: 30000,
           timeoutMsg: `the checkout of ${TWIN_BRANCH} did not end`,
         });
+      } finally {
+        await releaseCancels();
+        await stopCountingStatusReads();
+        if (repository !== null) {
+          await closeHeldRepository(repository);
+        }
+      }
+    });
+
+    it("shows no error of a commit from the commit panel, cancelled as its tab closes, before the tab goes", async () => {
+      const startup = process.env.GIKLI_E2E_REPOSITORY;
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      let repository = null;
+      try {
+        repository = await openHeldRepository("closing commit", { localChange: true, alone: true });
+        const { held, hold } = repository;
+        // The app's git commits, and the sandbox's global configuration names nobody.
+        runGit(held, gitconfig, "config", "user.name", "gikli");
+        runGit(held, gitconfig, "config", "user.email", "gikli@example.com");
+        installHoldingPreCommit(held, hold);
+        fs.writeFileSync(hold, "");
+        await $('[data-testid="commit-message"]').setValue("Cancelled as its tab closes");
+        await $('[data-testid="commit-submit"]').waitForEnabled({ timeout: 30000 });
+        await holdCancels("commit_files");
+        await $('[data-testid="commit-submit"]').click();
+        await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
+        await clickCloseTab(held);
+        await $('[data-testid="close-tab-dialog"]').waitForDisplayed({ timeout: 30000 });
+
+        await $('[data-testid="close-tab-cancel-operations"]').click();
+
+        await untilCancelledCallAnswered("the cancelled commit did not end while the cancel was held");
+        // What the panel would do with the failure happens within the quiet time.
+        await delay(CLOSED_TAB_QUIET);
+        await expectTabInView(held);
+        assert.equal(await displayedCount(".message-error"), 0, "the closing tab shows an error");
+        assert.equal(await $('[data-testid="commit-submit"]').isEnabled(), false, "the panel does not go on committing");
+
+        await releaseCancels();
+
+        await projectTab(held).waitForExist({ timeout: 30000, reverse: true });
+        await expectTabInView(startup);
+        assert.equal(await displayedCount(".message-error"), 0, "no error shows");
+      } finally {
+        await releaseCancels();
+        if (repository !== null) {
+          await closeHeldRepository(repository);
+        }
+      }
+    });
+
+    it("keeps a tab whose Project opens again during its close, asks nothing more, and closes it on a new close", async () => {
+      const startup = process.env.GIKLI_E2E_REPOSITORY;
+      let repository = null;
+      try {
+        repository = await cancelHeldCheckoutAndClose("reopened");
+        const { held } = repository;
+        // Another long operation starts in its Project while the cancel is held.
+        await pickInBranchSelectorBehindModal(TWIN_BRANCH);
+        await browser.waitUntil(async () => (await displayedCount('[data-testid="operations"] [data-testid="operation-hook"]')) === 1, {
+          timeout: 30000,
+          timeoutMsg: `the checkout of ${TWIN_BRANCH} did not wait on its hook`,
+        });
+
+        assert.equal(await launchAgain([held]), 0);
+
+        // Opened again, the tab stays, and what its dialog held applies.
+        await $('[data-testid="blocked-checkout-dialog"]').waitForDisplayed({ timeout: 30000, reverse: true });
+        await releaseCancels();
+        // The question would be back as soon as the cancel returned.
+        await delay(CLOSED_TAB_QUIET);
+        assert.equal(await displayedCount('[data-testid="close-tab-dialog"]'), 0, "no question shows for the tab that stayed");
+        await expectTabInView(held);
+
+        await clickCloseTab(held);
+
+        const question = $('[data-testid="close-tab-dialog"]');
+        await question.waitForDisplayed({ timeout: 30000 });
+        assert.match(await $('[data-testid="close-tab-operations"]').getText(), new RegExp(`Checking out ${TWIN_BRANCH}`));
+        await $('[data-testid="close-tab-cancel-operations"]').click();
+        await projectTab(held).waitForExist({ timeout: 30000, reverse: true });
+        await expectTabInView(startup);
       } finally {
         await releaseCancels();
         await stopCountingStatusReads();

@@ -3,7 +3,7 @@
 // track are for the user to move or commit. The core does all of it; this only draws the dialog.
 
 import { mergeBlocked, mergeOverLocalChanges, type RefLabel, type Repository } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, pathNodes, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
@@ -108,24 +108,27 @@ export function createBlockedMergeDialog(element: Elements, host: BlockedMergeDi
       failure = { error };
     }
     // While its tab is closing, the dialog goes on saying that the action runs until the tab stays or closes.
-    const tabOpen = await host.settled();
-    busy = false;
-    if (!tabOpen) {
-      // Its tab closed: nothing is read again, opened or shown for it.
-      close();
-      return;
-    }
-    host.headMoved(current.repository);
-    const stillBlocked = failure === null ? null : mergeBlocked(failure.error);
-    if (failure === null) {
-      close();
-    } else if (stillBlocked !== null) {
-      // Files git does not track still block it: the dialog shows them.
-      open(current.repository, current.branch, stillBlocked);
-    } else {
-      message.replaceChildren(host.errorView(failure.error));
-      saveButton.disabled = false;
-    }
+    host.whenOpen(
+      () => {
+        busy = false;
+        host.headMoved(current.repository);
+        const stillBlocked = failure === null ? null : mergeBlocked(failure.error);
+        if (failure === null) {
+          close();
+        } else if (stillBlocked !== null) {
+          // Files git does not track still block it: the dialog shows them.
+          open(current.repository, current.branch, stillBlocked);
+        } else {
+          message.replaceChildren(host.errorView(failure.error));
+          saveButton.disabled = false;
+        }
+      },
+      () => {
+        // Its tab closed: nothing is read again, opened or shown for it.
+        busy = false;
+        close();
+      },
+    );
   }
 
   return { open, close };

@@ -33,7 +33,7 @@ import {
   type Repository,
   type Settings,
 } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
 import { labelWithIcon } from "./icons";
 import { SHORT_HASH_LENGTH } from "./log-details";
@@ -272,29 +272,32 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
       failure = { error };
     }
     // While its tab is closing, the selector goes on saying that it checks out until the tab stays or closes.
-    const tabOpen = await host.settled();
-    busy = false;
-    if (!tabOpen) {
-      return;
-    }
-    // A checkout that failed may still have moved HEAD, as when a hook after it fails.
-    host.headMoved(shown);
-    if (repository !== shown) {
-      return;
-    }
-    const blocked = failure === null ? null : checkoutBlocked(failure.error);
-    const lost = failure === null ? null : localCommitsWouldBeLost(failure.error);
-    if (failure === null) {
-      close();
-    } else if (blocked !== null) {
-      close();
-      host.checkoutBlocked(shown, target, blocked);
-    } else if (lost !== null) {
-      close();
-      host.localCommitsWouldBeLost(shown, lost);
-    } else {
-      groups.replaceChildren(host.errorView(failure.error));
-    }
+    host.whenOpen(
+      () => {
+        busy = false;
+        // A checkout that failed may still have moved HEAD, as when a hook after it fails.
+        host.headMoved(shown);
+        if (repository !== shown) {
+          return;
+        }
+        const blocked = failure === null ? null : checkoutBlocked(failure.error);
+        const lost = failure === null ? null : localCommitsWouldBeLost(failure.error);
+        if (failure === null) {
+          close();
+        } else if (blocked !== null) {
+          close();
+          host.checkoutBlocked(shown, target, blocked);
+        } else if (lost !== null) {
+          close();
+          host.localCommitsWouldBeLost(shown, lost);
+        } else {
+          groups.replaceChildren(host.errorView(failure.error));
+        }
+      },
+      () => {
+        busy = false;
+      },
+    );
   }
 
   /**
@@ -321,32 +324,37 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
       failure = { error };
     }
     // As for a checkout.
-    const tabOpen = await host.settled();
-    busy = false;
-    if (!tabOpen) {
-      return;
-    }
-    host.headMoved(shown);
-    if (repository !== shown) {
-      return;
-    }
-    const blocked = failure === null ? null : mergeBlocked(failure.error);
-    if (failure === null) {
-      close();
-    } else if (blocked !== null) {
-      close();
-      host.mergeBlocked(shown, branch, blocked);
-    } else {
-      groups.replaceChildren(host.errorView(failure.error));
-    }
+    host.whenOpen(
+      () => {
+        busy = false;
+        host.headMoved(shown);
+        if (repository !== shown) {
+          return;
+        }
+        const blocked = failure === null ? null : mergeBlocked(failure.error);
+        if (failure === null) {
+          close();
+        } else if (blocked !== null) {
+          close();
+          host.mergeBlocked(shown, branch, blocked);
+        } else {
+          groups.replaceChildren(host.errorView(failure.error));
+        }
+      },
+      () => {
+        busy = false;
+      },
+    );
   }
 
   /** Takes `action` on the operation half done in `shown`, and reads the branches again, as HEAD may have moved. */
   async function takeOperationAction(shown: Repository, action: OperationAction): Promise<void> {
     await host.operations.take(shown, action);
-    if (repository === shown) {
-      await listBranches();
-    }
+    host.whenOpen(() => {
+      if (repository === shown) {
+        void listBranches();
+      }
+    });
   }
 
   return { toggle, close };

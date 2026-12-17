@@ -3,9 +3,10 @@
 import { isFailure, rollbackFiles, rollbackPlan, stagingRollbackPlan, type Change, type RollbackPlan, type Repository, type StagingSide } from "./core";
 import { createModalDialog, modalActions, modalCheck } from "./modal-dialog";
 import { t } from "./strings";
+import type { ClosingTab } from "./tab-lifecycle";
 
 /** What the form needs from the view of the Repository around it. */
-export interface RollbackFormHost {
+export interface RollbackFormHost extends ClosingTab {
   repository: Repository;
   /** What to say about a change besides its path. */
   describeChange(change: Change): string;
@@ -119,24 +120,34 @@ export function createRollbackForm(host: RollbackFormHost): {
     const thisRequest = requests;
     confirm.disabled = true;
     say("", false);
+    let failure: { error: unknown } | null = null;
     try {
       await rollbackFiles(repository, plan, deleteAdded.checked);
-      if (requests === thisRequest) {
-        modal.close();
-      }
-      host.rolledBack();
     } catch (error) {
-      if (requests !== thisRequest) {
+      failure = { error };
+    }
+    const allow = (): void => {
+      confirm.disabled = false;
+    };
+    host.whenOpen(() => {
+      if (failure === null) {
+        allow();
+        if (requests === thisRequest) {
+          modal.close();
+        }
+        host.rolledBack();
         return;
       }
-      if (isFailure(error) && error.kind === "rollbackListOutdated") {
-        await load(host.describeError(error));
+      const { error } = failure;
+      if (requests !== thisRequest) {
+        allow();
+      } else if (isFailure(error) && error.kind === "rollbackListOutdated") {
+        void load(host.describeError(error)).finally(allow);
       } else {
         say(host.describeError(error), true);
+        allow();
       }
-    } finally {
-      confirm.disabled = false;
-    }
+    }, allow);
   });
 
   return {

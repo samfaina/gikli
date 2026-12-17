@@ -4,7 +4,7 @@
 // together.
 
 import { pull, pullPlan, type PullOptions, type PullPlan, type Repository } from "./core";
-import { type ClosingTab } from "./closing-tab";
+import { dialogOpenings, type ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { t, type StringKey } from "./strings";
@@ -63,6 +63,8 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
   let plan: PullPlan | null = null;
   /** Tells the answer to the latest read from one that a later one overtook. */
   let latestRead = 0;
+  /** Tells the pull of an earlier opening from the dialog shown now. */
+  const openings = dialogOpenings();
 
   element<HTMLElement>("pull-remote-label").textContent = t("pullRemote");
   element<HTMLElement>("pull-branch-label").textContent = t("pullBranch");
@@ -91,6 +93,7 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
     repository = null;
     plan = null;
     latestRead += 1;
+    openings.renew();
   });
   cancelButton.addEventListener("click", close);
   view.querySelector("form")!.addEventListener("submit", (event) => {
@@ -104,6 +107,7 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
   branchInput.addEventListener("input", allowPull);
 
   function open(toShow: Repository): void {
+    openings.renew();
     repository = toShow;
     plan = null;
     title.textContent = t("pullTitle", { branch: "…", name: folderName(toShow.root) });
@@ -188,6 +192,7 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
     const source = { remote: remoteSelect.value, branch: branchInput.value.trim() };
     pullButton.disabled = true;
     message.textContent = t("pullPulling", { source: `${source.remote}/${source.branch}` });
+    const action = openings.start();
     let failure: { error: unknown } | null = null;
     try {
       // A pull that stops on a conflict opens the conflicts dialog, and one left half done shows in the status area.
@@ -196,19 +201,19 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
       failure = { error };
     }
     // While its tab is closing, the dialog goes on saying that it pulls until the tab stays or closes.
-    if (!(await host.settled())) {
-      return;
-    }
-    host.branchesMoved(shown);
-    if (repository !== shown) {
-      return;
-    }
-    if (failure === null) {
-      close();
-    } else {
-      message.replaceChildren(host.errorView(failure.error));
-      allowPull();
-    }
+    host.whenOpen(() => {
+      action.end();
+      host.branchesMoved(shown);
+      if (!action.inDialog()) {
+        return;
+      }
+      if (failure === null) {
+        close();
+      } else {
+        message.replaceChildren(host.errorView(failure.error));
+        allowPull();
+      }
+    });
   }
 
   return { open, close };

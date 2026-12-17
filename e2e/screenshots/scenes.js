@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT } from "../post-checkout.js";
+import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT, installHoldingPreCommit } from "../post-checkout.js";
 import { heldMarker, installHoldingPreMergeCommit } from "../pre-merge-commit.js";
 import { ASK_FOR_PASSWORD, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, switchToDeepFilesBranch } from "./sample-repositories.js";
 
@@ -45,6 +45,9 @@ const PATH_VIEWPORT = { width: 700, height: 900 };
 /** The files in the sandbox that hold the merge of the rejected push, and have its hook refuse it. */
 const HOLD_MERGE = "hold-merge";
 const REFUSE_MERGE = "refuse-merge";
+
+/** The file in the sandbox that holds a commit in its `pre-commit` hook. */
+const HOLD_COMMIT = "hold-commit";
 
 /** Waits until the file at `file` exists, as a hook writes it once git runs it. */
 async function untilExists(page, file) {
@@ -2154,6 +2157,33 @@ export const LAUNCHES = [
           fs.rmSync(path.join(samples.sandbox, HOLD_CHECKOUT), { force: true });
           await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 0);
           await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("set_show_push_dialog_for_commit_and_push", { show: true }));
+        },
+      },
+      {
+        // A tab closing with a commit from its commit panel under way: cancelled in its pre-commit hook, the commit ended while
+        // the cancel's answer was held, so the panel shows no error yet and still says that it commits (#307). The tab closes
+        // once the answer arrives, which ends the launch on the welcome screen.
+        shot: "89-closing-tab-commit-held",
+        run: async ({ page, samples }) => {
+          fs.appendFileSync(path.join(samples.acmeDocs, "README.md"), "Ask the support team.\n");
+          await changeRow(page, "README.md").waitFor();
+          installHoldingPreCommit(samples.acmeDocs, path.join(samples.sandbox, HOLD_COMMIT));
+          fs.writeFileSync(path.join(samples.sandbox, HOLD_COMMIT), "");
+          await testId(page, "commit-message").fill("Say who to ask");
+          await holdCancels(page, "commit_files");
+          await testId(page, "commit-submit").click();
+          await page.locator('[data-testid="operations"] [data-testid="operation-hook"]').waitFor();
+          await testId(page, "project-tab-close").click();
+          await testId(page, "close-tab-cancel-operations").click();
+          await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
+          await page.waitForFunction(() => window.__screenshotsCancelsSent > 0 && window.__screenshotsNotedAnswers > 0);
+          await page.mouse.move(0, 0);
+          await page.waitForTimeout(QUIET);
+        },
+        after: async ({ page, samples }) => {
+          await releaseCancels(page);
+          await testId(page, "project-tab").waitFor({ state: "detached" });
+          fs.rmSync(path.join(samples.sandbox, HOLD_COMMIT), { force: true });
         },
       },
     ],
