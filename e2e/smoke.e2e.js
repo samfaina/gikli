@@ -1,19 +1,20 @@
 // Checks the wiring between the UI and the core, not behavior: the core's tests cover that.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { Key } from "webdriverio";
 
 import { appEnvironment } from "./app-environment.js";
 import { doubleClickUntilDisplayed } from "./double-click.js";
 import { BLOCK_POST_CHECKOUT, installFailingPostCheckout, installHoldingPostCheckout, installHoldingPreCommit } from "./post-checkout.js";
 import { heldMarker, installHoldingPreMergeCommit } from "./pre-merge-commit.js";
-import { commitStaged, FIXTURE_IDENTITY, runGit, runGitPastIndexLock, sandboxGitconfig } from "./sandbox-git.js";
+import { commitStaged, FIXTURE_IDENTITY, runGit, runGitPastIndexLock, sandboxGitconfig, sandboxGitEnvironment } from "./sandbox-git.js";
 import { targetDirectory } from "./target-directory.js";
 
 /**
@@ -800,7 +801,19 @@ const SECOND_FILE = "review second.txt";
 
 /** Twenty numbered lines, with the lines in `changed` marked as changed. */
 function numberedLines(...changed) {
-  return Array.from({ length: 20 }, (_, index) => `line ${index + 1}${changed.includes(index + 1) ? " changed" : ""}\n`).join("");
+  return countedLines(20, changed);
+}
+
+/** A tracked file long enough that the diff scrolls once its unchanged lines show, which follows {@link SECOND_FILE}. */
+const LONG_FILE = "review third.txt";
+
+/** Two hundred numbered lines, with the lines in `changed` marked as changed. */
+function longLines(...changed) {
+  return countedLines(200, changed);
+}
+
+function countedLines(length, changed) {
+  return Array.from({ length }, (_, index) => `line ${index + 1}${changed.includes(index + 1) ? " changed" : ""}\n`).join("");
 }
 
 /** The full path of `file` in the smoke test's repository. */
@@ -2649,7 +2662,8 @@ describe("gikli", () => {
       const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
       fs.writeFileSync(inRepository(FIRST_FILE), numberedLines());
       fs.writeFileSync(inRepository(SECOND_FILE), numberedLines());
-      runGit(repository, gitconfig, "add", "--", FIRST_FILE, SECOND_FILE);
+      fs.writeFileSync(inRepository(LONG_FILE), longLines());
+      runGit(repository, gitconfig, "add", "--", FIRST_FILE, SECOND_FILE, LONG_FILE);
       commitStaged(repository, gitconfig, "Files to review");
       changeReviewFiles();
       await (await idleRefresh()).click();
@@ -2768,13 +2782,22 @@ describe("gikli", () => {
     const localAttribute = (name) =>
       browser.execute((attribute) => document.querySelector('[data-testid="diff"] .cm-merge-b .cm-content').getAttribute(attribute), name);
 
-    /** Fires on the local side the keydown of a key that WebDriver cannot type, as a layout sends it, and returns whether it was taken. */
-    const keydownOnLocalSide = (init) =>
-      browser.execute((event) => {
-        const down = new KeyboardEvent("keydown", { ...event, bubbles: true, cancelable: true });
-        document.querySelector('[data-testid="diff"] .cm-merge-b .cm-content').dispatchEvent(down);
-        return down.defaultPrevented;
-      }, init);
+    /**
+     * Fires on the side "a" (HEAD) or "b" (local) the keydown of a key that WebDriver cannot type, as a layout sends it, and returns
+     * whether it was taken.
+     */
+    const keydownOnSide = (side, init) =>
+      browser.execute(
+        (which, event) => {
+          const down = new KeyboardEvent("keydown", { ...event, bubbles: true, cancelable: true });
+          document.querySelector(`[data-testid="diff"] .cm-merge-${which} .cm-content`).dispatchEvent(down);
+          return down.defaultPrevented;
+        },
+        side,
+        init,
+      );
+
+    const keydownOnLocalSide = (init) => keydownOnSide("b", init);
 
     const isEdited = async () => (await $('[data-testid="diff"]').getAttribute("data-edited")) === "true";
 
@@ -2880,15 +2903,16 @@ describe("gikli", () => {
       await openDiff(FIRST_FILE);
       // The pointer may rest on the local side, whose title moves aside while it does.
       await $('[data-testid="diff-title"]').moveTo();
-      assert.equal(await localAttribute("title"), "Indent (Ctrl+]) or outdent (Ctrl+[)");
-      assert.equal(await localAttribute("aria-keyshortcuts"), "Control+] Control+[");
+      const shortcuts = "Indent (Ctrl+]) or outdent (Ctrl+[)\nShow the unchanged lines next to the cursor (Ctrl+=)";
+      assert.equal(await localAttribute("title"), shortcuts);
+      assert.equal(await localAttribute("aria-keyshortcuts"), "Control+] Control+[ Control+=");
       // Past the tooltip's delay.
       await browser.pause(1000);
       assert.equal(await tooltipText(), null, "opening the diff brings no tooltip");
 
       await browser.keys([Key.Shift, Key.Tab]);
       await browser.keys([Key.Tab]);
-      await browser.waitUntil(async () => (await tooltipText()) === "Indent (Ctrl+]) or outdent (Ctrl+[)", {
+      await browser.waitUntil(async () => (await tooltipText()) === shortcuts, {
         timeout: 30000,
         timeoutMsg: "Tab to the local side brought no tooltip",
       });
@@ -2920,26 +2944,264 @@ describe("gikli", () => {
       await closeDiff();
     });
 
-    it("names no shortcut on a read-only local side, where Tab moves the focus and the shortcuts change nothing", async () => {
+    it("names no indent shortcut on a read-only local side, where Tab moves the focus and Ctrl+= still shows lines", async () => {
       // git reads Latin-1, and gikli edits UTF-8 only.
       const latin1 = Buffer.from(`caf\u00e9\n${numberedLines(2)}`, "latin1");
       fs.writeFileSync(inRepository(FIRST_FILE), latin1);
       await openDiff(FIRST_FILE);
       assert.match(await $('[data-testid="diff-local-label"]').getText(), /read-only/);
       await $('[data-testid="diff-title"]').moveTo();
-      assert.equal(await localAttribute("title"), null);
-      assert.equal(await localAttribute("aria-keyshortcuts"), null);
+      assert.equal(await localAttribute("title"), "Show the unchanged lines next to the cursor (Ctrl+=)");
+      assert.equal(await localAttribute("aria-keyshortcuts"), "Control+=");
       assert.equal(await focusStop(), "local");
 
       await browser.keys([Key.Ctrl, "]"]);
       await browser.keys([Key.Ctrl, "["]);
       await keydownOnLocalSide({ key: "+", code: "BracketRight", keyCode: 187, ctrlKey: true });
       assert.equal(await isEdited(), false, "the shortcuts change nothing");
+
+      // Down to the line right above the folded row, past the line the Latin-1 file adds.
+      for (let press = 0; press < 6; press++) {
+        await browser.keys([Key.ArrowDown]);
+      }
+      await expectCursorOn("line 6");
+      await expectFoldedRows([["14 unchanged lines"], ["14 unchanged lines"]]);
+      await browser.keys([Key.Ctrl, "="]);
+      await expectFoldedRows([[], []]);
       await browser.keys([Key.Tab]);
       assert.notEqual(await focusStop(), "local", "Tab leaves a read-only local side");
 
       await closeDiff();
       assert.ok(fs.readFileSync(inRepository(FIRST_FILE)).equals(latin1), "the file is as it was");
+    });
+
+    /** The text of the rows in place of folded lines, those of the HEAD side and those of the local side. */
+    const foldedRows = () =>
+      browser.execute(() =>
+        ["a", "b"].map((side) =>
+          [...document.querySelectorAll(`[data-testid="diff"] .cm-merge-${side} [data-testid="diff-collapsed-lines"]`)].map(
+            (row) => row.textContent,
+          ),
+        ),
+      );
+
+    /**
+     * Waits for the folded rows of both sides to be `expected`: CodeMirror draws the side that did not take a key, a click or the
+     * cursor in a later frame.
+     */
+    const expectFoldedRows = async (expected) => {
+      await browser
+        .waitUntil(async () => isDeepStrictEqual(await foldedRows(), expected), { timeout: 30000 })
+        // The assertion below says what the rows were.
+        .catch(() => {});
+      assert.deepEqual(await foldedRows(), expected);
+    };
+
+    /** The folded rows of each side of the diff of {@link LONG_FILE} with line 100 changed. */
+    const LONG_FOLDS = ["95 unchanged lines", "96 unchanged lines"];
+
+    /** Where the line of the cursor is on screen. */
+    const cursorLineTop = () =>
+      browser.execute(() => {
+        const node = document.getSelection().focusNode;
+        return (node instanceof Element ? node : node.parentElement).closest(".cm-line").getBoundingClientRect().top;
+      });
+
+    const assertCursorLineAt = async (top) => {
+      // Past the frame in which CodeMirror measures the lines brought back.
+      await browser.pause(200);
+      const now = await cursorLineTop();
+      assert.ok(Math.abs(now - top) <= 1, `the cursor's line moved from ${top} to ${now}`);
+    };
+
+    /** The first row in place of folded lines on the side "a" (HEAD) or "b" (local). */
+    const foldedRow = (side) => $(`[data-testid="diff"] .cm-merge-${side} [data-testid="diff-collapsed-lines"]`);
+
+    /** The line of the side "a" (HEAD) or "b" (local) that reads `text`. */
+    const lineOf = async (side, text) =>
+      $(
+        await browser.execute(
+          (which, wanted) =>
+            [...document.querySelectorAll(`[data-testid="diff"] .cm-merge-${which} .cm-line`)].find((line) => line.textContent === wanted),
+          side,
+          text,
+        ),
+      );
+
+    const expandButton = () => $('[data-testid="diff-expand-unchanged"]');
+
+    /** Shift+Tab, from the local side back through the page, until the focus is on `stop`. */
+    const shiftTabTo = async (stop) => {
+      for (let press = 0; press < 12 && (await focusStop()) !== stop; press++) {
+        await browser.keys([Key.Shift, Key.Tab]);
+      }
+      assert.equal(await focusStop(), stop);
+    };
+
+    describe("with unchanged lines folded away", () => {
+      beforeEach(async () => {
+        fs.writeFileSync(inRepository(LONG_FILE), longLines(100));
+        await readChangesAgain();
+      });
+
+      // Back to the file as committed, so that it is no change for the other cases.
+      afterEach(() => fs.writeFileSync(inRepository(LONG_FILE), longLines()));
+
+      it("brings back the folded region beside the cursor with Ctrl+= and Ctrl+NumPad+, on both sides, and none from elsewhere", async () => {
+        await openDiff(LONG_FILE);
+        await expectCursorOn("line 100 changed");
+        await expectFoldedRows([LONG_FOLDS, LONG_FOLDS]);
+
+        await browser.keys([Key.Ctrl, "="]);
+        assert.deepEqual(await foldedRows(), [LONG_FOLDS, LONG_FOLDS], "no folded row touches the cursor's line");
+
+        for (let press = 0; press < 4; press++) {
+          await browser.keys([Key.ArrowUp]);
+        }
+        await expectCursorOn("line 96");
+        let top = await cursorLineTop();
+        await browser.keys([Key.Ctrl, "="]);
+        await expectFoldedRows([["96 unchanged lines"], ["96 unchanged lines"]]);
+        await assertCursorLineAt(top);
+
+        for (let press = 0; press < 8; press++) {
+          await browser.keys([Key.ArrowDown]);
+        }
+        await expectCursorOn("line 104");
+        top = await cursorLineTop();
+        await browser.keys([Key.Ctrl, Key.Add]);
+        await expectFoldedRows([[], []]);
+        await assertCursorLineAt(top);
+        assert.equal(await expandButton().isEnabled(), false);
+        assert.equal(await isEdited(), false, "the keys change nothing");
+
+        await closeDiff();
+      });
+
+      it("takes the key by what it types and by where a US keyboard has =, on the HEAD side too, and leaves AltGr alone", async () => {
+        await openDiff(LONG_FILE);
+        const keydownOnHeadSide = (init) => keydownOnSide("a", init);
+        assert.equal(await $('[data-testid="diff"] .cm-merge-a .cm-content').getAttribute("aria-keyshortcuts"), "Control+=");
+
+        assert.equal(await keydownOnHeadSide({ key: "=", code: "Digit0", ctrlKey: true, altKey: true }), false, "AltGr types =");
+        await expectFoldedRows([LONG_FOLDS, LONG_FOLDS]);
+
+        // The Spanish layout: the key where a US keyboard has = types an inverted exclamation mark.
+        await (await lineOf("a", "line 96")).click();
+        assert.equal(await keydownOnHeadSide({ key: "\u00a1", code: "Equal", keyCode: 221, ctrlKey: true }), true);
+        await expectFoldedRows([["96 unchanged lines"], ["96 unchanged lines"]]);
+
+        // And = is Shift+0 there.
+        await (await lineOf("a", "line 104")).click();
+        assert.equal(await keydownOnHeadSide({ key: "=", code: "Digit0", keyCode: 48, ctrlKey: true, shiftKey: true }), true);
+        await expectFoldedRows([[], []]);
+        // CodeMirror draws only the rows near what shows, so the button says that no region is left anywhere.
+        assert.equal(await expandButton().isEnabled(), false);
+
+        await closeDiff();
+      });
+
+      it("shows every unchanged line with Expand Unchanged Lines, which leaves the focus in the local side", async () => {
+        await openDiff(LONG_FILE);
+        await expectCursorOn("line 100 changed");
+        // Before the focus leaves the editor, and with it the selection this reads.
+        const top = await cursorLineTop();
+        assert.equal(await expandButton().isEnabled(), true);
+        await shiftTabTo("diff-expand-unchanged");
+        await browser.keys([Key.Shift, Key.Tab]);
+        assert.equal(await focusStop(), "diff-next-difference");
+        await browser.keys([Key.Tab]);
+        await browser.keys([Key.Tab]);
+        assert.equal(await focusStop(), "diff-previous-file");
+        await browser.keys([Key.Shift, Key.Tab]);
+
+        await browser.keys([Key.Enter]);
+
+        await expectFoldedRows([[], []]);
+        assert.equal(await expandButton().isEnabled(), false);
+        assert.equal(await focusStop(), "local");
+        await expectCursorOn("line 100 changed");
+        await assertCursorLineAt(top);
+        assert.equal(await isEdited(), false, "Enter on the button types nothing");
+
+        await closeDiff();
+      });
+
+      it("brings back a folded region on a click, and names the key in its tooltip", async () => {
+        await openDiff(LONG_FILE);
+        assert.equal(await expandButton().isEnabled(), true, "the diff drawn again has folded regions");
+        // From the text of the local side, whose own tooltip the row's takes over from.
+        await (await lineOf("b", "line 97")).moveTo();
+        await foldedRow("b").moveTo();
+        await browser.waitUntil(async () => (await tooltipText()) === "Show these lines (Ctrl+=)", {
+          timeout: 30000,
+          timeoutMsg: "the folded row showed no tooltip",
+        });
+
+        await $$('[data-testid="diff"] .cm-merge-a [data-testid="diff-collapsed-lines"]')[1].click();
+        await expectFoldedRows([["95 unchanged lines"], ["95 unchanged lines"]]);
+        assert.equal(await expandButton().isEnabled(), true);
+        await foldedRow("b").click();
+        await expectFoldedRows([[], []]);
+        assert.equal(await expandButton().isEnabled(), false);
+
+        await closeDiff();
+      });
+    });
+
+    it("disables Expand Unchanged Lines in a diff with no folded region", async () => {
+      fs.writeFileSync(inRepository(FIRST_FILE), numberedLines(3, 8, 13, 18));
+      await openDiff(FIRST_FILE);
+      await expectFoldedRows([[], []]);
+      assert.equal(await expandButton().isEnabled(), false);
+      await closeDiff();
+    });
+
+    it("stops Tab on the Conflict tag of a file in conflict, which shows its tooltip", async () => {
+      const repository = process.env.GIKLI_E2E_REPOSITORY;
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      const blob = runGit(repository, gitconfig, "rev-parse", `HEAD:${FIRST_FILE}`).trim();
+      // The file in the index as git leaves a conflict, with no merge to end once the case is over.
+      const stages = [1, 2, 3].map((stage) => `100644 ${blob} ${stage}\t${FIRST_FILE}\n`).join("");
+      const conflicted = spawnSync("git", ["update-index", "--index-info"], {
+        cwd: repository,
+        env: sandboxGitEnvironment(gitconfig),
+        input: `0 ${"0".repeat(40)}\t${FIRST_FILE}\n${stages}`,
+      });
+      assert.equal(conflicted.status, 0, String(conflicted.stderr));
+      try {
+        fs.writeFileSync(inRepository(FIRST_FILE), `<<<<<<< ours\nours\n=======\ntheirs\n>>>>>>> theirs\n${numberedLines()}`);
+        await readChangesAgain();
+        await openDiff(FIRST_FILE);
+
+        await shiftTabTo("diff-conflict");
+        await browser.waitUntil(async () => /the outlined blocks on the local side/.test((await tooltipText()) ?? ""), {
+          timeout: 30000,
+          timeoutMsg: "the Conflict tag showed no tooltip",
+        });
+        assert.notEqual(
+          await browser.execute(() => getComputedStyle(document.activeElement).outlineStyle),
+          "none",
+          "the tag shows the focus ring",
+        );
+        await browser.keys([Key.Tab]);
+        assert.equal(await focusStop(), "diff-previous-difference", "the tag comes right before Previous Difference");
+
+        // Resolved outside while the tag has the focus: the tag goes, and the focus stays in the diff, where Escape closes it.
+        await browser.keys([Key.Shift, Key.Tab]);
+        assert.equal(await focusStop(), "diff-conflict");
+        fs.writeFileSync(inRepository(FIRST_FILE), `resolved\n${numberedLines()}`);
+        await $('[data-testid="diff-conflict"]').waitForDisplayed({ timeout: 30000, reverse: true });
+        assert.equal(await focusStop(), "local");
+        await browser.keys([Key.Escape]);
+        // The first Escape may only hide the tooltip the focus brought.
+        if (await $('[data-testid="diff"]').isDisplayed()) {
+          await browser.keys([Key.Escape]);
+        }
+        await $('[data-testid="diff"]').waitForDisplayed({ timeout: 30000, reverse: true });
+      } finally {
+        await runGitPastIndexLock(repository, gitconfig, "reset", "--quiet", "--", FIRST_FILE);
+      }
     });
 
     // On Linux, WebKitGTK's WebDriver does not scroll a row into view before the double-click.

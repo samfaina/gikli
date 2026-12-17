@@ -35,11 +35,14 @@ export function installTooltips(): void {
   document.addEventListener("keydown", (event) => (tabbed = event.key === "Tab" || event.code === "Tab"), true);
   document.addEventListener("pointerdown", () => (tabbed = false), true);
   document.addEventListener("pointerover", (event) => {
-    // Moving between the parts of the owner, such as its icon and its label, keeps its tooltip.
-    if (owner !== null && event.target instanceof Node && owner.contains(event.target)) {
-      return;
-    }
     const target = titled(event.target);
+    // Moving between the parts of the owner, such as its icon and its label, keeps its tooltip, unless the part has a title of
+    // its own, as a folded row in a side of a diff.
+    if (owner !== null && event.target instanceof Node && owner.contains(event.target)) {
+      if (target === null || target === owner || !owner.contains(target)) {
+        return;
+      }
+    }
     release();
     if (target !== null) {
       schedule(target, true);
@@ -109,7 +112,12 @@ function schedule(element: HTMLElement, pointer: boolean): void {
   byPointer = pointer;
   if (pointer) {
     movedTitle = element.title;
-    element.removeAttribute("title");
+    // Inside an element with a title, an empty one keeps the system from showing that one instead.
+    if (element.parentElement?.closest("[title]")) {
+      element.title = "";
+    } else {
+      element.removeAttribute("title");
+    }
   }
   timer = window.setTimeout(() => show(element), DELAY_MS);
 }
@@ -173,7 +181,7 @@ function dismiss(): void {
 /** Takes the tooltip away, and gives its owner its title back unless something gave it another meanwhile. */
 function release(): void {
   dismiss();
-  if (owner !== null && movedTitle !== null && !owner.hasAttribute("title")) {
+  if (owner !== null && movedTitle !== null && !owner.getAttribute("title")) {
     owner.title = movedTitle;
   }
   owner = null;

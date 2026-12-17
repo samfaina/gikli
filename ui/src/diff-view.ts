@@ -20,6 +20,7 @@ import {
   type StagingSide,
   type TextDiff,
 } from "./core";
+import { isInView, isShowBesideKey, regionsBesideLine, type FoldedRegion } from "./folded-regions";
 import { diffTheme } from "./diff-theme";
 import { hasShortcutKey, isMac, pathNodes, type Elements } from "./dom";
 import { type IconName, icon, iconButton, labelWithIcon } from "./icons";
@@ -101,13 +102,40 @@ const indentByKeyPosition = Prec.high(
 const editingKeymap = defaultKeymap.filter((binding) => binding.key !== "Mod-Alt-\\");
 
 /**
- * What the local side says of its indent shortcut while it can be edited: in its tooltip, which goes under the label of the side,
- * the element with the id `label`, and to assistive technology.
+ * Brings back the folded region beside the cursor with the shortcut key and the key {@link isShowBesideKey} takes, through `show`.
+ * It goes before {@link indentByKeyPosition}, which would take the = a layout types where a US keyboard has ].
  */
-function indentShortcutAttributes(label: string): Record<string, string> {
+function showBesideByKey(show: (view: EditorView) => void): Extension {
+  return Prec.high(
+    EditorView.domEventHandlers({
+      keydown(event, view) {
+        if (!hasShortcutKey(event) || !isShowBesideKey(event)) {
+          return false;
+        }
+        show(view);
+        return true;
+      },
+    }),
+  );
+}
+
+/** The key of {@link showBesideByKey}, as assistive technology is told of it. */
+function showBesideKeyshortcut(): string {
+  return isMac() ? "Meta+=" : "Control+=";
+}
+
+/**
+ * What the local side says of its shortcuts: in its tooltip, which goes under the label of the side, the element with the id
+ * `label`, and to assistive technology. The indent ones only while it can be edited.
+ */
+function localShortcutAttributes(label: string, editable: boolean): Record<string, string> {
+  const mac = isMac();
+  const showBeside = t(mac ? "diffShowBesideShortcutMac" : "diffShowBesideShortcut");
+  const indent = t(mac ? "diffIndentShortcutsMac" : "diffIndentShortcuts");
+  const indentKeys = mac ? "Meta+] Meta+[" : "Control+] Control+[";
   return {
-    title: t(isMac() ? "diffIndentShortcutsMac" : "diffIndentShortcuts"),
-    "aria-keyshortcuts": isMac() ? "Meta+] Meta+[" : "Control+] Control+[",
+    title: editable ? `${indent}\n${showBeside}` : showBeside,
+    "aria-keyshortcuts": editable ? `${indentKeys} ${showBesideKeyshortcut()}` : showBesideKeyshortcut(),
     // gikli focuses this side as the diff opens, which is no moment for a tooltip.
     "data-tooltip-focus": "tab",
     // The editor is as tall as its file, which would take its tooltip far from what shows of it.
@@ -123,6 +151,8 @@ class CollapsedLines extends WidgetType {
   constructor(
     readonly count: number,
     readonly expand: () => void,
+    /** The tooltip of the marker, where there is more to say than the marker does. */
+    readonly hint: string | null,
   ) {
     super();
   }
@@ -136,6 +166,9 @@ class CollapsedLines extends WidgetType {
     marker.className = "cm-collapsedLines";
     marker.dataset.testid = "diff-collapsed-lines";
     marker.append(icon("chevrons-up-down"), document.createTextNode(t("diffUnchangedLines", { count: String(this.count) })));
+    if (this.hint !== null) {
+      marker.title = this.hint;
+    }
     marker.addEventListener("click", this.expand);
     return marker;
   }
@@ -145,37 +178,82 @@ class CollapsedLines extends WidgetType {
   }
 }
 
-/** Collapses `regions`, lines of the side this goes on. `expand` brings one back by its index. */
-function collapsedLines(regions: LineRange[], expand: (index: number) => void): Extension {
-  return StateField.define<DecorationSet>({
-    create(state) {
-      const hidden = new RangeSetBuilder<Decoration>();
-      regions.forEach((region, index) => {
-        if (region.end <= state.doc.lines) {
-          hidden.add(
-            state.doc.line(region.start + 1).from,
-            state.doc.line(region.end).to,
-            Decoration.replace({
-              block: true,
-              widget: new CollapsedLines(region.end - region.start, () => expand(index)),
-              region: index,
-            }),
-          );
-        }
-      });
-      return hidden.finish();
-    },
-    update(hidden, transaction) {
-      let updated = hidden.map(transaction.changes);
-      for (const effect of transaction.effects) {
-        if (effect.is(expandRegion)) {
-          updated = updated.update({ filter: (_from, _to, decoration) => decoration.spec.region !== effect.value });
-        }
+/** The collapsed regions of a side that are still hidden, each as the marker in place of its lines. */
+const foldedLines = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(hidden, transaction) {
+    let updated = hidden.map(transaction.changes);
+    for (const effect of transaction.effects) {
+      if (effect.is(expandRegion)) {
+        updated = updated.update({ filter: (_from, _to, decoration) => decoration.spec.region !== effect.value });
       }
-      return updated;
-    },
-    provide: (field) => EditorView.decorations.from(field),
+    }
+    return updated;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/** Collapses `regions`, lines of the side this goes on. `expand` brings one back by its index, and `hint` is its tooltip. */
+function collapsedLines(regions: LineRange[], expand: (index: number) => void, hint: string | null = null): Extension {
+  return foldedLines.init((state) => {
+    const hidden = new RangeSetBuilder<Decoration>();
+    regions.forEach((region, index) => {
+      if (region.end <= state.doc.lines) {
+        hidden.add(
+          state.doc.line(region.start + 1).from,
+          state.doc.line(region.end).to,
+          Decoration.replace({
+            block: true,
+            widget: new CollapsedLines(region.end - region.start, () => expand(index), hint),
+            region: index,
+          }),
+        );
+      }
+    });
+    return hidden.finish();
   });
+}
+
+/** The regions still hidden in `state`, each by its index and the lines it hides, counted from 1. */
+function foldedRegions(state: EditorState): (FoldedRegion & { index: number })[] {
+  const found = [];
+  for (const hidden = state.field(foldedLines).iter(); hidden.value !== null; hidden.next()) {
+    const index: number = hidden.value.spec.region;
+    found.push({ index, first: state.doc.lineAt(hidden.from).number, last: state.doc.lineAt(hidden.to).number });
+  }
+  return found;
+}
+
+/** Brings back the lines of `regions` on both sides of `merge`. */
+function expandRegions(merge: MergeView, regions: readonly { index: number }[]): void {
+  dispatchOnBothSides(
+    merge,
+    regions.map(({ index }) => expandRegion.of(index)),
+  );
+}
+
+/** Brings back the lines of `regions`, and keeps the line of the cursor of `view`, a side of `merge`, where it was on screen. */
+function expandKeepingCursorLine(merge: MergeView, view: EditorView, regions: readonly { index: number }[]): void {
+  const line = () => view.lineBlockAt(view.state.selection.main.head);
+  const lineTop = (): number => line().top - merge.dom.scrollTop;
+  const before = lineTop();
+  // With the cursor's line off screen there is nothing to keep, and CodeMirror keeps what is in view.
+  const shows = isInView(before, line().height, merge.dom.clientHeight);
+  expandRegions(merge, regions);
+  if (!shows) {
+    return;
+  }
+  const keep = (): void => {
+    const scrollTop = merge.dom.scrollTop + lineTop() - before;
+    // With too little below the cursor to scroll that far, as in a short file, the editors get room past their end.
+    if (scrollTop > merge.dom.scrollHeight - merge.dom.clientHeight) {
+      (merge.dom.firstElementChild as HTMLElement).style.minHeight = `${scrollTop + merge.dom.clientHeight}px`;
+    }
+    merge.dom.scrollTop = scrollTop;
+  };
+  keep();
+  // CodeMirror measures in the next frame, and there keeps a scroller that was at its foot at its foot.
+  requestAnimationFrame(keep);
 }
 
 /** Sets the conflict blocks of the local side, as the core found them in the file as it is now. */
@@ -271,7 +349,7 @@ export function createDiffPreview(parent: HTMLElement, text: TextDiff): MergeVie
         positionOfLine(localDocument, inLocal.end),
       ),
   );
-  const expand = (index: number): void => dispatchOnBothSides(merge, expandRegion.of(index));
+  const expand = (index: number): void => expandRegions(merge, [{ index }]);
   const shared: Extension = [
     lineNumbers(),
     highlightSpecialChars(),
@@ -300,6 +378,10 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
   const localLabel = element<HTMLElement>("diff-local-label");
   const content = element<HTMLElement>("diff-content");
   const saveButton = element<HTMLButtonElement>("diff-save");
+  const expandButton = element<HTMLButtonElement>("diff-expand-unchanged");
+  labelWithIcon(expandButton, "chevrons-up-down", t("diffExpandUnchanged"));
+  expandButton.title = t("diffExpandUnchangedTooltip");
+  expandButton.addEventListener("click", expandUnchanged);
   const previousFileButton = element<HTMLButtonElement>("diff-previous-file");
   const nextFileButton = element<HTMLButtonElement>("diff-next-file");
 
@@ -421,12 +503,21 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
           positionOfLine(localDocument, inLocal.end),
         ),
     );
-    const expand = (index: number): void => dispatchOnBothSides(merge, expandRegion.of(index));
+    const expand = (index: number): void => expandRegions(merge, [{ index }]);
+    const hint = t(isMac() ? "diffShowLinesMac" : "diffShowLines");
+    const showBeside = (view: EditorView): void => {
+      const line = view.state.doc.lineAt(view.state.selection.main.head).number;
+      const beside = regionsBesideLine(foldedRegions(view.state), line);
+      if (beside.length > 0) {
+        expandKeepingCursorLine(merge, view, beside);
+      }
+    };
     const shared: Extension = [
       lineNumbers(),
       highlightSpecialChars(),
       drawSelection(),
       diffTheme,
+      showBesideByKey(showBeside),
     ];
     const merge: MergeView = new MergeView({
       parent: content,
@@ -436,8 +527,8 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
           shared,
           EditorState.readOnly.of(true),
           // Each editor is named by the label over its side, which says what it holds.
-          EditorView.contentAttributes.of({ "aria-labelledby": headLabel.id }),
-          collapsedLines(text.collapsed.map((region) => region.head), expand),
+          EditorView.contentAttributes.of({ "aria-labelledby": headLabel.id, "aria-keyshortcuts": showBesideKeyshortcut() }),
+          collapsedLines(text.collapsed.map((region) => region.head), expand, hint),
         ],
       },
       b: {
@@ -447,18 +538,19 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
           EditorState.readOnly.of(text.localReadOnly !== null),
           EditorView.contentAttributes.of({
             "aria-labelledby": localLabel.id,
-            ...(text.localReadOnly === null ? indentShortcutAttributes(localLabel.id) : {}),
+            ...localShortcutAttributes(localLabel.id, text.localReadOnly === null),
           }),
           history(),
           // Tab is left to move the focus, as in any field.
           keymap.of([...editingKeymap, ...historyKeymap]),
           indentByKeyPosition,
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) {
+            const expanded = update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(expandRegion)));
+            if (update.docChanged || expanded) {
               updateControls();
             }
           }),
-          collapsedLines(text.collapsed.map((region) => region.local), expand),
+          collapsedLines(text.collapsed.map((region) => region.local), expand, hint),
           conflictBlocks(text.conflicts),
         ],
       },
@@ -472,6 +564,17 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
       },
     });
     return merge;
+  }
+
+  /** Brings back every folded region of the file shown, and leaves the focus in the local side. */
+  function expandUnchanged(): void {
+    const merge = shown?.merge;
+    if (merge == null) {
+      return;
+    }
+    // Before the button disables itself, which would leave the focus nowhere.
+    merge.b.focus();
+    expandKeepingCursorLine(merge, merge.b, foldedRegions(merge.b.state));
   }
 
   function goToFirstDifference(merge: MergeView): void {
@@ -493,14 +596,20 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
     if (shown === null) {
       return;
     }
-    const { diff } = shown;
+    const { diff, merge } = shown;
     showTitle(diff.path, diff.originalPath);
+    expandButton.disabled = merge === null || merge.b.state.field(foldedLines).size === 0;
     previousFileButton.disabled = diff.previousFile === null;
     nextFileButton.disabled = diff.nextFile === null;
     saveButton.hidden = diff.content.kind !== "text" || diff.content.localReadOnly !== null;
     saveButton.disabled = !hasEdits();
     const text = diff.content.kind === "text" ? diff.content : null;
-    conflictTag.hidden = text === null || text.conflicts.length === 0;
+    const noConflict = text === null || text.conflicts.length === 0;
+    // Hiding what has the focus would leave it nowhere, out of reach of the keys of the diff.
+    if (noConflict && document.activeElement === conflictTag) {
+      (merge?.b ?? closeButton).focus();
+    }
+    conflictTag.hidden = noConflict;
     const headSideMissing = text !== null && text.head === null;
     if (diff.side === "unstaged") {
       headLabel.textContent = t(headSideMissing ? "diffIndexSideMissing" : "diffIndexSide");
@@ -577,6 +686,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
         headLabel.textContent = "";
         localLabel.textContent = "";
         saveButton.hidden = true;
+        expandButton.disabled = true;
         previousFileButton.disabled = true;
         nextFileButton.disabled = true;
         lastAskedFor = path;
@@ -706,7 +816,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
   };
 }
 
-function dispatchOnBothSides(merge: MergeView, effects: StateEffect<unknown>): void {
+function dispatchOnBothSides(merge: MergeView, effects: readonly StateEffect<unknown>[]): void {
   merge.a.dispatch({ effects });
   merge.b.dispatch({ effects });
 }
