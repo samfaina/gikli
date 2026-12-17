@@ -828,6 +828,49 @@ export const LAUNCHES = [
         },
       },
       {
+        // The pointer resting on a row in place of unchanged lines: its tooltip names the key that brings them back.
+        shot: "20-diff-folded-row-tooltip",
+        run: async ({ page }) => {
+          // Drawn again, without the focus the keyboard left in the header.
+          await closeDiff(page);
+          await openDiff(page, CART);
+          await page.locator('.cm-merge-b [data-testid="diff-collapsed-lines"]').hover();
+          await page.locator("#tooltip").waitFor({ state: "visible" });
+        },
+      },
+      {
+        // Ctrl+= with the cursor on the line below the folded row: the line stays where it was, and the lines come above it.
+        shot: "20-diff-lines-shown-by-key",
+        run: async ({ page }) => {
+          await page.mouse.move(0, 0);
+          await page.locator(".cm-merge-b .cm-content").focus();
+          // From the first difference, the first line, down past the row to the line under it.
+          for (let press = 0; press < 6; press++) {
+            await page.keyboard.press("ArrowDown");
+          }
+          await page.keyboard.press("Control+=");
+          await untilCount(page, byTestId("diff-collapsed-lines"), 0);
+        },
+        // Drawn again, with its row folded.
+        after: async ({ page }) => {
+          await closeDiff(page);
+          await openDiff(page, CART);
+        },
+      },
+      {
+        // Expand Unchanged Lines: every line shows, the button is disabled and the focus is in the local side.
+        shot: "20-diff-lines-expanded",
+        run: async ({ page }) => {
+          await testId(page, "diff-expand-unchanged").click();
+          await page.mouse.move(0, 0);
+          await untilCount(page, byTestId("diff-collapsed-lines"), 0);
+        },
+        after: async ({ page }) => {
+          await closeDiff(page);
+          await openDiff(page, CART);
+        },
+      },
+      {
         shot: "21-diff-with-unsaved-edit",
         run: async ({ page }) => {
           // The second line of the local side, empty in the sample.
@@ -1496,6 +1539,17 @@ export const LAUNCHES = [
       {
         shot: "73-diff-conflicted-file",
         run: ({ page }) => openDiff(page, "config.yml", '[data-testid="conflicts-group"]'),
+      },
+      {
+        // The keyboard on the Conflict tag, which shows its ring and its tooltip.
+        shot: "73-diff-conflict-tag-focused",
+        run: async ({ page }) => {
+          const onTag = () => page.evaluate(() => document.activeElement?.getAttribute("data-testid") === "diff-conflict");
+          for (let press = 0; press < 12 && !(await onTag()); press++) {
+            await page.keyboard.press("Shift+Tab");
+          }
+          await page.locator("#tooltip").filter({ hasText: "conflict markers" }).waitFor({ state: "visible" });
+        },
         after: ({ page }) => closeDiff(page),
       },
       {
