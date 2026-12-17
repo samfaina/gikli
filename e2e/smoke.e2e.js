@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { Key } from "webdriverio";
 
 import { appEnvironment } from "./app-environment.js";
@@ -2964,9 +2965,9 @@ describe("gikli", () => {
         await browser.keys([Key.ArrowDown]);
       }
       await expectCursorOn("line 6");
-      assert.deepEqual(await foldedRows(), [["14 unchanged lines"], ["14 unchanged lines"]]);
+      await expectFoldedRows([["14 unchanged lines"], ["14 unchanged lines"]]);
       await browser.keys([Key.Ctrl, "="]);
-      assert.deepEqual(await foldedRows(), [[], []]);
+      await expectFoldedRows([[], []]);
       await browser.keys([Key.Tab]);
       assert.notEqual(await focusStop(), "local", "Tab leaves a read-only local side");
 
@@ -2983,6 +2984,18 @@ describe("gikli", () => {
           ),
         ),
       );
+
+    /**
+     * Waits for the folded rows of both sides to be `expected`: CodeMirror draws the side that did not take a key, a click or the
+     * cursor in a later frame.
+     */
+    const expectFoldedRows = async (expected) => {
+      await browser
+        .waitUntil(async () => isDeepStrictEqual(await foldedRows(), expected), { timeout: 30000 })
+        // The assertion below says what the rows were.
+        .catch(() => {});
+      assert.deepEqual(await foldedRows(), expected);
+    };
 
     /** The folded rows of each side of the diff of {@link LONG_FILE} with line 100 changed. */
     const LONG_FOLDS = ["95 unchanged lines", "96 unchanged lines"];
@@ -3037,7 +3050,7 @@ describe("gikli", () => {
       it("brings back the folded region beside the cursor with Ctrl+= and Ctrl+NumPad+, on both sides, and none from elsewhere", async () => {
         await openDiff(LONG_FILE);
         await expectCursorOn("line 100 changed");
-        assert.deepEqual(await foldedRows(), [LONG_FOLDS, LONG_FOLDS]);
+        await expectFoldedRows([LONG_FOLDS, LONG_FOLDS]);
 
         await browser.keys([Key.Ctrl, "="]);
         assert.deepEqual(await foldedRows(), [LONG_FOLDS, LONG_FOLDS], "no folded row touches the cursor's line");
@@ -3048,7 +3061,7 @@ describe("gikli", () => {
         await expectCursorOn("line 96");
         let top = await cursorLineTop();
         await browser.keys([Key.Ctrl, "="]);
-        assert.deepEqual(await foldedRows(), [["96 unchanged lines"], ["96 unchanged lines"]]);
+        await expectFoldedRows([["96 unchanged lines"], ["96 unchanged lines"]]);
         await assertCursorLineAt(top);
 
         for (let press = 0; press < 8; press++) {
@@ -3057,7 +3070,7 @@ describe("gikli", () => {
         await expectCursorOn("line 104");
         top = await cursorLineTop();
         await browser.keys([Key.Ctrl, Key.Add]);
-        assert.deepEqual(await foldedRows(), [[], []]);
+        await expectFoldedRows([[], []]);
         await assertCursorLineAt(top);
         assert.equal(await expandButton().isEnabled(), false);
         assert.equal(await isEdited(), false, "the keys change nothing");
@@ -3071,17 +3084,17 @@ describe("gikli", () => {
         assert.equal(await $('[data-testid="diff"] .cm-merge-a .cm-content').getAttribute("aria-keyshortcuts"), "Control+=");
 
         assert.equal(await keydownOnHeadSide({ key: "=", code: "Digit0", ctrlKey: true, altKey: true }), false, "AltGr types =");
-        assert.deepEqual(await foldedRows(), [LONG_FOLDS, LONG_FOLDS]);
+        await expectFoldedRows([LONG_FOLDS, LONG_FOLDS]);
 
         // The Spanish layout: the key where a US keyboard has = types an inverted exclamation mark.
         await (await lineOf("a", "line 96")).click();
         assert.equal(await keydownOnHeadSide({ key: "\u00a1", code: "Equal", keyCode: 221, ctrlKey: true }), true);
-        assert.deepEqual(await foldedRows(), [["96 unchanged lines"], ["96 unchanged lines"]]);
+        await expectFoldedRows([["96 unchanged lines"], ["96 unchanged lines"]]);
 
         // And = is Shift+0 there.
         await (await lineOf("a", "line 104")).click();
         assert.equal(await keydownOnHeadSide({ key: "=", code: "Digit0", keyCode: 48, ctrlKey: true, shiftKey: true }), true);
-        assert.deepEqual(await foldedRows(), [[], []]);
+        await expectFoldedRows([[], []]);
         // CodeMirror draws only the rows near what shows, so the button says that no region is left anywhere.
         assert.equal(await expandButton().isEnabled(), false);
 
@@ -3104,7 +3117,7 @@ describe("gikli", () => {
 
         await browser.keys([Key.Enter]);
 
-        assert.deepEqual(await foldedRows(), [[], []]);
+        await expectFoldedRows([[], []]);
         assert.equal(await expandButton().isEnabled(), false);
         assert.equal(await focusStop(), "local");
         await expectCursorOn("line 100 changed");
@@ -3126,10 +3139,10 @@ describe("gikli", () => {
         });
 
         await $$('[data-testid="diff"] .cm-merge-a [data-testid="diff-collapsed-lines"]')[1].click();
-        assert.deepEqual(await foldedRows(), [["95 unchanged lines"], ["95 unchanged lines"]]);
+        await expectFoldedRows([["95 unchanged lines"], ["95 unchanged lines"]]);
         assert.equal(await expandButton().isEnabled(), true);
         await foldedRow("b").click();
-        assert.deepEqual(await foldedRows(), [[], []]);
+        await expectFoldedRows([[], []]);
         assert.equal(await expandButton().isEnabled(), false);
 
         await closeDiff();
@@ -3139,7 +3152,7 @@ describe("gikli", () => {
     it("disables Expand Unchanged Lines in a diff with no folded region", async () => {
       fs.writeFileSync(inRepository(FIRST_FILE), numberedLines(3, 8, 13, 18));
       await openDiff(FIRST_FILE);
-      assert.deepEqual(await foldedRows(), [[], []]);
+      await expectFoldedRows([[], []]);
       assert.equal(await expandButton().isEnabled(), false);
       await closeDiff();
     });
