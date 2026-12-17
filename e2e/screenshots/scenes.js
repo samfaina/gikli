@@ -808,6 +808,25 @@ export const LAUNCHES = [
         },
       },
       { shot: "20-diff-modified-file", run: ({ page }) => openDiff(page, CART) },
+      // The keyboard going through the diff, which opened with the focus in the local side: each editor takes the focus ring.
+      { shot: "20-diff-keyboard-head", run: ({ page }) => page.keyboard.press("Shift+Tab") },
+      {
+        // Back in the local side, where Tab brings the tooltip that names the indent shortcut.
+        shot: "20-diff-keyboard-local",
+        run: async ({ page }) => {
+          await page.keyboard.press("Tab");
+          await page.locator("#tooltip").waitFor({ state: "visible" });
+        },
+      },
+      {
+        // Out of the editors and into the header: the ring leaves them.
+        shot: "20-diff-keyboard-header",
+        run: async ({ page }) => {
+          await page.keyboard.press("Shift+Tab");
+          await page.keyboard.press("Shift+Tab");
+          await page.locator("#tooltip").waitFor({ state: "visible" });
+        },
+      },
       {
         shot: "21-diff-with-unsaved-edit",
         run: async ({ page }) => {

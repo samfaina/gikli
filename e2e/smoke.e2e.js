@@ -2752,6 +2752,196 @@ describe("gikli", () => {
       await closeDiff();
     });
 
+    /**
+     * Where the focus is in the diff: the `data-testid` of a control of its header, "head" or "local" for the editor of that side,
+     * and null anywhere else.
+     */
+    const focusStop = () =>
+      browser.execute(() => {
+        const focused = document.activeElement;
+        if (focused?.closest('[data-testid="diff"] .cm-merge-a')) return "head";
+        if (focused?.closest('[data-testid="diff"] .cm-merge-b')) return "local";
+        return focused?.closest('[data-testid="diff"] header')?.querySelector(":focus")?.dataset.testid ?? null;
+      });
+
+    /** The attribute `name` of the local side's editor. */
+    const localAttribute = (name) =>
+      browser.execute((attribute) => document.querySelector('[data-testid="diff"] .cm-merge-b .cm-content').getAttribute(attribute), name);
+
+    /** Fires on the local side the keydown of a key that WebDriver cannot type, as a layout sends it, and returns whether it was taken. */
+    const keydownOnLocalSide = (init) =>
+      browser.execute((event) => {
+        const down = new KeyboardEvent("keydown", { ...event, bubbles: true, cancelable: true });
+        document.querySelector('[data-testid="diff"] .cm-merge-b .cm-content').dispatchEvent(down);
+        return down.defaultPrevented;
+      }, init);
+
+    const isEdited = async () => (await $('[data-testid="diff"]').getAttribute("data-edited")) === "true";
+
+    const tooltipText = () =>
+      browser.execute(() => {
+        const shown = document.querySelector('[role="tooltip"]');
+        return shown !== null && shown.getClientRects().length > 0 ? shown.textContent : null;
+      });
+
+    it("moves the focus with Tab and Shift+Tab, through the header, the HEAD side and the local side, and changes nothing", async () => {
+      const before = fs.readFileSync(inRepository(FIRST_FILE), "utf8");
+      await openDiff(FIRST_FILE);
+      assert.equal(await focusStop(), "local", "the diff opens on its local side");
+      await expectCursorOn("line 2 changed");
+
+      await browser.keys([Key.Tab]);
+      assert.notEqual(await focusStop(), "local", "Tab leaves the local side");
+      assert.equal(await isEdited(), false, "Tab changes nothing");
+      await browser.keys([Key.Shift, Key.Tab]);
+      assert.equal(await focusStop(), "local");
+
+      await browser.keys([Key.Shift, Key.Tab]);
+      assert.equal(await focusStop(), "head", "Shift+Tab from the local side goes to the HEAD side");
+
+      // The header also holds buttons that do not show, as those of the closed list of a Repository selector.
+      const buttons = await browser.execute(() =>
+        [...document.querySelectorAll('[data-testid="diff"] header button:not(:disabled)')]
+          .filter((button) => button.getClientRects().length > 0)
+          .map((button) => button.dataset.testid),
+      );
+      assert.ok(buttons.includes("diff-next-file") && buttons.includes("diff-close"), buttons.join(", "));
+      for (const button of [...buttons].reverse()) {
+        await browser.keys([Key.Shift, Key.Tab]);
+        assert.equal(await focusStop(), button, "Shift+Tab goes back through the header");
+      }
+      for (const stop of [...buttons.slice(1), "head", "local"]) {
+        await browser.keys([Key.Tab]);
+        assert.equal(await focusStop(), stop, "Tab follows the order of the page");
+      }
+
+      assert.equal(await isEdited(), false);
+      await browser.keys([Key.Escape]);
+      await $('[data-testid="diff"]').waitForDisplayed({ timeout: 30000, reverse: true });
+      assert.equal(fs.readFileSync(inRepository(FIRST_FILE), "utf8"), before, "the file is as it was");
+    });
+
+    it("indents with Ctrl+] and outdents with Ctrl+[, each undone by Ctrl+Z", async () => {
+      await openDiff(FIRST_FILE);
+      await expectCursorOn("line 2 changed");
+
+      await browser.keys([Key.Ctrl, "]"]);
+      await expectCursorOn("  line 2 changed");
+      await browser.keys([Key.Ctrl, "z"]);
+      await expectCursorOn("line 2 changed");
+
+      await browser.keys([Key.Ctrl, "]"]);
+      await expectCursorOn("  line 2 changed");
+      // Past the time within which the history joins two edits of a line into one step to undo.
+      await browser.pause(1000);
+      await browser.keys([Key.Ctrl, "["]);
+      await expectCursorOn("line 2 changed");
+      await browser.keys([Key.Ctrl, "z"]);
+      await expectCursorOn("  line 2 changed");
+      await browser.keys([Key.Ctrl, "z"]);
+      await expectCursorOn("line 2 changed");
+      assert.equal(await isEdited(), false);
+
+      await closeDiff();
+    });
+
+    // A layout that types the brackets with AltGr sends them as Ctrl+Alt, so those cannot be the shortcut (#358).
+    it("indents with Ctrl and the key where a US keyboard has a bracket, and leaves the brackets AltGr types to be typed", async () => {
+      await openDiff(FIRST_FILE);
+      await expectCursorOn("line 2 changed");
+
+      // The Spanish layout: these two keys type + and `, and ] and [ with AltGr.
+      assert.equal(await keydownOnLocalSide({ key: "+", code: "BracketRight", keyCode: 187, ctrlKey: true }), true);
+      await expectCursorOn("  line 2 changed");
+      assert.equal(await keydownOnLocalSide({ key: "`", code: "BracketLeft", keyCode: 186, ctrlKey: true }), true);
+      await expectCursorOn("line 2 changed");
+
+      // The Swedish layout: the key where a US keyboard has [ types å, with the virtual key that keyboard gives ].
+      await keydownOnLocalSide({ key: "+", code: "BracketRight", keyCode: 187, ctrlKey: true });
+      await expectCursorOn("  line 2 changed");
+      assert.equal(await keydownOnLocalSide({ key: "\u00e5", code: "BracketLeft", keyCode: 221, ctrlKey: true }), true);
+      await expectCursorOn("line 2 changed");
+
+      // The Spanish layout types \ with AltGr too, on the key left of 1, which CodeMirror binds with Ctrl+Alt to reindent.
+      for (const [key, code, keyCode] of [
+        ["]", "BracketRight", 187],
+        ["[", "BracketLeft", 186],
+        ["\\", "Backquote", 220],
+      ]) {
+        assert.equal(await keydownOnLocalSide({ key, code, keyCode, ctrlKey: true, altKey: true }), false, `AltGr types ${key}`);
+      }
+      await expectCursorOn("line 2 changed");
+      assert.equal(await isEdited(), false);
+
+      await closeDiff();
+    });
+
+    it("names the indent shortcut on the local side, in a tooltip that Tab brings and opening the diff does not", async () => {
+      await openDiff(FIRST_FILE);
+      // The pointer may rest on the local side, whose title moves aside while it does.
+      await $('[data-testid="diff-title"]').moveTo();
+      assert.equal(await localAttribute("title"), "Indent (Ctrl+]) or outdent (Ctrl+[)");
+      assert.equal(await localAttribute("aria-keyshortcuts"), "Control+] Control+[");
+      // Past the tooltip's delay.
+      await browser.pause(1000);
+      assert.equal(await tooltipText(), null, "opening the diff brings no tooltip");
+
+      await browser.keys([Key.Shift, Key.Tab]);
+      await browser.keys([Key.Tab]);
+      await browser.waitUntil(async () => (await tooltipText()) === "Indent (Ctrl+]) or outdent (Ctrl+[)", {
+        timeout: 30000,
+        timeoutMsg: "Tab to the local side brought no tooltip",
+      });
+      // The editor is as tall as its file, so the tooltip goes under the label of its side.
+      const gap = await browser.execute(
+        () =>
+          document.querySelector('[role="tooltip"]').getBoundingClientRect().top -
+          document.querySelector('[data-testid="diff-local-label"]').getBoundingClientRect().bottom,
+      );
+      assert.ok(gap >= 0 && gap <= 16, `the tooltip is ${gap} px under the label of the local side`);
+      // It covers lines of the editor, so it goes as soon as the user works in it.
+      await browser.keys([Key.ArrowRight]);
+      assert.equal(await tooltipText(), null, "a key in the editor takes the tooltip away");
+
+      // WebKitGTK names Shift+Tab by its code alone, which WebDriver on Windows cannot send.
+      await browser.execute(() => {
+        const side = (which) => document.querySelector(`[data-testid="diff"] .cm-merge-${which} .cm-content`);
+        side("a").focus();
+        document.activeElement.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Unidentified", code: "Tab", shiftKey: true, bubbles: true }),
+        );
+        side("b").focus();
+      });
+      await browser.waitUntil(async () => (await tooltipText()) !== null, {
+        timeout: 30000,
+        timeoutMsg: "Shift+Tab to the local side brought no tooltip",
+      });
+
+      await closeDiff();
+    });
+
+    it("names no shortcut on a read-only local side, where Tab moves the focus and the shortcuts change nothing", async () => {
+      // git reads Latin-1, and gikli edits UTF-8 only.
+      const latin1 = Buffer.from(`caf\u00e9\n${numberedLines(2)}`, "latin1");
+      fs.writeFileSync(inRepository(FIRST_FILE), latin1);
+      await openDiff(FIRST_FILE);
+      assert.match(await $('[data-testid="diff-local-label"]').getText(), /read-only/);
+      await $('[data-testid="diff-title"]').moveTo();
+      assert.equal(await localAttribute("title"), null);
+      assert.equal(await localAttribute("aria-keyshortcuts"), null);
+      assert.equal(await focusStop(), "local");
+
+      await browser.keys([Key.Ctrl, "]"]);
+      await browser.keys([Key.Ctrl, "["]);
+      await keydownOnLocalSide({ key: "+", code: "BracketRight", keyCode: 187, ctrlKey: true });
+      assert.equal(await isEdited(), false, "the shortcuts change nothing");
+      await browser.keys([Key.Tab]);
+      assert.notEqual(await focusStop(), "local", "Tab leaves a read-only local side");
+
+      await closeDiff();
+      assert.ok(fs.readFileSync(inRepository(FIRST_FILE)).equals(latin1), "the file is as it was");
+    });
+
     // On Linux, WebKitGTK's WebDriver does not scroll a row into view before the double-click.
     it("opens the diff of a file whose row starts below the window", async () => {
       await showChanges();

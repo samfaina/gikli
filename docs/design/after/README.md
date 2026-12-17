@@ -137,6 +137,9 @@ npm run screenshots -- docs/design/after
 | Screenshot | What it shows |
 |---|---|
 | `20-diff-modified-file` | A side-by-side diff (HEAD / Local) with the unchanged lines folded |
+| `20-diff-keyboard-head` | *New.* The keyboard in the diff: Shift+Tab from the local side, where the diff opens, reached the HEAD side, which has the focus ring (#358) |
+| `20-diff-keyboard-local` | *New.* Tab back to the local side: its focus ring, and the tooltip that names the indent shortcut (#358) |
+| `20-diff-keyboard-header` | *New.* Shift+Tab twice more: the focus on Close Diff in the header, with no ring left on the editors (#358) |
 | `21-diff-with-unsaved-edit` | The local side edited and not saved |
 | `22-diff-next-file` | The next file |
 | `23-diff-new-file`, `24-diff-deleted-file` | A new file and a deleted file |

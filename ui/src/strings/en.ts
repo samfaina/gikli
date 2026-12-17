@@ -731,6 +731,8 @@ export const en = {
   diffMovedFrom: "(from {original})",
   diffHeadSide: "HEAD",
   diffHeadSideMissing: "HEAD does not have this file",
+  diffIndentShortcuts: "Indent (Ctrl+]) or outdent (Ctrl+[)",
+  diffIndentShortcutsMac: "Indent (⌘]) or outdent (⌘[)",
   diffIndexSide: "Index",
   diffIndexSideMissing: "The index does not have this file",
   diffLocalSideIndex: "Index (read-only)",
