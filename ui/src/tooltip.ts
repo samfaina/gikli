@@ -23,9 +23,17 @@ let movedTitle: string | null = null;
 let timer: number | undefined;
 /** The last Escape that hid a tooltip on screen. */
 let hidingEscape: KeyboardEvent | null = null;
+/** Whether Tab was the last key or pointer button pressed, so that a focus that comes now is one it brought. */
+let tabbed = false;
 
-/** Shows the title of an element as a tooltip, on every element of the page, now and later. */
+/**
+ * Shows the title of an element as a tooltip, on every element of the page, now and later. The keyboard focus brings it, only the
+ * focus Tab brings for an element with `data-tooltip-focus="tab"`, as an editor the app moves the focus into.
+ */
 export function installTooltips(): void {
+  // WebKitGTK reports Shift+Tab with "Unidentified" as its key, so it is known by its code.
+  document.addEventListener("keydown", (event) => (tabbed = event.key === "Tab" || event.code === "Tab"), true);
+  document.addEventListener("pointerdown", () => (tabbed = false), true);
   document.addEventListener("pointerover", (event) => {
     // Moving between the parts of the owner, such as its icon and its label, keeps its tooltip.
     if (owner !== null && event.target instanceof Node && owner.contains(event.target)) {
@@ -44,6 +52,9 @@ export function installTooltips(): void {
   });
   document.addEventListener("focusin", (event) => {
     const target = titled(event.target);
+    if (target?.dataset.tooltipFocus === "tab" && !tabbed) {
+      return;
+    }
     // `data-keyboard-focus` marks a focus the keyboard moved where WebKit does not count it as :focus-visible (see navigation-bar.ts).
     if (target !== null && target === event.target && target.matches(":focus-visible, [data-keyboard-focus]")) {
       release();
@@ -60,6 +71,11 @@ export function installTooltips(): void {
   document.addEventListener("pointerdown", () => dismiss(), true);
   document.addEventListener("scroll", () => dismiss(), true);
   document.addEventListener("keydown", (event) => {
+    // The tooltip of an editor covers lines of it, so it goes as soon as the user works in it. An Escape is left to what is below,
+    // which notes that it hid one.
+    if (event.key !== "Escape" && owner !== null && event.target === owner && owner.dataset.tooltipFocus === "tab") {
+      dismiss();
+    }
     if (event.key === "Escape") {
       // A hidden tooltip has no box, and neither has one left in a dialog that closed.
       if (tooltip !== null && tooltip.getClientRects().length > 0) {
@@ -120,7 +136,9 @@ function show(element: HTMLElement): void {
     element.setAttribute("aria-describedby", shown.id);
   }
   const gap = parseFloat(getComputedStyle(shown).getPropertyValue("--space-3"));
-  const anchor = element.getBoundingClientRect();
+  // An element may name another to have its tooltip at, as an editor taller than the window names the label over it.
+  const anchorId = element.dataset.tooltipAnchor;
+  const anchor = ((anchorId === undefined ? null : document.getElementById(anchorId)) ?? element).getBoundingClientRect();
   const size = shown.getBoundingClientRect();
   // An element at the left edge of the window, as an item of the Navigation bar, has its tooltip at its right.
   if (element.dataset.tooltipSide === "right") {

@@ -3,9 +3,9 @@
 // scrolling together and follows the user's edits until they save.
 
 import { confirm } from "@tauri-apps/plugin-dialog";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@codemirror/commands";
 import { Change, MergeView, diff as diffOfEdit } from "@codemirror/merge";
-import { EditorState, RangeSetBuilder, StateEffect, StateField, Text, type Extension } from "@codemirror/state";
+import { EditorState, Prec, RangeSetBuilder, StateEffect, StateField, Text, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, drawSelection, highlightSpecialChars, keymap, lineNumbers, type DecorationSet } from "@codemirror/view";
 
 import {
@@ -72,6 +72,41 @@ const READ_ONLY_LABELS: Record<LocalReadOnly, StringKey> = {
 /** The diff of the file at `path` on `side` of the index, or against HEAD when `side` is null. */
 function readFile(repository: Repository, path: string, side: StagingSide | null): Promise<FileDiff> {
   return side === null ? readDiff(repository, path) : readStagingDiff(repository, path, side);
+}
+
+/**
+ * Indents and outdents with the shortcut key and the keys where a US keyboard has ] and [, whatever they type: a layout that types
+ * the brackets with AltGr cannot type Ctrl+]. Alt is no part of it, as AltGr+] arrives as Ctrl+Alt+] and has to type the bracket.
+ * A key that types a bracket is left to `defaultKeymap`, which binds Ctrl+] and Ctrl+[ by what they type. It goes before that
+ * keymap, which would otherwise take a key by its key code: the Swedish å, where [ is, has the one of ].
+ */
+const indentByKeyPosition = Prec.high(
+  EditorView.domEventHandlers({
+    keydown(event, view) {
+      if (!hasShortcutKey(event) || event.altKey || event.shiftKey || event.key === "]" || event.key === "[") {
+        return false;
+      }
+      if (event.code === "BracketRight") {
+        return indentMore(view);
+      }
+      return event.code === "BracketLeft" && indentLess(view);
+    },
+  }),
+);
+
+/**
+ * What the local side says of its indent shortcut while it can be edited: in its tooltip, which goes under the label of the side,
+ * the element with the id `label`, and to assistive technology.
+ */
+function indentShortcutAttributes(label: string): Record<string, string> {
+  return {
+    title: t(isMac() ? "diffIndentShortcutsMac" : "diffIndentShortcuts"),
+    "aria-keyshortcuts": isMac() ? "Meta+] Meta+[" : "Control+] Control+[",
+    // gikli focuses this side as the diff opens, which is no moment for a tooltip.
+    "data-tooltip-focus": "tab",
+    // The editor is as tall as its file, which would take its tooltip far from what shows of it.
+    "data-tooltip-anchor": label,
+  };
 }
 
 /** Brings back the lines of the collapsed region with this index. */
@@ -404,9 +439,14 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
         extensions: [
           shared,
           EditorState.readOnly.of(text.localReadOnly !== null),
-          EditorView.contentAttributes.of({ "aria-labelledby": localLabel.id }),
+          EditorView.contentAttributes.of({
+            "aria-labelledby": localLabel.id,
+            ...(text.localReadOnly === null ? indentShortcutAttributes(localLabel.id) : {}),
+          }),
           history(),
-          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+          // Tab is left to move the focus, as in any field.
+          keymap.of([...defaultKeymap, ...historyKeymap]),
+          indentByKeyPosition,
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               updateControls();
