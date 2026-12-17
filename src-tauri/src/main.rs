@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod instance;
+mod start_report;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -33,6 +34,7 @@ use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindowBuilder,
     Window, WindowEvent,
 };
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 use instance::{ClaimError, Launch};
 
@@ -1440,6 +1442,18 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<Menu<
     )
 }
 
+/// Ends a gikli whose app or window could not be made, saying why.
+fn failed_to_start(error: impl std::fmt::Display) -> ! {
+    let message = format!("gikli failed to start: {error}");
+    // Tauri's release build already says in a dialog of its own that the WebView2 runtime is
+    // missing, so gikli adds none.
+    if cfg!(all(windows, not(debug_assertions))) && tauri::webview_version().is_err() {
+        start_report::write(&message);
+        std::process::exit(1);
+    }
+    start_report::stop(&message)
+}
+
 fn main() {
     // git and ssh start this same program to ask the user something.
     if let Some(code) = answer_askpass_request() {
@@ -1452,40 +1466,40 @@ fn main() {
     let Some(config_folder) = config_folder(std::env::var_os("GIKLI_CONFIG_FOLDER"), || {
         dirs::config_dir().map(|folder| folder.join(identifier))
     }) else {
-        eprintln!("gikli finds no folder to keep its settings in; set GIKLI_CONFIG_FOLDER to one.");
-        std::process::exit(1);
+        start_report::stop(
+            "gikli finds no folder to keep its settings in; set GIKLI_CONFIG_FOLDER to one.",
+        );
     };
     let startup = StartupFolder::from_process();
+    // Why gikli runs on its own, when only a dialog can say it.
+    let mut unsaid = None;
     let instance = match instance::claim(&config_folder, startup.0.as_deref(), HANDOVER_WAIT) {
         Ok(Launch::First(instance)) => Some(instance),
         Ok(Launch::HandedOver) => return,
-        Err(ClaimError::NotHandedOver(error)) => {
-            eprintln!(
-                "gikli already runs on {}, and did not answer within {} s: {error}",
-                config_folder.display(),
-                HANDOVER_WAIT.as_secs()
-            );
-            std::process::exit(1);
-        }
-        Err(ClaimError::FolderNotUnicode) => {
-            eprintln!(
-                "gikli already runs on {}, and cannot open a folder whose path is not valid Unicode.",
-                config_folder.display()
-            );
-            std::process::exit(1);
-        }
+        Err(ClaimError::NotHandedOver(error)) => start_report::stop(&format!(
+            "gikli already runs on {}, and did not answer within {} s: {error}",
+            config_folder.display(),
+            HANDOVER_WAIT.as_secs()
+        )),
+        Err(ClaimError::FolderNotUnicode) => start_report::stop(&format!(
+            "gikli already runs on {}, and cannot open a folder whose path is not valid Unicode.",
+            config_folder.display()
+        )),
         Err(ClaimError::Unchecked(error)) => {
-            eprintln!(
+            let message = format!(
                 "gikli cannot tell whether another gikli runs on {}, and runs on its own: {error}",
                 config_folder.display()
             );
+            if !start_report::write(&message) {
+                unsaid = Some(message);
+            }
             None
         }
     };
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu);
-    builder
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .manage(startup)
         .manage(HandedOver::default())
@@ -1510,7 +1524,22 @@ fn main() {
                 }
             });
             app.manage(gikli);
-            open_window(app)?;
+            // Said here: an error that setup returns, Tauri turns into a panic.
+            if let Err(error) = open_window(app) {
+                failed_to_start(error);
+            }
+            // Over the window, which does not wait for the user to close it.
+            if let Some(message) = unsaid {
+                let mut dialog = app
+                    .dialog()
+                    .message(message)
+                    .title("gikli")
+                    .kind(MessageDialogKind::Warning);
+                if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                    dialog = dialog.parent(&window);
+                }
+                dialog.show(|_| {});
+            }
             Ok(())
         })
         .on_window_event(follow_window)
@@ -1658,8 +1687,9 @@ fn main() {
             startup_tabs,
             handed_over_folders
         ])
-        .run(context)
-        .expect("gikli failed to start");
+        .build(context)
+        .unwrap_or_else(|error| failed_to_start(error));
+    app.run(|_, _| {});
 }
 
 #[cfg(test)]

@@ -13,7 +13,7 @@ The first gikli on a config folder holds the operating system's lock on `instanc
 ## Consequences
 
 - A crashed gikli never blocks the next launch: its lock went with it, and the address it left is one no gikli answers at, so the launch takes the lock and starts as the first.
-- A launch waits up to 10 s for the running gikli to take its folder, trying again while the gikli that holds the lock does not listen yet, or refuses the handover as its window closes. Past that it exits with the reason on its error output.
+- A launch waits up to 10 s for the running gikli to take its folder, trying again while the gikli that holds the lock does not listen yet, or refuses the handover as its window closes. Past that it exits and says why: on its error output, or, where the Windows release build has none, on the console of the process that launched it, and in a dialog when that one has no console either (#406).
 - Two launches at the same moment end with one gikli: one takes the lock, and the other hands its folder to it.
 - The askpass processes git and ssh start are answered before the lock is looked at, so they never count as a later launch.
 - Launches on different config folders never meet, so the smoke test and the screenshots run beside the developer's own gikli.
