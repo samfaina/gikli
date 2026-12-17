@@ -9,6 +9,7 @@ import { t } from "./strings";
 import type { ClosingTab } from "./tab-lifecycle";
 
 const CHANGE = '[data-testid="change"]';
+const CONFLICTS = '[data-testid="conflicts-group"]';
 const CHANGELIST = '[data-testid="changelist"]';
 const STAGED_CHANGES = '[data-testid="staged-changes"]';
 const UNSTAGED_CHANGES = '[data-testid="unstaged-changes"]';
@@ -16,6 +17,7 @@ const UNVERSIONED_FILES = '[data-testid="unversioned-files"]';
 const IGNORED_FILES = '[data-testid="ignored-files"]';
 
 const ROWS_OF: Record<RowGroup, string> = {
+  conflicts: `${CONFLICTS} ${CHANGE}`,
   changelist: `${CHANGELIST} ${CHANGE}`,
   staged: `${STAGED_CHANGES} ${CHANGE}`,
   unstaged: `${UNSTAGED_CHANGES} ${CHANGE}`,
@@ -73,16 +75,8 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
   const { repository, changes } = host;
   let changeSet: ChangeSet | null = null;
   const rowAt = (target: EventTarget | null): HTMLElement | null => (target instanceof Element ? target.closest<HTMLElement>(CHANGE) : null);
-  const groupOf = (row: HTMLElement): RowGroup =>
-    row.closest(CHANGELIST)
-      ? "changelist"
-      : row.closest(STAGED_CHANGES)
-        ? "staged"
-        : row.closest(UNSTAGED_CHANGES)
-          ? "unstaged"
-          : row.closest(UNVERSIONED_FILES)
-            ? "unversioned"
-            : "ignored";
+  // Every row is in one of the groups. No group is a fallback, as each has its own actions.
+  const groupOf = (row: HTMLElement): RowGroup => (Object.keys(ROWS_OF) as RowGroup[]).find((group) => row.matches(ROWS_OF[group]))!;
   const rowsOf = (group: RowGroup): HTMLElement[] => [...changes.querySelectorAll<HTMLElement>(ROWS_OF[group])];
   const pathOf = (row: HTMLElement): string => row.dataset.path as string;
   /** Which rows are selected, which the rows are drawn from. */
@@ -183,6 +177,8 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
     });
   // A file git does not track yet has no history.
   const itemsOf: Record<RowGroup, HTMLButtonElement[]> = {
+    // Nothing here adds a conflicted file to git, which would stage its conflict markers as resolved.
+    conflicts: [historyItem()],
     changelist: [
       menuItem("move-to-another-changelist", t("moveToAnotherChangelist"), (paths, backToRow) => {
         if (changeSet !== null) {

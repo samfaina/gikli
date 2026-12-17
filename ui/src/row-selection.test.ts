@@ -141,4 +141,29 @@ describe("the selection of rows in the changes view", () => {
     selection.drawn();
     assert.deepEqual(selection.paths(), []);
   });
+
+  // So that a selection of conflicted files never takes the actions of another group (#443).
+  it("keeps conflicted files in a group of their own, never selected with a file of another group", () => {
+    const shown: Partial<Record<RowGroup, string[]>> = { conflicts: ["a", "b", "c"], ignored: ["d"], changelist: ["e"] };
+    const selection = selectionOver(shown);
+
+    selection.click("conflicts", "a", plain);
+    selection.click("conflicts", "c", shift);
+    assert.deepEqual(selection.paths(), ["a", "b", "c"]);
+    selection.click("conflicts", "b", ctrl);
+    selection.drawn();
+    assert.deepEqual(selection.paths(), ["a", "c"]);
+
+    for (const [group, path, keys] of [
+      ["ignored", "d", ctrl],
+      ["conflicts", "a", shift],
+      ["changelist", "e", ctrl],
+      ["conflicts", "b", ctrl],
+    ] as const) {
+      selection.click(group, path, keys);
+
+      assert.equal(selection.group(), group);
+      assert.deepEqual(selection.paths(), [path], `after the click in ${group}`);
+    }
+  });
 });

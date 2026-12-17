@@ -34,7 +34,7 @@ export function changeList(changeSet: ChangeSet, actions: ChangelistActions): HT
   const ticks = staging === null ? actions.ticks : null;
   if (conflicts.nodes.length > 0) {
     const resolve = changelistButton("resolve-conflicts", t("conflictsResolve"), actions.resolveConflicts);
-    // Staged, a conflicted file is marked resolved, as git does, so its row offers that in Staging mode.
+    // In Staging mode a conflicted file opens its diff on the unstaged side, where the core compares it with HEAD.
     view.append(
       changeGroupView(actions, {
         testId: "conflicts-group",

@@ -1469,6 +1469,12 @@ export const LAUNCHES = [
         },
       },
       {
+        // A file in conflict offers no way to add it to git.
+        shot: "72-conflict-context-menu",
+        run: ({ page }) => openContextMenu(page, changeRow(page, "config.yml", '[data-testid="conflicts-group"]'), "change-menu"),
+        after: ({ page }) => closeMenu(page, "change-menu"),
+      },
+      {
         shot: "73-diff-conflicted-file",
         run: ({ page }) => openDiff(page, "config.yml", '[data-testid="conflicts-group"]'),
         after: ({ page }) => closeDiff(page),

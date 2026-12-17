@@ -210,6 +210,7 @@ npm run screenshots -- docs/design/after
 |---|---|
 | `71-merge-conflicts-dialog` | The conflicts dialog (Accept Yours / Theirs / Mark Resolved) |
 | `72-merge-in-progress` | A merge left half done: the notification, the Conflicts group and the status bar with Commit Merge / Abort |
+| `72-conflict-context-menu` | *New.* The menu of a file in the Conflicts group: Show History alone, with nothing that adds it to git (#443) |
 | `75-rebase-stopped` | A stopped rebase: the notifications and Continue / Skip / Abort |
 
 ## Review against the UI before
