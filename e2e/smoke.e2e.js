@@ -2781,13 +2781,22 @@ describe("gikli", () => {
     const localAttribute = (name) =>
       browser.execute((attribute) => document.querySelector('[data-testid="diff"] .cm-merge-b .cm-content').getAttribute(attribute), name);
 
-    /** Fires on the local side the keydown of a key that WebDriver cannot type, as a layout sends it, and returns whether it was taken. */
-    const keydownOnLocalSide = (init) =>
-      browser.execute((event) => {
-        const down = new KeyboardEvent("keydown", { ...event, bubbles: true, cancelable: true });
-        document.querySelector('[data-testid="diff"] .cm-merge-b .cm-content').dispatchEvent(down);
-        return down.defaultPrevented;
-      }, init);
+    /**
+     * Fires on the side "a" (HEAD) or "b" (local) the keydown of a key that WebDriver cannot type, as a layout sends it, and returns
+     * whether it was taken.
+     */
+    const keydownOnSide = (side, init) =>
+      browser.execute(
+        (which, event) => {
+          const down = new KeyboardEvent("keydown", { ...event, bubbles: true, cancelable: true });
+          document.querySelector(`[data-testid="diff"] .cm-merge-${which} .cm-content`).dispatchEvent(down);
+          return down.defaultPrevented;
+        },
+        side,
+        init,
+      );
+
+    const keydownOnLocalSide = (init) => keydownOnSide("b", init);
 
     const isEdited = async () => (await $('[data-testid="diff"]').getAttribute("data-edited")) === "true";
 
@@ -3058,18 +3067,8 @@ describe("gikli", () => {
 
       it("takes the key by what it types and by where a US keyboard has =, on the HEAD side too, and leaves AltGr alone", async () => {
         await openDiff(LONG_FILE);
-        const headContent = '[data-testid="diff"] .cm-merge-a .cm-content';
-        const keydownOnHeadSide = (init) =>
-          browser.execute(
-            (selector, event) => {
-              const down = new KeyboardEvent("keydown", { ...event, bubbles: true, cancelable: true });
-              document.querySelector(selector).dispatchEvent(down);
-              return down.defaultPrevented;
-            },
-            headContent,
-            init,
-          );
-        assert.equal(await $(headContent).getAttribute("aria-keyshortcuts"), "Control+=");
+        const keydownOnHeadSide = (init) => keydownOnSide("a", init);
+        assert.equal(await $('[data-testid="diff"] .cm-merge-a .cm-content').getAttribute("aria-keyshortcuts"), "Control+=");
 
         assert.equal(await keydownOnHeadSide({ key: "=", code: "Digit0", ctrlKey: true, altKey: true }), false, "AltGr types =");
         assert.deepEqual(await foldedRows(), [LONG_FOLDS, LONG_FOLDS]);
@@ -3175,7 +3174,18 @@ describe("gikli", () => {
         await browser.keys([Key.Tab]);
         assert.equal(await focusStop(), "diff-previous-difference", "the tag comes right before Previous Difference");
 
-        await closeDiff();
+        // Resolved outside while the tag has the focus: the tag goes, and the focus stays in the diff, where Escape closes it.
+        await browser.keys([Key.Shift, Key.Tab]);
+        assert.equal(await focusStop(), "diff-conflict");
+        fs.writeFileSync(inRepository(FIRST_FILE), `resolved\n${numberedLines()}`);
+        await $('[data-testid="diff-conflict"]').waitForDisplayed({ timeout: 30000, reverse: true });
+        assert.equal(await focusStop(), "local");
+        await browser.keys([Key.Escape]);
+        // The first Escape may only hide the tooltip the focus brought.
+        if (await $('[data-testid="diff"]').isDisplayed()) {
+          await browser.keys([Key.Escape]);
+        }
+        await $('[data-testid="diff"]').waitForDisplayed({ timeout: 30000, reverse: true });
       } finally {
         await runGitPastIndexLock(repository, gitconfig, "reset", "--quiet", "--", FIRST_FILE);
       }

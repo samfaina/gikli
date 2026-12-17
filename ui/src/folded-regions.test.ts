@@ -1,9 +1,10 @@
-// Tests of which folded regions of a side of a diff the key brings back, from the line of the cursor (#360).
+// Tests of the folded regions of a side of a diff (#360): which key brings them back, which of them it takes from the line of
+// the cursor, and whether that line shows, to be kept where it is.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { regionsBesideLine } from "./folded-regions.ts";
+import { isInView, isShowBesideKey, regionsBesideLine } from "./folded-regions.ts";
 
 /** A file of 100 lines with a region folded at its start, one in its middle and one at its end. */
 const START = { first: 1, last: 10 };
@@ -47,5 +48,53 @@ describe("which folded regions the key brings back", () => {
 
   it("takes nothing of a region already expanded, which is no longer among the folded ones", () => {
     assert.deepEqual(regionsBesideLine([START, END], 31), []);
+  });
+});
+
+/** A keydown with the shortcut key already held, as `key` and `code` name it. */
+function press(key: string, code: string, modifiers: { shiftKey?: boolean; altKey?: boolean } = {}) {
+  return { key, code, shiftKey: false, altKey: false, ...modifiers };
+}
+
+describe("which key brings the folded regions back", () => {
+  it("takes = and NumPad+ of a US keyboard", () => {
+    assert.equal(isShowBesideKey(press("=", "Equal")), true);
+    assert.equal(isShowBesideKey(press("+", "NumpadAdd")), true);
+  });
+
+  // The Spanish layout types = with Shift+0, and an inverted exclamation mark where a US keyboard has =.
+  it("takes = wherever a layout has it, Shift held included, and the key where a US keyboard has it", () => {
+    assert.equal(isShowBesideKey(press("=", "Digit0", { shiftKey: true })), true);
+    assert.equal(isShowBesideKey(press("\u00a1", "Equal")), true);
+    assert.equal(isShowBesideKey(press("Dead", "Equal")), true);
+  });
+
+  // Dvorak has ] where a US keyboard has =, and Ctrl+] indents.
+  it("leaves a bracket typed where a US keyboard has = to indent", () => {
+    assert.equal(isShowBesideKey(press("]", "Equal")), false);
+    assert.equal(isShowBesideKey(press("[", "Equal")), false);
+  });
+
+  it("leaves AltGr, which arrives with Alt, to type its character", () => {
+    assert.equal(isShowBesideKey(press("=", "Digit0", { altKey: true })), false);
+    assert.equal(isShowBesideKey(press("}", "Equal", { altKey: true })), false);
+  });
+
+  it("leaves the other keys, and Shift with a key taken by its place", () => {
+    assert.equal(isShowBesideKey(press("s", "KeyS")), false);
+    assert.equal(isShowBesideKey(press("+", "Equal", { shiftKey: true })), false);
+  });
+});
+
+describe("whether the cursor's line is in view", () => {
+  it("is while any of it shows, at the top or at the foot", () => {
+    assert.equal(isInView(0, 18, 400), true);
+    assert.equal(isInView(-10, 18, 400), true);
+    assert.equal(isInView(399, 18, 400), true);
+  });
+
+  it("is not once all of it is above or below", () => {
+    assert.equal(isInView(-18, 18, 400), false);
+    assert.equal(isInView(400, 18, 400), false);
   });
 });

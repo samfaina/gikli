@@ -20,7 +20,7 @@ import {
   type StagingSide,
   type TextDiff,
 } from "./core";
-import { regionsBesideLine, type FoldedLines } from "./folded-regions";
+import { isInView, isShowBesideKey, regionsBesideLine, type FoldedRegion } from "./folded-regions";
 import { diffTheme } from "./diff-theme";
 import { hasShortcutKey, isMac, pathNodes, type Elements } from "./dom";
 import { type IconName, icon, iconButton, labelWithIcon } from "./icons";
@@ -102,21 +102,14 @@ const indentByKeyPosition = Prec.high(
 const editingKeymap = defaultKeymap.filter((binding) => binding.key !== "Mod-Alt-\\");
 
 /**
- * Brings back the folded region beside the cursor with the shortcut key and =, or NumPad+, through `show`. The key is taken by
- * what it types, and by where a US keyboard has = when it types something else there, as the Spanish layout does; a bracket it
- * types there is left to `defaultKeymap`. Alt is no part of it, as AltGr arrives as Ctrl+Alt and has to type its characters. It
- * goes before {@link indentByKeyPosition}, which would take the = a layout types where a US keyboard has ].
+ * Brings back the folded region beside the cursor with the shortcut key and the key {@link isShowBesideKey} takes, through `show`.
+ * It goes before {@link indentByKeyPosition}, which would take the = a layout types where a US keyboard has ].
  */
 function showBesideByKey(show: (view: EditorView) => void): Extension {
   return Prec.high(
     EditorView.domEventHandlers({
       keydown(event, view) {
-        if (!hasShortcutKey(event) || event.altKey) {
-          return false;
-        }
-        const byPosition =
-          !event.shiftKey && (event.code === "NumpadAdd" || (event.code === "Equal" && event.key !== "]" && event.key !== "["));
-        if (event.key !== "=" && !byPosition) {
+        if (!hasShortcutKey(event) || !isShowBesideKey(event)) {
           return false;
         }
         show(view);
@@ -222,7 +215,7 @@ function collapsedLines(regions: LineRange[], expand: (index: number) => void, h
 }
 
 /** The regions still hidden in `state`, each by its index and the lines it hides, counted from 1. */
-function foldedRegions(state: EditorState): (FoldedLines & { index: number })[] {
+function foldedRegions(state: EditorState): (FoldedRegion & { index: number })[] {
   const found = [];
   for (const hidden = state.field(foldedLines).iter(); hidden.value !== null; hidden.next()) {
     const index: number = hidden.value.spec.region;
@@ -241,10 +234,11 @@ function expandRegions(merge: MergeView, regions: readonly { index: number }[]):
 
 /** Brings back the lines of `regions`, and keeps the line of the cursor of `view`, a side of `merge`, where it was on screen. */
 function expandKeepingCursorLine(merge: MergeView, view: EditorView, regions: readonly { index: number }[]): void {
-  const lineTop = (): number => view.lineBlockAt(view.state.selection.main.head).top - merge.dom.scrollTop;
+  const line = () => view.lineBlockAt(view.state.selection.main.head);
+  const lineTop = (): number => line().top - merge.dom.scrollTop;
   const before = lineTop();
   // With the cursor's line off screen there is nothing to keep, and CodeMirror keeps what is in view.
-  const shows = before >= 0 && before < merge.dom.clientHeight;
+  const shows = isInView(before, line().height, merge.dom.clientHeight);
   expandRegions(merge, regions);
   if (!shows) {
     return;
@@ -602,15 +596,20 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
     if (shown === null) {
       return;
     }
-    const { diff } = shown;
+    const { diff, merge } = shown;
     showTitle(diff.path, diff.originalPath);
-    expandButton.disabled = shown.merge === null || shown.merge.b.state.field(foldedLines).size === 0;
+    expandButton.disabled = merge === null || merge.b.state.field(foldedLines).size === 0;
     previousFileButton.disabled = diff.previousFile === null;
     nextFileButton.disabled = diff.nextFile === null;
     saveButton.hidden = diff.content.kind !== "text" || diff.content.localReadOnly !== null;
     saveButton.disabled = !hasEdits();
     const text = diff.content.kind === "text" ? diff.content : null;
-    conflictTag.hidden = text === null || text.conflicts.length === 0;
+    const noConflict = text === null || text.conflicts.length === 0;
+    // Hiding what has the focus would leave it nowhere, out of reach of the keys of the diff.
+    if (noConflict && document.activeElement === conflictTag) {
+      (merge?.b ?? closeButton).focus();
+    }
+    conflictTag.hidden = noConflict;
     const headSideMissing = text !== null && text.head === null;
     if (diff.side === "unstaged") {
       headLabel.textContent = t(headSideMissing ? "diffIndexSideMissing" : "diffIndexSide");
