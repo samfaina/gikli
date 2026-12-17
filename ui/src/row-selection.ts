@@ -2,7 +2,7 @@
 // their own (ADR-0014).
 
 /** The groups of rows the user can select in: rows of different groups have different actions, so they are never selected together. */
-export type RowGroup = "changelist" | "staged" | "unstaged" | "unversioned" | "ignored";
+export type RowGroup = "conflicts" | "changelist" | "staged" | "unstaged" | "unversioned" | "ignored";
 
 /** The keys held in a click: Shift for a range, Ctrl (Cmd on macOS) to add or remove a row. */
 export interface SelectionKeys {

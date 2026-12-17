@@ -3796,6 +3796,79 @@ exit 1
       }
     });
 
+    // Force Add to Git on a conflicted file stages its conflict markers as resolved (issue #443).
+    it("offers no way to add a conflicted file to git, and keeps a selected range of them over a new read", async () => {
+      const files = ["conflicted.txt", "conflicted too.txt"];
+      const unversioned = "unversioned beside the conflicts.txt";
+      const row = (file) => `[data-testid="conflicts-group"] [data-testid="change"][data-path="${file}"]`;
+      const menuItems = async () => {
+        await openContextMenu(row(files[0]));
+        const items = [];
+        for (const item of await $$('[data-testid="change-menu"] [role="menuitem"]')) {
+          items.push(await item.getAttribute("data-testid"));
+        }
+        await browser.keys([Key.Escape]);
+        return items;
+      };
+      // Dispatched, as a click with Shift held is not typed the same by every WebDriver.
+      const clickRow = (file, shiftKey) =>
+        browser.execute(
+          (selector, range) => document.querySelector(selector).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: range })),
+          inTabInView(row(file)),
+          shiftKey,
+        );
+      const selected = async () => {
+        const paths = [];
+        for (const item of await $$('[data-testid="change"].selected')) {
+          paths.push(await item.getAttribute("data-path"));
+        }
+        return paths.sort();
+      };
+      const staged = await unstageAll();
+      let inStagingMode = false;
+      try {
+        // On branches of their own, so main keeps its commits.
+        git("switch", "--quiet", "--create", "smoke/conflict-into");
+        files.forEach((file) => commitFileHolding(file, "base", `Before the conflict on ${file}`));
+        git("switch", "--quiet", "--create", "smoke/conflict-from");
+        files.forEach((file) => commitFileHolding(file, "theirs", `Theirs of ${file}`));
+        git("switch", "--quiet", "smoke/conflict-into");
+        files.forEach((file) => commitFileHolding(file, "ours", `Ours of ${file}`));
+        assert.throws(() => git(...FIXTURE_IDENTITY, "merge", "--quiet", "--no-edit", "smoke/conflict-from"), /failed/, "git stops on a conflict");
+
+        await readChangesAgain();
+        await $(row(files[0])).waitForDisplayed({ timeout: 30000 });
+        assert.deepEqual(await menuItems(), ["show-file-history"], "in Changelist mode");
+
+        const range = [...files].sort();
+        await clickRow(range[0], false);
+        await clickRow(range[1], true);
+        assert.deepEqual(await selected(), range, "Shift+click selects the range");
+        // A new file, so that the read draws the rows again.
+        fs.writeFileSync(inRepository(unversioned), "new");
+        await readChangesAgain();
+        await $(`[data-testid="change"][data-path="${unversioned}"]`).waitForDisplayed({ timeout: 30000 });
+        assert.deepEqual(await selected(), range, "a new read keeps the selection");
+
+        await toggleSetting("staging-mode");
+        inStagingMode = true;
+        await $('[data-testid="unstaged-changes"]').waitForDisplayed({ timeout: 30000 });
+        await idleRefresh();
+        assert.deepEqual(await menuItems(), ["show-file-history"], "in Staging mode");
+      } finally {
+        if (inStagingMode) {
+          await toggleSetting("staging-mode");
+        }
+        // The next cases start from main, whatever this one left.
+        if (hasRef("MERGE_HEAD")) {
+          await gitPastIndexLock("merge", "--abort");
+        }
+        fs.rmSync(inRepository(unversioned), { force: true });
+        await endOperationAndReturnToMain("smoke/conflict-into", "smoke/conflict-from");
+        await stageAgain(staged);
+      }
+    });
+
     it("says why an amend from the panel is refused during a rebase stopped on a merge", async () => {
       const file = "rebased merge.txt";
       /** Whether git keeps a rebase in `rebase-merge` in the smoke test's repository, as it does for one with `--rebase-merges`. */
