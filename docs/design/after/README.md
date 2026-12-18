@@ -208,6 +208,7 @@ npm run screenshots -- docs/design/after
 | `53-pull-dialog` | Pull |
 | `54-push-dialog` | Push: the commits it will send, their files and a diff |
 | `55-rejected-push-dialog` | A rejected push: Merge / Rebase |
+| `56-rejected-push-merge-not-undone` | *New.* The same merge cancelled while its hook holds it, after the file it brought in was edited: git would not undo it, so the failure under the dialog says that the incoming changes are still staged (#447) |
 | `56-rejected-push-dialog-merging` | *New.* The same while its merge runs, held by a `pre-merge-commit` hook: Merge, Rebase and Cancel disabled, and the Cancel of the pull in the Operation strip (#353) |
 | `57-push-dialog-many-commits` | *New.* Push with twenty commits: they take a third of the box and scroll, over the files and the diff of the one selected (#393) |
 | `58-push-dialog-nothing-to-push` | *New.* Push with nothing to send: the room of one row where the commits would be, and the message says so (#393) |

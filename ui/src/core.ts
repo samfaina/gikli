@@ -283,6 +283,8 @@ export type ExplainedMessage =
   | { kind: "dubiousOwnership"; folder: string }
   | { kind: "indexLocked"; lock: string }
   | { kind: "shallowLocked"; lock: string }
+  /** `localChangesInStash`: local changes put aside for the merge wait in the stash list, not restored onto the staged changes. */
+  | { kind: "mergeNotUndone"; localChangesInStash: boolean }
   | { kind: "longPaths" }
   | { kind: "authenticationFailed" }
   | { kind: "hostKeyUnknown" }
@@ -302,6 +304,7 @@ export type NextStep =
   | "removeIndexLock"
   | "removeShallowLock"
   | "waitForOtherGitOperation"
+  | "reviewStagedMerge"
   | "enableLongPaths"
   | "checkCredentials"
   | "verifyHostKey"

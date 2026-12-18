@@ -255,7 +255,8 @@ pub enum Failure {
     },
     /// The user cancelled the operation, so git and every process it started ended. Not a failure
     /// of the run: nothing went wrong. `left_behind` is what the run left in the user's way, with
-    /// what to do about it, when it left anything.
+    /// what to do about it, when it left anything: the lock of the index, or the incoming changes of
+    /// a merge cancelled before git recorded it that git would not let gikli undo.
     #[serde(rename_all = "camelCase")]
     OperationCancelled {
         left_behind: Option<Explanation>,
@@ -2891,7 +2892,7 @@ impl Gikli {
             rebase: method == UpdateMethod::Rebase,
             ..PullOptions::default()
         };
-        if self.pull_into(&runner, repository, &source, options)? {
+        if self.pull_into(&runner, None, repository, &source, options)? {
             return Err(Failure::UpdateStoppedOnConflicts {
                 folder: repository.root.clone(),
             });
@@ -2991,8 +2992,10 @@ impl Gikli {
     /// branch: gikli forgets the rebase, as git would have, so none is left in progress, unless
     /// git left the local changes it put aside for the rebase to bring back. A cancel before that
     /// leaves the rebase in progress. A pull that rebases a branch with no commits of its own
-    /// fast-forwards it by a merge instead, and is done as one that merges. A detached HEAD
-    /// returns [`Failure::DetachedHeadNotPulled`].
+    /// fast-forwards it by a merge instead, and is done as one that merges. A pull that merges and
+    /// is cancelled after git staged the result and before it recorded the merge is undone, as
+    /// [`Self::merge_into_current`] says, so is the update before a rejected push, and the Repository
+    /// is as it was. A detached HEAD returns [`Failure::DetachedHeadNotPulled`].
     pub fn pull(
         &self,
         project: &Path,
@@ -3017,7 +3020,7 @@ impl Gikli {
             &sync::remotes(&runner, repository)?,
         )?;
         let head_before = in_progress::head(&runner, repository)?;
-        match self.pull_into(&runner, repository, source, options) {
+        match self.pull_into(&runner, Some(project), repository, source, options) {
             Err(Failure::OperationCancelled { .. })
                 if merge_made_despite_cancel(
                     &runner,
@@ -3050,8 +3053,11 @@ impl Gikli {
     /// progress after that. git writes the message of the merge commit as it would on its own. A
     /// merge that stops on a conflict says so with [`Event::ConflictsLeft`], so the conflicts
     /// dialog opens, and is in progress. The merge runs as a [`LongOperation`] that reports the
-    /// hook it waits on and that the user can cancel. A branch that no longer exists returns
-    /// [`Failure::RevisionNotFound`] with its name.
+    /// hook it waits on and that the user can cancel. One cancelled after git staged its result and
+    /// before it recorded the merge, as while `pre-merge-commit` runs, is undone through git, and
+    /// returns [`Failure::OperationCancelled`] with the Repository as it was; when git would not
+    /// undo it, the failure's `left_behind` tells that the incoming changes are still staged. A
+    /// branch that no longer exists returns [`Failure::RevisionNotFound`] with its name.
     pub fn merge_into_current(
         &self,
         project: &Path,
@@ -3088,6 +3094,16 @@ impl Gikli {
         let store = AwaitingMergeStore::in_git_dir(&in_progress::git_dir(&runner, repository)?);
         let saved = self.save_local_changes(repository)?;
         let merged = self.run_merge(&runner, project, repository, branch, &planned);
+        // The changes cannot come back onto a merge git would not let gikli undo, which is not in
+        // progress either: they stay in the stash list, and the user is told so.
+        if let Err(staged) = &merged
+            && merge::is_left_staged(staged)
+        {
+            let in_stash_list = saved.stash.is_some();
+            let told = merge::left_staged_with_stash(staged.clone(), in_stash_list);
+            drop(saved);
+            return Err(told);
+        }
         // A merge half done holds what the changes cannot come back onto: they wait for it to be
         // over. They are kept only once it stopped, so a read of the operation in progress while
         // the merge runs does not take them for those of a merge that is over.
@@ -3103,6 +3119,48 @@ impl Gikli {
         }
         merged?;
         self.read_operation_in_progress(project, repository, Some(&claim))
+    }
+
+    /// Undoes the merge `before` was taken for, which the user cancelled in `repository`, as
+    /// [`merge::undo_unrecorded`] tells, and brings back the local changes git put aside for it once
+    /// the files are as they were: they never come back onto the merge. Returns the cancel to end
+    /// with when git would not undo the merge, which tells that the incoming changes are still
+    /// staged and, when local changes wait in the stash list, that they do. When there was nothing
+    /// to undo, or it is undone, returns nothing, and the cancel ends as any other.
+    ///
+    /// The local changes come back as a stash applied and dropped. When applying them leaves files
+    /// in conflict, the stash is kept, and a notification about the Project at `project` offers to
+    /// drop it, if there is a Project to tell it to.
+    fn undo_cancelled_merge(
+        &self,
+        runner: &GitRunner,
+        project: Option<&Path>,
+        repository: &Repository,
+        before: &merge::Before,
+        incoming: &merge::Incoming,
+    ) -> Result<Option<Failure>, Failure> {
+        match merge::undo_unrecorded(runner, repository, before, incoming)? {
+            merge::Cancelled::NothingToUndo => Ok(None),
+            merge::Cancelled::Undone { autostash } => {
+                if let Some(hash) = autostash {
+                    let args = ["stash", "apply", "--quiet", hash.as_str()];
+                    let applied = self.start_bringing_back(runner, repository, &hash, &args)?;
+                    match project {
+                        Some(project) => {
+                            self.finish_bringing_back(runner, project, repository, applied, true)?;
+                        }
+                        None if !applied.conflicts_left => {
+                            stash::drop_if_there(runner, repository, &applied.stash.hash)?;
+                        }
+                        None => {}
+                    }
+                }
+                Ok(None)
+            }
+            merge::Cancelled::Refused {
+                autostash_in_stash_list,
+            } => Ok(Some(merge::left_staged(autostash_in_stash_list))),
+        }
     }
 
     /// Claims `repository` for a merge of `branch`, with the steps around it.
@@ -3409,6 +3467,9 @@ impl Gikli {
     /// while that hook runs is done, as [`Self::tell_of_unfinished_hook`] tells the user, and what
     /// git would have forgotten of it after the hook goes. Any other failure of git's is the one
     /// git's output explains, or [`Failure::MergeFailed`].
+    ///
+    /// A merge cancelled after git staged its result and before it recorded the merge, as while
+    /// `pre-merge-commit` runs, is undone, as [`Self::undo_cancelled_merge`] says.
     fn run_merge(
         &self,
         runner: &GitRunner,
@@ -3422,12 +3483,24 @@ impl Gikli {
             repository: repository.clone(),
             branch: branch.name.clone(),
         };
+        let before = merge::Before::take(runner, repository)?;
         let (invocation, stopped_on_conflict) =
             self.run_stopping_on_conflicts(runner, repository, operation, &as_args(&planned.args))?;
         let cancelled = invocation.cancelled;
         let invocation = invocation.done_despite_hooks(HOOKS_AFTER_MERGE);
         if cancelled && invocation.success {
             merge::quit_made(runner, repository)?;
+        }
+        if invocation.cancelled {
+            let incoming = merge::Incoming {
+                commit: Some(planned.commit.clone()),
+                fast_forward: merge::fast_forward(runner, repository)?,
+            };
+            if let Some(staged) =
+                self.undo_cancelled_merge(runner, Some(project), repository, &before, &incoming)?
+            {
+                return Err(staged);
+            }
         }
         self.tell_of_unfinished_hook(project, repository, &invocation);
         if !invocation.success && !stopped_on_conflict {
@@ -3451,11 +3524,18 @@ impl Gikli {
     fn pull_into(
         &self,
         runner: &GitRunner,
+        project: Option<&Path>,
         repository: &Repository,
         source: &PullSource,
         options: PullOptions,
     ) -> Result<bool, Failure> {
         let root = &repository.root;
+        // Only a pull that merges has a merge to undo when the user cancels it.
+        let before = if options.rebase || options.squash || options.ff_only {
+            None
+        } else {
+            Some(merge::Before::take(runner, repository)?)
+        };
         let operation = LongOperation::Pull {
             repository: repository.clone(),
             remote: source.remote.clone(),
@@ -3466,6 +3546,17 @@ impl Gikli {
         // does a squash, with no operation to go on with.
         let (invocation, stopped_on_conflict) =
             self.run_stopping_on_conflicts(runner, repository, operation, &as_args(&args))?;
+        if let (true, Some(before)) = (invocation.cancelled, &before) {
+            let incoming = merge::Incoming {
+                commit: None,
+                fast_forward: merge::fast_forward_of_pull(runner, repository, options.no_ff)?,
+            };
+            if let Some(staged) =
+                self.undo_cancelled_merge(runner, project, repository, before, &incoming)?
+            {
+                return Err(staged);
+            }
+        }
         if !invocation.success && !stopped_on_conflict {
             return Err(failure_of_contacting_remotes(
                 runner,

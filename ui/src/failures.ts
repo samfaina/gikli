@@ -172,6 +172,8 @@ function describeExplainedMessage(message: ExplainedMessage): string {
       return t("failureIndexLocked", { lock: message.lock });
     case "shallowLocked":
       return t("failureShallowLocked", { lock: message.lock });
+    case "mergeNotUndone":
+      return t(message.localChangesInStash ? "failureMergeNotUndoneWithStash" : "failureMergeNotUndone");
     case "longPaths":
       return t("failureLongPaths");
     case "authenticationFailed":
@@ -209,6 +211,7 @@ const NEXT_STEPS: Record<NextStep, StringKey> = {
   removeIndexLock: "nextStepRemoveIndexLock",
   removeShallowLock: "nextStepRemoveShallowLock",
   waitForOtherGitOperation: "nextStepWaitForOtherGitOperation",
+  reviewStagedMerge: "nextStepReviewStagedMerge",
   enableLongPaths: "nextStepEnableLongPaths",
   checkCredentials: "nextStepCheckCredentials",
   verifyHostKey: "nextStepVerifyHostKey",
