@@ -1526,8 +1526,20 @@ export const LAUNCHES = [
         run: async ({ page }) => {
           await testId(page, "conflicts-close").click();
           await testId(page, "conflicts").waitFor({ state: "hidden" });
-          await testId(page, "notification").first().waitFor();
+          await testId(page, "operation-banner").waitFor();
           await untilChangesRead(page);
+        },
+      },
+      {
+        // Abort asks first, naming what is lost, with the focus on Cancel.
+        shot: "72-abort-question",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="operation-banner-action"][data-action="abort"]').click();
+          await testId(page, "abort-operation-dialog").waitFor();
+        },
+        after: async ({ page }) => {
+          await page.keyboard.press("Escape");
+          await testId(page, "abort-operation-dialog").waitFor({ state: "hidden" });
         },
       },
       {
@@ -1561,6 +1573,17 @@ export const LAUNCHES = [
         after: ({ page }) => leaveLog(page),
       },
       {
+        // Every file resolved: the banner offers Commit Merge as its primary pill, with no refresh by the user.
+        shot: "74-merge-resolved",
+        run: async ({ page, samples, git }) => {
+          const repository = samples.conflictDemo;
+          await git(repository, "checkout", "--theirs", "--", "config.yml");
+          await git(repository, "add", "--", "config.yml");
+          await page.locator('[data-testid="operation-banner-action"][data-action="commitMerge"]').waitFor();
+          await untilChangesRead(page);
+        },
+      },
+      {
         shot: "75-rebase-stopped",
         run: async ({ page, samples, git }) => {
           const repository = samples.conflictDemo;
@@ -1568,10 +1591,22 @@ export const LAUNCHES = [
           await git(repository, "switch", "--quiet", "feature/tls");
           await git.expectingFailure(repository, "rebase", "main");
           await testId(page, "refresh-changes").click();
-          await page.locator('[data-testid="notification"][data-kind="rebaseStopped"]').waitFor();
+          await page.locator('[data-testid="operation-banner"][data-kind="rebase"]').waitFor();
           await changeRow(page, "config.yml").waitFor();
           await untilChangesRead(page);
           await changeRow(page, "config.yml").click();
+        },
+      },
+      {
+        // The question for a sequence of commits also says that the commits already applied are lost.
+        shot: "75-rebase-abort-question",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="operation-banner-action"][data-action="abort"]').click();
+          await testId(page, "abort-operation-dialog").waitFor();
+        },
+        after: async ({ page }) => {
+          await page.keyboard.press("Escape");
+          await testId(page, "abort-operation-dialog").waitFor({ state: "hidden" });
         },
       },
     ],

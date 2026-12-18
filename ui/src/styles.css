@@ -770,6 +770,16 @@ input[type="checkbox"]:disabled:checked {
   color: inherit;
 }
 
+/* A ghost button of a banner that waits, as while an action on an Operation in progress is taken, shows it: it would keep the banner's ink. */
+.notification .button-ghost:disabled {
+  color: var(--ink-muted);
+}
+
+/* The danger action of a banner, as Abort is in the banner of an Operation in progress, keeps its colour on the banner, hovered too. */
+.notification .button-ghost.button-danger:hover:not(:disabled) {
+  color: var(--status-conflicted);
+}
+
 /* ------------------------------------------------------------------ Progress */
 
 progress {

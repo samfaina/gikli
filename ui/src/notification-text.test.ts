@@ -24,7 +24,6 @@ const KINDS: NotificationKind[] = [
       { name: "b", commit: "d", upstream: null, unmerged: true },
     ],
   },
-  { kind: "rebaseStopped", repository },
   { kind: "conflictsUnresolved", repository },
   { kind: "historyRewritten", repository, rewrite: "undoCommit", backup, head: null },
   { kind: "historyRewritten", repository, rewrite: "amend", backup, head: null },

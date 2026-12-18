@@ -20,35 +20,34 @@ fn raised(events: &Receiver<Event>) -> Vec<Notification> {
         .collect()
 }
 
-/// A repository where rebasing `main` onto `other` stopped on a conflict in `file.txt`.
-fn rebase_stopped(sandbox: &Sandbox) -> TestRepository {
+/// A repository where applying a stash stopped on a conflict in `file.txt`, with no operation in
+/// progress: the case where closing the conflicts dialog raises a notification.
+fn stash_in_conflict(sandbox: &Sandbox) -> TestRepository {
     let work = sandbox.repository("work");
     work.write("file.txt", "base\n");
     work.commit_all("Base");
-    work.git(&["switch", "--quiet", "--create", "other"]);
-    work.write("file.txt", "theirs\n");
-    work.commit_all("Theirs");
-    work.git(&["switch", "--quiet", "main"]);
-    work.write("file.txt", "ours\n");
-    work.commit_all("Ours");
-    assert!(!work.git_succeeds(&["rebase", "other"]));
+    work.write("file.txt", "stashed\n");
+    work.git(&["stash", "push", "--quiet"]);
+    work.write("file.txt", "committed\n");
+    work.commit_all("Committed");
+    assert!(!work.git_succeeds(&["stash", "apply"]));
     work
 }
 
-/// Opens `work`, where a rebase stopped, as a Project, and reads its operation in progress, which
-/// raises the notification about the stopped rebase. Returns its Repository and the notification.
+/// Opens `work`, where files are in conflict, as a Project, and closes its conflicts dialog, which
+/// raises the notification about them. Returns its Repository and the notification.
 fn notified(gikli: &Gikli, work: &TestRepository) -> (Repository, Notification) {
     let root = opened(gikli, work);
     gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read the operation in progress");
+        .close_conflicts(work.root(), &root)
+        .expect("close the conflicts dialog");
     let notification = gikli.notifications().remove(0);
     (root, notification)
 }
 
-/// Whether the rebase that stopped in `work` is still stopped.
-fn still_rebasing(work: &TestRepository) -> bool {
-    work.git_succeeds(&["rev-parse", "--verify", "--quiet", "REBASE_HEAD"])
+/// Whether the files of `work` are still in conflict.
+fn still_in_conflict(work: &TestRepository) -> bool {
+    !work.conflicted_by_git().is_empty()
 }
 
 #[test]
@@ -82,14 +81,14 @@ fn opening_a_project_raises_no_notification_about_repositories_found_or_no_longe
 #[test]
 fn a_notification_is_raised_about_its_project_with_the_actions_it_offers() {
     let sandbox = Sandbox::new();
-    let work = rebase_stopped(&sandbox);
+    let work = stash_in_conflict(&sandbox);
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &work);
     let events = gikli.subscribe();
 
     gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read the operation in progress");
+        .close_conflicts(work.root(), &root)
+        .expect("close the conflicts dialog");
 
     let notifications = gikli.notifications();
     assert_eq!(notifications.len(), 1);
@@ -97,16 +96,13 @@ fn a_notification_is_raised_about_its_project_with_the_actions_it_offers() {
     assert_eq!(notification.project, work.root());
     assert_eq!(
         notification.kind,
-        NotificationKind::RebaseStopped {
+        NotificationKind::ConflictsUnresolved {
             repository: root.clone()
         }
     );
     assert_eq!(
         notification.actions,
-        vec![
-            NotificationAction::ContinueRebase,
-            NotificationAction::AbortRebase
-        ]
+        vec![NotificationAction::ResolveConflicts]
     );
     assert_eq!(raised(&events), notifications);
 }
@@ -114,16 +110,16 @@ fn a_notification_is_raised_about_its_project_with_the_actions_it_offers() {
 #[test]
 fn acting_on_a_notification_takes_the_action_and_removes_the_notification() {
     let sandbox = Sandbox::new();
-    let work = rebase_stopped(&sandbox);
+    let work = stash_in_conflict(&sandbox);
     let gikli = sandbox.gikli();
     let (_, notification) = notified(&gikli, &work);
     let events = gikli.subscribe();
 
     gikli
-        .act_on_notification(notification.id, &NotificationAction::AbortRebase)
-        .expect("abort the rebase");
+        .act_on_notification(notification.id, &NotificationAction::ResolveConflicts)
+        .expect("resolve the conflicts");
 
-    assert!(!still_rebasing(&work));
+    assert!(still_in_conflict(&work), "acting only opens the dialog");
     assert!(gikli.notifications().is_empty());
     assert!(events.try_iter().any(|event| event
         == Event::NotificationRemoved {
@@ -134,7 +130,7 @@ fn acting_on_a_notification_takes_the_action_and_removes_the_notification() {
 #[test]
 fn a_dismissed_notification_is_gone_and_can_no_longer_be_acted_on() {
     let sandbox = Sandbox::new();
-    let work = rebase_stopped(&sandbox);
+    let work = stash_in_conflict(&sandbox);
     let gikli = sandbox.gikli();
     let (_, notification) = notified(&gikli, &work);
     let events = gikli.subscribe();
@@ -147,18 +143,18 @@ fn a_dismissed_notification_is_gone_and_can_no_longer_be_acted_on() {
             id: notification.id
         }));
     assert_eq!(
-        gikli.act_on_notification(notification.id, &NotificationAction::AbortRebase),
+        gikli.act_on_notification(notification.id, &NotificationAction::ResolveConflicts),
         Err(Failure::NotificationGone {
             id: notification.id
         })
     );
-    assert!(still_rebasing(&work), "dismissing decides nothing");
+    assert!(still_in_conflict(&work), "dismissing decides nothing");
 }
 
 #[test]
 fn a_notification_takes_only_the_actions_it_offers() {
     let sandbox = Sandbox::new();
-    let work = rebase_stopped(&sandbox);
+    let work = stash_in_conflict(&sandbox);
     let gikli = sandbox.gikli();
     let (_, notification) = notified(&gikli, &work);
 
@@ -171,20 +167,20 @@ fn a_notification_takes_only_the_actions_it_offers() {
         })
     );
     assert_eq!(gikli.notifications(), vec![notification]);
-    assert!(still_rebasing(&work));
+    assert!(still_in_conflict(&work));
 }
 
 #[test]
 fn a_notification_that_still_holds_is_not_raised_twice() {
     let sandbox = Sandbox::new();
-    let work = rebase_stopped(&sandbox);
+    let work = stash_in_conflict(&sandbox);
     let gikli = sandbox.gikli();
     let (root, notification) = notified(&gikli, &work);
     let events = gikli.subscribe();
 
     gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read the operation in progress again");
+        .close_conflicts(work.root(), &root)
+        .expect("close the conflicts dialog again");
 
     assert_eq!(gikli.notifications(), vec![notification]);
     assert!(raised(&events).is_empty());
@@ -193,15 +189,15 @@ fn a_notification_that_still_holds_is_not_raised_twice() {
 #[test]
 fn a_notification_that_no_longer_holds_is_withdrawn() {
     let sandbox = Sandbox::new();
-    let work = rebase_stopped(&sandbox);
+    let work = stash_in_conflict(&sandbox);
     let gikli = sandbox.gikli();
     let (root, notification) = notified(&gikli, &work);
     let events = gikli.subscribe();
-    work.git(&["rebase", "--abort"]);
+    work.git(&["reset", "--hard", "--quiet"]);
 
     gikli
         .operation_in_progress(work.root(), &root)
-        .expect("read once the rebase is over");
+        .expect("read once the conflicts are gone");
 
     assert!(gikli.notifications().is_empty());
     assert!(events.try_iter().any(|event| event
@@ -213,15 +209,15 @@ fn a_notification_that_no_longer_holds_is_withdrawn() {
 #[test]
 fn a_dismissed_notification_stays_dismissed_while_it_holds() {
     let sandbox = Sandbox::new();
-    let work = rebase_stopped(&sandbox);
+    let work = stash_in_conflict(&sandbox);
     let gikli = sandbox.gikli();
     let (root, notification) = notified(&gikli, &work);
     gikli.dismiss_notification(notification.id);
     let events = gikli.subscribe();
 
     gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read while the rebase is still stopped");
+        .close_conflicts(work.root(), &root)
+        .expect("close the conflicts dialog again");
 
     assert!(gikli.notifications().is_empty());
     assert!(raised(&events).is_empty());

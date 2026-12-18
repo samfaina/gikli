@@ -1,6 +1,6 @@
 // The status area: always in view, it shows what HEAD of the Repository in view is on, how far
-// the current branch is from its upstream, and the operation half done there, with what the user can
-// do about it. The core reads them; this only draws them. What HEAD is on opens the branch selector.
+// the current branch is from its upstream, and the name of the operation half done there. The actions
+// on that operation are in its banner. The core reads them; this only draws them. What HEAD is on opens the branch selector.
 // It reads every Repository of the Project, as the tab marks an operation half done in any of them.
 
 import { currentBranch, type CurrentBranch, type OperationInProgress, type Repository, type Upstream } from "./core";
@@ -97,7 +97,7 @@ export function createStatusArea(
     }
     const after = showHead(entry.branch, answer.head);
     if (answer.operation !== null) {
-      after.push(operationInProgressView(answer.operation, (action) => operations.take(repository, action)));
+      after.push(operationInProgressView(answer.operation));
     }
     redraw(entry, after);
   }

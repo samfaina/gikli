@@ -448,7 +448,7 @@ fn a_rebase_that_stops_on_a_conflict_is_an_operation_in_progress() {
         Some(OperationInProgress {
             kind: OperationKind::Rebase,
             actions: vec![
-                OperationAction::Continue,
+                OperationAction::Resolve,
                 OperationAction::Skip,
                 OperationAction::Abort,
             ],

@@ -32,8 +32,6 @@ export function notificationMessage(notification: Notification, repository: stri
         ? said("notificationBranchesDeleted", "notificationBranchesDeletedIn", { branches: names })
         : said("notificationBranchesDeletedUnmerged", "notificationBranchesDeletedUnmergedIn", { branches: names, unmerged: unmerged.join(", ") });
     }
-    case "rebaseStopped":
-      return said("notificationRebaseStopped", "notificationRebaseStoppedIn");
     case "conflictsUnresolved":
       return said("notificationConflictsUnresolved", "notificationConflictsUnresolvedIn");
     case "historyRewritten": {

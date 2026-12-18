@@ -1235,22 +1235,10 @@ impl Gikli {
             NotificationAction::DeleteRemoteBranch { upstream } => {
                 self.delete_remote_branch(&notification, action, upstream)
             }
-            NotificationAction::ContinueRebase => {
-                let repository = notification.stopped_rebase()?;
-                self.act_on_operation(&notification, repository, OperationAction::Continue)
-            }
-            NotificationAction::AbortRebase => {
-                let repository = notification.stopped_rebase()?;
-                self.act_on_operation(&notification, repository, OperationAction::Abort)
-            }
             NotificationAction::ResolveConflicts => {
                 let repository = notification.unresolved_conflicts()?;
                 self.notifications.withdraw(notification.id);
                 Ok(NotificationOutcome::ResolveConflicts(repository.clone()))
-            }
-            NotificationAction::AbortOperation => {
-                let repository = notification.unresolved_conflicts()?;
-                self.act_on_operation(&notification, repository, OperationAction::Abort)
             }
             NotificationAction::RestoreBackup => self.restore_backup(&notification),
             NotificationAction::DropStash => self.drop_kept_stash(&notification),
@@ -1357,22 +1345,6 @@ impl Gikli {
         let runner = self.runner(&repository.root)?;
         backups::restore(&runner, repository, rewrite, backup, head)?;
         self.notifications.dismiss(notification.id);
-        Ok(NotificationOutcome::HeadMoved(repository.clone()))
-    }
-
-    /// Takes `action` on the operation half done in `repository`, which `notification` tells of,
-    /// and removes the notification. A rebase that goes on and stops again raises its notification
-    /// anew.
-    fn act_on_operation(
-        &self,
-        notification: &Notification,
-        repository: &Repository,
-        action: OperationAction,
-    ) -> Result<NotificationOutcome, Failure> {
-        let claim = self.claim_operation_action(repository, action)?;
-        self.run_operation_action(repository, action, &mut None)?;
-        self.notifications.withdraw(notification.id);
-        self.read_operation_in_progress(&notification.project, repository, Some(&claim))?;
         Ok(NotificationOutcome::HeadMoved(repository.clone()))
     }
 
@@ -3119,8 +3091,7 @@ impl Gikli {
         // A merge half done holds what the changes cannot come back onto: they wait for it to be
         // over. They are kept only once it stopped, so a read of the operation in progress while
         // the merge runs does not take them for those of a merge that is over.
-        let half_done = in_progress::read(&runner, repository)?
-            .is_some_and(|operation| operation.kind == OperationKind::Merge);
+        let half_done = in_progress::kind(&runner, repository)? == Some(OperationKind::Merge);
         if half_done && saved.stash.is_some() {
             // The merge stopped, so the reads show the state the Repository is really in, saved
             // changes gone, until the changes come back once it is over (ADR-0012).
@@ -3182,10 +3153,8 @@ impl Gikli {
         };
         let claim = self.operations.claim(repository, operation)?;
         let commits = cherry_pick::commits_to_pick(&runner, repository, commits)?;
-        if let Some(operation) = in_progress::read(&runner, repository)? {
-            return Err(Failure::OperationAlreadyInProgress {
-                operation: operation.kind,
-            });
+        if let Some(kind) = in_progress::kind(&runner, repository)? {
+            return Err(Failure::OperationAlreadyInProgress { operation: kind });
         }
         let adds_picked_from = self
             .settings()
@@ -3237,7 +3206,7 @@ impl Gikli {
             }
             // Half done, as when git stopped or was cancelled in the middle, the cherry-pick goes
             // on from gikli, and the runs after it wait for that.
-            let half_done = in_progress::read(runner, repository)?.is_some();
+            let half_done = in_progress::kind(runner, repository)?.is_some();
             if made {
                 left_waiting::keep(runner, repository, Left::AfterMadeCommit(left))?;
             } else if half_done && !left.is_empty() {
@@ -3293,10 +3262,8 @@ impl Gikli {
         };
         let _claim = self.operations.claim(repository, operation)?;
         let commits = revert::commits_to_revert(&runner, repository, commits)?;
-        if let Some(operation) = in_progress::read(&runner, repository)? {
-            return Err(Failure::OperationAlreadyInProgress {
-                operation: operation.kind,
-            });
+        if let Some(kind) = in_progress::kind(&runner, repository)? {
+            return Err(Failure::OperationAlreadyInProgress { operation: kind });
         }
         // Aborting a revert takes the index back to HEAD, and the staged changes with it.
         let staged = revert::staged_paths(&runner, repository)?;
@@ -3328,7 +3295,7 @@ impl Gikli {
         let reverted = self.prepare_revert(runner, repository, first);
         // Kept once the revert is in progress, so a read of the operation in progress meanwhile,
         // which gives them up when there is none, keeps them.
-        if !rest.is_empty() && in_progress::read(runner, repository)?.is_some() {
+        if !rest.is_empty() && in_progress::kind(runner, repository)?.is_some() {
             left_waiting::keep(runner, repository, Left::ToRevert(rest.to_vec()))?;
         }
         reverted
@@ -3347,15 +3314,15 @@ impl Gikli {
         repository: &Repository,
         step: impl FnOnce(&mut Option<Left>) -> Result<T, Failure>,
     ) -> Result<(Result<T, Failure>, Option<Left>), Failure> {
-        let mut left = match in_progress::read(runner, repository)? {
-            Some(operation) => left_waiting::take(runner, repository, operation.kind)?,
+        let mut left = match in_progress::kind(runner, repository)? {
+            Some(kind) => left_waiting::take(runner, repository, kind)?,
             None => None,
         };
         let taken = step(&mut left);
         let Some(left) = left else {
             return Ok((taken, None));
         };
-        if in_progress::read(runner, repository)?.is_some() {
+        if in_progress::kind(runner, repository)?.is_some() {
             left_waiting::keep(runner, repository, left)?;
             return Ok((taken, None));
         }
@@ -3380,7 +3347,7 @@ impl Gikli {
         let reverted = revert::unstage_all(runner, repository)
             .and_then(|()| self.revert_in_turn(runner, repository, waiting));
         match reverted {
-            Err(failure) if in_progress::read(runner, repository)?.is_none() => {
+            Err(failure) if in_progress::kind(runner, repository)?.is_none() => {
                 Err(Failure::NextRevertFailed {
                     commit: next,
                     left: after,
@@ -3852,8 +3819,7 @@ impl Gikli {
                 // A rebase that stopped holds files in conflict, which the changes cannot come
                 // back onto: they wait in the stash list for the user to restore once it is over.
                 let stopped = rebases
-                    && in_progress::read(&runner, repository)?
-                        .is_some_and(|operation| operation.kind == OperationKind::Rebase);
+                    && in_progress::kind(&runner, repository)? == Some(OperationKind::Rebase);
                 // Otherwise the changes come back whether the checkout went or not, onto whatever
                 // HEAD is on by then. Changes that cannot come back are what the user needs to
                 // hear of.
@@ -4062,9 +4028,9 @@ impl Gikli {
     /// it. None when there is none. It is the one of the worktree the Repository is, not of
     /// another worktree of the same repository.
     ///
-    /// A stopped rebase also raises a notification about the Project that offers to continue or
-    /// abort it, once while it stays stopped. It goes once the rebase is over. The notification
-    /// about files left in conflict goes once none is, however they were resolved.
+    /// What it offers depends on the files in conflict: while any is, resolving them is the next
+    /// step and going on is not offered; once none is, going on is. The notification about files
+    /// left in conflict goes once none is, however they were resolved.
     pub fn operation_in_progress(
         &self,
         project: &Path,
@@ -4087,7 +4053,7 @@ impl Gikli {
         if !in_conflict {
             self.settle_conflicts_unresolved(project, repository);
         }
-        let operation = in_progress::read(&runner, repository)?;
+        let operation = in_progress::kind(&runner, repository)?;
         if operation.is_none() {
             // The cherry-pick or revert they waited for is over without gikli going on with it.
             LeftWaiting::of(&runner, repository)?.give_up();
@@ -4099,25 +4065,7 @@ impl Gikli {
                 self.restore_saved_for_merge_if_free(project, &runner, repository)?;
             }
         }
-        let stopped = NotificationKind::RebaseStopped {
-            repository: repository.clone(),
-        };
-        if operation
-            .as_ref()
-            .is_some_and(|operation| operation.kind == OperationKind::Rebase)
-        {
-            self.notifications.raise(
-                project,
-                stopped,
-                vec![
-                    NotificationAction::ContinueRebase,
-                    NotificationAction::AbortRebase,
-                ],
-            );
-        } else {
-            self.notifications.settle(project, &stopped);
-        }
-        Ok(operation)
+        Ok(operation.map(|kind| OperationInProgress::new(kind, in_conflict)))
     }
 
     /// Restores as [`Self::restore_saved_for_merge`] does, when some wait and no action holds
@@ -4151,7 +4099,7 @@ impl Gikli {
         repository: &Repository,
     ) -> Result<(), Failure> {
         if !Self::saved_waits_for_merge(runner, repository)?
-            || in_progress::read(runner, repository)?.is_some()
+            || in_progress::kind(runner, repository)?.is_some()
             || conflicts::any(runner, repository)?
         {
             return Ok(());
@@ -4209,20 +4157,23 @@ impl Gikli {
 
     /// Closes the conflicts dialog on `repository`, a Repository of the Project at `project`. The
     /// files still in conflict stay so, as a group in the changes view, and a notification about
-    /// the Project offers to resolve them, and to abort the operation in progress that left them
-    /// when there is one. It is raised once while they stay in conflict, and goes once none is.
+    /// the Project offers to resolve them, unless an operation is in progress: its banner says so,
+    /// with Resolve as its next step. The notification is raised once while they stay in conflict,
+    /// and goes once none is.
     pub fn close_conflicts(&self, project: &Path, repository: &Repository) -> Result<(), Failure> {
         let runner = self.runner(&repository.root)?;
         if !conflicts::any(&runner, repository)? {
             self.settle_conflicts_unresolved(project, repository);
             return Ok(());
         }
-        let mut actions = vec![NotificationAction::ResolveConflicts];
-        if in_progress::read(&runner, repository)?.is_some() {
-            actions.push(NotificationAction::AbortOperation);
+        // An operation in progress says so itself, with Resolve as its next step.
+        if in_progress::kind(&runner, repository)?.is_none() {
+            self.notifications.raise(
+                project,
+                conflicts_unresolved(repository),
+                vec![NotificationAction::ResolveConflicts],
+            );
         }
-        self.notifications
-            .raise(project, conflicts_unresolved(repository), actions);
         Ok(())
     }
 
@@ -4341,11 +4292,10 @@ impl Gikli {
     ) -> Result<Claim<'_>, Failure> {
         self.operations.check_free(repository)?;
         let runner = self.runner(&repository.root)?;
-        let operation =
-            in_progress::read(&runner, repository)?.ok_or(Failure::NoOperationInProgress)?;
+        let kind = in_progress::kind(&runner, repository)?.ok_or(Failure::NoOperationInProgress)?;
         let operation = LongOperation::TakeOperationAction {
             repository: repository.clone(),
-            operation: operation.kind,
+            operation: kind,
             action,
         };
         self.operations.claim(repository, operation)
@@ -4393,9 +4343,8 @@ impl Gikli {
         left: &mut Option<Left>,
     ) -> Result<bool, Failure> {
         let runner = self.runner(&repository.root)?;
-        let operation =
-            in_progress::read(&runner, repository)?.ok_or(Failure::NoOperationInProgress)?;
-        if !operation.actions.contains(&action) {
+        let kind = in_progress::kind(&runner, repository)?.ok_or(Failure::NoOperationInProgress)?;
+        if !kind.takes(action) {
             return Err(Failure::OperationActionNotOffered { action });
         }
         // Skipping leaves the conflicts of the commit out with it.
@@ -4427,10 +4376,10 @@ impl Gikli {
         let head_before = in_progress::head(&runner, repository)?;
         let long = LongOperation::TakeOperationAction {
             repository: repository.clone(),
-            operation: operation.kind,
+            operation: kind,
             action,
         };
-        let args = in_progress::action_args(operation.kind, action_taken);
+        let args = in_progress::action_args(kind, action_taken);
         let invocation = self.run_operation(&runner, long, root, &args)?;
         if invocation.success {
             return Ok(false);
@@ -4438,7 +4387,7 @@ impl Gikli {
         // Going on with a cherry-pick of several commits picks those after the one it stopped on as
         // it does when it starts, so a cancel once git made one leaves it as [`Self::pick`] tells.
         if invocation.cancelled
-            && operation.kind == OperationKind::CherryPick
+            && kind == OperationKind::CherryPick
             && action != OperationAction::Abort
             && cherry_pick::made_before_cancel(&runner, repository, &head_before)?
         {
@@ -4456,13 +4405,13 @@ impl Gikli {
         // hook: one complete then is done, and gikli forgets it, as git would have. Nothing tells
         // of the hook, as for the other actions.
         if invocation.cancelled
-            && operation.kind == OperationKind::Rebase
+            && kind == OperationKind::Rebase
             && action != OperationAction::Abort
             && rebase_complete_despite_cancel(&runner, repository)?
         {
             rebase::quit_complete(&runner, repository, || Failure::OperationActionFailed {
                 folder: root.clone(),
-                operation: operation.kind,
+                operation: kind,
                 action,
             })?;
             return Ok(true);
@@ -4472,7 +4421,7 @@ impl Gikli {
         // an operation that is over says its work is done, also when the user cancelled it after
         // that. Nothing tells of the hook.
         if invocation.cancelled
-            && in_progress::read(&runner, repository)?.is_none()
+            && in_progress::kind(&runner, repository)?.is_none()
             && left_nothing_waiting(&runner, repository)?
         {
             return Ok(true);
@@ -4482,7 +4431,7 @@ impl Gikli {
         // signing or hook failed is left half done in the same way, and its failure is explained.
         if action != OperationAction::Abort
             && !invocation.cancelled
-            && in_progress::read(&runner, repository)?.is_some()
+            && in_progress::kind(&runner, repository)?.is_some()
         {
             if conflicts::any(&runner, repository)? {
                 self.events.send(Event::ConflictsLeft {
@@ -4502,7 +4451,7 @@ impl Gikli {
             &invocation,
             Failure::OperationActionFailed {
                 folder: root.clone(),
-                operation: operation.kind,
+                operation: kind,
                 action,
             },
         ))

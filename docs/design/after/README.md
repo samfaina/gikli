@@ -216,9 +216,12 @@ npm run screenshots -- docs/design/after
 | Screenshot | What it shows |
 |---|---|
 | `71-merge-conflicts-dialog` | The conflicts dialog (Accept Yours / Theirs / Mark Resolved) |
-| `72-merge-in-progress` | A merge left half done: the notification, the Conflicts group and the status bar with Commit Merge / Abort |
+| `72-merge-in-progress` | A merge left half done: its banner under the header, with Resolve as the primary pill and Abort as a danger action, the Conflicts group, and the Status area naming the merge with no button |
+| `72-abort-question` | *New.* The question Abort asks first for a merge: what is lost, Cancel with the focus, and the filled danger Abort (#392) |
 | `72-conflict-context-menu` | *New.* The menu of a file in the Conflicts group: Show History alone, with nothing that adds it to git (#443) |
-| `75-rebase-stopped` | A stopped rebase: the notifications and Continue / Skip / Abort |
+| `74-merge-resolved` | *New.* The same merge once its file is resolved: the banner offers Commit Merge as its primary pill, and Abort (#392) |
+| `75-rebase-stopped` | A stopped rebase: one banner with Resolve, Skip Commit and Abort, and no other warning about it |
+| `75-rebase-abort-question` | *New.* The question Abort asks first for a rebase, which also says that the commits already applied are lost (#392) |
 
 ## Review against the UI before
 
