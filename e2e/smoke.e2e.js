@@ -72,6 +72,17 @@ async function untilLogRead() {
   }
 }
 
+/**
+ * Waits for the log to be drawn for good after it opens: read, and its branches pane listed. Each of the two draws the rows
+ * again, as new elements, so a row found in between goes stale before a click reaches it, and the retry of WebdriverIO
+ * may meet the next draw too (issue #420: the click on a row of the log, on Linux, 80 ms after it opened). It needs a
+ * Repository with a branch, as the pane lists none otherwise.
+ */
+async function untilLogDrawn() {
+  await untilLogRead();
+  await $('[data-testid="log-branches-list"] [data-testid="branch"]').waitForDisplayed({ timeout: 30000 });
+}
+
 /** Chooses `branch`, an element of the log's branches pane, and waits for the log to be read again. */
 async function chooseInBranchesPane(branch) {
   await untilLogRead();
@@ -4745,6 +4756,7 @@ exit 1
         await $('[data-testid="open-log"]').click();
         const logRow = $(`[data-testid="log-row"][data-hash="${commit.hash}"]`);
         await logRow.waitForDisplayed({ timeout: 30000 });
+        await untilLogDrawn();
         await logRow.click();
         const showHistory = $(`[data-testid="log-changes-content"] .change:has(> .change-path[title="${file}"]) [data-testid="show-file-history"]`);
         await showHistory.waitForDisplayed({ timeout: 30000 });
