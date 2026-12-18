@@ -1478,6 +1478,19 @@ describe("gikli", () => {
       assert.equal(await browser.getTitle(), `${startupName} – gikli`);
     });
 
+    // At a scale of 150 % an odd CSS pixel is a pixel and a half, which puts the edge of the tab's fill between two rows and softens
+    // it (#423). Even ones are whole at 100 %, 150 % and 200 %. This checks the geometry that guarantees it, not the rendering.
+    it("puts the top and bottom edge of the tab in view on even pixels, so they stay sharp on a display scaled to 150 %", async () => {
+      await expectTabInView(startup);
+      const { top, bottom } = await browser.execute(() => {
+        const tab = document.querySelector('[data-testid="project-tab-choose"][aria-selected="true"]').closest('[data-testid="project-tab"]');
+        const { top, bottom } = tab.getBoundingClientRect();
+        return { top, bottom };
+      });
+      assert.equal(top % 2, 0, `the tab starts at y = ${top}`);
+      assert.equal(bottom % 2, 0, `the tab ends at y = ${bottom}`);
+    });
+
     it("keeps the whole path in the tooltip and names the tab in its close button", async () => {
       const choose = projectTab(fork).$('[data-testid="project-tab-choose"]');
       assert.ok((await choose.getAttribute("title")).includes(fork), "the tooltip holds the whole path");

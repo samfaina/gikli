@@ -1251,8 +1251,16 @@ body {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  /* Room for the card shadow and the focus ring of a tab, which the scrolling would cut. */
-  padding: var(--space-2);
+  /*
+   * The row hangs from the top of the strip instead of centring in it, so that the tab's top and bottom edge fall on even pixels: the
+   * strip is 44 px and the tab 30, which centring puts on y = 7, and at a scale of 150 % that is a physical pixel and a half, so the
+   * edge of the tab's fill lands between two rows and goes soft, the ring of its shadow with it. At y = 6 the fill's edges fall on
+   * whole pixels at 100 %, 150 % and 200 %. The + and the button of the hidden tabs stay centred (28 px, y = 8 to 36), so they end
+   * where the tab does and their centre is 1 px below the tab's: centring them on it would put their hover fill on an odd pixel.
+   */
+  align-self: flex-start;
+  /* Room for the card shadow and the focus ring of a tab, which the scrolling would cut; above the tab it is also what places it. */
+  padding: var(--space-3) var(--space-2) var(--space-2);
   overflow-x: auto;
   scrollbar-width: none;
   /* A tab the row scrolls to lies clear of the fade at its edge, with room for its shadow and its focus ring. */
