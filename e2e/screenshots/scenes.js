@@ -42,6 +42,9 @@ export const VIEWPORT = { width: 1440, height: 900 };
 /** A remote branch whose name is longer than the room a button's label usually takes. */
 const LONG_REMOTE_BRANCH = "feature/remember-the-shipping-address-between-visits-to-the-checkout";
 
+/** A local branch whose name is wider than the bullet of the Status area, which ends it in an ellipsis. */
+const LONG_LOCAL_BRANCH = "feature/remember-the-shipping-address-between-visits";
+
 /** A window under about 900 px wide, where the side columns of a view go under its main one. */
 const NARROW_VIEWPORT = { width: 860, height: 900 };
 
@@ -581,6 +584,59 @@ export const LAUNCHES = [
         shot: "01-changes-fetch-tooltip",
         run: ({ page }) => tooltipBefore(page, "open-pull"),
         after: ({ page }) => dismissTooltip(page),
+      },
+      {
+        // HEAD on no branch: the Status area shows a bullet filled with ink, as the Log draws it, that reads Detached HEAD at the short
+        // hash.
+        shot: "01-changes-status-detached",
+        run: async ({ page, samples, git }) => {
+          // Fetch kept the focus from the tooltip step before: its ring is no part of these scenes.
+          await page.evaluate(() => document.activeElement?.blur());
+          await git(samples.acmeWeb, "switch", "--quiet", "--detach");
+          await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent?.startsWith("Detached HEAD at "));
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples, git }) => {
+          await git(samples.acmeWeb, "switch", "--quiet", "main");
+          await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
+        },
+      },
+      {
+        // A branch with a name too long for the bullet: it ends in an ellipsis. Its tooltip says the whole name.
+        shot: "01-changes-status-long-branch",
+        run: async ({ page, samples, git }) => {
+          await git(samples.acmeWeb, "switch", "--quiet", "--create", LONG_LOCAL_BRANCH);
+          await page.waitForFunction((name) => document.querySelector('[data-testid="status-branch"]')?.textContent === name, LONG_LOCAL_BRANCH);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The bullet hovered, which fills it one step darker, and its tooltip, which names the branch whole.
+        shot: "01-changes-status-hover",
+        run: async ({ page }) => {
+          await testId(page, "status-branch").filter({ visible: true }).first().hover();
+          await page.locator("#tooltip").waitFor({ state: "visible" });
+        },
+        after: async ({ page }) => {
+          await page.mouse.move(0, 0);
+          await page.locator("#tooltip").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // The bullet focused by the keyboard: the global focus ring around it, and the same tooltip.
+        shot: "01-changes-status-focus",
+        run: async ({ page }) => {
+          await page.keyboard.press("Shift");
+          await testId(page, "status-branch").filter({ visible: true }).first().focus();
+          await page.locator("#tooltip").waitFor({ state: "visible" });
+        },
+        after: async ({ page, samples, git }) => {
+          await dismissTooltip(page);
+          await git(samples.acmeWeb, "switch", "--quiet", "main");
+          await git(samples.acmeWeb, "branch", "--quiet", "--delete", LONG_LOCAL_BRANCH);
+          await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
+          await page.locator("body").focus();
+        },
       },
       {
         shot: "02-changes-flat",
