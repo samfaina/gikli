@@ -4229,6 +4229,75 @@ li.change:hover > .file-history-button {
   overflow-wrap: anywhere;
 }
 
+/* ------------------------------------------------------------------ Forced colors */
+
+/*
+ * Windows' contrast themes (forced-colors mode) drop every box-shadow and replace backgrounds and text with the system colors, so
+ * what the redesign marks by a shadow or a fill alone would vanish. DESIGN.md (Forced colors) says what this keeps: each surface a
+ * shadow draws gets a hairline outline in CanvasText, which the mode paints and which takes no room (so no third shadow is added and
+ * nothing moves); the view in view of the Navigation bar is filled with Highlight and ringed in CanvasText; the Project tab in view
+ * is outlined in Highlight, thicker than a surface's edge. System colors are the one place the UI names a color outside tokens.css:
+ * the mode ignores the theme's tokens, and a system color is what it honors. `npm run test:design` checks that every selector with a
+ * shadow is named here. It comes before the tabular figures, which stay last.
+ */
+@media (forced-colors: active) {
+  .settings,
+  .diff-card,
+  .log-branches,
+  .log-main,
+  .log-side,
+  .file-history,
+  .stashes-list-card,
+  .stashes-details,
+  .file-history-main,
+  .file-history-detail,
+  .operation-log,
+  .context-menu,
+  .modal-dialog,
+  .welcome-action,
+  .welcome-recent-projects,
+  .tab-notice-card,
+  .navigation-group,
+  .project .view-empty,
+  .changes-column,
+  .commit-panel,
+  .operations,
+  .branch-selector,
+  .file-history-preview {
+    outline: var(--line-hairline) solid CanvasText;
+  }
+
+  /* Three of them lose the shadow inside a card for a border of their own, which the mode keeps: no second line beside it. */
+  .modal-dialog > .operations,
+  .file-history-detail .file-history-preview,
+  .push-body .file-history-preview {
+    outline: none;
+  }
+
+  /* A menu or the branch selector that takes the focus itself shows the global focus ring, not its edge. */
+  .context-menu:focus-visible,
+  .branch-selector:focus-visible {
+    outline: var(--focus-ring) solid var(--accent);
+    outline-offset: var(--focus-offset);
+  }
+
+  .navigation-item[aria-current="page"],
+  .navigation-item[aria-current="page"]:hover:not(:disabled),
+  .navigation-item[aria-current="page"]:active:not(:disabled) {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  /* A ring around the disc as well, so the mark is more than a fill; not while the keyboard's focus ring is on the item. */
+  .navigation-item[aria-current="page"]:not(:focus-visible, [data-keyboard-focus]) {
+    outline: var(--line-outline) solid CanvasText;
+  }
+
+  .project-tab:has([aria-selected="true"]) {
+    outline: var(--line-outline) solid Highlight;
+  }
+}
+
 /* ------------------------------------------------------------------ Tabular figures */
 
 /*

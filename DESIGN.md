@@ -517,9 +517,17 @@ Depth is tonal first: cards are lighter than the ground (light) or a step above 
 - **Scrim** (`--scrim`; light `rgba(10,14,18,.40)`, dark `rgba(0,0,0,.55)`): over the window behind a modal dialog.
 
 ### Named Rules
-**The Two Shadows Rule.** There are exactly two shadows, card and overlay. Hover never lifts anything.
+**The Two Shadows Rule.** There are exactly two shadows, card and overlay. Hover never lifts anything. In forced-colors mode they give way to an outline (below).
 
 **The No Card In A Card Rule.** A section inside a card is outlined with a `rule` hairline (the form section), never raised as a second card.
+
+### Forced colors (Windows contrast themes)
+In forced-colors mode (`@media (forced-colors: active)`) the browser drops every `box-shadow` and replaces backgrounds and text with the system colors, so what a shadow or a fill alone marks would disappear. The UI keeps three things, in the last block of `ui/src/styles.css` before the tabular figures, and adds no third shadow:
+- **Edges.** Every surface that takes `--shadow-card` or `--shadow-overlay` (the cards, the Navigation bar capsules, the welcome cards, context menus, the branch selector and modal dialogs) gets a `--line-hairline` outline in `CanvasText`. An outline, not a border, so it takes no room and nothing moves. The three that lose the shadow inside a card for a border of their own (the Operation strip in a modal dialog, the diff preview in a file history and in the push dialog) keep that border alone. `npm run test:design` fails when a selector that sets a shadow is missing from the block. The captures show the Changes and the Log views; the dialogs, menus and welcome cards are held by that test.
+- **The view in view of the Navigation bar** is filled with `Highlight`, its icon in `HighlightText`, hovered too, as `accent-wash` and the accent mean nothing in this mode, and ringed with a `--line-outline` outline in `CanvasText`, so that a fill is not all that marks it; while the keyboard's focus is on it the global focus ring takes the place of that ring.
+- **The Project tab in view** is outlined with `--line-outline` in `Highlight`, which is also its edge: the other tabs, text on the ground, have none.
+
+System colors (`CanvasText`, `Highlight`, `HighlightText`) are the one place the UI names a color outside `ui/src/tokens.css`: the mode ignores the tokens, and a system color is what it honors. Focus rings are outlines and survive as they are; a context menu or the branch selector that takes the focus itself gets the global ring back over its edge, and the current Navigation bar item keeps its fill while pressed. A fill that marks a state in a list (the selected row, the checked segmented option) is not yet marked in this mode; a change that relies on a fill alone to say something adds its mark to that block. `docs/design/after` keeps the captures with `forced-colors: active` emulated (`forced-colors-light` and `forced-colors-dark`).
 
 ## Shapes
 

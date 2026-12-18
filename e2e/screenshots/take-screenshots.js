@@ -142,10 +142,10 @@ function hiddenHeight(page) {
 
 /** Writes the screenshots of `step` into `output`, one for each of its themes. */
 async function takeScreenshots(page, step, output) {
-  const themes = step.oneTheme === undefined ? THEMES : [step.oneTheme];
+  const themes = step.oneTheme === undefined || step.forcedColors ? THEMES : [step.oneTheme];
   const files = stepFiles(step);
   for (const [index, theme] of themes.entries()) {
-    await page.emulateMedia({ colorScheme: theme });
+    await page.emulateMedia({ colorScheme: theme, forcedColors: step.forcedColors ? "active" : "none" });
     const hidden = step.fullPage ? await hiddenHeight(page) : 0;
     if (hidden > 0) {
       await page.setViewportSize({ width: VIEWPORT.width, height: VIEWPORT.height + hidden });
@@ -156,6 +156,10 @@ async function takeScreenshots(page, step, output) {
       await page.setViewportSize(VIEWPORT);
     }
     console.log(`  ${files[index]}`);
+  }
+  if (step.forcedColors) {
+    // The steps after it, and a screenshot of where one fails, are not in forced-colors mode.
+    await page.emulateMedia({ forcedColors: "none" });
   }
 }
 

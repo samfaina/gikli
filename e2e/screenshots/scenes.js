@@ -20,8 +20,14 @@ import { ASK_FOR_PASSWORD, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];
 
-/** The files a step writes: one for each theme, or one alone for a step that says so. */
+/**
+ * The files a step writes: one for each theme, or one alone for a step that says so. A step with `forcedColors` is taken with Windows'
+ * forced-colors mode emulated (DESIGN.md, Forced colors), in each theme, since the palette of the mode follows it.
+ */
 export function stepFiles(step) {
+  if (step.forcedColors) {
+    return THEMES.map((theme) => `${step.shot}.forced-colors-${theme}.png`);
+  }
   return step.oneTheme === undefined ? THEMES.map((theme) => `${step.shot}.${theme}.png`) : [`${step.shot}.png`];
 }
 
@@ -1932,6 +1938,31 @@ export const LAUNCHES = [
         run: async ({ page }) => {
           await untilCount(page, byTestId("project-tab"), 3);
           await untilCount(page, '[data-testid="project-tab-marker"][data-marker="changes"]', 1);
+          await untilChangesRead(page);
+        },
+      },
+      {
+        // The same with forced colors emulated: the cards, the capsule of the Navigation bar and the tab in view keep an edge, the
+        // Changes item is filled with Highlight and the tab in view outlined in it, since the mode drops shadows and fills (#424).
+        shot: "92-project-tabs",
+        forcedColors: true,
+        run: async ({ page }) => {
+          await untilChangesRead(page);
+        },
+      },
+      {
+        // The Log of the same Project with forced colors emulated: its three cards keep their edge and the Log item of the
+        // Navigation bar is the one filled (#424).
+        shot: "92-project-log",
+        forcedColors: true,
+        run: async ({ page }) => {
+          // A Project of several Repositories draws a log for each, of which one shows.
+          await testId(page, "open-log").click();
+          await testId(page, "log-row").filter({ visible: true }).first().waitFor();
+          await testId(page, "log-branches-list").filter({ visible: true }).locator(byTestId("branch")).first().waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "nav-changes").click();
           await untilChangesRead(page);
         },
       },
