@@ -111,6 +111,10 @@ npm run screenshots -- docs/design/after
 |---|---|
 | `01-changes` | The main view: the active Changelist, Unversioned Files and the commit panel |
 | `01-changes-fetch-tooltip` | *New.* Fetch all remotes in the header of Changes, focused by the keyboard: its tooltip says it fetches every remote of the Repository and prunes the remote branches gone from them |
+| `01-changes-status-detached` | *New.* A detached HEAD: the Status area shows it as a bullet filled with `ink`, as the Log draws it, reading "Detached HEAD at" its short hash (#462) |
+| `01-changes-status-long-branch` | *New.* A branch whose name is too long for its bullet: it ends in an ellipsis, and the line after it, "No upstream", stays in place (#462) |
+| `01-changes-status-hover` | *New.* The bullet of that branch hovered: its fill steps from `ink-muted` to `ink`, and its tooltip names the whole branch (#462) |
+| `01-changes-status-focus` | *New.* The same bullet focused by the keyboard: the 2 px accent ring around it, and its tooltip (#462) |
 | `02-changes-flat` | The same list, not grouped by folder |
 | `02-changes-multiple-selection` | *New.* Several changes selected at once, with one left out between them |
 | `03-change-context-menu` | The context menu of a change |

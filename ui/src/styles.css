@@ -2826,6 +2826,7 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-8);
+  min-height: var(--space-9);
   padding: var(--space-1) var(--space-4) var(--space-2);
   color: var(--ink-muted);
   font: var(--type-small);
@@ -2838,20 +2839,49 @@ body {
   min-width: 0;
 }
 
-/* What HEAD is on opens the branch selector. */
+/* What HEAD is on, as a line bullet with no lane to take a color from (The Lane Rule): a branch filled in ink-muted, a detached
+   HEAD filled in ink, as the Log draws it. It opens the branch selector. A button is a flex box, which ellipsis cannot cut
+   the text of, so the bullet is a block. It clips its overflow instead of hiding it: with `hidden`, WebKitGTK's driver took the
+   button for not displayed and the smoke test could not read its text on Linux. */
 .status-repository .status-branch {
-  min-height: var(--size-control);
-  padding: 0 var(--space-4);
-  background: transparent;
-  color: var(--ink);
-  font: var(--type-small);
-  font-weight: var(--weight-strong);
-  overflow-wrap: anywhere;
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 160px;
+  height: var(--size-bullet);
+  min-height: 0;
+  padding: 0 var(--space-3);
+  overflow: clip;
+  border: var(--line-outline) solid var(--ink-muted);
+  background: var(--ink-muted);
+  color: var(--panel);
+  font: var(--type-bullet);
+  line-height: calc(var(--size-bullet) - 2 * var(--line-outline));
   text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.status-repository .status-branch:hover {
-  background: var(--panel);
+/* Its text is "Detached HEAD at" and a short hash, which is as long as it gets: the hash is what it says, so it is never cut. */
+.status-repository .status-branch[data-head="detached"] {
+  flex-shrink: 0;
+  max-width: none;
+  text-overflow: clip;
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+/* Hover and press take the fill one step: toward ink, and from ink toward ink-muted. */
+.status-repository .status-branch:hover,
+.status-repository .status-branch:active {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.status-repository .status-branch[data-head="detached"]:hover,
+.status-repository .status-branch[data-head="detached"]:active {
+  border-color: var(--ink-muted);
+  background: var(--ink-muted);
 }
 
 .status-repository [data-testid="status-upstream"] {

@@ -197,7 +197,7 @@ export const en = {
   statusUpstreamGone: "{upstream} is gone",
   statusCounts: "↓{incoming} ↑{outgoing}",
   statusCountsTitle: "{incoming} incoming and {outgoing} outgoing commits against {upstream}",
-  statusOpenBranches: "Branches",
+  statusOpenBranches: "{name}: open the branches",
   operationInProgressMerge: "Merging",
   operationInProgressRebase: "Rebasing",
   operationInProgressRevert: "Reverting",

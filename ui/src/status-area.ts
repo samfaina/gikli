@@ -126,7 +126,6 @@ function branchButton(selector: string, open: () => void): HTMLButtonElement {
   branch.type = "button";
   branch.className = "status-branch";
   branch.dataset.testid = "status-branch";
-  branch.title = t("statusOpenBranches");
   branch.setAttribute("aria-haspopup", "dialog");
   branch.setAttribute("aria-controls", selector);
   branch.addEventListener("click", open);
@@ -139,10 +138,14 @@ function branchButton(selector: string, open: () => void): HTMLButtonElement {
  */
 function showHead(branch: HTMLButtonElement, head: CurrentBranch): HTMLElement[] {
   const name = head.kind === "detached" ? t("statusDetached", { hash: head.hash.slice(0, SHORT_HASH_LENGTH) }) : head.name;
-  // Its text is only set when it changes, as the text the user presses on is part of the click too.
+  // Its text is only set when it changes, as the text the user presses on is part of the click too, and its tooltip with it: the
+  // tooltip moves the title aside while the pointer is on the button, which a read then would take for a change. The tooltip says
+  // the whole name, which the bullet cuts short with an ellipsis when it is long.
   if (branch.textContent !== name) {
     branch.textContent = name;
+    branch.title = t("statusOpenBranches", { name });
   }
+  branch.dataset.head = head.kind === "detached" ? "detached" : "branch";
   return head.kind === "detached" ? [] : [upstreamPart(head.upstream)];
 }
 
