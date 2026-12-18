@@ -4130,6 +4130,8 @@ exit 1
         // What the merge brought and the edit come into the Active changelist, and so are ticked.
         const tick = (path) => $(`[data-testid="change"][data-path="${path}"] [data-testid="commit-tick"]`);
         await readChangesAgain();
+        // The banner of the merge comes once its operation is read, and moves the list down: a click before it lands on another row.
+        await $('[data-testid="operation-banner"][data-kind="merge"]').waitForDisplayed({ timeout: 30000 });
         for (const path of [file, unticked]) {
           await browser.waitUntil(async () => (await tick(path).isExisting()) && tick(path).isSelected(), {
             timeout: 30000,
@@ -4202,6 +4204,8 @@ exit 1
 
         const tick = (path) => $(`[data-testid="change"][data-path="${path}"] [data-testid="commit-tick"]`);
         await readChangesAgain();
+        // The banner of the merge comes once its operation is read, and moves the list down: a click before it lands on another row.
+        await $('[data-testid="operation-banner"][data-kind="merge"]').waitForDisplayed({ timeout: 30000 });
         await browser.waitUntil(async () => (await tick(file).isExisting()) && (await tick(unversioned).isExisting()), {
           timeout: 30000,
           timeoutMsg: "the panel did not show the merged file and the Unversioned File",
@@ -4289,6 +4293,8 @@ exit 1
         assert.throws(() => git(...FIXTURE_IDENTITY, "merge", "--quiet", "--no-edit", "smoke/conflict-from"), /failed/, "git stops on a conflict");
 
         await readChangesAgain();
+        // The banner of the merge comes once its operation is read, and moves the list down: a click before it lands on another row.
+        await $('[data-testid="operation-banner"][data-kind="merge"]').waitForDisplayed({ timeout: 30000 });
         await $(row(files[0])).waitForDisplayed({ timeout: 30000 });
         assert.deepEqual(await menuItems(), ["show-file-history"], "in Changelist mode");
 
