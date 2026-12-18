@@ -48,6 +48,13 @@ pub enum ExplainedMessage {
     /// Where the history of the Repository is cut is locked: another git operation is fetching
     /// more of it, or one ended without cleaning up after itself and left `lock` behind.
     ShallowLocked { lock: PathBuf },
+    /// The user cancelled a merge after git staged its result and before it recorded the merge, and
+    /// git would not let gikli undo it, as a file the merge wrote has changes of the user's: the
+    /// incoming changes are still staged, with no merge in progress. `local_changes_in_stash` says
+    /// that local changes put aside for the merge wait in the stash list, and are not restored onto
+    /// the staged changes.
+    #[serde(rename_all = "camelCase")]
+    MergeNotUndone { local_changes_in_stash: bool },
     /// A path in the Repository is longer than Windows allows by default.
     LongPaths,
     /// The remote did not accept the credentials it got, or got none because the user declined to
@@ -96,6 +103,9 @@ pub enum NextStep {
     /// Wait for the other git operation to finish, then try again. gikli offers to remove the
     /// lock only when it can tell that none is running, which it cannot for the git inside WSL.
     WaitForOtherGitOperation,
+    /// Review the changes the merge left staged: commit them, or take them out. Local changes put
+    /// aside wait in the stash list, to apply once the staged changes are dealt with.
+    ReviewStagedMerge,
     /// Set `core.longpaths` in git. gikli recommends it and never sets it: it is the user's
     /// configuration, and not every tool on Windows copes with such paths.
     EnableLongPaths,

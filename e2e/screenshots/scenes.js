@@ -1303,6 +1303,33 @@ export const LAUNCHES = [
         },
       },
       {
+        // The same merge, cancelled while the hook holds it, after the file the merge brought in was edited: git would not undo it, so
+        // the incoming changes stay staged and the failure under the dialog says so (#447).
+        shot: "56-rejected-push-merge-not-undone",
+        run: async ({ page, samples, git }) => {
+          const hold = path.join(samples.sandbox, HOLD_MERGE);
+          const refusal = path.join(samples.sandbox, REFUSE_MERGE);
+          await git(samples.acmeWeb, "reset", "--quiet");
+          installHoldingPreMergeCommit(samples.acmeWeb, samples.gitconfig, hold, refusal);
+          fs.writeFileSync(hold, "");
+          await testId(page, "rejected-push-merge").click();
+          await untilExists(page, heldMarker(hold));
+          await changeRow(page, "docs/DEPLOY.md").waitFor();
+          fs.appendFileSync(path.join(samples.acmeWeb, "docs", "DEPLOY.md"), "Run the smoke test first.\n");
+          await page.locator('[data-testid="operation"] [data-testid="cancel-operation"]').click();
+          await page
+            .locator('[data-testid="rejected-push-message"] [data-testid="failure-explanation"][data-message="mergeNotUndone"]')
+            .waitFor();
+        },
+        after: async ({ samples, git }) => {
+          // The file the merge brought in goes, and acme-web is as the next scene finds it, with the dialog still open.
+          const hold = path.join(samples.sandbox, HOLD_MERGE);
+          fs.rmSync(hold, { force: true });
+          fs.rmSync(heldMarker(hold), { force: true });
+          await git(samples.acmeWeb, "rm", "--quiet", "--force", "--", "docs/DEPLOY.md");
+        },
+      },
+      {
         // Merge, held by a pre-merge-commit hook: the dialog stays, its actions and Cancel disabled, over the Cancel of the pull.
         shot: "56-rejected-push-dialog-merging",
         run: async ({ page, samples, git }) => {

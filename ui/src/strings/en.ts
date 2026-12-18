@@ -552,6 +552,10 @@ export const en = {
     "The git index of this Repository is locked by {lock}. Another git operation is using it, or one stopped without cleaning up.",
   failureShallowLocked:
     "The history of this Repository is locked by {lock}. Another git operation is fetching more of it, or one stopped without cleaning up.",
+  failureMergeNotUndone:
+    "The merge was not finished, and gikli could not take it back without touching changes of yours. The incoming changes are still staged.",
+  failureMergeNotUndoneWithStash:
+    "The merge was not finished, and gikli could not take it back without touching changes of yours. The incoming changes are still staged. Your local changes put aside for the merge are in the stash list, and gikli did not apply them on top of the staged ones: apply them once those are dealt with.",
   failureLongPaths: "A path in this Repository is longer than Windows allows by default.",
   failureAuthenticationFailed: "The remote did not accept your credentials, or it got none.",
   failureHostKeyUnknown: "SSH does not know the host key of this server, and it was not accepted.",
@@ -567,6 +571,8 @@ export const en = {
     "No other git operation is running in this Repository or its other worktrees, so the lock is stale. You can remove it, then try again.",
   nextStepWaitForOtherGitOperation:
     "Wait for the other git operation to finish, then try again. If the lock stays, make sure no git is running in this Repository, including inside WSL, where gikli cannot see it, and delete the file.",
+  nextStepReviewStagedMerge:
+    "Switch to Staging mode to review the staged changes, then commit them or roll them back.",
   nextStepEnableLongPaths:
     "Turn on long paths with git config --global core.longpaths true, then try again. gikli leaves this setting to you. A clone stopped here leaves its folder behind: delete it before you clone again.",
   nextStepCheckCredentials:
