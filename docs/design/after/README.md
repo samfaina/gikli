@@ -3,7 +3,7 @@
 The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every screen of `../current/`, which holds the UI before it, and over the screens the redesign added (marked *New* below). This is the set that `npm run screenshots` keeps up to date: a change to `ui/` takes it again here. What the review of the pairs found is under [Review against the UI before](#review-against-the-ui-before).
 
 - **How they were taken:** a debug build (`tauri build --debug --no-bundle`) on Windows 11 (WebView2), driven with Playwright over CDP. The viewport is 1440×900 at 1×.
-- **Themes:** every screen is taken in light (`.light.png`) and in dark (`.dark.png`). The app follows the system theme. Here the theme was forced with `prefers-color-scheme`.
+- **Themes:** every screen is taken in light (`.light.png`) and in dark (`.dark.png`). The app follows the system theme. Here the theme was forced with `prefers-color-scheme`. A few screens are also taken with Windows' forced-colors mode emulated (`forced-colors: active`), in each theme: `.forced-colors-light.png` and `.forced-colors-dark.png`.
 - **Data:** sample repositories made for the purpose:
   - `acme-web`: branches, a merge, tags, a remote with one commit the local branch lacks and two it has that the remote lacks, a stash and local changes.
   - `conflict-demo`: a merge and a rebase that stop on conflicts.
@@ -39,6 +39,8 @@ npm run screenshots -- docs/design/after
 |---|---|
 | `00-no-project` | The window with no Project open: the welcome screen |
 | `92-project-tabs` | *New.* Three Project tabs, two of them clones: the one in view, and `workspace` marked for its uncommitted changes (a ring). The spinner of a running operation shows in `85-clone-running` and `86-dialog-checkout-held` |
+| `92-project-tabs.forced-colors-light`, `.forced-colors-dark` | *New.* The same tabs with Windows' forced-colors mode emulated (`forced-colors: active`, in each theme): the cards, the capsule of the Navigation bar and the tab in view keep an edge although the mode drops every shadow, the Changes item is filled with `Highlight` and the tab in view outlined in it (#424) |
+| `92-project-log.forced-colors-light`, `.forced-colors-dark` | *New.* The Log of that Project in the same mode: its three cards keep their edge and the Log item is the one filled (#424) |
 | `92-add-project-menu` | *New.* The + at the end of the tabs, open: Open Folder…, Clone… and New Repository… |
 | `93-add-project-menu-recent` | *New.* The + once the tabs of the two clones closed: they head the menu as Recent Projects, newest first, above its three actions, the focus on the first; `workspace`, open in its tab, is not among them |
 | `94-welcome-recent-projects` | *New.* The welcome screen once the last tab closed: the three Projects as Recent Projects, in a card above the three ways to open one |

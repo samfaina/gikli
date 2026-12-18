@@ -238,3 +238,54 @@ test("tabular figures are set in one rule that names where figures line up or ch
     assert.match(target, /^\.[\w-]+/, `${target} is a component, not the root or a tag: Inter's tnum widens the hyphen`);
   }
 });
+
+/** The rules of the `@media (forced-colors: active)` block of styles.css, as `styleDeclarations` reads them. */
+function forcedColorsDeclarations() {
+  const css = withoutComments(STYLES);
+  const open = css.indexOf("@media (forced-colors: active)");
+  assert.notEqual(open, -1, "styles.css has a @media (forced-colors: active) block");
+  return styleDeclarations(blockAt(css, css.indexOf("{", open)));
+}
+
+/** The selectors of the rules of `declarations` that set `property` to something other than `none`. */
+const selectorsSetting = (declarations, property) =>
+  new Set(
+    declarations
+      .filter((declaration) => declaration.property === property && declaration.value !== "none")
+      .flatMap(({ selector }) => selector.split(",").map((one) => one.trim())),
+  );
+
+test("in forced-colors mode, every surface a shadow draws keeps an edge, since the browser drops box-shadow", () => {
+  const edged = selectorsSetting(forcedColorsDeclarations(), "outline");
+  const bare = [];
+  for (const { selector, property, value } of styleDeclarations(STYLES)) {
+    if (property === "box-shadow" && value.startsWith("var(--shadow-")) {
+      bare.push(...selector.split(",").map((one) => one.trim()).filter((one) => !edged.has(one)));
+    }
+  }
+  assert.deepEqual(bare, [], "selectors with a shadow and no outline in the forced-colors block");
+});
+
+test("in forced-colors mode, the view in view of the Navigation bar and the Project tab in view are marked by a system color, not by the accent", () => {
+  const declarations = forcedColorsDeclarations();
+  const marked = (selector, property) =>
+    declarations.some((declaration) => declaration.property === property && declaration.selector.split(",").some((one) => one.trim() === selector));
+  assert.ok(marked('.navigation-item[aria-current="page"]', "background"), "the current Navigation bar item sets its background");
+  assert.ok(marked('.navigation-item[aria-current="page"]', "color"), "the current Navigation bar item sets its text");
+  assert.ok(marked('.navigation-item[aria-current="page"]:active:not(:disabled)', "background"), "the current Navigation bar item keeps its fill while pressed");
+  const ringed = selectorsSetting(declarations, "outline");
+  for (const menu of [".context-menu", ".branch-selector"]) {
+    assert.ok(ringed.has(`${menu}:focus-visible`), `${menu} gets its focus ring back over its edge when it takes the focus itself`);
+  }
+  assert.ok(marked('.project-tab:has([aria-selected="true"])', "outline"), "the Project tab in view sets its outline");
+  assert.ok(
+    declarations.some(({ property, selector }) => property === "outline" && selector.startsWith('.navigation-item[aria-current="page"]:not(')),
+    "the current Navigation bar item has a ring too, since a fill alone is no mark, and leaves the focus ring alone",
+  );
+  // The focus ring is the global one restated: it is an outline, which the mode paints in a system color of its own.
+  for (const { property, value } of declarations.filter(({ selector }) => !selector.includes(":focus-visible"))) {
+    for (const [, token] of value.matchAll(/var\((--[\w-]+)\)/g)) {
+      assert.match(token, /^--(line|focus|size|radius|space)-?/, `${property}: ${value} takes ${token}, a theme color the browser overrides`);
+    }
+  }
+});
