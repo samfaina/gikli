@@ -27,7 +27,6 @@ import {
   type BranchNode,
   type Branches,
   type CurrentBranch,
-  type OperationAction,
   type OperationInProgress,
   type RefLabel,
   type Repository,
@@ -221,7 +220,7 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
     currentName = listed.current.kind === "branch" ? listed.current.name : null;
     current.replaceChildren(...describeCurrent(listed.current));
     if (operation !== null) {
-      current.append(operationInProgressView(operation, (action) => takeOperationAction(shown, action)));
+      current.append(operationInProgressView(operation));
     }
     const actions: BranchActions = {
       pick: (branch) => void pick(shown, branch),
@@ -345,16 +344,6 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
         busy = false;
       },
     );
-  }
-
-  /** Takes `action` on the operation half done in `shown`, and reads the branches again, as HEAD may have moved. */
-  async function takeOperationAction(shown: Repository, action: OperationAction): Promise<void> {
-    await host.operations.take(shown, action);
-    host.whenOpen(() => {
-      if (repository === shown) {
-        void listBranches();
-      }
-    });
   }
 
   return { toggle, close };

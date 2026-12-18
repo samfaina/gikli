@@ -409,10 +409,9 @@ fn conflict_notifications(gikli: &Gikli, repository: &Repository) -> Vec<Notific
 }
 
 #[test]
-fn closing_the_conflicts_dialog_raises_one_notification_that_offers_resolve_and_abort() {
+fn closing_the_conflicts_dialog_raises_one_notification_that_offers_resolve() {
     let sandbox = Sandbox::new();
-    let work = diverged(&sandbox);
-    assert!(!work.git_succeeds(&["merge", "--no-edit", "other"]));
+    let work = stash_in_conflict(&sandbox);
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &work);
 
@@ -428,19 +427,31 @@ fn closing_the_conflicts_dialog_raises_one_notification_that_offers_resolve_and_
     assert_eq!(raised[0].project, work.root());
     assert_eq!(
         raised[0].actions,
-        vec![
-            NotificationAction::ResolveConflicts,
-            NotificationAction::AbortOperation
-        ]
+        vec![NotificationAction::ResolveConflicts]
     );
+    assert_eq!(work.conflicted_by_git(), vec!["file.txt"]);
+}
+
+#[test]
+fn closing_the_conflicts_dialog_during_an_operation_raises_no_notification() {
+    let sandbox = Sandbox::new();
+    let work = diverged(&sandbox);
+    assert!(!work.git_succeeds(&["merge", "--no-edit", "other"]));
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+
+    gikli
+        .close_conflicts(work.root(), &root)
+        .expect("close the conflicts dialog");
+
+    assert_eq!(gikli.notifications(), vec![]);
     assert_eq!(work.conflicted_by_git(), vec!["file.txt"]);
 }
 
 #[test]
 fn resolve_in_the_notification_opens_the_conflicts_dialog_again() {
     let sandbox = Sandbox::new();
-    let work = diverged(&sandbox);
-    assert!(!work.git_succeeds(&["merge", "--no-edit", "other"]));
+    let work = stash_in_conflict(&sandbox);
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &work);
     gikli
@@ -458,39 +469,9 @@ fn resolve_in_the_notification_opens_the_conflicts_dialog_again() {
 }
 
 #[test]
-fn abort_in_the_notification_aborts_the_operation_that_left_the_conflicts() {
-    let sandbox = Sandbox::new();
-    let work = diverged(&sandbox);
-    let before = work.git(&["rev-parse", "HEAD"]);
-    assert!(!work.git_succeeds(&["merge", "--no-edit", "other"]));
-    let gikli = sandbox.gikli();
-    let root = opened(&gikli, &work);
-    gikli
-        .close_conflicts(work.root(), &root)
-        .expect("close the conflicts dialog");
-    let id = conflict_notifications(&gikli, &root)[0].id;
-
-    let outcome = gikli
-        .act_on_notification(id, &NotificationAction::AbortOperation)
-        .expect("abort the merge");
-
-    assert_eq!(outcome, NotificationOutcome::HeadMoved(root.clone()));
-    assert_eq!(conflict_notifications(&gikli, &root), vec![]);
-    assert_eq!(work.git(&["rev-parse", "HEAD"]), before);
-    assert_eq!(work.status_by_git(), Vec::<String>::new());
-    assert_eq!(
-        gikli
-            .operation_in_progress(work.root(), &root)
-            .expect("read the operation in progress"),
-        None
-    );
-}
-
-#[test]
 fn the_notification_goes_once_every_file_is_resolved() {
     let sandbox = Sandbox::new();
-    let work = diverged(&sandbox);
-    assert!(!work.git_succeeds(&["merge", "--no-edit", "other"]));
+    let work = stash_in_conflict(&sandbox);
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &work);
     gikli
@@ -512,14 +493,13 @@ fn the_notification_goes_once_every_file_is_resolved() {
 #[test]
 fn the_notification_goes_once_the_conflicts_are_resolved_outside_gikli() {
     let sandbox = Sandbox::new();
-    let work = diverged(&sandbox);
-    assert!(!work.git_succeeds(&["merge", "--no-edit", "other"]));
+    let work = stash_in_conflict(&sandbox);
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &work);
     gikli
         .close_conflicts(work.root(), &root)
         .expect("close the conflicts dialog");
-    work.git(&["merge", "--abort"]);
+    work.git(&["reset", "--hard", "--quiet"]);
 
     gikli
         .operation_in_progress(work.root(), &root)
@@ -540,35 +520,6 @@ fn stash_in_conflict(sandbox: &Sandbox) -> TestRepository {
     work.commit_all("Committed");
     assert!(!work.git_succeeds(&["stash", "apply"]));
     work
-}
-
-#[test]
-fn conflicts_with_no_operation_in_progress_offer_no_abort() {
-    let sandbox = Sandbox::new();
-    let work = stash_in_conflict(&sandbox);
-    let gikli = sandbox.gikli();
-    let root = opened(&gikli, &work);
-    assert_eq!(
-        gikli
-            .conflicts(work.root(), &root)
-            .expect("read the conflicts"),
-        vec![ConflictedFile {
-            path: PathBuf::from("file.txt"),
-            yours: SideChange::Modified,
-            theirs: SideChange::Modified,
-        }]
-    );
-
-    gikli
-        .close_conflicts(work.root(), &root)
-        .expect("close the conflicts dialog");
-
-    let raised = conflict_notifications(&gikli, &root);
-    assert_eq!(raised.len(), 1, "one notification: {raised:?}");
-    assert_eq!(
-        raised[0].actions,
-        vec![NotificationAction::ResolveConflicts]
-    );
 }
 
 #[test]

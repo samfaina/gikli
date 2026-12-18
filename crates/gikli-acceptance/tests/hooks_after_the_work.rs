@@ -246,14 +246,6 @@ fn check_out_rebasing(
     gikli.check_out_remote_branch(&project.folder, root, "origin/feature", rebase)
 }
 
-/// Whether a notification about `project` tells of a stopped rebase.
-fn told_of_stopped_rebase(gikli: &Gikli, project: &Project) -> bool {
-    gikli.notifications().into_iter().any(|notification| {
-        notification.project == project.folder
-            && matches!(notification.kind, NotificationKind::RebaseStopped { .. })
-    })
-}
-
 /// A rebase runs `post-checkout` as it starts, once it moved HEAD onto the commit it rebases onto,
 /// with all of its commits still to pick.
 #[test]
@@ -319,7 +311,6 @@ fn a_checkout_that_rebases_cancelled_while_its_post_rewrite_runs_ends_on_the_reb
         told_of_hooks(&gikli, &project),
         vec![not_finished(&root, "post-rewrite")]
     );
-    assert!(!told_of_stopped_rebase(&gikli, &project));
 }
 
 /// Only HEAD back on the branch the rebase took tells that it is complete: a `post-rewrite` that
@@ -579,7 +570,6 @@ fn assert_main_rebased(
     assert_eq!(work.commit_of("main~1"), base);
     assert_eq!(work.status_by_git(), Vec::<String>::new());
     assert_eq!(told_of_hooks(gikli, project), Vec::new());
-    assert!(!told_of_stopped_rebase(gikli, project));
 }
 
 /// `git pull` runs the rebase in a git of its own, whose hooks git's trace does not show: HEAD back

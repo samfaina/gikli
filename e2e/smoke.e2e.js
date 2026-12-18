@@ -4326,7 +4326,7 @@ exit 1
       /** Whether git keeps a rebase in `rebase-merge` in the smoke test's repository, as it does for one with `--rebase-merges`. */
       const rebasing = () => fs.existsSync(path.resolve(process.env.GIKLI_E2E_REPOSITORY, git("rev-parse", "--git-path", "rebase-merge").trim()));
       const amend = $('[data-testid="commit-amend"]');
-      const stopped = $('[data-testid="notification"][data-kind="rebaseStopped"]');
+      const stopped = $('[data-testid="operation-banner"][data-kind="rebase"]');
       const staged = await unstageAll();
       try {
         // On branches of their own, so main keeps its commits: a merge resolved by hand, and a branch to rebase it onto.
@@ -4354,8 +4354,8 @@ exit 1
 
         const tick = $(`[data-testid="change"][data-path="${file}"] [data-testid="commit-tick"]`);
         await readChangesAgain();
-        // The status area reads again once the watcher tells of the rebase, and that raises the notification that it stopped,
-        // above the Project. Shown during a click on the panel, it moves the panel down under the pointer, so the click lands
+        // The status area reads again once the watcher tells of the rebase, and that draws the banner of the rebase, above
+        // the Project. Shown during a click on the panel, it moves the panel down under the pointer, so the click lands
         // on the row above: Unversioned File ticked in place of Amend (issue #244).
         await stopped.waitForDisplayed({ timeout: 30000 });
         await tick.waitForExist({ timeout: 30000 });
@@ -4390,13 +4390,88 @@ exit 1
         }
         await endOperationAndReturnToMain("smoke/rebase-main", "smoke/rebase-side", "smoke/rebase-onto");
         await stageAgain(staged);
-        // The notification goes once the status area reads again after the watcher sees the abort, which can be during
+        // The banner goes once the status area reads again after the watcher sees the abort, which can be during
         // the next case. Above the Project and the log, it moves them up as it goes, under the pointer of a click there:
         // on Linux, where the case after this one is skipped, a click on a branch in the log's branches pane landed on the
         // branch below it, or was pressed on one branch and released on the other, and chose none (issue #242).
         await stopped
           .waitForDisplayed({ timeout: 30000, reverse: true })
-          .catch((error) => console.warn(`the notification that the rebase stopped did not go: ${error.message}`));
+          .catch((error) => console.warn(`the banner of the rebase did not go: ${error.message}`));
+      }
+    });
+
+    // One banner holds the actions of an Operation in progress: Resolve first while a file is in conflict, Commit Merge once none
+    // is, and Abort, which asks first (issue #392).
+    it("shows one banner for a merge half done, and asks before Abort aborts it", async () => {
+      const file = "banner merge.txt";
+      const banner = $('[data-testid="operation-banner"]');
+      const action = (name) => $(`[data-testid="operation-banner-action"][data-action="${name}"]`);
+      const offered = async () => {
+        const actions = [];
+        for (const button of await $$('[data-testid="operation-banner-action"]')) {
+          actions.push(await button.getAttribute("data-action"));
+        }
+        return actions;
+      };
+      const question = $('[data-testid="abort-operation-dialog"]');
+      const staged = await unstageAll();
+      try {
+        // On branches of their own, so main keeps its commits.
+        git("switch", "--quiet", "--create", "smoke/banner-into");
+        commitFileHolding(file, "base", "Before the merge of the banner");
+        git("switch", "--quiet", "--create", "smoke/banner-from");
+        commitFileHolding(file, "theirs", "Theirs of the banner");
+        git("switch", "--quiet", "smoke/banner-into");
+        commitFileHolding(file, "ours", "Ours of the banner");
+        const head = commitOf("HEAD");
+        assert.throws(() => git(...FIXTURE_IDENTITY, "merge", "--quiet", "--no-edit", "smoke/banner-from"), /failed/, "git stops on a conflict");
+
+        await readChangesAgain();
+        await banner.waitForDisplayed({ timeout: 30000 });
+        assert.deepEqual(await offered(), ["resolve", "abort"], "Resolve first while a file is in conflict");
+        assert.match(await action("resolve").getAttribute("class"), /\bbutton-primary\b/, "Resolve is the primary pill");
+        assert.match(await action("abort").getAttribute("class"), /\bbutton-danger\b/, "Abort is a danger action");
+        assert.equal(await banner.$('[data-testid="dismiss-notification"]').isExisting(), false, "the banner cannot be dismissed");
+        assert.equal(await $$('[data-testid="operation-in-progress"] button').length, 0, "the status area holds no button");
+
+        // Abort changes nothing until the question is confirmed: Cancel and Escape leave the merge as it was.
+        await action("abort").click();
+        await question.waitForDisplayed({ timeout: 30000 });
+        assert.equal(
+          await browser.execute(() => document.activeElement?.getAttribute("data-testid")),
+          "abort-operation-cancel",
+          "the question starts on Cancel",
+        );
+        await $('[data-testid="abort-operation-cancel"]').click();
+        await question.waitForDisplayed({ timeout: 30000, reverse: true });
+        await action("abort").click();
+        await question.waitForDisplayed({ timeout: 30000 });
+        await browser.keys([Key.Escape]);
+        await question.waitForDisplayed({ timeout: 30000, reverse: true });
+        assert.ok(hasRef("MERGE_HEAD"), "the merge is still half done");
+
+        // Once the file is resolved the banner follows, with no refresh by the user.
+        fs.writeFileSync(inRepository(file), "both");
+        git("add", "--", file);
+        await readChangesAgain();
+        await browser.waitUntil(async () => (await offered()).join() === "commitMerge,abort", {
+          timeout: 30000,
+          timeoutMsg: "the banner did not offer Commit Merge once the file was resolved",
+        });
+        assert.match(await action("commitMerge").getAttribute("class"), /\bbutton-primary\b/, "Commit Merge is the primary pill");
+
+        await action("abort").click();
+        await question.waitForDisplayed({ timeout: 30000 });
+        await $('[data-testid="abort-operation-abort"]').click();
+        await browser.waitUntil(() => !hasRef("MERGE_HEAD"), { timeout: 30000, timeoutMsg: "the merge was not aborted" });
+        await banner.waitForDisplayed({ timeout: 30000, reverse: true });
+        assert.equal(commitOf("HEAD"), head, "HEAD is where it was before the merge");
+      } finally {
+        if (hasRef("MERGE_HEAD")) {
+          await gitPastIndexLock("merge", "--abort");
+        }
+        await endOperationAndReturnToMain("smoke/banner-into", "smoke/banner-from");
+        await stageAgain(staged);
       }
     });
 

@@ -217,7 +217,7 @@ fn a_cherry_pick_that_stops_on_a_conflict_shows_it_in_the_changes_view_and_is_in
         Some(OperationInProgress {
             kind: OperationKind::CherryPick,
             actions: vec![
-                OperationAction::Continue,
+                OperationAction::Resolve,
                 OperationAction::Skip,
                 OperationAction::Abort
             ],

@@ -1,6 +1,6 @@
 // The operation in progress: a merge, rebase, revert or cherry-pick that is half done, as the status area and the branch selector
-// show it, with a button for each thing the user can do about it. The core tells what is half done and what it offers, and takes
-// the action; this only draws them.
+// name it. What the user can do about it is in its banner (`operation-banner.ts`). The core tells what is half done and what it
+// offers, and takes the action; this only names it.
 
 import type { OperationAction, OperationInProgress, OperationKind, Repository } from "./core";
 import type { StringKey } from "./strings";
@@ -10,8 +10,6 @@ import { t } from "./strings";
 export interface OperationsHost {
   /** The operation half done in `repository`, a Repository of the Project the window shows, or null. */
   read(repository: Repository): Promise<OperationInProgress | null>;
-  /** Takes `action` on the operation half done in `repository`. */
-  take(repository: Repository, action: OperationAction): Promise<void>;
 }
 
 const KIND_LABELS: Record<OperationKind, StringKey> = {
@@ -22,6 +20,7 @@ const KIND_LABELS: Record<OperationKind, StringKey> = {
 };
 
 const ACTION_LABELS: Record<OperationAction, StringKey> = {
+  resolve: "operationActionResolve",
   continue: "operationActionContinue",
   skip: "operationActionSkip",
   commitMerge: "operationActionCommitMerge",
@@ -39,12 +38,10 @@ export function describeOperationAction(action: OperationAction): string {
 }
 
 /**
- * `operation`, with a button for each action it offers that hands it to `take`. Every button waits while one action is taken.
+ * The name of `operation`, such as "Merging", as the status area and the branch selector show it. They hold no button for it: its
+ * banner holds its actions.
  */
-export function operationInProgressView(
-  operation: OperationInProgress,
-  take: (action: OperationAction) => Promise<void>,
-): HTMLElement {
+export function operationInProgressView(operation: OperationInProgress): HTMLElement {
   const view = document.createElement("span");
   view.className = "operation-in-progress";
   view.dataset.testid = "operation-in-progress";
@@ -52,23 +49,6 @@ export function operationInProgressView(
   const name = document.createElement("span");
   name.className = "operation-in-progress-kind";
   name.textContent = describeOperationKind(operation.kind);
-  const buttons = operation.actions.map((action) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "button-ghost";
-    button.dataset.testid = "operation-action";
-    button.dataset.action = action;
-    button.textContent = describeOperationAction(action);
-    button.addEventListener("click", async () => {
-      buttons.forEach((other) => (other.disabled = true));
-      try {
-        await take(action);
-      } finally {
-        buttons.forEach((other) => (other.disabled = false));
-      }
-    });
-    return button;
-  });
-  view.append(name, ...buttons);
+  view.append(name);
   return view;
 }

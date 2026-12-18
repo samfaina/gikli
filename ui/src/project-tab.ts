@@ -37,9 +37,12 @@ import {
   type LongOperation,
   type Notification,
   type NotificationAction,
+  type OperationAction,
+  type OperationInProgress,
   type Project,
   type Repository,
 } from "./core";
+import { createAbortOperationDialog } from "./abort-operation-dialog";
 import { createBlockedCheckoutDialog } from "./blocked-checkout-dialog";
 import { createBlockedMergeDialog } from "./blocked-merge-dialog";
 import { createBranchSelector } from "./branch-selector";
@@ -71,6 +74,7 @@ import { createLogView } from "./log-view";
 import { type ProjectView } from "./navigation-bar";
 import { createNewBranchDialog } from "./new-branch-dialog";
 import { focusOnRedraw } from "./notification-focus";
+import { operationBannerView, setBannerBusy } from "./operation-banner";
 import { type OperationsHost } from "./operation-in-progress";
 import { notificationMessage } from "./notification-text";
 import type { PathText } from "./path-wrap";
@@ -353,6 +357,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     }
     noRepository.changes.hidden = inView !== null;
     statusArea.showOnly(inView?.root ?? null);
+    showBanner();
     selector.show(current, inView, repositoryStates());
     // A screen opened over a view shows the Repository it was opened on: it closes once another is in view. The diff saves its
     // edits first, and stays with the reason when it cannot.
@@ -433,6 +438,21 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   /** Whether each Repository of the Project has an Operation in progress, by root, as its last read found. */
   const inProgress = new Map<string, boolean>();
 
+  /** The Operation in progress of each Repository of the Project that has one, by root, as its last read found it. */
+  const operationsFound = new Map<string, OperationInProgress>();
+
+  /**
+   * The banner of the Operation in progress of the Repository in view, if it has one, and what it was drawn from: it is drawn
+   * again only when that changes, so the focus a button holds, and the state of its buttons, stay while the reads find the same.
+   */
+  let banner: { drawnFrom: string; view: HTMLElement } | null = null;
+
+  /** How many actions on an operation are being taken: while any is, every button of the banner waits, in the banner drawn again too. */
+  let taking = 0;
+
+  /** Whether the focus was in the banner when the action being taken started: it goes past the notifications if the banner goes. */
+  let focusWasInBanner = false;
+
   /** What happens in each Repository of the Project, by root, as its last reads and the long operations running tell. */
   function repositoryStates(): Map<string, RepositoryState> {
     return new Map(
@@ -468,33 +488,121 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     },
   });
 
-  /** What shows the operations half done in the Repositories of this Project, and takes the actions on them. */
+  /** What shows the operations half done in the Repositories of this Project: the status area and the branch selector name them. */
   const operationsHost: OperationsHost = {
     read: async (repository) => {
       const operation = await operationInProgress(folder, repository);
-      note(inProgress, repository.root, operation !== null);
+      // A Repository that left the Project meanwhile holds nothing here.
+      if (roots.has(repository.root)) {
+        note(inProgress, repository.root, operation !== null);
+        if (operation === null) {
+          operationsFound.delete(repository.root);
+        } else {
+          operationsFound.set(repository.root, operation);
+        }
+        // A question about an operation that ended closes, and aborts nothing.
+        abortDialog.follow(repository, operation);
+        showBanner();
+      }
       return operation;
     },
-    take: async (repository, action) => {
-      let failure: { error: unknown } | null = null;
-      try {
-        await takeOperationAction(folder, repository, action);
-      } catch (error) {
-        failure = { error };
-      }
+  };
+
+  /** Takes `action`, any but Resolve, on the operation half done in `repository`, and reports its failure. */
+  async function takeOperation(repository: Repository, action: OperationAction): Promise<void> {
+    focusWasInBanner = banner?.view.contains(document.activeElement) === true;
+    taking++;
+    if (banner !== null) {
+      setBannerBusy(banner.view, true);
+    }
+    let failure: { error: unknown } | null = null;
+    try {
+      await takeOperationAction(folder, repository, action);
+    } catch (error) {
+      failure = { error };
+    }
+    try {
       // While the tab is closing, the buttons of the operation stay disabled until it stays or closes.
       await new Promise<void>((done) =>
         whenOpen(() => {
-          if (failure !== null) {
-            report(failure.error);
+          try {
+            if (failure !== null) {
+              report(failure.error);
+            }
+            // An action that failed may still have moved HEAD, as when a hook after a commit fails.
+            headMoved(repository);
+          } finally {
+            done();
           }
-          // An action that failed may still have moved HEAD, as when a hook after a commit fails.
-          headMoved(repository);
-          done();
         }, done),
       );
-    },
-  };
+    } finally {
+      taking--;
+      if (banner !== null) {
+        setBannerBusy(banner.view, taking > 0);
+      }
+    }
+  }
+
+  /** The question Abort asks first, for every kind of operation. */
+  const abortDialog = createAbortOperationDialog(element);
+
+  /**
+   * Draws the banner of the Operation in progress of the Repository in view, or takes it away when it has none: it is a state, not
+   * news, and goes when the operation is over, whoever ended it. It shows in every view, with the notifications.
+   */
+  function showBanner(): void {
+    const inView = repositoryInView();
+    const operation = inView === null ? null : (operationsFound.get(inView.root) ?? null);
+    // The focus an action started in the banner counts until the read after it, once no action is being taken.
+    const startedInBanner = focusWasInBanner;
+    if (taking === 0) {
+      focusWasInBanner = false;
+    }
+    if (inView === null || operation === null) {
+      if (banner !== null) {
+        const held = banner.view.contains(document.activeElement) || startedInBanner;
+        banner = null;
+        showNotifications();
+        // The banner went with the focus in it: it goes where Tab goes after the notifications, as when one of them goes.
+        if (held) {
+          focusPastNotifications();
+        }
+      }
+      return;
+    }
+    const named = repositoryInProject(folder, shownRepositories.size, inView.root);
+    const drawnFrom = JSON.stringify([inView.root, operation, named]);
+    if (banner?.drawnFrom === drawnFrom) {
+      return;
+    }
+    // The control that had the focus keeps it in the banner drawn again, or the first one when its action is gone.
+    const held = banner?.view.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    const confirmAbort = async (): Promise<boolean> => {
+      const confirmed = await abortDialog.ask(inView, operation, named);
+      // The dialog gives the focus back to the Abort that opened it, which a banner drawn again meanwhile took out of the page.
+      if (!confirmed && (document.activeElement === null || document.activeElement === document.body)) {
+        banner?.view.querySelector<HTMLElement>('[data-action="abort"]')?.focus();
+      }
+      return confirmed;
+    };
+    banner = {
+      drawnFrom,
+      view: operationBannerView(operation, named, {
+        resolve: () => conflictsDialog.open(inView),
+        take: (action) => takeOperation(inView, action),
+        confirmAbort,
+      }),
+    };
+    if (taking > 0) {
+      setBannerBusy(banner.view, true);
+    }
+    showNotifications();
+    if (held !== null) {
+      const buttons = [...banner.view.querySelectorAll<HTMLElement>('[data-testid="operation-banner-action"]')];
+      (buttons.find((button) => button.dataset.action === held.dataset.action) ?? buttons[0])?.focus();
+    }
+  }
 
   const statusArea = createStatusArea(element, describeError, (repository) => branchSelector.toggle(repository), operationsHost);
 
@@ -883,6 +991,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       renameBranchDialog,
       deleteBranchesDialog,
       conflictsDialog,
+      abortDialog,
       unstashDialog,
       stashDialog,
       rejectedPushDialog,
@@ -982,6 +1091,11 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         if (!roots.has(root)) {
           found.delete(root);
         }
+      }
+    }
+    for (const root of operationsFound.keys()) {
+      if (!roots.has(root)) {
+        operationsFound.delete(root);
       }
     }
     // The Repositories that stay keep their changes as the user left them, what they were typing included.
@@ -1287,8 +1401,17 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const scrolled = focused?.scrollTop ?? 0;
     // A notification can hold several controls alike, as Show Commits for each of the branches it took away: the one in the same place.
     const place = focused === null || held === null ? -1 : alike(focused, held).indexOf(focused);
-    notificationsView.hidden = mine.length === 0;
-    notificationsView.replaceChildren(...mine.map(notificationView));
+    notificationsView.hidden = mine.length === 0 && banner === null;
+    // The banner of the Operation in progress comes first, and stays in the page while the notifications are drawn again.
+    for (const child of [...notificationsView.children]) {
+      if (child !== banner?.view) {
+        child.remove();
+      }
+    }
+    if (banner !== null && notificationsView.firstElementChild !== banner.view) {
+      notificationsView.prepend(banner.view);
+    }
+    notificationsView.append(...mine.map(notificationView));
     if (focused === null || held === null) {
       return;
     }
@@ -1304,13 +1427,16 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         (same ?? tabStops(drawn)[0])?.focus({ preventScroll: true });
         break;
       }
-      case "past": {
-        // Where Tab would go from the notifications, in the view in view, or what it would go back to when nothing comes after them.
-        const stops = tabStops(views[view]);
-        (stops.find((stop) => notificationsView.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING) ?? stops.at(-1))?.focus();
+      case "past":
+        focusPastNotifications();
         break;
-      }
     }
+  }
+
+  /** Puts the focus where Tab would go from the notifications, in the view in view, or what it would go back to when nothing comes after them. */
+  function focusPastNotifications(): void {
+    const stops = tabStops(views[view]);
+    (stops.find((stop) => notificationsView.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING) ?? stops.at(-1))?.focus();
   }
 
   function notificationView(notification: Notification): HTMLElement {
@@ -1439,7 +1565,6 @@ const NOTIFICATION_TONES: Record<Notification["kind"]["kind"], NotificationTone>
   hookNotFinished: "warning",
   hookFailed: "warning",
   branchesDeleted: "info",
-  rebaseStopped: "warning",
   conflictsUnresolved: "warning",
   historyRewritten: "info",
   stashKept: "warning",
@@ -1495,10 +1620,7 @@ async function confirmAction(notification: Notification, action: NotificationAct
 function describeAction(action: NotificationAction): string {
   switch (action.action) {
     case "restoreBranches":
-    case "continueRebase":
-    case "abortRebase":
     case "resolveConflicts":
-    case "abortOperation":
     case "restoreBackup":
     case "dropStash":
       return t(action.action);

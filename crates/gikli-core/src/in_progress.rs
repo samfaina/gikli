@@ -15,8 +15,19 @@ use crate::{Failure, Repository, git_failed_to_start};
 #[serde(rename_all = "camelCase")]
 pub struct OperationInProgress {
     pub kind: OperationKind,
-    /// What the user can do about it, in the order to offer it.
+    /// What the user can do about it, in the order to offer it: the next step first, which is
+    /// resolving while files are in conflict, and going on once none is.
     pub actions: Vec<OperationAction>,
+}
+
+impl OperationInProgress {
+    /// The operation of `kind`, half done in a Repository where files are in conflict or not.
+    pub(crate) fn new(kind: OperationKind, in_conflict: bool) -> Self {
+        Self {
+            kind,
+            actions: kind.actions(in_conflict),
+        }
+    }
 }
 
 /// Which operation is half done.
@@ -30,16 +41,31 @@ pub enum OperationKind {
 }
 
 impl OperationKind {
-    /// What the user can do about an operation of this kind, in the order to offer it.
-    fn actions(self) -> Vec<OperationAction> {
-        match self {
-            Self::Merge => vec![OperationAction::CommitMerge, OperationAction::Abort],
-            // A commit the resolution left empty cannot be continued, only skipped.
-            Self::Rebase | Self::Revert | Self::CherryPick => vec![
-                OperationAction::Continue,
-                OperationAction::Skip,
-                OperationAction::Abort,
-            ],
+    /// What the user can do about an operation of this kind, in the order to offer it, while files
+    /// are in conflict or not. The step that goes on with it is not offered over conflicts:
+    /// resolving them comes first.
+    fn actions(self, in_conflict: bool) -> Vec<OperationAction> {
+        let next = match (in_conflict, self) {
+            (true, _) => OperationAction::Resolve,
+            (false, Self::Merge) => OperationAction::CommitMerge,
+            (false, _) => OperationAction::Continue,
+        };
+        // A commit the resolution left empty cannot be continued, only skipped.
+        let skip = (self != Self::Merge).then_some(OperationAction::Skip);
+        [Some(next), skip, Some(OperationAction::Abort)]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    /// Whether git can take `action` on an operation of this kind, with files in conflict or not:
+    /// the files can change between what the user saw and the action.
+    pub(crate) fn takes(self, action: OperationAction) -> bool {
+        match action {
+            OperationAction::Resolve => false,
+            OperationAction::Continue | OperationAction::Skip => self != Self::Merge,
+            OperationAction::CommitMerge => self == Self::Merge,
+            OperationAction::Abort => true,
         }
     }
 
@@ -64,6 +90,10 @@ const STOPPED_ON: [(&str, OperationKind); 2] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum OperationAction {
+    /// Opens the conflicts dialog, to resolve the files still in conflict, which the operation
+    /// cannot go on over. It is the next step while any is, and git takes no action for it:
+    /// [`crate::Gikli::take_operation_action`] refuses it.
+    Resolve,
     /// Goes on with the operation once the user resolved the conflicts it stopped on, or did what
     /// it stopped for.
     Continue,
@@ -76,17 +106,13 @@ pub enum OperationAction {
     Abort,
 }
 
-/// The operation in progress in `repository`, if one is.
-pub(crate) fn read(
+/// The kind of the operation in progress in `repository`, if one is.
+pub(crate) fn kind(
     runner: &GitRunner,
     repository: &Repository,
-) -> Result<Option<OperationInProgress>, Failure> {
+) -> Result<Option<OperationKind>, Failure> {
     let git_dir = git_dir(runner, repository)?;
-    let kind = operation_kind(runner, repository, &git_dir)?;
-    Ok(kind.map(|kind| OperationInProgress {
-        kind,
-        actions: kind.actions(),
-    }))
+    operation_kind(runner, repository, &git_dir)
 }
 
 /// The kind of the operation half done in `repository`, whose git directory is `git_dir`, if one
@@ -146,6 +172,7 @@ pub(crate) fn action_args(kind: OperationKind, action: OperationAction) -> [&'st
         OperationAction::Continue | OperationAction::CommitMerge => "--continue",
         OperationAction::Skip => "--skip",
         OperationAction::Abort => "--abort",
+        OperationAction::Resolve => unreachable!("git takes no action to resolve"),
     };
     [kind.command(), option]
 }

@@ -93,7 +93,7 @@ The commits of the local branch that its upstream does not have yet: what a push
 _Avoid_: Ahead (git's word for it), unpushed
 
 **Status area**:
-The strip at the foot of the window, while a Project's views show, that shows what HEAD of the Repository in view is on, with the incoming and outgoing commits of the current branch and the Operation in progress there.
+The strip at the foot of the window, while a Project's views show, that shows what HEAD of the Repository in view is on, with the incoming and outgoing commits of the current branch and the name of the Operation in progress there.
 _Avoid_: Status bar, footer
 
 **Cut history**:
@@ -119,7 +119,7 @@ A merge commit whose branch the log hides: the commits it brought in leave the g
 _Avoid_: Collapsed branch, folded merge
 
 **Operation in progress**:
-A merge, rebase, revert or cherry-pick that git stopped half done in a worktree, on a conflict or at a commit to edit, or that the user cancelled in the middle, whoever started it. It stays until the user continues, finishes or aborts it.
+A merge, rebase, revert or cherry-pick that git stopped half done in a worktree, on a conflict or at a commit to edit, or that the user cancelled in the middle, whoever started it. It stays until the user continues, finishes or aborts it. Its banner holds its actions.
 _Avoid_: Pending operation, unfinished state
 
 **Conflict**:

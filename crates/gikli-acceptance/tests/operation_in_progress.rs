@@ -2,10 +2,7 @@
 //! view, with a way to continue or abort it, even when it was started outside gikli.
 
 use gikli_acceptance::{Sandbox, TestRepository, opened};
-use gikli_core::{
-    Failure, Gikli, Notification, NotificationAction, NotificationKind, NotificationOutcome,
-    OperationAction, OperationInProgress, OperationKind, Repository,
-};
+use gikli_core::{Failure, OperationAction, OperationInProgress, OperationKind};
 
 /// A repository where `main` and `other` each changed the one line of `file.txt` differently since
 /// they parted, so combining them stops on a conflict.
@@ -38,7 +35,48 @@ fn a_merge_stopped_on_a_conflict_outside_gikli_is_in_progress() {
         operation,
         Some(OperationInProgress {
             kind: OperationKind::Merge,
+            actions: vec![OperationAction::Resolve, OperationAction::Abort],
+        })
+    );
+}
+
+#[test]
+fn a_merge_with_every_file_resolved_offers_to_commit_it_or_abort_it() {
+    let sandbox = Sandbox::new();
+    let work = diverged(&sandbox);
+    assert!(!work.git_succeeds(&["merge", "--no-edit", "other"]));
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+    work.write("file.txt", "both\n");
+    work.git(&["add", "file.txt"]);
+
+    let operation = gikli
+        .operation_in_progress(work.root(), &root)
+        .expect("read the operation in progress");
+
+    assert_eq!(
+        operation,
+        Some(OperationInProgress {
+            kind: OperationKind::Merge,
             actions: vec![OperationAction::CommitMerge, OperationAction::Abort],
+        })
+    );
+}
+
+#[test]
+fn resolving_is_no_action_git_takes() {
+    let sandbox = Sandbox::new();
+    let work = diverged(&sandbox);
+    assert!(!work.git_succeeds(&["merge", "--no-edit", "other"]));
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+
+    let result = gikli.take_operation_action(work.root(), &root, OperationAction::Resolve);
+
+    assert_eq!(
+        result,
+        Err(Failure::OperationActionNotOffered {
+            action: OperationAction::Resolve
         })
     );
 }
@@ -123,6 +161,22 @@ fn an_operation_does_not_go_on_while_files_still_have_conflicts() {
 }
 
 #[test]
+fn a_rebase_does_not_go_on_while_files_still_have_conflicts() {
+    let sandbox = Sandbox::new();
+    let work = diverged(&sandbox);
+    let before = work.commit_of("main");
+    assert!(!work.git_succeeds(&["rebase", "other"]));
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+
+    let result = gikli.take_operation_action(work.root(), &root, OperationAction::Continue);
+
+    // The banner does not offer Continue over conflicts, but the files can change between the read and the click.
+    assert_eq!(result, Err(Failure::ConflictsNotResolved));
+    assert_eq!(work.commit_of("main"), before);
+}
+
+#[test]
 fn an_action_needs_an_operation_in_progress() {
     let sandbox = Sandbox::new();
     let work = diverged(&sandbox);
@@ -135,10 +189,37 @@ fn an_action_needs_an_operation_in_progress() {
 }
 
 #[test]
-fn a_rebase_stopped_on_a_conflict_offers_to_continue_skip_or_abort() {
+fn a_rebase_stopped_on_a_conflict_offers_to_resolve_skip_or_abort() {
     let sandbox = Sandbox::new();
     let work = diverged(&sandbox);
     assert!(!work.git_succeeds(&["rebase", "other"]));
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+
+    let operation = gikli
+        .operation_in_progress(work.root(), &root)
+        .expect("read the operation in progress");
+
+    assert_eq!(
+        operation,
+        Some(OperationInProgress {
+            kind: OperationKind::Rebase,
+            actions: vec![
+                OperationAction::Resolve,
+                OperationAction::Skip,
+                OperationAction::Abort
+            ],
+        })
+    );
+}
+
+#[test]
+fn a_rebase_with_every_file_resolved_offers_to_continue_skip_or_abort() {
+    let sandbox = Sandbox::new();
+    let work = diverged(&sandbox);
+    assert!(!work.git_succeeds(&["rebase", "other"]));
+    work.write("file.txt", "both\n");
+    work.git(&["add", "file.txt"]);
     let gikli = sandbox.gikli();
     let root = opened(&gikli, &work);
 
@@ -268,22 +349,8 @@ fn a_merge_offers_no_skip() {
     );
 }
 
-/// The notifications raised about the rebase stopped in `repository`.
-fn rebase_notifications(gikli: &Gikli, repository: &Repository) -> Vec<Notification> {
-    gikli
-        .notifications()
-        .into_iter()
-        .filter(|notification| {
-            notification.kind
-                == NotificationKind::RebaseStopped {
-                    repository: repository.clone(),
-                }
-        })
-        .collect()
-}
-
 #[test]
-fn a_stopped_rebase_raises_one_notification_that_offers_to_continue_or_abort() {
+fn a_stopped_rebase_raises_no_notification_as_its_banner_says_it() {
     let sandbox = Sandbox::new();
     let work = diverged(&sandbox);
     assert!(!work.git_succeeds(&["rebase", "other"]));
@@ -293,117 +360,12 @@ fn a_stopped_rebase_raises_one_notification_that_offers_to_continue_or_abort() {
     gikli
         .operation_in_progress(work.root(), &root)
         .expect("read the operation in progress");
-    gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read the operation in progress again");
 
-    let raised = rebase_notifications(&gikli, &root);
-    assert_eq!(raised.len(), 1, "one notification: {raised:?}");
-    assert_eq!(raised[0].project, work.root());
-    assert_eq!(
-        raised[0].actions,
-        vec![
-            NotificationAction::ContinueRebase,
-            NotificationAction::AbortRebase
-        ]
-    );
+    assert_eq!(gikli.notifications(), vec![]);
 }
 
 #[test]
-fn abort_in_the_notification_aborts_the_rebase_and_the_notification_goes() {
-    let sandbox = Sandbox::new();
-    let work = diverged(&sandbox);
-    let before = work.commit_of("main");
-    assert!(!work.git_succeeds(&["rebase", "other"]));
-    let gikli = sandbox.gikli();
-    let root = opened(&gikli, &work);
-    gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read the operation in progress");
-    let id = rebase_notifications(&gikli, &root)[0].id;
-
-    let outcome = gikli
-        .act_on_notification(id, &NotificationAction::AbortRebase)
-        .expect("abort the rebase");
-
-    assert_eq!(outcome, NotificationOutcome::HeadMoved(root.clone()));
-    assert_eq!(work.commit_of("main"), before);
-    assert_eq!(rebase_notifications(&gikli, &root), vec![]);
-}
-
-#[test]
-fn continue_in_the_notification_that_stops_again_raises_it_again() {
-    let sandbox = Sandbox::new();
-    let work = diverged_twice(&sandbox);
-    assert!(!work.git_succeeds(&["rebase", "other"]));
-    work.write("file.txt", "both\n");
-    work.git(&["add", "file.txt"]);
-    let gikli = sandbox.gikli();
-    let root = opened(&gikli, &work);
-    gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read the operation in progress");
-    let id = rebase_notifications(&gikli, &root)[0].id;
-
-    gikli
-        .act_on_notification(id, &NotificationAction::ContinueRebase)
-        .expect("continue the rebase");
-
-    let raised = rebase_notifications(&gikli, &root);
-    assert_eq!(raised.len(), 1, "the rebase stopped again: {raised:?}");
-    assert_ne!(raised[0].id, id);
-}
-
-#[test]
-fn the_notification_goes_once_the_rebase_is_over_outside_gikli() {
-    let sandbox = Sandbox::new();
-    let work = diverged(&sandbox);
-    assert!(!work.git_succeeds(&["rebase", "other"]));
-    let gikli = sandbox.gikli();
-    let root = opened(&gikli, &work);
-    gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read the operation in progress");
-    work.git(&["rebase", "--abort"]);
-
-    let operation = gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read the operation in progress again");
-
-    assert_eq!(operation, None);
-    assert_eq!(rebase_notifications(&gikli, &root), vec![]);
-}
-
-#[test]
-fn a_dismissed_notification_comes_back_for_the_next_rebase() {
-    let sandbox = Sandbox::new();
-    let work = diverged(&sandbox);
-    assert!(!work.git_succeeds(&["rebase", "other"]));
-    let gikli = sandbox.gikli();
-    let root = opened(&gikli, &work);
-    gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read the operation in progress");
-    gikli.dismiss_notification(rebase_notifications(&gikli, &root)[0].id);
-    gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read while the rebase is still stopped");
-    assert_eq!(rebase_notifications(&gikli, &root), vec![]);
-    work.git(&["rebase", "--abort"]);
-    gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read once the rebase is over");
-    assert!(!work.git_succeeds(&["rebase", "other"]));
-
-    gikli
-        .operation_in_progress(work.root(), &root)
-        .expect("read the next rebase");
-
-    assert_eq!(rebase_notifications(&gikli, &root).len(), 1);
-}
-
-#[test]
-fn a_stopped_revert_offers_to_continue_skip_or_abort_and_can_be_aborted() {
+fn a_stopped_revert_offers_to_resolve_skip_or_abort_and_can_be_aborted() {
     let sandbox = Sandbox::new();
     let work = diverged_twice(&sandbox);
     let before = work.commit_of("HEAD");
@@ -418,7 +380,7 @@ fn a_stopped_revert_offers_to_continue_skip_or_abort_and_can_be_aborted() {
         Some(OperationInProgress {
             kind: OperationKind::Revert,
             actions: vec![
-                OperationAction::Continue,
+                OperationAction::Resolve,
                 OperationAction::Skip,
                 OperationAction::Abort
             ],
@@ -448,7 +410,7 @@ fn three_to_pick(sandbox: &Sandbox) -> TestRepository {
 }
 
 #[test]
-fn a_stopped_cherry_pick_offers_to_continue_skip_or_abort() {
+fn a_stopped_cherry_pick_offers_to_resolve_skip_or_abort() {
     let sandbox = Sandbox::new();
     let work = three_to_pick(&sandbox);
     assert!(!work.git_succeeds(&["cherry-pick", "other~2", "other~1", "other"]));
@@ -464,7 +426,7 @@ fn a_stopped_cherry_pick_offers_to_continue_skip_or_abort() {
         Some(OperationInProgress {
             kind: OperationKind::CherryPick,
             actions: vec![
-                OperationAction::Continue,
+                OperationAction::Resolve,
                 OperationAction::Skip,
                 OperationAction::Abort
             ],

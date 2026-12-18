@@ -56,8 +56,7 @@ struct Sides {
 
 impl Sides {
     fn read(runner: &GitRunner, repository: &Repository) -> Result<Self, Failure> {
-        let yours_is_theirs = in_progress::read(runner, repository)?
-            .is_some_and(|operation| operation.kind == OperationKind::Rebase);
+        let yours_is_theirs = in_progress::kind(runner, repository)? == Some(OperationKind::Rebase);
         Ok(Self { yours_is_theirs })
     }
 

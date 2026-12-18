@@ -572,9 +572,7 @@ export type NotificationKind =
   | { kind: "hookFailed"; repository: Repository; hook: string; output: string }
   /** gikli deleted these branches while HEAD was on the commit `head`, null on a branch with no commit yet. */
   | { kind: "branchesDeleted"; repository: Repository; branches: DeletedBranch[]; head: string | null }
-  /** A rebase stopped, on a conflict or at a commit to edit, and waits for the user to continue or abort it. */
-  | { kind: "rebaseStopped"; repository: Repository }
-  /** The user closed the conflicts dialog while files were still in conflict: they stay so until resolved or aborted. */
+  /** The user closed the conflicts dialog while files were still in conflict, with no operation in progress: they stay so until resolved. */
   | { kind: "conflictsUnresolved"; repository: Repository }
   /** gikli rewrote the history with `rewrite` after saving `backup`, and left the branch on `head`, null for no commit. */
   | { kind: "historyRewritten"; repository: Repository; rewrite: Rewrite; backup: Backup; head: string | null }
@@ -619,14 +617,8 @@ export type NotificationAction =
   | { action: "showUnmergedCommits"; branch: string }
   /** Deletes `upstream`, which a deleted branch followed, on its remote too. */
   | { action: "deleteRemoteBranch"; upstream: RemoteBranch }
-  /** Goes on with the stopped rebase. */
-  | { action: "continueRebase" }
-  /** Gives up the stopped rebase. */
-  | { action: "abortRebase" }
   /** Opens the conflicts dialog again. */
   | { action: "resolveConflicts" }
-  /** Gives up the operation in progress that left the conflicts. */
-  | { action: "abortOperation" }
   /** Undoes the history rewrite: brings the branch back to the Backup saved before it. */
   | { action: "restoreBackup" }
   /** Drops the stash kept after it conflicted. */
@@ -1527,27 +1519,31 @@ export function currentBranch(repository: Repository): Promise<CurrentBranch> {
 export type OperationKind = "merge" | "rebase" | "revert" | "cherryPick";
 
 /**
- * What the user can do about an operation in progress: go on once the conflicts are resolved, leave out the commit a rebase
- * stopped on, finish a merge with a commit with the message git prepared, or give it up.
+ * What the user can do about an operation in progress: resolve the files in conflict, which opens the conflicts dialog and is no
+ * action the core takes; go on once none is; leave out the commit a rebase stopped on; finish a merge with a commit with the
+ * message git prepared; or give it up.
  */
-export type OperationAction = "continue" | "skip" | "commitMerge" | "abort";
+export type OperationAction = "resolve" | "continue" | "skip" | "commitMerge" | "abort";
 
-/** A merge, rebase, revert or cherry-pick half done in a Repository, with what the user can do about it, in the order to offer it. */
+/**
+ * A merge, rebase, revert or cherry-pick half done in a Repository, with what the user can do about it, in the order to offer it:
+ * the next step first, which is `resolve` while files are in conflict.
+ */
 export interface OperationInProgress {
   kind: OperationKind;
   actions: OperationAction[];
 }
 
 /**
- * The operation half done in `repository`, a Repository of the Project at `project`, whoever started it, or null. A stopped rebase
- * also raises a notification that offers to continue or abort it. Rejects with a {@link Failure}.
+ * The operation half done in `repository`, a Repository of the Project at `project`, whoever started it, or null. Rejects with a
+ * {@link Failure}.
  */
 export function operationInProgress(project: string, repository: Repository): Promise<OperationInProgress | null> {
   return invoke("operation_in_progress", { project, repository });
 }
 
 /**
- * Takes `action` on the operation half done in `repository`, and returns the operation in progress after that, which a rebase,
+ * Takes `action`, any but `resolve`, on the operation half done in `repository`, and returns the operation in progress after that, which a rebase,
  * revert or cherry-pick that stopped on the next conflict still is. Rejects with a {@link Failure}: `conflictsNotResolved` when
  * going on while files still have conflicts.
  */

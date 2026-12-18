@@ -98,7 +98,8 @@ const TEXT_ON = {
     "--diff-added",
     "--diff-added-word",
   ],
-  "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--selection", "--row-current"],
+  // Also the ghost buttons of a banner while they wait, on the warning background.
+  "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--selection", "--row-current", "--warning-bg"],
   "--ink-faint": ["--ground", "--panel", "--panel-hover", "--field", "--selection", "--row-current"],
   "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
   "--on-accent": ["--accent", "--accent-hover", "--accent-press"],
@@ -106,7 +107,8 @@ const TEXT_ON = {
   "--on-danger": ["--danger", "--danger-hover", "--status-conflicted"],
   // The markers of a conflict block in a diff sit on the lines it tints as added,
   // and a special character in a diff on the lines it tints (the diff draws no word tints yet).
-  "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground", "--diff-added", "--diff-removed"],
+  // Also Abort, the danger action of the banner of an Operation in progress, on the warning background.
+  "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground", "--diff-added", "--diff-removed", "--warning-bg"],
   "--on-lane": ["--lane-1", "--lane-2", "--lane-3", "--lane-4", "--lane-5", "--lane-6", "--lane-7"],
   "--info-ink": ["--info-bg"],
   // Also the local side of a diff that holds edits not saved, over its card.
@@ -143,7 +145,7 @@ for (const theme of ["light", "dark"]) {
     assert.deepEqual(failing, [], "pairs under 4.5:1");
   });
 
-  test(`the focus ring, the checkbox border and the markers of the Project tabs stand out from what they sit on in ${theme}`, () => {
+  test(`the focus ring, the checkbox border, the markers of the Project tabs and the primary pill of a banner stand out from what they sit on in ${theme}`, () => {
     const tokens = themes()[theme];
     const failing = [];
     const marks = {
@@ -154,6 +156,10 @@ for (const theme of ["light", "dark"]) {
       // dot on the button of the tabs the row hides, at rest, hovered and while its menu is open.
       "--warning-ink": ["--ground", "--panel", "--field", "--field-hover", "--field-press"],
     };
+    // The filled pill of the banner of an Operation in progress, on the warning background, at rest, hovered and pressed.
+    marks["--accent"].push("--warning-bg");
+    marks["--accent-hover"] = ["--warning-bg"];
+    marks["--accent-press"] = ["--warning-bg"];
     for (const [mark, backgrounds] of Object.entries(marks)) {
       for (const background of backgrounds) {
         const ratio = contrast(tokens.get(mark), tokens.get(background));

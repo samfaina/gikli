@@ -51,12 +51,9 @@ pub enum NotificationKind {
         branches: Vec<DeletedBranch>,
         head: Option<String>,
     },
-    /// A rebase in `repository` stopped, on a conflict or at a commit to edit, and waits for the
-    /// user to continue or abort it.
-    RebaseStopped { repository: Repository },
-    /// The user closed the conflicts dialog while files of `repository` were still in conflict.
-    /// They stay in conflict, as a group in the changes view, until the user resolves them or
-    /// aborts the operation that left them.
+    /// The user closed the conflicts dialog while files of `repository` were still in conflict,
+    /// with no operation in progress there to say so: conflicts left by applying a stash. They
+    /// stay in conflict, as a group in the changes view, until the user resolves them.
     ConflictsUnresolved { repository: Repository },
     /// gikli rewrote the history of `repository` with `rewrite`, after saving `backup`, and left
     /// the branch on the commit `head`, or on no commit when the rewrite took away the only one.
@@ -84,15 +81,8 @@ pub enum NotificationAction {
     ShowUnmergedCommits { branch: String },
     /// Deletes `upstream`, which a deleted branch followed, on its remote too.
     DeleteRemoteBranch { upstream: RemoteBranch },
-    /// Goes on with the stopped rebase, once the user resolved the conflicts it stopped on.
-    ContinueRebase,
-    /// Gives up the stopped rebase, and brings the branch back to where it was.
-    AbortRebase,
     /// Opens the conflicts dialog again, to resolve the files still in conflict.
     ResolveConflicts,
-    /// Gives up the operation in progress that left the conflicts, and brings back what HEAD and
-    /// the files were before it started.
-    AbortOperation,
     /// Undoes the history rewrite: brings the branch back to the Backup saved before it.
     RestoreBackup,
     /// Drops the stash kept after it conflicted, once the user confirmed it.
@@ -107,8 +97,8 @@ pub enum NotificationOutcome {
     BranchesChanged(Repository),
     /// The commits a deleted branch took away, newest first.
     UnmergedCommits(Vec<ListedCommit>),
-    /// HEAD of the Repository moved, as continuing or aborting a rebase moves it, and the operation
-    /// in progress there may have changed or ended.
+    /// HEAD of the Repository moved, as restoring a Backup moves it, and the operation in progress
+    /// there may have changed or ended.
     HeadMoved(Repository),
     /// The conflicts dialog opens on the files of the Repository still in conflict.
     ResolveConflicts(Repository),
@@ -147,15 +137,6 @@ impl Notification {
                 branches,
                 head: head.as_deref(),
             }),
-            _ => Err(Failure::NotificationActionNotOffered { id: self.id }),
-        }
-    }
-
-    /// The Repository whose stopped rebase this notification tells of. One about anything else
-    /// offers no action on a rebase, and returns [`Failure::NotificationActionNotOffered`].
-    pub(crate) fn stopped_rebase(&self) -> Result<&Repository, Failure> {
-        match &self.kind {
-            NotificationKind::RebaseStopped { repository } => Ok(repository),
             _ => Err(Failure::NotificationActionNotOffered { id: self.id }),
         }
     }

@@ -193,7 +193,7 @@ fn a_revert_that_stops_on_a_conflict_leads_to_the_conflict_list_and_is_in_progre
         Some(OperationInProgress {
             kind: OperationKind::Revert,
             actions: vec![
-                OperationAction::Continue,
+                OperationAction::Resolve,
                 OperationAction::Skip,
                 OperationAction::Abort
             ],
