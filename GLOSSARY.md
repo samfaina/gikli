@@ -13,7 +13,7 @@ The tab of the window that shows one open Project. Switching Projects means swit
 _Avoid_: Repository tab, workspace
 
 **Welcome screen**:
-What the window shows while no Project tab is open: the ways to open a Project, as the + at the end of the tabs offers them.
+What the window shows while no Project tab is open: the ways to open a Project, which the + at the end of the tabs offers while one is.
 _Avoid_: Start page, empty state
 
 **Repository selector**:

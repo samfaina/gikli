@@ -37,7 +37,8 @@ npm run screenshots -- docs/design/after
 
 | Screenshot | What it shows |
 |---|---|
-| `00-no-project` | The window with no Project open: the welcome screen |
+| `00-no-project` | The window with no Project open: the welcome screen alone, with no strip of Project tabs and no + |
+| `00-no-project-git-missing` | *New.* The same with a git that cannot be used: the warning banner at the top of the window, 8 px from its edge, where the strip would be (#467) |
 | `92-project-tabs` | *New.* Three Project tabs, two of them clones: the one in view, and `workspace` marked for its uncommitted changes (a ring). The spinner of a running operation shows in `85-clone-running` and `86-dialog-checkout-held` |
 | `92-project-tabs.forced-colors-light`, `.forced-colors-dark` | *New.* The same tabs with Windows' forced-colors mode emulated (`forced-colors: active`, in each theme): the cards, the capsule of the Navigation bar and the tab in view keep an edge although the mode drops every shadow, the Changes item is filled with `Highlight` and the tab in view outlined in it (#424) |
 | `92-project-log.forced-colors-light`, `.forced-colors-dark` | *New.* The Log of that Project in the same mode: its three cards keep their edge and the Log item is the one filled (#424) |

@@ -863,8 +863,8 @@ body {
 }
 
 /*
- * Settings, the Operation Log and the clone form are gikli's, not a Project's: while one shows, the strip of Project tabs gives
- * way to it, and it takes the strip's room too.
+ * The strip of Project tabs hides while it has no tab, as on the welcome screen, and while Settings or the Operation Log, which
+ * are gikli's and not a Project's, shows: what is in the window's body then takes the strip's room too.
  */
 .project-strip[hidden] + .window-body {
   grid-row: 1 / span 2;
@@ -1804,6 +1804,11 @@ body {
 
 #git-warning {
   margin: 0 var(--space-4) var(--space-4);
+}
+
+/* With the strip hidden, the warning is the first thing in the window, and keeps the same distance from its top edge. */
+.project-strip[hidden] + .window-body > #git-warning {
+  margin-top: var(--space-4);
 }
 
 /* ------------------------------------------------------------------ Settings */

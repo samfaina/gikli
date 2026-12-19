@@ -503,7 +503,7 @@ export const LAUNCHES = [
       {
         shot: "09-clone-form-empty",
         run: async ({ page }) => {
-          await chooseToAddProject(page, "toggle-clone");
+          await testId(page, "welcome-clone").click();
           await testId(page, "clone-url").focus();
         },
         after: async ({ page }) => {
@@ -545,6 +545,26 @@ export const LAUNCHES = [
         },
         after: async ({ page }) => {
           await page.keyboard.press("Escape");
+          await testId(page, "welcome").waitFor();
+        },
+      },
+      {
+        // The warning that git cannot be used on the welcome screen, where with no strip it is the first thing in the window.
+        shot: "00-no-project-git-missing",
+        run: async ({ page }) => {
+          await toggleSettings(page, true);
+          await testId(page, "git-path").fill("C:\\no-git-here\\git.exe");
+          await testId(page, "save-git-path").click();
+          await testId(page, "settings-close").click();
+          await testId(page, "git-warning").waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await toggleSettings(page, true);
+          await testId(page, "git-path").fill("");
+          await testId(page, "save-git-path").click();
+          await page.waitForFunction(() => /^git \d/.test(document.querySelector('[data-testid="git-status"]')?.textContent ?? ""));
+          await testId(page, "settings-close").click();
           await testId(page, "welcome").waitFor();
         },
       },

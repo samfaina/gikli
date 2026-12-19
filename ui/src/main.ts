@@ -75,6 +75,7 @@ import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog 
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
 import { hidTooltip, installTooltips } from "./tooltip";
 import { describeError, errorView, type FailureOffer } from "./failures";
+import { focusTarget, HeldFocus } from "./focus-target";
 import { createRunningOperations, describeOperation } from "./operations-view";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
 import { createLogEntries } from "./operation-log-entries";
@@ -88,6 +89,7 @@ import { createUnopenedTab, type UnopenedTab } from "./unopened-tab";
 
 const openButton = element<HTMLButtonElement>("open-folder");
 const newRepositoryButton = element<HTMLButtonElement>("new-repository");
+const welcomeOpenFolderButton = element<HTMLButtonElement>("welcome-open-folder");
 const welcomeNewRepositoryButton = element<HTMLButtonElement>("welcome-new-repository");
 const cloneButton = element<HTMLButtonElement>("toggle-clone");
 const cancelCloneButton = element<HTMLButtonElement>("cancel-clone");
@@ -323,7 +325,7 @@ async function showView(view: View): Promise<void> {
   gitWarning.hidden = windowView === "settings" || !gitStatus.classList.contains("warning");
   operationLogPanel.hidden = windowView !== "operation-log";
   welcomeView.hidden = windowView !== null || active !== null || !started;
-  projectStrip.hidden = windowView !== null;
+  showStrip();
   if (active !== null) {
     active.tab.foot.hidden = windowView !== null;
   }
@@ -341,6 +343,40 @@ async function showView(view: View): Promise<void> {
 }
 
 /**
+ * Shows the strip of Project tabs while it has a tab, in view or not yet, as while a start reopens them, and no view of gikli is
+ * laid over it. With no tab, its + would offer only what the welcome screen does. The menu of the + goes with the strip.
+ */
+function showStrip(): void {
+  projectStrip.hidden = windowView !== null || openTabs.length === 0;
+  if (projectStrip.hidden) {
+    closeAddProjectMenu();
+  }
+}
+
+/** The focus an item of the Navigation bar holds while a start has no tab and no welcome screen to give it to. */
+const heldFocus = new HeldFocus<Element>();
+
+/** Gives `to`, which shows now, the focus an item of the Navigation bar held for it, unless the user took it elsewhere. */
+function moveHeldFocus(to: HTMLElement): void {
+  if (heldFocus.release(document.activeElement)) {
+    to.focus();
+  }
+}
+
+/**
+ * Gives the focus to the tab in view, or to what stands in for it with none ({@link focusTarget}). While a start has nothing to show
+ * yet, `whileStarting`, an item of the Navigation bar, holds it until a tab or the welcome screen shows.
+ */
+function focusTabOrStandIn(whileStarting = element<HTMLElement>("toggle-operation-log")): void {
+  const target = focusTarget({ inView: active !== null, tabs: openTabs.length, started });
+  if (target === "navigationBar") {
+    heldFocus.hold(whileStarting);
+  }
+  const targets = { tabInView: active?.choose, openFolder: welcomeOpenFolderButton, addProject: addProjectButton, navigationBar: whileStarting };
+  targets[target]?.focus();
+}
+
+/**
  * Sets the window title: the view of gikli that shows, else the name of the tab in view as its tab shows it, else gikli's own
  * name.
  */
@@ -355,17 +391,22 @@ function showWindowTitle(): void {
 
 /**
  * Leaves the view of gikli that shows for where the user was: the Project that was in view, on the view it was on, or the welcome
- * screen while no tab is open. The focus, when it was in the view, goes to the tab in view, or to the + without one.
+ * screen while no tab is open. The focus, when it was in the view, goes to the tab in view, or to Open Folder… on the welcome
+ * screen without one, where it goes too when nothing had it; while a start has nothing to show yet, to the item of the view in the
+ * Navigation bar.
  */
 async function leaveWindowView(): Promise<void> {
   const shown = windowView === "settings" ? settingsPanel : windowView === "operation-log" ? operationLogPanel : null;
   if (shown === null) {
     return;
   }
-  const hadFocus = shown.contains(document.activeElement);
+  const focused = document.activeElement;
+  const hadFocus = shown.contains(focused);
+  // As after a click on a blank part of the view, which the welcome screen does not leave on nothing.
+  const onNothing = active === null && (focused === null || focused === document.body);
   await showView(projectOf(active)?.view ?? "changes");
-  if (hadFocus) {
-    (active?.choose ?? addProjectButton).focus();
+  if (hadFocus || onNothing) {
+    focusTabOrStandIn(element(`toggle-${shown.id}`));
   }
 }
 
@@ -939,6 +980,7 @@ void start()
     void refreshRecentProjects();
     if (active === null) {
       void showView(windowView ?? "changes");
+      moveHeldFocus(welcomeOpenFolderButton);
     }
   });
 
@@ -1206,7 +1248,7 @@ async function openWaitingHandOvers(): Promise<void> {
   // An element in a hidden part of the page has no boxes.
   const focused = document.activeElement;
   if (focused === null || focused === document.body || focused.getClientRects().length === 0) {
-    (active?.choose ?? addProjectButton).focus();
+    focusTabOrStandIn();
   }
 }
 
@@ -1282,7 +1324,7 @@ function showRecentProjects(section: HTMLElement, rowTag: "div" | "li", folders:
   const next = list.children[Math.min(focusedAt, folders.length - 1)]?.querySelector<HTMLButtonElement>(".recent-project-open");
   const after = inMenu
     ? addProjectMenu.querySelector<HTMLButtonElement>(":scope > button:not(:disabled)")
-    : element<HTMLButtonElement>("welcome-open-folder");
+    : welcomeOpenFolderButton;
   (next ?? after)?.focus();
 }
 
@@ -1533,6 +1575,7 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab, at?
   tabStrip.insertBefore(strip, openTabs[place]?.strip ?? null);
   const open: OpenTab = { id, tab, strip, choose, name, close, marker, unread: new Set(), lifecycle };
   openTabs.splice(place, 0, open);
+  showStrip();
   // Its name, and the names of the tabs whose folder name it shares; the title of a prompt from one of its Repositories, and the
   // window title, follow.
   renameTabs();
@@ -1741,6 +1784,7 @@ function chooseTab(open: OpenTab, view: View = projectOf(open)?.view ?? "changes
   // A clone has no views of a Project yet.
   navigationBar.showProjectViews(open.tab.kind === "project");
   void showView(view);
+  moveHeldFocus(open.choose);
 }
 
 /**
@@ -1785,13 +1829,16 @@ function closeTab(open: OpenTab, inView = false): Promise<boolean> {
 
 /**
  * Takes `open` out of the window, as it closes: the tab next to it comes into view, or the welcome screen after the last one,
- * and takes the focus when the tab had it.
+ * and takes the focus when the tab had it. The strip goes with the last tab, so what had the focus in it loses it too.
  */
 function removeTab(open: OpenTab): void {
   const index = openTabs.indexOf(open);
+  const focused = document.activeElement;
   // As from the Close button of a clone that failed.
-  const hadFocus = open.strip.contains(document.activeElement) || open.tab.body.contains(document.activeElement);
+  const hadFocus = [open.strip, open.tab.body, open.tab.foot].some((part) => part.contains(focused));
+  const goesWithStrip = hadFocus || projectStrip.contains(focused);
   openTabs.splice(index, 1);
+  showStrip();
   // What its views end with from now on is dropped, as what they held while it was closing is.
   open.lifecycle.closed();
   open.tab.close();
@@ -1806,6 +1853,10 @@ function removeTab(open: OpenTab): void {
   // The tabs that shared its folder name are named by it alone again, and a prompt that named it names its folder.
   renameTabs();
   if (active !== open) {
+    // The only tab, closed before it came into view, as a start reopens them.
+    if (openTabs.length === 0 && goesWithStrip) {
+      focusTabOrStandIn();
+    }
     return;
   }
   active = null;
@@ -1820,8 +1871,8 @@ function removeTab(open: OpenTab): void {
   }
   navigationBar.showProjectViews(false);
   void showView(windowView ?? "changes");
-  if (hadFocus) {
-    addProjectButton.focus();
+  if (goesWithStrip) {
+    focusTabOrStandIn();
   }
 }
 

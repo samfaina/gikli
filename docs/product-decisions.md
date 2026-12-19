@@ -19,7 +19,7 @@ Decisions that complete or settle the [product reference](reference/jetbrains-gi
 
 ### Projects and tabs
 
-- Open Folder…, Clone… and New Repository…, from the + at the end of the Project tabs or from the welcome screen, open their Project in a new tab of the same window. A new Repository inside the Project of the tab in view joins that Project instead.
+- Open Folder…, Clone… and New Repository…, from the + at the end of the Project tabs or from the welcome screen, open their Project in a new tab of the same window. The strip of Project tabs and its + show only while a tab is open: with none, the welcome screen alone offers these. A new Repository inside the Project of the tab in view joins that Project instead.
 - Opening a Project that is already open brings its tab forward, and no second tab appears.
 - The folder given at startup opens as the first tab, and nothing else opens. With no tab open, the window shows the welcome screen, with the same three actions.
 - Each tab shows its Project's folder name, with its path in the tooltip, and keeps its view and selection while gikli runs, also while another tab is in view. A Log or a Stashes view that comes back into view is read again, with what the user chose in it kept, as git may have moved on meanwhile.
