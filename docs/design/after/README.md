@@ -139,6 +139,8 @@ npm run screenshots -- docs/design/after
 | `67-two-changelists` | Two Changelists |
 | `69-changes-narrow` | A window under 900 px wide: the commit panel below the changes |
 | `69-changes-least-size` | The window at its least size (480 × 320), scrolled to the commit panel |
+| `69-navigation-first-item-least-size` | *New.* The same window with the first item of the Navigation bar, Changes, reached by the keyboard: its focus ring and tooltip show whole, and its capsule sits 8 px from the window edge and from the cards (#465) |
+| `69-navigation-last-item-least-size` | *New.* The same with the last item, Settings, at the foot |
 | `70-clean-repository` | A Repository with no changes |
 
 ## Diff

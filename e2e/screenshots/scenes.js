@@ -48,6 +48,9 @@ const LONG_LOCAL_BRANCH = "feature/remember-the-shipping-address-between-visits"
 /** A window under about 900 px wide, where the side columns of a view go under its main one. */
 const NARROW_VIEWPORT = { width: 860, height: 900 };
 
+/** The window's least size (src-tauri/tauri.conf.json). */
+const LEAST_VIEWPORT = { width: 480, height: 320 };
+
 /** A window 700 px wide, where the paths of the tab of a clone and of the Operation strip break across lines (#287). */
 const PATH_VIEWPORT = { width: 700, height: 900 };
 
@@ -1596,15 +1599,39 @@ export const LAUNCHES = [
         },
       },
       {
-        // The window at its least size (src-tauri/tauri.conf.json), scrolled to the commit panel.
+        // The window at its least size, scrolled to the commit panel.
         shot: "69-changes-least-size",
         run: async ({ page }) => {
-          await page.setViewportSize({ width: 480, height: 320 });
+          await page.setViewportSize(LEAST_VIEWPORT);
           await testId(page, "commit-panel").scrollIntoViewIfNeeded();
         },
         after: async ({ page }) => {
           await page.setViewportSize(shownSize);
           await page.locator(".window-body").evaluate((body) => body.scrollTo(0, 0));
+        },
+      },
+      {
+        // The first item of the Navigation bar at the least size, reached by the keyboard: its focus ring and tooltip show whole.
+        shot: "69-navigation-first-item-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await testId(page, "nav-changes").focus();
+          // Away and back, so that the keyboard is what moved the focus there: Home on the item that already has it does nothing.
+          await page.keyboard.press("End");
+          await page.keyboard.press("Home");
+          await page.locator("#tooltip", { hasText: "Changes" }).waitFor({ state: "visible" });
+        },
+      },
+      {
+        // The last one, in the foot capsule.
+        shot: "69-navigation-last-item-least-size",
+        run: async ({ page }) => {
+          await page.keyboard.press("End");
+          await page.locator("#tooltip", { hasText: "Settings" }).waitFor({ state: "visible" });
+        },
+        after: async ({ page }) => {
+          await page.evaluate(() => document.activeElement.blur());
+          await page.setViewportSize(shownSize);
         },
       },
       {
