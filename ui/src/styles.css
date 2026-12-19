@@ -1180,7 +1180,9 @@ body {
   /* The foot's row is never shorter than the foot capsule and the room under it, so in a short window the main capsule moves up
      rather than over it. */
   grid-template-rows: minmax(0, 1fr) auto minmax(max-content, 1fr);
-  justify-items: center;
+  /* At the right end of the column: what is left of it is the capsules' gap to the window edge, and the cards' own margin is
+     their gap to the cards. */
+  justify-items: end;
   min-height: 0;
 }
 
