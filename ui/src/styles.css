@@ -863,7 +863,7 @@ body {
 }
 
 /*
- * The strip of Project tabs hides while it has no tab, as on the welcome screen, and while Settings or the Operation Log, which
+ * The strip of Project tabs hides while it has no tab, leaving the welcome screen alone, and while Settings or the Operation Log, which
  * are gikli's and not a Project's, shows: what is in the window's body then takes the strip's room too.
  */
 .project-strip[hidden] + .window-body {
