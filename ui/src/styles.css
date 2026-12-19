@@ -3379,15 +3379,47 @@ details[open] > .branch-directory-name::before {
   text-overflow: ellipsis;
 }
 
-/* The bullets give up their room before the subject does; HEAD's, or the one of its branch, keeps it. */
-.log-label:not(.log-label-on-head, .log-label-head) {
-  flex-shrink: 4;
+/*
+ * The subject of a commit gives up its room first, down to its least width, and only then do the bullets give up theirs,
+ * each down to its own: they start there and take the room before the subject does, until their names are whole. Where even
+ * that does not fit, the subject goes on giving up room. `max-width: max-content` keeps a name or a subject shorter than its
+ * least width as wide as its text. HEAD's bullet, or the one of its branch, stays whole.
+ */
+.log-summary > .log-subject {
+  flex: 1 1 var(--size-log-subject-min);
+  max-width: max-content;
+}
+
+.log-summary > .log-label {
+  flex: none;
+}
+
+/* The share of the room they take: so much more than the subject's 1 that it grows only once they are whole. */
+.log-summary > .log-label:not(.log-label-on-head, .log-label-head) {
+  flex: 10000 0 var(--size-log-bullet-min);
+  max-width: max-content;
+}
+
+/* A bullet the edge of the column would slice keeps its room and is not drawn (`log-view.ts`). */
+.log-label-sliced {
+  visibility: hidden;
+}
+
+/*
+ * The name is cut inside its bullet, where its widest is set, so that the bullet's own `max-width: max-content` still ends at
+ * the widest a bullet gets.
+ */
+.log-label-name {
+  display: block;
+  max-width: calc(var(--size-log-bullet-max) - 2 * (var(--space-3) + var(--line-outline)));
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* A ref as a line bullet: a local branch filled in its lane's color, a remote one outlined in it, a tag outlined in ink. */
 .log-label {
   flex: 0 1 auto;
-  max-width: 160px;
+  max-width: var(--size-log-bullet-max);
   height: var(--size-bullet);
   padding: 0 var(--space-3);
   overflow: hidden;
@@ -3399,11 +3431,6 @@ details[open] > .branch-directory-name::before {
   white-space: nowrap;
 }
 
-/* The branch HEAD is on keeps its bullet whole, as it comes first. */
-.log-label-on-head {
-  flex-shrink: 0;
-}
-
 .log-label-head,
 .log-label-local {
   background: var(--label-lane, var(--lane-1));
@@ -3412,7 +3439,6 @@ details[open] > .branch-directory-name::before {
 
 /* HEAD on no branch of its commit, detached, is a bullet of its own in ink. */
 .log-label-head {
-  flex-shrink: 0;
   border-color: var(--ink);
   background: var(--ink);
   color: var(--panel);

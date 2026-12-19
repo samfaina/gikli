@@ -274,6 +274,75 @@ async function testGitPath(page, text, tone) {
   await page.locator(`${byTestId("git-test-result")}[data-tone="${tone}"]`).waitFor();
 }
 
+/**
+ * Waits for what is read apart from the log's commits: for the Status area to show HEAD on `branch`, and for the Branches pane
+ * to list {@link BRANCH_OF_MANY_REFS} when that is `branch`, or to list it no longer otherwise.
+ */
+async function untilHeadShown(page, branch) {
+  await page.waitForFunction((name) => document.querySelector('[data-testid="status-branch"]')?.textContent === name, branch);
+  const added = page.locator(`${byTestId("log-branches-list")} ${byTestId("branch")}[data-name="${BRANCH_OF_MANY_REFS}"]`);
+  await added.waitFor({ state: branch === BRANCH_OF_MANY_REFS ? "attached" : "detached" });
+}
+
+/** The subjects of the commits {@link addLongSubjects} writes, each longer than its column at every width the Log is taken at. */
+const LONG_SUBJECT = "Merge the shipping address remembered between visits to the checkout into main, ready for the next release";
+const MANY_REFS_SUBJECT = "Prepare the January release of the storefront, with its notes and the translated texts of the checkout";
+
+/** The branch HEAD is on while the commits with long subjects are there. */
+const BRANCH_OF_MANY_REFS = "release/january";
+
+/** The refs {@link addLongSubjects} adds, on the commit with few refs and on the one with many. */
+const FEW_REFS = ["refs/tags/v1"];
+const MANY_REFS = [
+  `refs/heads/${BRANCH_OF_MANY_REFS}`,
+  `refs/remotes/origin/${BRANCH_OF_MANY_REFS}`,
+  "refs/heads/hotfix/cart-totals",
+  "refs/remotes/origin/hotfix/cart-totals",
+  "refs/heads/feature/wishlist",
+  "refs/tags/v0.4.0-rc.1",
+];
+
+/** Writes in acme-web a commit of Marc's on `parents`, with the tree of the first, at `date`, and returns its hash. */
+async function writeCommit(samples, git, parents, date, subject) {
+  const tree = (await git(samples.acmeWeb, "rev-parse", `${parents[0]}^{tree}`)).trim();
+  const who = `Marc Soler <marc@example.com> ${new Date(date).getTime() / 1000} +0000`;
+  const file = path.join(samples.sandbox, "commit-to-write");
+  const lines = [`tree ${tree}`, ...parents.map((parent) => `parent ${parent}`), `author ${who}`, `committer ${who}`, "", subject, ""];
+  fs.writeFileSync(file, lines.join("\n"));
+  const hash = (await git(samples.acmeWeb, "hash-object", "-t", "commit", "-w", file)).trim();
+  fs.rmSync(file);
+  return hash;
+}
+
+/**
+ * Adds two commits with long subjects over main, which moves to the first with origin/main, and returns where both were. HEAD
+ * moves to a branch of the second: neither has another tree than main, so no file and no change of acme-web moves.
+ */
+async function addLongSubjects(samples, git) {
+  const at = async (ref) => (await git(samples.acmeWeb, "rev-parse", ref)).trim();
+  const before = { main: await at("refs/heads/main"), remoteMain: await at("refs/remotes/origin/main") };
+  const few = await writeCommit(samples, git, [before.main, before.remoteMain], "2026-01-09T20:00:00", LONG_SUBJECT);
+  const many = await writeCommit(samples, git, [few], "2026-01-09T21:00:00", MANY_REFS_SUBJECT);
+  for (const ref of ["refs/heads/main", "refs/remotes/origin/main", ...FEW_REFS]) {
+    await git(samples.acmeWeb, "update-ref", ref, few);
+  }
+  for (const ref of MANY_REFS) {
+    await git(samples.acmeWeb, "update-ref", ref, many);
+  }
+  await git(samples.acmeWeb, "symbolic-ref", "HEAD", `refs/heads/${BRANCH_OF_MANY_REFS}`);
+  return before;
+}
+
+/** Puts acme-web back as it was before {@link addLongSubjects}, which returned `before`. */
+async function removeLongSubjects(samples, git, before) {
+  await git(samples.acmeWeb, "symbolic-ref", "HEAD", "refs/heads/main");
+  await git(samples.acmeWeb, "update-ref", "refs/heads/main", before.main);
+  await git(samples.acmeWeb, "update-ref", "refs/remotes/origin/main", before.remoteMain);
+  for (const ref of [...FEW_REFS, ...MANY_REFS]) {
+    await git(samples.acmeWeb, "update-ref", "-d", ref);
+  }
+}
+
 /** Opens the log from the Navigation bar, and waits for it to be read. */
 async function openLog(page) {
   await testId(page, "open-log").click();
@@ -482,6 +551,9 @@ const QUIET = 2000;
 let savedElsewhere;
 /** Where feature/checkout pointed, for the steps that delete it so that collapsing its merge hides what it brought in, and bring it back. */
 let checkoutTip;
+
+/** Where main and origin/main were before 39-log-long-subject, to put them back. */
+let refsBefore;
 
 /**
  * The launches of the app, each with the Project it opens (from the sample repositories) and its
@@ -1214,6 +1286,34 @@ export const LAUNCHES = [
           await selectCommit(page, "Merge branch 'feature/checkout'");
         },
         after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
+        // Commits whose subjects are longer than their column (#473): a merge with a local branch, its remote-tracking ref and a short
+        // tag, and over it one with more refs than fit. HEAD is on a branch of the latter, so that main's bullet is not HEAD's.
+        shot: "39-log-long-subject",
+        run: async ({ page, samples, git }) => {
+          refsBefore = await addLongSubjects(samples, git);
+          await testId(page, "log-refresh").click();
+          await page.locator(".log-label-on-head", { hasText: BRANCH_OF_MANY_REFS }).waitFor();
+          await untilHeadShown(page, BRANCH_OF_MANY_REFS);
+          await untilLogRead(page);
+        },
+      },
+      { shot: "39-log-long-subject-narrow", run: ({ page }) => page.setViewportSize(NARROW_VIEWPORT) },
+      {
+        // The window at its least width (src-tauri/tauri.conf.json), where the columns of the author and the hash are gone.
+        shot: "39-log-long-subject-least-width",
+        run: ({ page }) => page.setViewportSize({ width: 480, height: VIEWPORT.height }),
+        after: async ({ page, samples, git }) => {
+          await page.setViewportSize(VIEWPORT);
+          await removeLongSubjects(samples, git, refsBefore);
+          await testId(page, "log-refresh").click();
+          await untilCount(page, byTestId("log-row"), 15);
+          await untilHeadShown(page, "main");
+          // main is as far from origin/main as it was.
+          await upstreamMark(page, "main").filter({ hasText: /\d/ }).waitFor();
+          await untilLogRead(page);
+        },
       },
       {
         shot: "40-new-branch-dialog",
