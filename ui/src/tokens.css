@@ -230,6 +230,9 @@
   --focus-ring: 2px;
   --focus-offset: 2px;
 
+  /* How much of a disabled select shows: what it says it offers cannot be chosen, so the whole pill steps back. */
+  --opacity-disabled: 0.7;
+
   /* Motion: quiet and short. */
   --duration-hover: 120ms;
   --duration-enter: 160ms;

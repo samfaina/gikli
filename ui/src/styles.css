@@ -98,11 +98,12 @@ button {
     color var(--duration-hover) var(--ease-out);
 }
 
-button:hover:not(:disabled) {
+/* A select is a button that keeps its fill under the pointer. */
+button:hover:not(:disabled, .select) {
   background: var(--field-hover);
 }
 
-button:active:not(:disabled) {
+button:active:not(:disabled, .select) {
   background: var(--field-press);
 }
 
@@ -201,8 +202,7 @@ button:disabled {
 /* ------------------------------------------------------------------ Text field, text area, select */
 
 input:not([type="checkbox"], [type="radio"]),
-textarea,
-select {
+textarea {
   min-width: 0;
   margin: 0;
   border: 0;
@@ -211,8 +211,7 @@ select {
   font: var(--type-body);
 }
 
-input:not([type="checkbox"], [type="radio"]),
-select {
+input:not([type="checkbox"], [type="radio"]) {
   min-height: var(--size-control);
   padding: 0 var(--space-5);
   border-radius: var(--radius-pill);
@@ -232,13 +231,12 @@ textarea::placeholder {
 
 input:not([type="checkbox"], [type="radio"]):focus-visible,
 textarea:focus-visible,
-select:focus-visible {
+.select:focus-visible {
   outline-offset: 0;
 }
 
 input:disabled,
-textarea:disabled,
-select:disabled {
+textarea:disabled {
   color: var(--ink-faint);
 }
 
@@ -248,13 +246,50 @@ textarea[aria-invalid="true"] {
   outline-offset: 0;
 }
 
-select {
+/* A select is a button that shows the option chosen and opens the list of them all (ui/src/select.ts). */
+.select {
+  flex: 0 1 auto;
+  min-width: 0;
   padding-right: calc(var(--space-5) + var(--size-icon) + var(--space-2));
-  appearance: none;
   background-image: var(--select-chevron);
   background-position: right var(--space-4) center;
   background-repeat: no-repeat;
   background-size: var(--size-icon);
+  font: var(--type-body);
+  text-align: left;
+  transition: none;
+}
+
+.select:disabled {
+  opacity: var(--opacity-disabled);
+}
+
+.select[hidden] {
+  display: none;
+}
+
+/* The option chosen, with the others unseen in the same cell: the select is as wide as the longest of them. */
+.select-text {
+  display: inline-grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.select-text > span {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-text > .select-room {
+  height: 0;
+  visibility: hidden;
+}
+
+.select-room::before {
+  content: attr(data-label);
 }
 
 /* The clear button of a search field: Lucide's x in ink-muted, in place of the engine's own. */
@@ -465,17 +500,22 @@ input[type="checkbox"]:disabled:checked {
 
 /* ------------------------------------------------------------------ Context menu */
 
-.context-menu {
+/* The list of a select looks as a context menu does. */
+.context-menu,
+.floating-list {
   position: fixed;
   z-index: 10;
   display: flex;
   flex-direction: column;
-  min-width: var(--size-menu-min);
   padding: var(--space-2);
   border-radius: var(--radius-lg);
   background: var(--panel);
   box-shadow: var(--shadow-overlay);
   animation: overlay-enter var(--duration-enter) var(--ease-enter);
+}
+
+.context-menu {
+  min-width: var(--size-menu-min);
 }
 
 .context-menu[hidden] {
@@ -498,6 +538,66 @@ input[type="checkbox"]:disabled:checked {
 }
 
 .context-menu button:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+/* The list of a select: at least as wide as its control, which floating-list.ts sets, and it scrolls past the window. */
+.floating-list {
+  max-width: min(var(--size-dialog), calc(100vw - 2 * var(--space-2)));
+  overflow: hidden auto;
+  color: var(--ink);
+  font: var(--type-body);
+}
+
+.floating-list-option {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--size-row);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  cursor: default;
+}
+
+.floating-list-option > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A path too long loses its start: what tells it from the others is at its end. */
+.floating-list-option > .floating-list-path {
+  direction: rtl;
+  text-align: left;
+}
+
+/* The option chosen has the check, as the Repository selector marks the Repository in view. */
+.floating-list-option > .icon {
+  color: var(--accent);
+  visibility: hidden;
+}
+
+.floating-list-option[aria-selected="true"] {
+  font-weight: var(--weight-strong);
+}
+
+.floating-list-option[aria-selected="true"] > .icon {
+  visibility: visible;
+}
+
+.floating-list-option[aria-disabled="true"] {
+  color: var(--ink-faint);
+}
+
+/* The option in focus, with the ring while the keyboard put it there: the focus itself stays on the control. */
+.floating-list-option[data-active] {
+  background: var(--field);
+}
+
+.floating-list[data-keyboard] > .floating-list-option[data-active] {
+  outline: var(--focus-ring) solid var(--accent);
   outline-offset: calc(-1 * var(--focus-ring));
 }
 
@@ -823,6 +923,7 @@ progress:indeterminate::-webkit-progress-bar {
 
 @media (prefers-reduced-motion: reduce) {
   .context-menu,
+  .floating-list,
   .tooltip,
   .modal[open],
   .modal-dialog {
@@ -1776,16 +1877,17 @@ body {
   pointer-events: none;
 }
 
-.view-filter > select {
-  min-width: 0;
+.view-filter > .select {
   max-width: var(--size-view-filter-max);
   padding-left: calc(var(--space-4) + var(--size-icon) + var(--space-3));
-  /* As wide as the option chosen, not the longest one, where the engine can (elsewhere it is as wide as the longest). */
-  field-sizing: content;
-  text-overflow: ellipsis;
 }
 
-.view-filter.filtering > select {
+/* As wide as the option chosen, not the longest one. */
+.view-filter .select-room {
+  display: none;
+}
+
+.view-filter.filtering > .select {
   background-color: var(--accent-wash);
 }
 
@@ -2530,13 +2632,8 @@ body {
 }
 
 /* The previous messages take the rest of Amend's row, so the row ends where the message and the buttons do. */
-.commit-options select {
+.commit-options .select {
   flex: 1 1 var(--size-previous-messages-min);
-  min-width: 0;
-}
-
-.commit-options select[hidden] {
-  display: none;
 }
 
 .commit-panel textarea {
@@ -4316,6 +4413,7 @@ li.change:hover > .file-history-button {
   .file-history-detail,
   .operation-log,
   .context-menu,
+  .floating-list,
   .modal-dialog,
   .welcome-action,
   .welcome-recent-projects,
@@ -4342,6 +4440,22 @@ li.change:hover > .file-history-button {
   .branch-selector:focus-visible {
     outline: var(--focus-ring) solid var(--accent);
     outline-offset: var(--focus-offset);
+  }
+
+  /* The fill of the option in focus is what tells it, and the mode would take it. */
+  .floating-list > .floating-list-option[data-active] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+    outline-color: Highlight;
+  }
+
+  .floating-list > .floating-list-option[data-active] > .icon {
+    color: HighlightText;
+  }
+
+  .floating-list-option[aria-disabled="true"] {
+    color: GrayText;
   }
 
   .navigation-item[aria-current="page"],

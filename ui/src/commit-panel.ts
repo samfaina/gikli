@@ -27,6 +27,7 @@ import {
 import type { CommitTicks } from "./commit-ticks";
 import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
 import { createModalDialog, modalActions, modalCheck, modalField } from "./modal-dialog";
+import { makeSelect } from "./select";
 import { t } from "./strings";
 import type { ClosingTab } from "./tab-lifecycle";
 
@@ -99,7 +100,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
   message.setAttribute("aria-label", t("commitMessage"));
   message.placeholder = t("commitMessage");
 
-  const previousMessages = document.createElement("select");
+  const previousMessages = makeSelect(document.createElement("button"));
   previousMessages.dataset.testid = "commit-previous-messages";
   previousMessages.setAttribute("aria-label", t("commitPreviousMessages"));
   previousMessages.hidden = true;
@@ -158,7 +159,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
 
   previousMessages.addEventListener("change", () => {
     message.value = previousMessages.value;
-    previousMessages.selectedIndex = 0;
+    previousMessages.value = "";
     updateSubmit();
   });
 
@@ -167,7 +168,8 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
     try {
       const messages = await previousCommitMessages(host.repository);
       const firstLine = (text: string): string => text.split("\n", 1)[0] ?? text;
-      previousMessages.replaceChildren(new Option(t("commitPreviousMessages"), ""), ...messages.map((text) => new Option(firstLine(text), text)));
+      const prompt = { value: "", label: t("commitPreviousMessages") };
+      previousMessages.offer([prompt, ...messages.map((text) => ({ value: text, label: firstLine(text) }))]);
       previousMessages.hidden = messages.length === 0;
     } catch (error) {
       showResult(host.errorView(error));

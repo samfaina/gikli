@@ -1538,7 +1538,7 @@ function alike(control: HTMLElement, within: HTMLElement): HTMLElement[] {
 
 /** The elements in `root` the Tab key stops at, in the order it does: shown, enabled, and not taken out of the order. */
 function tabStops(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]')].filter(
+  return [...root.querySelectorAll<HTMLElement>('a[href], button, input, textarea, [tabindex], [contenteditable="true"]')].filter(
     (found) => found.tabIndex >= 0 && !(found as HTMLButtonElement).disabled && found.getClientRects().length > 0,
   );
 }

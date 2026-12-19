@@ -8,6 +8,7 @@ import { type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { pathInProject } from "./operations-view";
 import { SHORT_HASH_LENGTH } from "./log-details";
+import { makeSelect } from "./select";
 import { t, type StringKey } from "./strings";
 
 /** What the stash dialog needs from the window around it. */
@@ -36,7 +37,7 @@ export const STASH_UNAVAILABLE_LABELS: Record<StashUnavailable, StringKey> = {
 export function createStashDialog(element: Elements, host: StashDialogHost): StashDialog {
   const view = element<HTMLDialogElement>("stash-dialog");
   const title = element<HTMLElement>("stash-dialog-title");
-  const repositorySelect = element<HTMLSelectElement>("stash-dialog-repository");
+  const repositorySelect = makeSelect(element<HTMLButtonElement>("stash-dialog-repository"));
   const branch = element<HTMLElement>("stash-dialog-branch");
   const messageInput = element<HTMLInputElement>("stash-dialog-message");
   const keepIndexInput = element<HTMLInputElement>("stash-dialog-keep-index");
@@ -68,7 +69,7 @@ export function createStashDialog(element: Elements, host: StashDialogHost): Sta
 
   function open(repository: Repository, ofProject: Repository[], folder: string): void {
     repositories = ofProject.some((other) => other.root === repository.root) ? ofProject : [repository, ...ofProject];
-    repositorySelect.replaceChildren(...repositories.map((other, index) => new Option(pathInProject(folder, other.root), String(index))));
+    repositorySelect.offer(repositories.map((other, index) => ({ value: String(index), label: pathInProject(folder, other.root), path: true })));
     repositorySelect.value = String(repositories.findIndex((other) => other.root === repository.root));
     messageInput.value = "";
     keepIndexInput.checked = false;

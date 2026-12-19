@@ -103,7 +103,7 @@ function focusOn(target: Element | null): boolean {
 }
 
 /** The fields of a form, as a form in a modal dialog has them. */
-type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+type Field = HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement;
 
 /** The form in `dialog`, if it holds one: a question with only buttons, as Rollback, is no form. */
 function formIn(dialog: HTMLDialogElement): HTMLFormElement | null {
@@ -115,7 +115,7 @@ function formIn(dialog: HTMLDialogElement): HTMLFormElement | null {
  * when the dialog holds no form, or a form with no field the user can reach.
  */
 function formStart(dialog: HTMLDialogElement): Field | null {
-  const fields = [...(formIn(dialog)?.querySelectorAll<Field>("input, textarea, select") ?? [])];
+  const fields = [...(formIn(dialog)?.querySelectorAll<Field>("input, textarea, .select") ?? [])];
   const start = startingField(
     fields.map((field) => ({
       reachable: !field.disabled && field.closest("[hidden]") === null,
@@ -330,7 +330,7 @@ export function createModalDialog(
 let made = 0;
 
 /** A field of a form in a modal dialog, its name above it. */
-export function modalField(name: string, input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): HTMLLabelElement {
+export function modalField(name: string, input: HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement): HTMLLabelElement {
   const label = document.createElement("label");
   label.className = "modal-field";
   const text = document.createElement("span");

@@ -25,6 +25,7 @@ import { type Elements } from "./dom";
 import { iconButton, labelWithIcon } from "./icons";
 import { cell, fillCommitRow } from "./listed-commit";
 import { note, SHORT_HASH_LENGTH, statusLetter } from "./log-details";
+import { makeSelect } from "./select";
 import { t } from "./strings";
 
 /** What the file history needs from the window around it. */
@@ -49,7 +50,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
   const title = element<HTMLElement>("file-history-title");
   const message = element<HTMLElement>("file-history-message");
   const list = element<HTMLElement>("file-history-list");
-  const branchSelect = element<HTMLSelectElement>("file-history-branch");
+  const branchSelect = makeSelect(element<HTMLButtonElement>("file-history-branch"));
   const limitInput = element<HTMLInputElement>("file-history-limit");
   const refreshButton = element<HTMLButtonElement>("file-history-refresh");
   const closeButton = element<HTMLButtonElement>("file-history-close");
@@ -96,7 +97,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     path = file;
     history = null;
     branches = [];
-    branchSelect.replaceChildren(new Option(t("fileHistoryCurrentBranch"), ""));
+    branchSelect.offer([{ value: "", label: t("fileHistoryCurrentBranch") }]);
     title.textContent = t("fileHistoryTitle", { path: file });
     view.hidden = false;
     host.opened();
@@ -127,7 +128,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
 
   /** Lists the branches of `shown` in the branch filter, after the current branch, keeping the one chosen. */
   async function listBranches(shown: Repository): Promise<void> {
-    const chosen = branchSelect.value === "" ? undefined : branches[Number(branchSelect.value)];
+    const chosen = chosenBranch();
     let listed: RefLabel[] = [];
     try {
       listed = await logBranches(shown);
@@ -138,10 +139,19 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
       return;
     }
     branches = listed;
-    const current = new Option(t("fileHistoryCurrentBranch"), "");
-    branchSelect.replaceChildren(current, ...branches.map((branch, index) => new Option(branch.name, String(index))));
-    const still = branches.findIndex((branch) => branch.name === chosen?.name && branch.kind === chosen.kind);
-    branchSelect.value = still < 0 ? "" : String(still);
+    const current = { value: "", label: t("fileHistoryCurrentBranch") };
+    branchSelect.offer([current, ...branches.map((branch) => ({ value: branchValue(branch), label: branch.name }))]);
+    branchSelect.value = chosen === undefined ? "" : branchValue(chosen);
+  }
+
+  /** What tells the branch from the others, wherever it is among them: a local and a remote branch can share a name. */
+  function branchValue(branch: RefLabel): string {
+    return `${branch.kind} ${branch.name}`;
+  }
+
+  /** The branch or tag chosen to read the history of, or undefined for the current branch. */
+  function chosenBranch(): RefLabel | undefined {
+    return branches.find((branch) => branchValue(branch) === branchSelect.value);
   }
 
   /** Reads the history again, keeping the revision selected when it is still listed. */
@@ -151,7 +161,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     }
     const shown = repository;
     const thisRead = ++latestRead;
-    const chosen = branchSelect.value === "" ? [] : [branches[Number(branchSelect.value)]].filter((branch) => branch !== undefined);
+    const chosen = [chosenBranch()].filter((branch) => branch !== undefined);
     message.textContent = t("fileHistoryReading");
     try {
       const read = await fileHistory(shown, path, chosen);

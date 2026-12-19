@@ -1,9 +1,10 @@
-// Tests of where the arrow keys take the selection in a list of the Stashes view: the stashes, and the files of one (#215).
+// Tests of where the keys take the selection in a list: the stashes of the Stashes view and the files of one (#215), and the
+// options of the list a select opens, typed names among them (#469).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { stepSelection } from "./list-step.ts";
+import { choiceKey, isTyping, stepOption, stepSelection, typedOption, typeText, type KeyPress } from "./list-step.ts";
 
 describe("where the arrow keys take the selection in a list", () => {
   it("goes to the next row on ArrowDown and to the one before on ArrowUp", () => {
@@ -29,5 +30,142 @@ describe("where the arrow keys take the selection in a list", () => {
   it("does nothing for another key, or in an empty list", () => {
     assert.equal(stepSelection(1, "Enter", 4), null);
     assert.equal(stepSelection(-1, "ArrowDown", 0), null);
+  });
+});
+
+describe("where a key takes the option in focus in a list of choices", () => {
+  const plain = [{ label: "main" }, { label: "develop" }, { label: "feature/login" }];
+  const withPrompt = [{ label: "Recent searches", disabled: true }, { label: "fix" }, { label: "docs" }];
+
+  it("moves as in any list", () => {
+    assert.equal(stepOption(plain, 0, "ArrowDown"), 1);
+    assert.equal(stepOption(plain, 1, "ArrowUp"), 0);
+    assert.equal(stepOption(plain, 1, "Home"), 0);
+    assert.equal(stepOption(plain, 1, "End"), 2);
+    assert.equal(stepOption(plain, 2, "ArrowDown"), 2);
+  });
+
+  it("passes over a disabled option, and stays where it is when there is none beyond it", () => {
+    const gap = [{ label: "a" }, { label: "b", disabled: true }, { label: "c" }];
+    assert.equal(stepOption(gap, 0, "ArrowDown"), 2);
+    assert.equal(stepOption(gap, 2, "ArrowUp"), 0);
+    assert.equal(stepOption(withPrompt, 1, "ArrowUp"), 1);
+    assert.equal(stepOption(withPrompt, 2, "Home"), 1);
+    assert.equal(stepOption(withPrompt, -1, "ArrowDown"), 1);
+  });
+
+  it("jumps a page with PageUp and PageDown, staying at the ends and passing over a disabled option", () => {
+    const many = Array.from({ length: 25 }, (_, index) => ({ label: String(index), disabled: index === 0 }));
+    assert.equal(stepOption(many, 1, "PageDown"), 11);
+    assert.equal(stepOption(many, 20, "PageDown"), 24);
+    assert.equal(stepOption(many, 24, "PageUp"), 14);
+    assert.equal(stepOption(many, 5, "PageUp"), 1);
+  });
+
+  it("goes nowhere for another key, or with no option to go to", () => {
+    assert.equal(stepOption(plain, 0, "Enter"), null);
+    assert.equal(stepOption([], -1, "ArrowDown"), null);
+    assert.equal(stepOption([{ label: "a", disabled: true }], -1, "End"), null);
+  });
+});
+
+describe("the option typed text goes to", () => {
+  const branches = [{ label: "main" }, { label: "develop" }, { label: "Docs" }, { label: "release/1.2" }];
+
+  it("is the first whose name starts with it from the one in focus, whatever the case", () => {
+    assert.equal(typedOption(branches, 0, "de"), 1);
+    assert.equal(typedOption(branches, 0, "DO"), 2);
+    assert.equal(typedOption(branches, 1, "de"), 1);
+    assert.equal(typedOption(branches, 3, "mai"), 0);
+    assert.equal(typedOption(branches, -1, "release/"), 3);
+  });
+
+  it("goes on to the next one with a letter typed once or again and again", () => {
+    assert.equal(typedOption(branches, -1, "d"), 1);
+    assert.equal(typedOption(branches, 1, "d"), 2);
+    assert.equal(typedOption(branches, 2, "dd"), 1);
+  });
+
+  it("is none when no name starts with it, or the only one is disabled", () => {
+    assert.equal(typedOption(branches, 0, "x"), null);
+    assert.equal(typedOption([{ label: "Recent searches", disabled: true }], -1, "r"), null);
+    assert.equal(typedOption([], -1, "a"), null);
+  });
+});
+
+describe("the text typed so far", () => {
+  it("grows while the keys follow one another, and starts again after a pause", () => {
+    const first = typeText(null, "d", 0);
+    const second = typeText(first, "o", 500);
+    assert.equal(second.text, "do");
+    assert.equal(typeText(second, "m", 1501).text, "m");
+  });
+
+  it("counts as being typed only until the pause", () => {
+    const typed = typeText(null, "d", 0);
+    assert.equal(isTyping(typed, 900), true);
+    assert.equal(isTyping(typed, 1001), false);
+    assert.equal(isTyping(null, 0), false);
+  });
+});
+
+describe("what a key does on a select", () => {
+  const press = (key: string, held: Partial<KeyPress> = {}): KeyPress => ({
+    key,
+    code: key,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    isComposing: false,
+    ...held,
+  });
+
+  it("opens it with Enter, Space, Alt+Down and the arrow keys", () => {
+    for (const key of ["Enter", " ", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"]) {
+      assert.equal(choiceKey(press(key), false, false), "open");
+    }
+    assert.equal(choiceKey(press("ArrowDown", { altKey: true }), false, false), "open");
+  });
+
+  it("opens it on the name the user starts to type", () => {
+    assert.equal(choiceKey(press("d"), false, false), "type");
+  });
+
+  it("leaves a closed select its other keys, Escape and Tab and shortcuts among them", () => {
+    for (const key of ["Escape", "Tab", "Home", "End", "F5", "Shift"]) {
+      assert.equal(choiceKey(press(key), false, false), null);
+    }
+    assert.equal(choiceKey(press("Enter", { ctrlKey: true }), false, false), null);
+    assert.equal(choiceKey(press("w", { ctrlKey: true }), false, false), null);
+    assert.equal(choiceKey(press("w", { metaKey: true }), false, false), null);
+    assert.equal(choiceKey(press("ArrowLeft", { altKey: true }), false, false), null);
+    assert.equal(choiceKey(press("d", { isComposing: true }), false, false), null);
+  });
+
+  it("moves in an open list with the arrow keys, Home, End and typed text", () => {
+    for (const key of ["ArrowDown", "ArrowUp", "Home", "End", "PageUp", "PageDown"]) {
+      assert.equal(choiceKey(press(key), true, false), "move");
+    }
+    assert.equal(choiceKey(press("d"), true, false), "type");
+  });
+
+  it("chooses with Enter or Space, unless Space goes on a name being typed", () => {
+    assert.equal(choiceKey(press("Enter"), true, false), "choose");
+    assert.equal(choiceKey(press(" "), true, false), "choose");
+    assert.equal(choiceKey(press(" "), true, true), "type");
+    assert.equal(choiceKey(press("Enter"), true, true), "choose");
+  });
+
+  it("takes the shortcut that saves a form while the list is open, so the form is not saved with the option chosen before", () => {
+    assert.equal(choiceKey(press("Enter", { ctrlKey: true }), true, false), "choose");
+    assert.equal(choiceKey(press("Enter", { metaKey: true }), true, false), "choose");
+    assert.equal(choiceKey(press("w", { ctrlKey: true }), true, false), null);
+  });
+
+  it("closes an open list with Escape, and with Tab moves on", () => {
+    assert.equal(choiceKey(press("Escape"), true, false), "close");
+    assert.equal(choiceKey(press("Tab"), true, false), "leave");
+    // WebKitGTK reports Shift+Tab with "Unidentified" as its key.
+    assert.equal(choiceKey(press("Unidentified", { code: "Tab" }), true, false), "leave");
   });
 });

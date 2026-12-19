@@ -70,6 +70,8 @@ npm run screenshots -- docs/design/after
 | `12-operation-log-filtered` | *New.* The operation log over three open Projects, narrowed to `conflict-demo` with the filter at the right end of its header: only its commands show, the select has the `accent-wash` fill and the accent funnel, and Clear reads Clear All (#303) |
 | `12-operation-log-filtered-same-name` | *New.* The same narrowed to the `acme-web` that shares its name with another open Project: its option says its whole path, ending in an ellipsis in the select (#303) |
 | `12-operation-log-filtered-empty` | *New.* Clear All with that Project still chosen: the whole log is empty and the list says there is no git command of the Project yet, naming it (#303) |
+| `12-operation-log-filter-list` | *New.* The list of that filter, open under it, drawn by gikli as its menus are: the Project chosen with Lucide's check and in strong type, a path longer than the list ending in an ellipsis (#469) |
+| `12-operation-log-filter-list.forced-colors-light`, `.forced-colors-dark` | *New.* The same list with forced colors emulated: it keeps an edge, and the option in focus is filled with `Highlight` (#469) |
 | `80-project-repositories-not-added` | A Project with Repositories found but not added, in the open Repository selector |
 | `81-project-one-added` | One added and two still waiting |
 | `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories added: the one the Repository selector chose in view, and the Status area of that one alone. Before the redesign they were stacked in one page that scrolled, which `-full` showed whole; now the page does not scroll, so `-full` is the same as the window |
@@ -137,8 +139,11 @@ npm run screenshots -- docs/design/after
 | `64-staging-mode` | Staging mode (Staged / Unstaged) in place of Changelists |
 | `65-staging-mode-staged-menu`, `66-staging-mode-unstaged-menu` | The menus in Staging mode |
 | `67-two-changelists` | Two Changelists |
+| `67-move-to-changelist-list` | *New.* The target of Move to Another Changelist open by the keyboard, inside the dialog, which does not cut it off: the Changelist chosen with the check, the option in focus with the ring (#469) |
+| `67-move-to-changelist-list.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated (#469) |
 | `69-changes-narrow` | A window under 900 px wide: the commit panel below the changes |
 | `69-changes-least-size` | The window at its least size (480 × 320), scrolled to the commit panel |
+| `69-select-list-least-size` | *New.* The previous messages open with the window at its least size: the list stays inside the window, and scrolls when it is taller (#469) |
 | `69-navigation-first-item-least-size` | *New.* The same window with the first item of the Navigation bar, Changes, reached by the keyboard: its focus ring and tooltip show whole, and its capsule sits 8 px from the window edge and from the cards (#465) |
 | `69-navigation-last-item-least-size` | *New.* The same with the last item, Settings, at the foot |
 | `70-clean-repository` | A Repository with no changes |
