@@ -1291,6 +1291,11 @@ fn open_window(app: &tauri::App) -> tauri::Result<()> {
         .cloned()
         .unwrap_or_default();
     let window = WebviewWindowBuilder::from_config(app.handle(), &config)?
+        // The UI titles the page after what shows, which Tauri does not carry over to the window.
+        .on_document_title_changed(|window, title| {
+            // Best-effort: a window that keeps the title before works all the same.
+            let _ = window.set_title(&title);
+        })
         .visible(false)
         .build()?;
     if let Some(geometry) = app.state::<Gikli>().window_geometry() {

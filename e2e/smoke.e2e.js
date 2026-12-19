@@ -541,6 +541,26 @@ async function expectTabInView(folder) {
   });
 }
 
+/**
+ * Checks that the page's title is `title`, and waits for the native title of gikli's window to be it too: the window takes it from
+ * the page a moment later.
+ */
+async function expectTitle(title) {
+  assert.equal(await browser.getTitle(), title);
+  let native;
+  await browser
+    .waitUntil(
+      async () => {
+        native = await browser.execute(() => window.__TAURI_INTERNALS__.invoke("plugin:window|title", { label: "main" }));
+        return native === title;
+      },
+      { timeout: 30000, interval: 200 },
+    )
+    .catch(() => {
+      throw new Error(`the native title of the window is ${JSON.stringify(native)}, not ${JSON.stringify(title)}`);
+    });
+}
+
 /** Brings the tab of the Project at `folder` into view by clicking it. */
 async function chooseTab(folder) {
   await projectTab(folder).$('[data-testid="project-tab-choose"]').click();
@@ -841,6 +861,7 @@ function changeReviewFiles() {
 describe("gikli", () => {
   it("opens the startup Project and shows its Repository root and the git version", async () => {
     await expectRepositoryRoot(process.env.GIKLI_E2E_REPOSITORY);
+    await expectTitle(`${path.basename(process.env.GIKLI_E2E_REPOSITORY)} – gikli`);
     // The git in use shows in Settings, beside the path to git.
     await $('[data-testid="toggle-settings"]').click();
     const git = await $('[data-testid="git-status"]');
@@ -1084,7 +1105,7 @@ describe("gikli", () => {
       await expectRepositoryRoot(clone);
       assert.deepEqual(await openTabs(), [startup, clone], "the startup Project keeps the first tab");
       assert.deepEqual(await browser.getWindowHandles(), windowsBefore, "no window opened");
-      assert.equal(await browser.getTitle(), "clone – gikli");
+      await expectTitle("clone – gikli");
     });
 
     it("keeps the view and the selection of each tab when the user switches away and back", async () => {
@@ -1120,7 +1141,7 @@ describe("gikli", () => {
       await restore();
       assert.deepEqual(await openTabs(), [startup, clone], "no tab opened");
       assert.deepEqual(await browser.getWindowHandles(), windowsBefore, "no window opened");
-      assert.equal(await browser.getTitle(), "clone – gikli");
+      await expectTitle("clone – gikli");
     });
 
     it("moves between the tabs with Ctrl+Tab and Ctrl+Shift+Tab, around the ends, and to a place with Ctrl+1 to Ctrl+9", async () => {
@@ -1154,7 +1175,7 @@ describe("gikli", () => {
 
       await $('[data-testid="toggle-settings"]').click();
       await $('[data-testid="settings"]').waitForDisplayed({ timeout: 30000 });
-      assert.equal(await browser.getTitle(), "Settings – gikli");
+      await expectTitle("Settings – gikli");
       assert.equal(await $('[data-testid="project-tabs"]').isDisplayed(), false, "the strip of tabs gives way to Settings");
       assert.equal(await $('[data-testid="status-area"]').isDisplayed(), false, "the tab's Status area gives way too");
       assert.equal(await $('[data-testid="nav-changes"]').isDisplayed(), true, "the views of the Project stay a click away");
@@ -1171,12 +1192,12 @@ describe("gikli", () => {
       await browser.keys([Key.Escape]);
       await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
       await expectTabInView(clone);
-      assert.equal(await browser.getTitle(), "clone – gikli");
+      await expectTitle("clone – gikli");
       assert.equal(await $('[data-testid="status-area"]').isDisplayed(), true, "the tab's Status area is back");
 
       await $('[data-testid="toggle-operation-log"]').click();
       await $('[data-testid="operation-log"]').waitForDisplayed({ timeout: 30000 });
-      assert.equal(await browser.getTitle(), "Operation Log – gikli");
+      await expectTitle("Operation Log – gikli");
       assert.equal(await $('[data-testid="project-tabs"]').isDisplayed(), false, "the strip of tabs gives way to the Operation Log");
       await $('[data-testid="operation-log-close"]').click();
       await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
@@ -1187,7 +1208,7 @@ describe("gikli", () => {
       await $('[data-testid="nav-changes"]').click();
       await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
       await expectTabInView(clone);
-      assert.equal(await browser.getTitle(), "clone – gikli");
+      await expectTitle("clone – gikli");
       assert.deepEqual(await marked(), [true, false, false]);
     });
 
@@ -1482,11 +1503,11 @@ describe("gikli", () => {
       await untilTabName(startup, startupName);
       await untilTabName(fork, forkName);
       assert.equal(await tabName(solo), path.basename(solo), "the tab whose folder name is its own shows it alone");
-      assert.equal(await browser.getTitle(), `${path.basename(solo)} – gikli`);
+      await expectTitle(`${path.basename(solo)} – gikli`);
       await chooseTab(fork);
-      assert.equal(await browser.getTitle(), `${forkName} – gikli`);
+      await expectTitle(`${forkName} – gikli`);
       await chooseTab(startup);
-      assert.equal(await browser.getTitle(), `${startupName} – gikli`);
+      await expectTitle(`${startupName} – gikli`);
     });
 
     // At a scale of 150 % an odd CSS pixel is a pixel and a half, which puts the edge of the tab's fill between two rows and softens
@@ -1519,7 +1540,7 @@ describe("gikli", () => {
 
       await untilTabName(startup, folderName);
       await expectTabInView(startup);
-      assert.equal(await browser.getTitle(), `${folderName} – gikli`);
+      await expectTitle(`${folderName} – gikli`);
       assert.equal(await projectTab(startup).$('[data-testid="project-tab-close"]').getAttribute("aria-label"), `Close ${folderName}`);
     });
   });
@@ -4850,7 +4871,7 @@ exit 1
 
       assert.deepEqual(await openTabs(), []);
       assert.equal(await $('[data-testid="nav-changes"]').isDisplayed(), false, "no Project, so no views of one");
-      assert.equal(await browser.getTitle(), "gikli");
+      await expectTitle("gikli");
       for (const action of ["welcome-open-folder", "welcome-clone", "welcome-new-repository"]) {
         assert.equal(await $(`[data-testid="${action}"]`).isDisplayed(), true, `the welcome screen offers ${action}`);
       }
@@ -4874,13 +4895,13 @@ exit 1
     it("leaves Settings for the welcome screen with their close button while no tab is open", async () => {
       await $('[data-testid="toggle-settings"]').click();
       await $('[data-testid="settings"]').waitForDisplayed({ timeout: 30000 });
-      assert.equal(await browser.getTitle(), "Settings – gikli");
+      await expectTitle("Settings – gikli");
       assert.equal(await $('[data-testid="add-project"]').isDisplayed(), false, "the strip gives way to Settings");
 
       await $('[data-testid="settings-close"]').click();
 
       await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
-      assert.equal(await browser.getTitle(), "gikli");
+      await expectTitle("gikli");
       assert.equal(await $('[data-testid="add-project"]').isDisplayed(), true, "the strip is back");
     });
 
