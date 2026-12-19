@@ -76,6 +76,7 @@ import { createNavigationBar, type ProjectView, type View } from "./navigation-b
 import { hidTooltip, installTooltips } from "./tooltip";
 import { describeError, errorView, type FailureOffer } from "./failures";
 import { createRunningOperations, describeOperation } from "./operations-view";
+import { StartScreen } from "./start-screen";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
 import { createLogEntries } from "./operation-log-entries";
 import { belongsToProject, projectOptions, type FilterProject, type ProjectOption } from "./operation-log-filter";
@@ -88,6 +89,7 @@ import { createUnopenedTab, type UnopenedTab } from "./unopened-tab";
 
 const openButton = element<HTMLButtonElement>("open-folder");
 const newRepositoryButton = element<HTMLButtonElement>("new-repository");
+const welcomeOpenFolderButton = element<HTMLButtonElement>("welcome-open-folder");
 const welcomeNewRepositoryButton = element<HTMLButtonElement>("welcome-new-repository");
 const cloneButton = element<HTMLButtonElement>("toggle-clone");
 const cancelCloneButton = element<HTMLButtonElement>("cancel-clone");
@@ -225,14 +227,17 @@ const tabNames = new Map<OpenTab, DisplayName>();
 /** What each tab last wrote as its name, so that a tab whose name did not change is left as it is. */
 const writtenNames = new WeakMap<OpenTab, string>();
 
-/** The Project tab in view, or null while no tab is open and the welcome screen shows. */
+/** The Project tab in view, or null while none is and the welcome screen shows: with no tab open, or while a start reopens them. */
 let active: OpenTab | null = null;
 
 /**
- * Whether what the window opens as it starts has opened, the folder given at startup or the tabs open when gikli last closed: until
- * then the welcome screen waits, so it does not show before the first tab.
+ * The start: the opening of the folder given at startup, or of the tabs open when gikli last closed, and what shows while it has no
+ * tab in view.
  */
-let started = false;
+const startScreen = new StartScreen<Parameters<typeof report>>();
+
+/** How long a start may go without a tab in view, once git is checked, before the welcome screen shows meanwhile. */
+const WELCOME_WAIT_MS = 500;
 
 /** The views of the Project `open` shows, or null when it shows none, as while no tab is open or while it shows a clone. */
 function projectOf(open: OpenTab | null | undefined): ProjectTab | null {
@@ -322,8 +327,7 @@ async function showView(view: View): Promise<void> {
   // Settings say what is wrong with git themselves.
   gitWarning.hidden = windowView === "settings" || !gitStatus.classList.contains("warning");
   operationLogPanel.hidden = windowView !== "operation-log";
-  welcomeView.hidden = windowView !== null || active !== null || !started;
-  projectStrip.hidden = windowView !== null;
+  showStripAndWelcome();
   if (active !== null) {
     active.tab.foot.hidden = windowView !== null;
   }
@@ -341,6 +345,44 @@ async function showView(view: View): Promise<void> {
 }
 
 /**
+ * Shows the strip of Project tabs while it has a tab, in view or not yet, and the welcome screen while no tab is in view, which a
+ * start that reopens tabs lasts until the one that was in front comes; a view of gikli is laid over both. With no tab, the + of the
+ * strip would offer only what the welcome screen does. The menu of the + goes with the strip.
+ */
+function showStripAndWelcome(): void {
+  // A tab that comes into view while gikli starts takes the welcome screen from under the user, and the focus with it.
+  const takesFocus = startScreen.handsOverFocus(active !== null, welcomeView.contains(document.activeElement)) ? active : null;
+  const shows = startScreen.shows({ tabs: openTabs.length, inView: active !== null, laidOver: windowView !== null });
+  projectStrip.hidden = !shows.strip;
+  welcomeView.hidden = !shows.welcome;
+  // What the welcome screen said goes once a tab takes its place, not as one arrives out of view.
+  if (active !== null) {
+    welcomeMessages.replaceChildren();
+    startScreen.forget();
+  }
+  if (projectStrip.hidden) {
+    closeAddProjectMenu();
+  }
+  takesFocus?.choose.focus();
+}
+
+/** Lets the welcome screen show while no tab is in view, before the start ended. */
+function allowWelcome(): void {
+  if (startScreen.allowWelcome()) {
+    showStripAndWelcome();
+    void refreshRecentProjects();
+  }
+}
+
+/** Gives the focus to the tab in view; without one, to Open Folder… on the welcome screen, which shows now if the start still held it. */
+function focusTabOrStandIn(): void {
+  if (active === null) {
+    allowWelcome();
+  }
+  (active?.choose ?? welcomeOpenFolderButton).focus();
+}
+
+/**
  * Sets the window title: the view of gikli that shows, else the name of the tab in view as its tab shows it, else gikli's own
  * name.
  */
@@ -355,17 +397,21 @@ function showWindowTitle(): void {
 
 /**
  * Leaves the view of gikli that shows for where the user was: the Project that was in view, on the view it was on, or the welcome
- * screen while no tab is open. The focus, when it was in the view, goes to the tab in view, or to the + without one.
+ * screen while no tab is open. The focus, when it was in the view, goes to the tab in view, or to Open Folder… on the welcome
+ * screen without one, where it goes too when nothing had it.
  */
 async function leaveWindowView(): Promise<void> {
   const shown = windowView === "settings" ? settingsPanel : windowView === "operation-log" ? operationLogPanel : null;
   if (shown === null) {
     return;
   }
-  const hadFocus = shown.contains(document.activeElement);
+  const focused = document.activeElement;
+  const hadFocus = shown.contains(focused);
+  // As after a click on a blank part of the view, which the welcome screen does not leave on nothing.
+  const onNothing = active === null && (focused === null || focused === document.body);
   await showView(projectOf(active)?.view ?? "changes");
-  if (hadFocus) {
-    (active?.choose ?? addProjectButton).focus();
+  if (hadFocus || onNothing) {
+    focusTabOrStandIn();
   }
 }
 
@@ -668,7 +714,8 @@ const cloneModal = modalDialog(cloneDialog, () => {
 async function openCloneForm(replacing: OpenTab | null = null): Promise<void> {
   cloneMessages.replaceChildren();
   cloneReplacing = replacing;
-  cloneModal.open(cancelCloneButton);
+  // The welcome screen it was opened from is gone when a start brought a tab into view meanwhile.
+  cloneModal.open(cancelCloneButton, () => active?.choose ?? welcomeOpenFolderButton);
 }
 
 /**
@@ -934,7 +981,7 @@ function becomeProjectTab(open: OpenTab, id: number, project: Project, hadFocus:
 void start()
   .catch(report)
   .finally(() => {
-    started = true;
+    startScreen.end();
     void openHandedOverFolders();
     void refreshRecentProjects();
     if (active === null) {
@@ -1104,6 +1151,7 @@ async function start(): Promise<void> {
   // Even without a usable git, a folder under \\wsl$ opens with the git of its distribution;
   // any other folder reports why it cannot open.
   addProjectButton.disabled = false;
+  window.setTimeout(allowWelcome, WELCOME_WAIT_MS);
   // The folder given at startup opens alone; without one, the tabs open when gikli last closed open again.
   const startup = await startupTabs();
   if (startup.kind === "folder") {
@@ -1184,7 +1232,7 @@ function openHandedOverFolders(): Promise<void> {
 }
 
 async function openWaitingHandOvers(): Promise<void> {
-  if (!started || windowClosingNow) {
+  if (!startScreen.ended || windowClosingNow) {
     return;
   }
   const folders = await handedOverFolders();
@@ -1206,7 +1254,7 @@ async function openWaitingHandOvers(): Promise<void> {
   // An element in a hidden part of the page has no boxes.
   const focused = document.activeElement;
   if (focused === null || focused === document.body || focused.getClientRects().length === 0) {
-    (active?.choose ?? addProjectButton).focus();
+    focusTabOrStandIn();
   }
 }
 
@@ -1282,7 +1330,7 @@ function showRecentProjects(section: HTMLElement, rowTag: "div" | "li", folders:
   const next = list.children[Math.min(focusedAt, folders.length - 1)]?.querySelector<HTMLButtonElement>(".recent-project-open");
   const after = inMenu
     ? addProjectMenu.querySelector<HTMLButtonElement>(":scope > button:not(:disabled)")
-    : element<HTMLButtonElement>("welcome-open-folder");
+    : welcomeOpenFolderButton;
   (next ?? after)?.focus();
 }
 
@@ -1397,6 +1445,18 @@ async function openUnopened(open: OpenTab): Promise<void> {
 let reopening: ReopenedTabs | null = null;
 
 /**
+ * Brings a reopened tab into view in place of the welcome screen, with why something the user did there meanwhile failed, unless
+ * what it offered is done already.
+ */
+function bringReopenedIntoView(open: OpenTab): void {
+  const said = welcomeMessages.querySelector(".message-error") === null ? null : startScreen.takeSaid();
+  chooseTab(open, "changes");
+  if (said !== null) {
+    report(...said);
+  }
+}
+
+/**
  * Opens `tabs`, the Project tabs open when gikli last closed, or those the core holds as the page loads again, their Projects opening
  * at once: each tab is added as soon as its Project opens, in the place the record gives it among the tabs added, so it marks what
  * happens in it; a Project that does not open gets the tab that says why, in its place. A tab the user opens meanwhile goes after
@@ -1419,7 +1479,7 @@ async function reopenTabs(tabs: OpenProjectTab[], front: number | null): Promise
         : addUnopenedTab(each, opening.error);
     added.push(open);
     if (active === null && reopened.comesIntoView(each.tab)) {
-      chooseTab(open, "changes");
+      bringReopenedIntoView(open);
     }
   };
   const results = await Promise.allSettled(tabs.map(reopen));
@@ -1436,7 +1496,7 @@ async function reopenTabs(tabs: OpenProjectTab[], front: number | null): Promise
   // The tab that was to come into view was not added, or closed: the first one added does.
   const first = openTabs.find((open) => added.includes(open));
   if (active === null && first !== undefined) {
-    chooseTab(first, "changes");
+    bringReopenedIntoView(first);
   }
   if (failed !== undefined) {
     throw failed.reason;
@@ -1501,7 +1561,6 @@ function projectStart(id: number, project: Project, lifecycle: TabLifecycle): Pr
  * Project come with the `lifecycle` they were created with.
  */
 function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab, at?: number, lifecycle = tabLifecycle()): OpenTab {
-  welcomeMessages.replaceChildren();
   const strip = document.createElement("div");
   strip.className = "project-tab";
   strip.dataset.testid = "project-tab";
@@ -1533,6 +1592,7 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab, at?
   tabStrip.insertBefore(strip, openTabs[place]?.strip ?? null);
   const open: OpenTab = { id, tab, strip, choose, name, close, marker, unread: new Set(), lifecycle };
   openTabs.splice(place, 0, open);
+  showStripAndWelcome();
   // Its name, and the names of the tabs whose folder name it shares; the title of a prompt from one of its Repositories, and the
   // window title, follow.
   renameTabs();
@@ -1785,13 +1845,16 @@ function closeTab(open: OpenTab, inView = false): Promise<boolean> {
 
 /**
  * Takes `open` out of the window, as it closes: the tab next to it comes into view, or the welcome screen after the last one,
- * and takes the focus when the tab had it.
+ * and takes the focus when the tab had it. The strip goes with the last tab, so what had the focus in it loses it too.
  */
 function removeTab(open: OpenTab): void {
   const index = openTabs.indexOf(open);
+  const focused = document.activeElement;
   // As from the Close button of a clone that failed.
-  const hadFocus = open.strip.contains(document.activeElement) || open.tab.body.contains(document.activeElement);
+  const hadFocus = [open.strip, open.tab.body, open.tab.foot].some((part) => part.contains(focused));
+  const goesWithStrip = hadFocus || projectStrip.contains(focused);
   openTabs.splice(index, 1);
+  showStripAndWelcome();
   // What its views end with from now on is dropped, as what they held while it was closing is.
   open.lifecycle.closed();
   open.tab.close();
@@ -1806,6 +1869,10 @@ function removeTab(open: OpenTab): void {
   // The tabs that shared its folder name are named by it alone again, and a prompt that named it names its folder.
   renameTabs();
   if (active !== open) {
+    // The only tab, closed before it came into view, as a start reopens them.
+    if (openTabs.length === 0 && goesWithStrip) {
+      focusTabOrStandIn();
+    }
     return;
   }
   active = null;
@@ -1820,8 +1887,8 @@ function removeTab(open: OpenTab): void {
   }
   navigationBar.showProjectViews(false);
   void showView(windowView ?? "changes");
-  if (hadFocus) {
-    addProjectButton.focus();
+  if (goesWithStrip) {
+    focusTabOrStandIn();
   }
 }
 
@@ -2301,6 +2368,7 @@ function reportIn(view: WindowView, error: unknown): void {
 function report(error: unknown, retry?: () => void, offer?: FailureOffer): void {
   if (active === null) {
     welcomeMessages.replaceChildren(errorView(error, retry, offer));
+    startScreen.say([error, retry, offer]);
   } else {
     active.tab.report(error, retry, offer);
   }

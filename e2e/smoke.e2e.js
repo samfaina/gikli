@@ -435,6 +435,18 @@ function openTabs() {
   return browser.execute(() => [...document.querySelectorAll('[data-testid="project-tab"]')].map((tab) => tab.dataset.folder));
 }
 
+/** Checks that neither the strip of Project tabs nor its + shows, as while no tab is open. */
+async function expectNoStrip() {
+  for (const selector of ["#project-strip", '[data-testid="add-project"]']) {
+    assert.equal(await $(selector).isDisplayed(), false, `${selector} does not show while no tab is open`);
+  }
+}
+
+/** Checks that the focus is on the element whose `data-testid` is `testId`. */
+async function expectFocus(testId) {
+  assert.equal(await browser.execute(() => document.activeElement?.dataset.testid ?? null), testId);
+}
+
 /** Where gikli keeps the record of the open Project tabs, which the next start with no folder given opens again. */
 const TAB_RECORD = path.join(process.env.GIKLI_E2E_SANDBOX, "gikli-config", "open-tabs.json");
 
@@ -4866,14 +4878,24 @@ exit 1
       await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
     }
 
-    it("shows the welcome screen once the last tab closes", async () => {
-      await closeLastTab(process.env.GIKLI_E2E_REPOSITORY);
+    it("shows the welcome screen alone once the last tab closes, with the focus it had on Open Folder…", async () => {
+      const tab = await projectTab(process.env.GIKLI_E2E_REPOSITORY);
+      await browser.execute((strip) => strip.querySelector('[data-testid="project-tab-choose"]').focus(), tab);
+      await browser.keys([Key.Delete]);
+      await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
 
       assert.deepEqual(await openTabs(), []);
+      await expectNoStrip();
+      await expectFocus("welcome-open-folder");
       assert.equal(await $('[data-testid="nav-changes"]').isDisplayed(), false, "no Project, so no views of one");
       await expectTitle("gikli");
       for (const action of ["welcome-open-folder", "welcome-clone", "welcome-new-repository"]) {
         assert.equal(await $(`[data-testid="${action}"]`).isDisplayed(), true, `the welcome screen offers ${action}`);
+      }
+      // With the strip gone, the keyboard reaches here what its + offered.
+      for (const action of ["welcome-clone", "welcome-new-repository"]) {
+        await browser.keys([Key.Tab]);
+        await expectFocus(action);
       }
     });
 
@@ -4892,17 +4914,30 @@ exit 1
       assert.equal(await entry.$(".recent-project-path").getProperty("textContent"), closedClone);
     });
 
-    it("leaves Settings for the welcome screen with their close button while no tab is open", async () => {
+    it("leaves Settings and the Operation Log for the welcome screen while no tab is open, with the focus on Open Folder…", async () => {
+      for (const [view, title] of [
+        ["settings", "Settings – gikli"],
+        ["operation-log", "Operation Log – gikli"],
+      ]) {
+        await $(`[data-testid="toggle-${view}"]`).click();
+        await $(`[data-testid="${view}"]`).waitForDisplayed({ timeout: 30000 });
+        await expectTitle(title);
+
+        await $(`[data-testid="${view}-close"]`).click();
+
+        await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
+        await expectTitle("gikli");
+        await expectNoStrip();
+        await expectFocus("welcome-open-folder");
+      }
+
+      // With the focus on nothing, as after a click on a blank part of the view, it lands there too.
       await $('[data-testid="toggle-settings"]').click();
       await $('[data-testid="settings"]').waitForDisplayed({ timeout: 30000 });
-      await expectTitle("Settings – gikli");
-      assert.equal(await $('[data-testid="add-project"]').isDisplayed(), false, "the strip gives way to Settings");
-
-      await $('[data-testid="settings-close"]').click();
-
+      await browser.execute(() => document.activeElement?.blur());
+      await browser.keys(["Escape"]);
       await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
-      await expectTitle("gikli");
-      assert.equal(await $('[data-testid="add-project"]').isDisplayed(), true, "the strip is back");
+      await expectFocus("welcome-open-folder");
     });
 
     it("opens a folder from the welcome screen in a new tab", async () => {
@@ -4914,6 +4949,7 @@ exit 1
       await restore();
       await expectRepositoryRoot(startup);
       assert.equal(await $('[data-testid="welcome"]').isDisplayed(), false, "the tab takes the place of the welcome screen");
+      assert.equal(await $('[data-testid="add-project"]').isDisplayed(), true, "the strip and its + are back with the tab");
       // Its first read of the changes, which the file system monitor of the startup Project slows, ends with its untracked file
       // marked on the tab, which moves the × (see clickCloseTab).
       await untilMarker(startup, "changes");
@@ -4941,9 +4977,13 @@ exit 1
       await browser.keys(["Escape"]);
       await $('[data-testid="add-project-menu"]').waitForDisplayed({ timeout: 30000, reverse: true });
 
-      // Its file the first case edited, marked on the tab, which moves the × (see clickCloseTab).
-      await untilMarker(closedClone, "changes");
-      await closeLastTab(closedClone);
+      // Ctrl+W closes the tab in view wherever the focus is, here in the menu of the +, which goes with the strip.
+      await $('[data-testid="add-project"]').click();
+      await $('[data-testid="add-project-menu"]').waitForDisplayed({ timeout: 30000 });
+      await browser.keys([Key.Ctrl, "w"]);
+      await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
+      await expectNoStrip();
+      await expectFocus("welcome-open-folder");
       // Opened last, it comes first.
       await untilFirstRecentProject("welcome-recent-projects", closedClone);
       assert.equal((await listedRecentProjects("welcome-recent-projects")).includes(startup), false, "the one taken out stays out");
@@ -4959,6 +4999,7 @@ exit 1
       const restore = await addProjectFromWelcome("welcome-open-folder", startup);
       await expectTabInView(startup);
       await restore();
+      assert.equal(await $('[data-testid="add-project-menu"]').isDisplayed(), false, "the menu that went with the strip stays closed");
       // Its first read ends with its untracked file marked on the tab, which moves the × (see clickCloseTab).
       await untilMarker(startup, "changes");
       await closeLastTab(startup);
@@ -5013,6 +5054,13 @@ exit 1
       // The error gives way to a plain note of what was done.
       assert.match(await $('[data-testid="welcome-messages"] .message-note').getText(), /no longer among the Recent Projects/);
       assert.equal(await $('[data-testid="welcome-messages"] .message-error').isExisting(), false);
+    });
+
+    it("shows no strip nor + as the page loads again with no tab to open", async () => {
+      await browser.refresh();
+
+      await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
+      await expectNoStrip();
     });
 
     // The tabs the three cases below open again as the page loads again.
@@ -5095,6 +5143,7 @@ exit 1
 
       await expectRepositoryRoot(clone);
       assert.equal(await $('[data-testid="welcome"]').isDisplayed(), false, "the tab takes the place of the welcome screen");
+      assert.equal(await $('[data-testid="add-project"]').isDisplayed(), true, "the strip and its + are back with the tab");
     });
 
     it("keeps a tab open, in view, with the reason when its edits cannot be saved", async () => {

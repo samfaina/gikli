@@ -22,8 +22,8 @@
         <button id="toggle-settings" class="navigation-item" type="button" data-testid="toggle-settings" data-view="settings"></button>
       </div>
     </nav>
-    <!-- The Project tabs, one for each open Project, and the + that opens, clones or creates one. -->
-    <header id="project-strip" class="project-strip">
+    <!-- The Project tabs, one for each open Project, and the + that opens, clones or creates one. Hidden while there is no tab. -->
+    <header id="project-strip" class="project-strip" hidden>
       <div id="project-tabs" class="project-tabs" role="tablist" data-testid="project-tabs"></div>
       <!-- While the row hides some tab: how many, and the menu of every open Project. -->
       <button id="tab-overflow" class="button-ghost tab-overflow" type="button" data-testid="tab-overflow" aria-controls="tab-overflow-menu" hidden></button>
@@ -42,7 +42,7 @@
     </header>
     <div id="window-body" class="window-body">
       <p id="git-warning" class="git-status warning" data-testid="git-warning" role="alert" hidden></p>
-      <!-- While no Project tab is open: the Recent Projects and the three ways to open one, as the + offers them. -->
+      <!-- While no Project tab is open, or a slow start has none in view: the Recent Projects and the three ways to open one, which the + offers while one is. -->
       <main id="welcome" class="welcome" data-testid="welcome" aria-labelledby="welcome-title" hidden>
         <div class="welcome-content">
           <div id="welcome-messages" class="welcome-messages" data-testid="welcome-messages" role="alert"></div>

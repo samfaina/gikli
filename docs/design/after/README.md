@@ -37,7 +37,8 @@ npm run screenshots -- docs/design/after
 
 | Screenshot | What it shows |
 |---|---|
-| `00-no-project` | The window with no Project open: the welcome screen |
+| `00-no-project` | The window with no Project open: the welcome screen alone, with no strip of Project tabs and no + |
+| `00-no-project-git-missing` | *New.* The same with a git that cannot be used: the warning banner at the top of the window, 8 px from its edge, where the strip would be (#467) |
 | `92-project-tabs` | *New.* Three Project tabs, two of them clones: the one in view, and `workspace` marked for its uncommitted changes (a ring). The spinner of a running operation shows in `85-clone-running` and `86-dialog-checkout-held` |
 | `92-project-tabs.forced-colors-light`, `.forced-colors-dark` | *New.* The same tabs with Windows' forced-colors mode emulated (`forced-colors: active`, in each theme): the cards, the capsule of the Navigation bar and the tab in view keep an edge although the mode drops every shadow, the Changes item is filled with `Highlight` and the tab in view outlined in it (#424) |
 | `92-project-log.forced-colors-light`, `.forced-colors-dark` | *New.* The Log of that Project in the same mode: its three cards keep their edge and the Log item is the one filled (#424) |
@@ -47,6 +48,8 @@ npm run screenshots -- docs/design/after
 | `95-recent-project-gone` | *New.* A Recent Project whose folder was deleted, chosen on the welcome screen: why it does not open, with Remove from Recent Projects under it |
 | `96-recent-project-removed` | *New.* The same once Remove from Recent Projects was chosen: a plain note in place of the error, and the entry gone from the list |
 | `97-project-not-opened` | *New.* A start with no folder given, after a close with two tabs open: acme-web, opened at once out of view, marks its changes; the second, in front, a Project whose folder is gone, keeps its tab with the dot, and says why it did not open, with Try Again |
+| `97-start-waiting` | *New.* A start that takes long, the Projects to reopen still opening: with no tab yet, the welcome screen shows, with no strip of Project tabs (#467) |
+| `97-start-waiting-tab` | *New.* The same start once the tab that was not in front has opened: it shows in the strip, and the welcome screen stays until the one in front does (#467) |
 | `98-project-handed-over-not-opened` | *New.* gikli launched again with a folder that is gone, on the same config folder, while the Operation Log shows: the Operation Log gives way, and why the folder does not open shows on the welcome screen, as for Open Folder… |
 | `99-project-tabs-same-name` | *New.* Three Project tabs opened from the welcome screen, two in folders named `acme-web`: both show their parent folder (`mirror\acme-web`, `projects\acme-web`) and `conflict-demo` keeps its folder name alone |
 | `99-project-tabs-long-name` | *New.* A third `acme-web`, under a parent folder whose name is too long for its tab: the parent folders narrow with an ellipsis and the folder name stays whole and in view |

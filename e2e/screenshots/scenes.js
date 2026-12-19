@@ -503,7 +503,7 @@ export const LAUNCHES = [
       {
         shot: "09-clone-form-empty",
         run: async ({ page }) => {
-          await chooseToAddProject(page, "toggle-clone");
+          await testId(page, "welcome-clone").click();
           await testId(page, "clone-url").focus();
         },
         after: async ({ page }) => {
@@ -545,6 +545,26 @@ export const LAUNCHES = [
         },
         after: async ({ page }) => {
           await page.keyboard.press("Escape");
+          await testId(page, "welcome").waitFor();
+        },
+      },
+      {
+        // The warning that git cannot be used on the welcome screen, where with no strip it is the first thing in the window.
+        shot: "00-no-project-git-missing",
+        run: async ({ page }) => {
+          await toggleSettings(page, true);
+          await testId(page, "git-path").fill("C:\\no-git-here\\git.exe");
+          await testId(page, "save-git-path").click();
+          await testId(page, "settings-close").click();
+          await testId(page, "git-warning").waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await toggleSettings(page, true);
+          await testId(page, "git-path").fill("");
+          await testId(page, "save-git-path").click();
+          await page.waitForFunction(() => /^git \d/.test(document.querySelector('[data-testid="git-status"]')?.textContent ?? ""));
+          await testId(page, "settings-close").click();
           await testId(page, "welcome").waitFor();
         },
       },
@@ -2663,6 +2683,69 @@ export const LAUNCHES = [
           // acme-web opened at once, out of view: its tab marks its uncommitted changes.
           await untilCount(page, '[data-testid="project-tab-marker"][data-marker="changes"]', 1);
           await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // A start that takes long, as one whose Projects are on a WSL distribution that is off: with no tab yet, the welcome
+        // screen shows, so the user can open a Project meanwhile. The page loads again with the opening of every Project held until
+        // a step releases it.
+        shot: "97-start-waiting",
+        run: async ({ page }) => {
+          await page.addInitScript(() => {
+            const real = window.fetch;
+            const held = [];
+            window.isOpeningHeld = (folder) => held.some((each) => each.body.includes(folder));
+            window.releaseOpening = (folder) => held.find((each) => each.body.includes(folder)).release();
+            window.fetch = (input, init) => {
+              if (!String(input).endsWith("/open_project")) {
+                return real(input, init);
+              }
+              return new Promise((resolve) => held.push({ body: String(init.body), release: () => resolve(real(input, init)) }));
+            };
+          });
+          await page.reload();
+          await testId(page, "welcome").waitFor();
+          await page.locator("#project-strip").waitFor({ state: "hidden" });
+          await untilCount(page, byTestId("project-tab"), 0);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The tab that was not in front arrives first: it shows in the strip, and the welcome screen stays until the one in front
+        // does, with why a folder the user opened meanwhile did not. That one then comes into view while Clone... is open: it
+        // takes the reason with it, and closing the form leaves the focus on its tab.
+        shot: "97-start-waiting-tab",
+        run: async ({ page }) => {
+          // The folder picker answers with a folder that does not exist, as if the user chose it.
+          await page.evaluate(() => {
+            const held = window.fetch;
+            const headers = { "content-type": "application/json", "Tauri-Response": "ok" };
+            window.fetch = (input, init) =>
+              /dialog(%7C|\|)open$/i.test(String(input))
+                ? Promise.resolve(new Response(JSON.stringify("C:\\gikli-no-such-folder"), { headers }))
+                : held(input, init);
+          });
+          await testId(page, "welcome-open-folder").click();
+          await page.waitForFunction(() => window.isOpeningHeld("gikli-no-such-folder"));
+          await page.evaluate(() => window.releaseOpening("gikli-no-such-folder"));
+          await page.locator("#welcome-messages .message-error").waitFor();
+          await page.evaluate(() => window.releaseOpening("acme-web"));
+          await untilCount(page, byTestId("project-tab"), 1);
+          await page.locator("#project-strip").waitFor();
+          await testId(page, "welcome").waitFor();
+          await page.locator("#welcome-messages .message-error").waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "welcome-clone").press("Enter");
+          await testId(page, "clone-url").waitFor();
+          await page.evaluate(() => window.releaseOpening("acme-archive"));
+          await untilCount(page, byTestId("project-tab"), 2);
+          await testId(page, "welcome").waitFor({ state: "hidden" });
+          await page.locator(".message-error", { hasText: "gikli-no-such-folder" }).filter({ visible: true }).waitFor();
+          await page.keyboard.press("Escape");
+          await testId(page, "clone-url").waitFor({ state: "hidden" });
+          await page.waitForFunction(() => document.activeElement?.getAttribute("aria-selected") === "true");
         },
       },
     ],
