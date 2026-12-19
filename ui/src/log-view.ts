@@ -348,6 +348,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
   });
   list.addEventListener("scroll", scheduleDraw);
+  // Which bullets fit depends on the width of the column, which also changes as the log comes back into view.
+  new ResizeObserver(() => hideSlicedBullets(rowsView)).observe(list);
   list.addEventListener("keydown", onKey);
   rowsView.addEventListener("click", onClick);
   rowsView.addEventListener("contextmenu", onContextMenu);
@@ -1152,6 +1154,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
         .slice(start, end)
         .map((row, index) => rowView(row, start + index, columns, selection.has(row.hash), current, filter.text === null)),
     );
+    hideSlicedBullets(rowsView);
     if (next !== null && reading === null && end + ROWS_BEYOND_VIEW >= rows.length) {
       void readPage(next);
     }
@@ -1218,13 +1221,33 @@ function summaryView(row: LogRow, current: CurrentBranch | null): HTMLElement {
   summary.className = "log-summary";
   for (const { label, head } of shownLabels(row.labels, current)) {
     const onHead = head && label.kind !== "head";
-    const chip = cell(`log-label log-label-${label.kind}`, label.name);
+    const chip = cell(`log-label log-label-${label.kind}`, "");
+    chip.append(cell("log-label-name", label.name));
     chip.classList.toggle("log-label-on-head", onHead);
     chip.title = onHead ? t("logHeadBranch", { branch: label.name }) : label.name;
     summary.append(chip);
   }
   summary.append(cell("log-subject", row.subject));
   return summary;
+}
+
+/**
+ * Leaves undrawn each bullet of `rows` that the edge of its column would slice, which would read as a badge of its own
+ * (#473). The first of a commit, HEAD's where it has one, is always drawn. Reads every row before writing to any, so that
+ * the rows are laid out once.
+ */
+function hideSlicedBullets(rows: HTMLElement): void {
+  const bullets = [...rows.querySelectorAll<HTMLElement>(".log-summary")].flatMap((summary) => {
+    const edge = summary.getBoundingClientRect().right;
+    return [...summary.querySelectorAll<HTMLElement>(".log-label")].slice(1).map((bullet) => ({
+      bullet,
+      // Half a pixel of leeway for a bullet that ends right at the edge.
+      sliced: bullet.getBoundingClientRect().right > edge + 0.5,
+    }));
+  });
+  for (const { bullet, sliced } of bullets) {
+    bullet.classList.toggle("log-label-sliced", sliced);
+  }
 }
 
 function cell(className: string, text: string): HTMLElement {

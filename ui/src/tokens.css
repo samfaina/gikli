@@ -195,6 +195,13 @@
   --size-log-author: 120px;
   --size-log-date: 116px;
   --size-log-hash: 72px;
+  /*
+   * The bullets and the subject of a commit in the Log: the widest a bullet gets, the least width it is cut down to, and the
+   * least width the subject keeps before the bullets give up any room.
+   */
+  --size-log-bullet-max: 160px;
+  --size-log-bullet-min: 84px;
+  --size-log-subject-min: 120px;
   /* The filters above the Log's graph: the bases the search and Go to grow from, and how wide Go to and Recent searches get. */
   --size-log-search: 200px;
   --size-log-go-to: 170px;

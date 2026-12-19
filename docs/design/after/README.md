@@ -180,6 +180,9 @@ npm run screenshots -- docs/design/after
 | `37-log-text-search` | A text search |
 | `38-log-go-to` | The "Go to hash, branch or tag" field |
 | `39-log-narrow` | The log in a window under about 900 px wide: the graph on top, the branches and the selected merge commit under it |
+| `39-log-long-subject` | *New.* Commits whose subjects are longer than their column: the bullets of `main`, `origin/main` and `v1` whole beside the cut subject, and a commit with more refs than fit, HEAD's bullet whole, the others cut to their least width and those that do not fit left out (#473) |
+| `39-log-long-subject-narrow` | *New.* The same commits in a window 860 px wide (#473) |
+| `39-log-long-subject-least-width` | *New.* The same commits in a window 480 px wide, the least (#473) |
 | `74-log-during-merge` | The log with a merge under way |
 | `90-log-long-edge-cut` | An edge longer than the log draws whole, cut short: the arrow where it leaves its commit |
 | `90-log-long-edge-cut-end` | The other end of that edge, at the bottom of the log: the arrow into the commit it forked from |
