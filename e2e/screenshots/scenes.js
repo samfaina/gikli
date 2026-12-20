@@ -378,6 +378,10 @@ async function chooseInBranchesPane(page, name) {
   await untilLogRead(page);
 }
 
+/** The name of the directory at `path` among the local branches of the log's branches pane, which opens and closes it. */
+const localDirectoryName = (page, path) =>
+  page.locator(`[data-testid="log-branch-group-local"] [data-testid="branch-directory"][data-path="${path}"] > summary`);
+
 /** What the log's branches pane says of the upstream of the local branch `name`. */
 const upstreamMark = (page, name) => page.locator(`[data-testid="log-branches-list"] [data-testid="branch"][data-name="${name}"] [data-testid="branch-marks"]`);
 
@@ -1212,6 +1216,24 @@ export const LAUNCHES = [
           await untilLogRead(page);
           // The commit the menu of 34 selected, as the steps after these found it.
           await selectCommit(page, "Follow the system's dark mode");
+        },
+      },
+      {
+        // The local directory feature closed, then main picked, which draws the Branches pane again: it stays closed, and
+        // the remote branches stay as they were (#487).
+        shot: "36-log-branch-directory-closed",
+        run: async ({ page }) => {
+          await untilLogRead(page);
+          await localDirectoryName(page, "feature").click();
+          await chooseInBranchesPane(page, "main");
+          await page.locator('[data-testid="log-branches-list"] [data-testid="branch"][data-name="feature/dark-mode"]').waitFor({ state: "hidden" });
+          await page.mouse.move(0, 0);
+        },
+        // Open again, on every branch, for the steps after this one.
+        after: async ({ page }) => {
+          await localDirectoryName(page, "feature").click();
+          await testId(page, "log-all-branches").click();
+          await untilLogRead(page);
         },
       },
       {

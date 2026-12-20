@@ -6,6 +6,7 @@
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { branchGroup, branchList, sameLabel, type BranchActions, type BranchGroups } from "./branch-tree";
+import { createClosedDirectories } from "./closed-directories";
 import { anyCollapsed, collapse, collapseAll, expand, expandAll, isCollapsed, NONE_COLLAPSED } from "./collapsed-merges";
 import { createCommitMenu } from "./commit-menu";
 import {
@@ -180,6 +181,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   let chosen: RefLabel | null = null;
   /** The local and remote branches the branches pane lists, as the core grouped them. */
   let listed: BranchGroups = { local: [], remote: [] };
+  /** The directories the user closed in the branches pane, kept while the Project tab of this log is open. */
+  const closedDirectoriesOf = createClosedDirectories();
   /** The tooltip of the fetch button, or null for none. */
   let fetchTitle: string | null = null;
   /** The searches the user ran, newest first, as the recent searches list them. */
@@ -469,6 +472,10 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
     listed = read;
     current = read.current;
+    // By the names of the branches, not the directories listed, which are none while the branches are not grouped.
+    for (const group of ["local", "remote"] as const) {
+      closedDirectoriesOf(shown.root, group).forgetEmpty(labelsOf(listed[group]).map((label) => label.name));
+    }
     const labels = [...labelsOf(listed.local), ...labelsOf(listed.remote)];
     const kept = chosen;
     const gone = kept !== null && !labels.some((label) => sameLabel(label, kept));
@@ -488,6 +495,10 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
 
   /** Draws the branches pane: every branch, then the local and remote branches, with the chosen one marked. */
   function drawBranches(failure?: HTMLElement): void {
+    const shown = repository;
+    if (shown === null) {
+      return;
+    }
     const actions: BranchActions = {
       pick: (branch) => chooseBranch(branch.label),
       open: (branch) => void goToBranchTip(branch.label),
@@ -502,14 +513,15 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     every.setAttribute("aria-pressed", String(chosen === null));
     every.addEventListener("click", () => chooseBranch(null));
     const groups = [
-      { id: "local", heading: t("branchesLocal"), nodes: listed.local },
-      { id: "remote", heading: t("branchesRemote"), nodes: listed.remote },
+      { id: "local" as const, heading: t("branchesLocal"), nodes: listed.local },
+      { id: "remote" as const, heading: t("branchesRemote"), nodes: listed.remote },
     ]
       .filter((group) => group.nodes.length > 0)
       .map((group) => {
         const heading = document.createElement("h4");
         heading.textContent = group.heading;
-        return branchGroup(`log-branch-group-${group.id}`, heading, branchList(group.nodes, actions));
+        const closedDirectories = closedDirectoriesOf(shown.root, group.id);
+        return branchGroup(`log-branch-group-${group.id}`, heading, branchList(group.nodes, { ...actions, closedDirectories }));
       });
     branchesPane.replaceChildren(every, ...groups, ...(failure === undefined ? [] : [failure]));
     goToBranchButton.disabled = chosen === null;
