@@ -76,6 +76,7 @@ import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog 
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
 import { installTooltips } from "./tooltip";
 import { describeError, errorView, type FailureOffer } from "./failures";
+import { createFloatingMenu } from "./floating-list";
 import { createRunningOperations, describeOperation } from "./operations-view";
 import { StartScreen } from "./start-screen";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
@@ -97,6 +98,8 @@ const cloneButton = element<HTMLButtonElement>("toggle-clone");
 const cancelCloneButton = element<HTMLButtonElement>("cancel-clone");
 const addProjectButton = element<HTMLButtonElement>("add-project");
 const addProjectMenu = element<HTMLElement>("add-project-menu");
+/** Opens and closes that menu. Made here, as the strip can hide, and close it, before its button is wired below. */
+const addProjectFloating = createFloatingMenu(addProjectMenu);
 const recentProjectsMenu = element<HTMLElement>("recent-projects-menu");
 const welcomeRecentProjects = element<HTMLElement>("welcome-recent-projects");
 const projectStrip = element<HTMLElement>("project-strip");
@@ -363,7 +366,7 @@ function showStripAndWelcome(): void {
     startScreen.forget();
   }
   if (projectStrip.hidden) {
-    closeAddProjectMenu();
+    addProjectFloating.close();
   }
   takesFocus?.choose.focus();
 }
@@ -748,60 +751,21 @@ function welcomeAction(id: string, iconName: IconName, name: StringKey, hint: St
 
 cancelCloneButton.addEventListener("click", () => cloneModal.close());
 
-// The + offers Open Folder…, Clone… and New Repository… in a menu under it, which the arrow keys go through.
+// The + offers Open Folder…, Clone… and New Repository… in a menu under it, which closes as one of them is chosen.
 addProjectButton.addEventListener("click", () => {
-  if (addProjectMenu.hidden) {
-    openAddProjectMenu();
+  if (addProjectFloating.isOpen()) {
+    addProjectFloating.close();
   } else {
-    closeAddProjectMenu();
+    addProjectFloating.open({ button: addProjectButton });
   }
 });
-// So that clicking an item does not take the focus from it, which would close the menu first.
-addProjectMenu.addEventListener("mousedown", (event) => event.preventDefault());
 // Except taking a Project out of the Recent Projects, which leaves the menu open on what is left.
 addProjectMenu.addEventListener("click", (event) => {
   const button = event.target instanceof Element ? event.target.closest("button") : null;
   if (button !== null && !button.classList.contains("recent-project-remove")) {
-    closeAddProjectMenu();
+    addProjectFloating.close();
   }
 });
-addProjectMenu.addEventListener("focusout", (event) => {
-  if (!(event.relatedTarget instanceof Node && (addProjectMenu.contains(event.relatedTarget) || event.relatedTarget === addProjectButton))) {
-    closeAddProjectMenu();
-  }
-});
-addProjectMenu.addEventListener("keydown", (event) => {
-  const items = [...addProjectMenu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-  const from = items.indexOf(document.activeElement as HTMLButtonElement);
-  if (event.key === "Escape") {
-    // The menu takes it: nothing under it, as a file history, is left.
-    event.preventDefault();
-    closeAddProjectMenu();
-    addProjectButton.focus();
-  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    event.preventDefault();
-    // From the menu itself, ArrowDown goes to the first item and ArrowUp to the last.
-    const to = from === -1 ? (event.key === "ArrowDown" ? 0 : items.length - 1) : (from + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
-    items[to]?.focus();
-  }
-});
-
-/** Opens the menu of the + under it, with the focus on its first item. */
-function openAddProjectMenu(): void {
-  addProjectMenu.hidden = false;
-  addProjectButton.setAttribute("aria-expanded", "true");
-  const under = addProjectButton.getBoundingClientRect();
-  const gap = parseFloat(getComputedStyle(addProjectMenu).getPropertyValue("--space-2"));
-  addProjectMenu.style.left = `${Math.min(under.left, window.innerWidth - addProjectMenu.offsetWidth)}px`;
-  addProjectMenu.style.top = `${under.bottom + gap}px`;
-  addProjectMenu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-}
-
-/** Closes the menu of the +. */
-function closeAddProjectMenu(): void {
-  addProjectMenu.hidden = true;
-  addProjectButton.setAttribute("aria-expanded", "false");
-}
 
 cloneUrlInput.addEventListener("input", () => void updateCloneUrlChoice());
 cloneFolderInput.addEventListener("input", updateStartClone);

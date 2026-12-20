@@ -972,6 +972,19 @@ describe("gikli", () => {
     await $('[data-testid="add-project-menu"]').waitForDisplayed({ timeout: 30000, reverse: true });
   });
 
+  it("closes the + menu as the focus leaves its button for something else (#471)", async () => {
+    const focus = (selector) => browser.execute((target) => document.querySelector(target).focus(), selector);
+    await $('[data-testid="add-project"]').click();
+    const menu = $('[data-testid="add-project-menu"]');
+    await menu.waitForDisplayed({ timeout: 30000 });
+
+    await focus('[data-testid="add-project"]');
+    assert.equal(await menu.isDisplayed(), true, "the focus on its button leaves it open");
+    await focus('[data-testid="navigation-bar"] [data-view]');
+
+    await menu.waitForDisplayed({ timeout: 5000, reverse: true, timeoutMsg: "the + menu stayed open with the focus elsewhere" });
+  });
+
   it("switches views from the Navigation bar, by click and by keyboard, and marks the view in view", async () => {
     const item = (view) => $(`[data-testid="navigation-bar"] [data-view="${view}"]`);
     const current = () =>
@@ -3468,6 +3481,23 @@ describe("gikli", () => {
       await expectChangeIn("Changes", STAGED_FILE);
     });
 
+    it("gives the focus back to the row as drawn now, when a read drew the rows again under its menu (#471)", async () => {
+      const arrived = "arrives under an open menu.txt";
+      const row = `${changelist("Changes")} [data-testid="change"][data-path="${STAGED_FILE}"]`;
+      await idleRefresh();
+      await openContextMenu(row);
+      await $('[data-testid="change-menu"]').waitForDisplayed({ timeout: 30000 });
+      fs.writeFileSync(inRepository(arrived), "new\n");
+      await $(`[data-testid="change"][data-path="${arrived}"]`).waitForDisplayed({ timeout: 30000 });
+
+      await browser.keys([Key.Escape]);
+
+      await $('[data-testid="change-menu"]').waitForDisplayed({ timeout: 30000, reverse: true });
+      assert.equal(await browser.execute(() => document.activeElement?.dataset.path ?? null), STAGED_FILE);
+      fs.rmSync(inRepository(arrived));
+      await $(`[data-testid="change"][data-path="${arrived}"]`).waitForExist({ timeout: 30000, reverse: true });
+    });
+
     it("offers the Changelists to move to in a list inside the dialog, where Escape closes the list alone", async () => {
       await idleRefresh();
       await openContextMenu(`${changelist("Changes")} [data-testid="change"][data-path="${STAGED_FILE}"]`);
@@ -4247,6 +4277,22 @@ exit 1
         // The right-click selects the commit alone, and opens its menu.
         await openContextMenu(row);
         const cherryPick = $('[data-testid="commit-menu"] [data-testid="commit-cherry-pick"]');
+        await cherryPick.waitForEnabled({ timeout: 30000 });
+
+        // Home and End go to the first and the last item of the menu, as in every menu, and Escape closes it back on the log.
+        const items = await browser.execute(() =>
+          [...document.querySelectorAll('[data-testid="commit-menu"] button:not(:disabled)')].map((item) => item.dataset.testid),
+        );
+        const focusedItem = () => browser.execute(() => document.activeElement?.dataset.testid);
+        await browser.keys(["End"]);
+        assert.equal(await focusedItem(), items.at(-1));
+        await browser.keys(["Home"]);
+        assert.equal(await focusedItem(), items[0]);
+        await browser.keys([Key.Escape]);
+        await $('[data-testid="commit-menu"]').waitForDisplayed({ timeout: 30000, reverse: true });
+        await expectFocus("log-list");
+
+        await openContextMenu(row);
         await cherryPick.waitForEnabled({ timeout: 30000 });
         await cherryPick.click();
 

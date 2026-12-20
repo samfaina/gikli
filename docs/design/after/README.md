@@ -44,6 +44,7 @@ npm run screenshots -- docs/design/after
 | `92-project-log.forced-colors-light`, `.forced-colors-dark` | *New.* The Log of that Project in the same mode: its three cards keep their edge and the Log item is the one filled (#424) |
 | `92-add-project-menu` | *New.* The + at the end of the tabs, open: Open Folder…, Clone… and New Repository… |
 | `93-add-project-menu-recent` | *New.* The + once the tabs of the two clones closed: they head the menu as Recent Projects, newest first, above its three actions, the focus on the first; `workspace`, open in its tab, is not among them |
+| `93-add-project-menu-least-size` | *New.* The same menu with the window at its least size: under the + (#471) |
 | `94-welcome-recent-projects` | *New.* The welcome screen once the last tab closed: the three Projects as Recent Projects, in a card above the three ways to open one |
 | `95-recent-project-gone` | *New.* A Recent Project whose folder was deleted, chosen on the welcome screen: why it does not open, with Remove from Recent Projects under it |
 | `96-recent-project-removed` | *New.* The same once Remove from Recent Projects was chosen: a plain note in place of the error, and the entry gone from the list |
@@ -56,6 +57,7 @@ npm run screenshots -- docs/design/after
 | `99-project-tabs-overflow` | *New.* Nine Projects open in a window narrower than their tabs, the row scrolled to its start: it fades at its end, where it cuts tabs off, and the button before the + says how many it hides, with no dot since none of them needs attention |
 | `99-project-tabs-overflow-attention` | *New.* The row scrolled between its ends, which hides `conflict-demo`, whose merge is in progress: it fades at both edges, and the button carries the dot of the tab it hides |
 | `99-tab-overflow-menu` | *New.* The menu of every open Project, opened from that button: the tab in view checked and in strong type, each row with the marker of its tab |
+| `99-tab-overflow-menu-least-size` | *New.* The same menu with the window at its least size: under its button, whole inside the window (#471) |
 | `98-project-handed-over` | *New.* gikli launched again with `long-history` on the same config folder, from the welcome screen: the running window opens it in a tab, as Open Folder… does, and the later launch exits |
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
@@ -73,6 +75,7 @@ npm run screenshots -- docs/design/after
 | `12-operation-log-filter-list` | *New.* The list of that filter, open under it, drawn by gikli as its menus are: the Project chosen with Lucide's check and in strong type, a path longer than the list ending in an ellipsis (#469) |
 | `12-operation-log-filter-list.forced-colors-light`, `.forced-colors-dark` | *New.* The same list with forced colors emulated: it keeps an edge, and the option in focus is filled with `Highlight` (#469) |
 | `80-project-repositories-not-added` | A Project with Repositories found but not added, in the open Repository selector |
+| `80-repository-selector-least-size` | *New.* The list of the Repository selector with the window at its least size: under its button, whole inside the window (#471) |
 | `81-project-one-added` | One added and two still waiting |
 | `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories added: the one the Repository selector chose in view, and the Status area of that one alone. Before the redesign they were stacked in one page that scrolled, which `-full` showed whole; now the page does not scroll, so `-full` is the same as the window |
 | `82-project-other-repository` | Another Repository of the Project in view: the view header stays where it was |
@@ -123,6 +126,7 @@ npm run screenshots -- docs/design/after
 | `02-changes-flat` | The same list, not grouped by folder |
 | `02-changes-multiple-selection` | *New.* Several changes selected at once, with one left out between them |
 | `03-change-context-menu` | The context menu of a change |
+| `03-change-context-menu-least-size` | *New.* The same menu with the window at its least size: whole inside the window (#471) |
 | `04-move-to-changelist-form` | Moving to another Changelist |
 | `05-rollback-form` | Confirming a Rollback |
 | `06-unversioned-context-menu` | The menu of an unversioned file |
@@ -180,6 +184,7 @@ npm run screenshots -- docs/design/after
 | `32-log-commit-selected` | An ordinary commit selected |
 | `33-log-commit-changes-flat` | The changed files as a flat list |
 | `34-log-commit-menu` | The context menu of a commit |
+| `34-log-commit-menu-least-size` | *New.* The same menu with the window at its least size: moved in from the pointer to show whole (#471) |
 | `35-log-long-edges` | The "Show long edges" option |
 | `36-log-branch-directory-closed` | *New.* The local directory `feature` closed in the Branches pane, then `main` picked, which draws the pane again: `feature` stays closed (#487) |
 | `36-log-filtered-by-branch` | The log filtered by a branch |

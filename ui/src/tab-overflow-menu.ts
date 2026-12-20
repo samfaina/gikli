@@ -2,6 +2,7 @@
 // edges of the row where it cuts tabs off. The window tells it when its tabs change; it works out what the row hides (`tab-overflow.ts`)
 // and draws the button, the menu and the fade again.
 
+import { createFloatingMenu } from "./floating-list";
 import { icon } from "./icons";
 import { t } from "./strings";
 import { fadedEdges, hiddenTabs, rowToFocus } from "./tab-overflow";
@@ -89,54 +90,14 @@ export function createTabOverflow<Tab>(
   /** The tooltip each row last got: set again under the pointer, a title would bring the system's own tooltip back over ours. */
   const titles = new Map<Tab, string>();
 
-  function isOpen(): boolean {
-    return !menu.hidden;
-  }
-
-  button.addEventListener("click", () => (isOpen() ? close() : open()));
-  // So that clicking in the menu does not take the focus from it, which would close it first.
-  menu.addEventListener("mousedown", (event) => event.preventDefault());
-  menu.addEventListener("focusout", (event) => {
-    if (!(event.relatedTarget instanceof Node && (menu.contains(event.relatedTarget) || event.relatedTarget === button))) {
-      close();
-    }
-  });
-  menu.addEventListener("keydown", (event) => {
-    const items = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-    const from = items.indexOf(document.activeElement as HTMLButtonElement);
-    if (event.key === "Escape") {
-      // The menu closes, and nothing under it.
-      event.stopPropagation();
-      close();
-      button.focus();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const to = from === -1 ? (event.key === "ArrowDown" ? 0 : items.length - 1) : (from + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
-      items[to]?.focus();
-    } else if (event.key === "Home" || event.key === "End") {
-      event.preventDefault();
-      items[event.key === "Home" ? 0 : items.length - 1]?.focus();
-    }
-  });
+  const floating = createFloatingMenu(menu);
+  button.addEventListener("click", () => (floating.isOpen() ? floating.close() : open()));
 
   /** Opens the menu under the button, with the focus on the row of the tab in view. */
   function open(): void {
-    menu.hidden = false;
-    button.setAttribute("aria-expanded", "true");
     draw();
-    const under = button.getBoundingClientRect();
-    const gap = parseFloat(getComputedStyle(menu).getPropertyValue("--space-2"));
-    menu.style.left = `${Math.max(0, Math.min(under.left, window.innerWidth - menu.offsetWidth))}px`;
-    menu.style.top = `${under.bottom + gap}px`;
     const inView = host.tabs().find((tab) => tab.inView)?.key;
-    (inView === undefined ? undefined : rows.get(inView))?.focus();
-  }
-
-  function close(): void {
-    if (isOpen()) {
-      menu.hidden = true;
-      button.setAttribute("aria-expanded", "false");
-    }
+    floating.open({ button }, inView === undefined ? null : rows.get(inView));
   }
 
   /** The row of the menu for `tab`, made once. */
@@ -156,7 +117,7 @@ export function createTabOverflow<Tab>(
       marker.dataset.testid = "tab-overflow-item-marker";
       made.append(icon("check"), name, marker);
       made.addEventListener("click", () => {
-        close();
+        floating.close();
         host.choose(tab.key);
       });
       rows.set(tab.key, made);
@@ -229,8 +190,8 @@ export function createTabOverflow<Tab>(
     }
 
     if (hidden.length === 0) {
-      const heldFocus = isOpen() || document.activeElement === button;
-      close();
+      const heldFocus = floating.isOpen() || document.activeElement === button;
+      floating.close();
       button.hidden = true;
       said = "";
       if (heldFocus) {
@@ -252,7 +213,7 @@ export function createTabOverflow<Tab>(
       button.title = words.join("\n");
       button.setAttribute("aria-label", words.join(" "));
     }
-    if (isOpen()) {
+    if (floating.isOpen()) {
       draw();
     }
   }
@@ -295,6 +256,6 @@ export function createTabOverflow<Tab>(
         update();
       });
     },
-    close,
+    close: floating.close,
   };
 }

@@ -1,9 +1,10 @@
-// Tests of where the list a select opens goes in the window (#469): under its control, above it, or over it, and how tall.
+// Tests of where the list a select opens goes in the window (#469): under its control, above it, or over it, and how tall. And where a menu
+// opened at a point goes (#471).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { placeList } from "./list-place.ts";
+import { placeAtPoint, placeList } from "./list-place.ts";
 
 describe("where a floating list goes", () => {
   const window = { width: 480, height: 320 };
@@ -47,5 +48,33 @@ describe("where a floating list goes", () => {
   it("stays inside the window when its control is scrolled out of it", () => {
     assert.equal(place(control(-200), 200, 100).top, 4);
     assert.equal(place(control(600), 200, 100).top, 216);
+  });
+
+  it("stays inside the window too when it never covers its control, as a menu under its button (#471)", () => {
+    const beside = (top: number, height: number) => placeList(control(top), { width: 200, height }, window, 4, true);
+    assert.deepEqual(beside(-200, 100), { left: 100, top: 4, maxHeight: 312 });
+    assert.deepEqual(beside(600, 100), { left: 100, top: 216, maxHeight: 312 });
+    assert.deepEqual(beside(600, 900), { left: 100, top: 4, maxHeight: 312 });
+  });
+});
+
+describe("where a menu opened at a point goes", () => {
+  const window = { width: 480, height: 320 };
+  const place = (x: number, y: number, width: number, height: number) => placeAtPoint({ x, y }, { width, height }, window, 4);
+
+  it("has its corner at the point when it fits there", () => {
+    assert.deepEqual(place(100, 40, 200, 100), { left: 100, top: 40, maxHeight: 312 });
+  });
+
+  it("moves in from the right and the bottom edges to stay whole, a gap away from them", () => {
+    assert.deepEqual(place(440, 300, 200, 100), { left: 276, top: 216, maxHeight: 312 });
+  });
+
+  it("stays a gap away from the left and the top edges", () => {
+    assert.deepEqual(place(0, 0, 200, 100), { left: 4, top: 4, maxHeight: 312 });
+  });
+
+  it("takes the whole height of the window, and scrolls, when it is taller than it", () => {
+    assert.deepEqual(place(100, 140, 200, 900), { left: 100, top: 4, maxHeight: 312 });
   });
 });

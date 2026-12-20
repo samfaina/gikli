@@ -784,6 +784,21 @@ export const LAUNCHES = [
         after: ({ page }) => closeMenu(page, "change-menu"),
       },
       {
+        // The menu of a change at the window's least size: whole inside the window (#471).
+        shot: "03-change-context-menu-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          const row = changeRow(page, CART);
+          await row.scrollIntoViewIfNeeded();
+          await openContextMenu(page, row, "change-menu");
+        },
+        after: async ({ page }) => {
+          await closeMenu(page, "change-menu");
+          await page.locator(".window-body").evaluate((body) => body.scrollTo(0, 0));
+          await page.setViewportSize(VIEWPORT);
+        },
+      },
+      {
         shot: "04-move-to-changelist-form",
         run: async ({ page }) => {
           await openContextMenu(page, changeRow(page, CART), "change-menu");
@@ -1152,6 +1167,20 @@ export const LAUNCHES = [
         shot: "34-log-commit-menu",
         run: ({ page }) => openContextMenu(page, logRow(page, "Follow the system's dark mode"), "commit-menu"),
         after: ({ page }) => closeMenu(page, "commit-menu"),
+      },
+      {
+        // The menu of a commit at the window's least size: whole inside the window, moved up from the pointer (#471).
+        shot: "34-log-commit-menu-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          const row = logRow(page, "Follow the system's dark mode");
+          await row.scrollIntoViewIfNeeded();
+          await openContextMenu(page, row, "commit-menu");
+        },
+        after: async ({ page }) => {
+          await closeMenu(page, "commit-menu");
+          await page.setViewportSize(VIEWPORT);
+        },
       },
       {
         shot: "35-log-long-edges",
@@ -2006,6 +2035,20 @@ export const LAUNCHES = [
         },
       },
       {
+        // The list of the Repository selector at the window's least size: under its button, whole inside the window (#471).
+        shot: "80-repository-selector-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await openRepositorySelector(page);
+          await untilCount(page, byTestId("found-repository"), 3);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await closeRepositorySelector({ page });
+          await page.setViewportSize(VIEWPORT);
+        },
+      },
+      {
         shot: "81-project-one-added",
         run: async ({ page }) => {
           await addRepository(page, "mobile-app");
@@ -2371,6 +2414,21 @@ export const LAUNCHES = [
         after: ({ page }) => closeMenu(page, "add-project-menu"),
       },
       {
+        // The menu of the + with its Recent Projects at the window's least size: under the +, whole inside the window (#471).
+        shot: "93-add-project-menu-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await testId(page, "add-project").click();
+          await testId(page, "add-project-menu").waitFor();
+          await untilCount(page, `${byTestId("recent-projects-menu")} ${byTestId("recent-project")}`, 2);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await closeMenu(page, "add-project-menu");
+          await page.setViewportSize(VIEWPORT);
+        },
+      },
+      {
         // Once the last tab closed: the Recent Projects on the welcome screen, above the three ways to open a Project.
         shot: "94-welcome-recent-projects",
         run: async ({ page }) => {
@@ -2526,6 +2584,17 @@ export const LAUNCHES = [
           await testId(page, "tab-overflow").click();
           await testId(page, "tab-overflow-menu").waitFor();
           await untilCount(page, byTestId("tab-overflow-item"), 4 + MORE_PROJECTS.length);
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => closeMenu(page, "tab-overflow-menu"),
+      },
+      {
+        // The menu of every open Project at the window's least size: under its button, whole inside the window (#471).
+        shot: "99-tab-overflow-menu-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await testId(page, "tab-overflow").click();
+          await testId(page, "tab-overflow-menu").waitFor();
           await page.mouse.move(0, 0);
         },
         after: async ({ page }) => {
