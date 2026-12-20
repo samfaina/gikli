@@ -1,7 +1,7 @@
 // The list of choices that floats beside a control, drawn by gikli with the look of its menus: where it opens, when it closes, and
 // how the keys move in it. The control keeps the focus and names the option in focus with aria-activedescendant, so a text field
-// can open one as a select does, or to suggest values. In a modal dialog the list goes inside the dialog, to show over it, and no card cuts it off. What
-// decides which option a key goes to is in `list-step.ts`, and where the list goes in `list-place.ts`.
+// can open one as a select does, or to suggest values. In a modal dialog the list goes inside the dialog, to show over it, and no
+// card cuts it off. What decides which option a key goes to is in `list-step.ts`, and where the list goes in `list-place.ts`.
 
 import { icon } from "./icons";
 import { placeList } from "./list-place";

@@ -3,13 +3,13 @@
 // list shows and where the keys go is in `suggestions.ts`; this draws and listens.
 
 import { createFloatingList } from "./floating-list";
-import { suggestionKey, suggestionLookup, type DrawnFocus } from "./suggestions";
+import { suggestionKey, suggestionLookup, type DrawnFocus, type HeldKey, type Leaves } from "./suggestions";
 
 export interface SuggestionField {
   /** The field is about something else: its list closes, and what it had is forgotten. */
   forget(): void;
   /** Reads whether there is anything to suggest: with nothing, the field shows no chevron, which would open nothing. */
-  look(): void;
+  checkForAny(): void;
 }
 
 /** How long after the last key the suggestions that take reading are read, in milliseconds. */
@@ -17,19 +17,20 @@ const DELAY = 150;
 
 /**
  * Makes `input`, a child of a `.field-with-suggestions`, suggest the values of `source`, which takes what the field holds, `""` for
- * all of them. It waits `delay` ms after the last key before it asks. Name the field with aria-label or aria-labelledby, which
+ * all of them. It waits `delay` ms after the last key before it asks, and until the answer comes `leaves` narrows what it has, as
+ * `source` would. Name the field with aria-label or aria-labelledby, which
  * names its list too. A keydown listener added after this one finds the keys it took as `defaultPrevented`.
  */
 export function suggestValues(
   input: HTMLInputElement,
   source: (text: string) => readonly string[] | Promise<readonly string[]>,
-  { delay = DELAY }: { delay?: number } = {},
+  { delay = DELAY, leaves }: { delay?: number; leaves?: Leaves } = {},
 ): SuggestionField {
   let values: readonly string[] = [];
   /** Whether the `input` event under way is of a suggestion taken, which is not the user typing. */
   let filling = false;
-  /** Whether Enter took a suggestion and may still be held down. */
-  let took = false;
+  /** The key that was done with the list and may still be held down. */
+  let held: HeldKey | null = null;
 
   // For the pointer alone, as the arrow keys open the list: it has no part in the name of the field, whose label holds it.
   const chevron = document.createElement("span");
@@ -44,7 +45,7 @@ export function suggestValues(
   input.setAttribute("aria-expanded", "false");
 
   const list = createFloatingList(input, take, { opener: chevron });
-  const lookup = suggestionLookup({ text: () => input.value, source, delay, draw });
+  const lookup = suggestionLookup({ text: () => input.value, source, delay, leaves, draw });
 
   function draw(suggestions: readonly string[], focus: DrawnFocus): void {
     // A field that lost the focus, or stopped showing, while its suggestions were read opens no list.
@@ -88,12 +89,12 @@ export function suggestValues(
 
   input.addEventListener("input", () => {
     if (!filling) {
-      took = false;
+      held = null;
       lookup.typed();
     }
   });
   input.addEventListener("keydown", (event) => {
-    const does = suggestionKey(event, { open: list.isOpen(), inFocus: list.active() >= 0, took });
+    const does = suggestionKey(event, { open: list.isOpen(), inFocus: list.active() >= 0, held });
     switch (does) {
       case null:
         // What was asked for and has not come opens no list after the key that was done with the field.
@@ -127,16 +128,17 @@ export function suggestValues(
         break;
       case "take":
         take(list.active());
-        took = true;
+        held = "Enter";
         break;
       case "close":
         close();
+        held = "Escape";
         break;
     }
   });
   input.addEventListener("keyup", (event) => {
-    if (event.key === "Enter") {
-      took = false;
+    if (event.key === held) {
+      held = null;
     }
   });
   input.addEventListener("focusout", close);
@@ -146,10 +148,8 @@ export function suggestValues(
     input.focus();
   });
   chevron.addEventListener("click", () => {
-    if (list.isOpen()) {
-      close();
-    } else {
-      lookup.show("whole", "none");
+    if (!lookup.pressChevron(list.isOpen())) {
+      list.close();
     }
   });
 
@@ -159,8 +159,8 @@ export function suggestValues(
       list.close();
       chevron.hidden = false;
     },
-    look() {
-      lookup.look((any) => (chevron.hidden = !any));
+    checkForAny() {
+      lookup.checkForAny((any) => (chevron.hidden = !any));
     },
   };
 }

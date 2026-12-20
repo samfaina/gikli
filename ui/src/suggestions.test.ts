@@ -4,15 +4,15 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 
-import { narrow, suggestionKey, suggestionLookup, type DrawnFocus, type SuggestionKeyPress } from "./suggestions.ts";
+import { narrow, narrowPrefixes, suggestionKey, suggestionLookup, type DrawnFocus, type SuggestionKeyPress } from "./suggestions.ts";
 
 function press(key: string, over: Partial<SuggestionKeyPress> = {}): SuggestionKeyPress {
   return { key, code: key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, isComposing: false, repeat: false, ...over };
 }
 
-const closed = { open: false, inFocus: false, took: false };
-const open = { open: true, inFocus: false, took: false };
-const focused = { open: true, inFocus: true, took: false };
+const closed = { open: false, inFocus: false, held: null };
+const open = { open: true, inFocus: false, held: null };
+const focused = { open: true, inFocus: true, held: null };
 
 describe("where the keys go in a field that suggests values", () => {
   it("opens the list with the arrows, on a suggestion, and with Alt, on none", () => {
@@ -41,9 +41,12 @@ describe("where the keys go in a field that suggests values", () => {
     assert.equal(suggestionKey(press("Enter"), closed), null);
   });
 
-  it("does nothing while the Enter that took a suggestion is held down", () => {
-    assert.equal(suggestionKey(press("Enter", { repeat: true }), { ...closed, took: true }), "ignore");
-    assert.equal(suggestionKey(press("Enter"), { ...closed, took: true }), null);
+  it("does nothing while the Enter that took a suggestion, or the Escape that closed the list, is held down", () => {
+    for (const key of ["Enter", "Escape"] as const) {
+      assert.equal(suggestionKey(press(key, { repeat: true }), { ...closed, held: key }), "ignore");
+      assert.equal(suggestionKey(press(key), { ...closed, held: key }), null);
+    }
+    assert.equal(suggestionKey(press("Escape", { repeat: true }), { ...closed, held: "Enter" }), null);
   });
 
   it("closes the open list with Escape, which goes no further, and leaves it to the dialog or the view with no list", () => {
@@ -81,6 +84,14 @@ describe("which suggestions a text leaves", () => {
   it("leaves those that hold the text, whatever the case, in their order", () => {
     assert.deepEqual(narrow(branches, "MAIN"), ["main", "bugfix/Main-menu"]);
     assert.deepEqual(narrow(branches, "/"), ["feature/cart", "bugfix/Main-menu", "release/2.0"]);
+  });
+
+  it("leaves a new branch the prefixes that start with the text, other than the one typed", () => {
+    const prefixes = ["bugfix/", "feature/", "Feature/ui/"];
+    assert.deepEqual(narrowPrefixes(prefixes, "f"), ["feature/", "Feature/ui/"]);
+    assert.deepEqual(narrowPrefixes(prefixes, "fix"), []);
+    assert.deepEqual(narrowPrefixes(prefixes, "feature/"), ["Feature/ui/"]);
+    assert.deepEqual(narrowPrefixes(prefixes, ""), prefixes);
   });
 
   it("leaves all of them for no text, and none for a text none holds", () => {
@@ -189,6 +200,54 @@ describe("what a field with suggestions shows as the user types and the suggesti
     assert.deepEqual(drawn.at(-1), [["feature/cart"], "none"]);
   });
 
+  it("opens the whole list with the chevron over a narrowed one, and dismisses it on the next press", async () => {
+    const { asked, drawn, lookup, type } = watched();
+    type("ma");
+    await asked[0]!.answer(["main"]);
+    assert.equal(lookup.pressChevron(true), true);
+    assert.equal(asked.at(-1)!.text, "");
+    await asked.at(-1)!.answer(["main", "dev"]);
+    assert.deepEqual(drawn.at(-1), [["main", "dev"], "none"]);
+    assert.equal(lookup.pressChevron(true), false);
+  });
+
+  it("dismisses the whole list on a second press that comes before it does", async () => {
+    const { asked, drawn, lookup } = watched();
+    assert.equal(lookup.pressChevron(false), true);
+    assert.equal(lookup.pressChevron(false), false);
+    await asked[0]!.answer(["main"]);
+    assert.deepEqual(drawn, []);
+    assert.equal(asked.length, 1);
+  });
+
+  it("asks for the whole list again once what it opened is no longer open", async () => {
+    const { asked, lookup, type } = watched();
+    lookup.pressChevron(false);
+    await asked[0]!.answer(["main"]);
+    assert.equal(lookup.pressChevron(false), true);
+    await asked[1]!.answer(["main"]);
+    // Typing narrows it: the next press opens it whole again.
+    type("ma");
+    assert.equal(lookup.pressChevron(true), true);
+  });
+
+  it("narrows what it has by the rule of the field", async () => {
+    const drawn: [readonly string[], DrawnFocus][] = [];
+    let text = "";
+    const lookup = suggestionLookup({
+      text: () => text,
+      delay: 150,
+      source: () => ["bugfix/", "feature/"],
+      leaves: narrowPrefixes,
+      draw: (suggestions, focus) => drawn.push([suggestions, focus]),
+    });
+    lookup.show("whole", "none");
+    text = "f";
+    lookup.typed();
+    assert.deepEqual(drawn.at(-1), [["feature/"], "none"]);
+    lookup.dismiss();
+  });
+
   it("forgets what it has once the field is about something else", async () => {
     const { asked, drawn, lookup, type, field } = watched();
     type("");
@@ -207,12 +266,12 @@ describe("what a field with suggestions shows as the user types and the suggesti
     const { field, asked, lookup, type } = watched();
     const said: boolean[] = [];
     field.text = "ma";
-    lookup.look((any) => said.push(any));
+    lookup.checkForAny((any) => said.push(any));
     assert.deepEqual(asked.map(({ text }) => text), [""]);
     type("mai");
     await asked[0]!.answer([]);
     assert.deepEqual(said, [false]);
-    lookup.look((any) => said.push(any));
+    lookup.checkForAny((any) => said.push(any));
     await asked.at(-1)!.answer(["main"]);
     assert.deepEqual(said, [false, true]);
   });
@@ -220,7 +279,7 @@ describe("what a field with suggestions shows as the user types and the suggesti
   it("says nothing of the suggestions of what the field is no longer about", async () => {
     const { asked, lookup } = watched();
     const said: boolean[] = [];
-    lookup.look((any) => said.push(any));
+    lookup.checkForAny((any) => said.push(any));
     lookup.forget();
     await asked[0]!.answer([]);
     assert.deepEqual(said, []);

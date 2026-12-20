@@ -449,6 +449,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
    * keeping the one chosen. Each local branch says how far it is from its upstream.
    */
   async function listBranches(shown: Repository): Promise<void> {
+    // Go to has its chevron only while there is a name to suggest.
+    goToNames.checkForAny();
     let read: BranchGroups & Pick<Branches, "current">;
     try {
       read = await readBranches(shown, "");

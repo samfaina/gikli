@@ -8,6 +8,7 @@ import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { suggestValues } from "./suggestion-field";
+import { narrowPrefixes } from "./suggestions";
 import { t } from "./strings";
 
 /** What the new branch dialog needs from the window around it. */
@@ -67,7 +68,9 @@ export function createNewBranchDialog(element: Elements, host: NewBranchDialogHo
   cancelButton.addEventListener("click", close);
   nameInput.addEventListener("input", () => void cleanAsTyped(nameInput));
   // The prefixes of existing branches that start with what was typed.
-  const prefixes = suggestValues(nameInput, async (typed) => (shown === null ? [] : newBranchPrefixes(shown.repository, typed)));
+  const prefixes = suggestValues(nameInput, async (typed) => (shown === null ? [] : newBranchPrefixes(shown.repository, typed)), {
+    leaves: narrowPrefixes,
+  });
 
   function open(repository: Repository, base: NewBranchBase, baseName: string): void {
     shown = { repository, base };
@@ -78,7 +81,7 @@ export function createNewBranchDialog(element: Elements, host: NewBranchDialogHo
     message.replaceChildren();
     createButton.disabled = false;
     modal.open(cancelButton);
-    prefixes.look();
+    prefixes.checkForAny();
   }
 
   function close(): void {

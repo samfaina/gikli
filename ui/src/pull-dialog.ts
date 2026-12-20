@@ -111,7 +111,7 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
   });
   remoteSelect.addEventListener("change", () => {
     branches.forget();
-    branches.look();
+    branches.checkForAny();
     allowPull();
   });
   branchInput.addEventListener("input", allowPull);
@@ -151,7 +151,7 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
       remoteSelect.value = read.remote ?? "";
       branchInput.value = read.sourceBranch ?? "";
       message.textContent = read.remotes.length === 0 ? t("pullNoRemote") : "";
-      branches.look();
+      branches.checkForAny();
       allowPull();
       branchInput.focus();
     } catch (error) {
