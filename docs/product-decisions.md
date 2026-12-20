@@ -148,7 +148,7 @@ Decisions that complete or settle the [product reference](reference/jetbrains-gi
 - The "long edges" option of the reference's presentation options (Scope 2) ships in Scope 1 as a checkbox on the log's toolbar, off by default, so long edges can still be seen whole.
 - HEAD has its own label on the commit it points at, whether it is on a branch or detached, next to the label of the branch it is on. The current branch is what HEAD reaches, so in detached HEAD the commits under HEAD are highlighted.
 - A commit is the user's own when its author email is the `user.email` git has now, compared without regard to case. Without a `user.email`, no commit is.
-- The right arrow goes to the child whose line of the graph runs straight down to the commit, or to the newest child when no line does.
+- The right arrow goes to the child whose first-parent line of the graph runs straight down to the commit, or to the newest child when no line does.
 - A text search shows the commits it finds without the graph, as their neighbors in the list are not parent and child. A branch filter keeps the graph, and the current branch is still highlighted where the branches shown meet HEAD's history.
 - Text search matches the whole message and the author's name, not the email. Without regex, the message or name holds the text, ignoring case unless match case is on, or the hash starts with it. With regex, `^` and `$` match at each line, as in git.
 - A page of a search goes through at most 10,000 commits, so a search that finds little stays responsive on a large history and a newer search does not wait for it. Such a page can hold fewer commits than asked for, or none, while the search goes on.
