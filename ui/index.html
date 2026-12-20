@@ -270,8 +270,7 @@
                   <button id="log-search-history" class="log-search-history" type="button" data-testid="log-search-history"></button>
                   <label class="log-search-option"><input id="log-search-regex" type="checkbox" data-testid="log-search-regex" /><span id="log-search-regex-label"></span></label>
                   <label class="log-search-option"><input id="log-search-match-case" type="checkbox" data-testid="log-search-match-case" /><span id="log-search-match-case-label"></span></label>
-                  <span id="log-go-to-field" class="field-with-icon log-go-to"><input id="log-go-to" type="text" list="log-go-to-suggestions" autocomplete="off" spellcheck="false" data-testid="log-go-to" /></span>
-                  <datalist id="log-go-to-suggestions"></datalist>
+                  <span id="log-go-to-field" class="field-with-icon field-with-suggestions log-go-to"><input id="log-go-to" type="text" autocomplete="off" spellcheck="false" data-testid="log-go-to" /></span>
                 </div>
                 <div id="log-message" class="log-message" data-testid="log-message" role="status"></div>
                 <div id="log-history-cut" class="log-history-cut" data-testid="log-history-cut" hidden>
@@ -341,8 +340,7 @@
         <dialog id="new-branch" class="modal" data-testid="new-branch" aria-labelledby="new-branch-title">
           <form class="modal-dialog modal-form">
             <h2 id="new-branch-title" class="modal-title"></h2>
-            <label class="modal-field"><span id="new-branch-name-label" class="modal-field-name"></span><input id="new-branch-name" type="text" list="new-branch-prefixes" autocomplete="off" spellcheck="false" aria-required="true" data-testid="new-branch-name" /></label>
-            <datalist id="new-branch-prefixes" data-testid="new-branch-prefixes"></datalist>
+            <label class="modal-field"><span id="new-branch-name-label" class="modal-field-name"></span><span class="field-with-suggestions"><input id="new-branch-name" type="text" autocomplete="off" spellcheck="false" aria-required="true" aria-labelledby="new-branch-name-label" data-testid="new-branch-name" /></span></label>
             <label class="modal-check"><input id="new-branch-check-out" type="checkbox" data-testid="new-branch-check-out" /><span id="new-branch-check-out-label"></span></label>
             <div id="new-branch-message" class="modal-message" data-testid="new-branch-message" role="status"></div>
             <div class="modal-actions">
@@ -356,9 +354,8 @@
             <h2 id="pull-title" class="modal-title"></h2>
             <div class="modal-fields">
               <label class="modal-field"><span id="pull-remote-label" class="modal-field-name"></span><button id="pull-remote" type="button" aria-labelledby="pull-remote-label" data-testid="pull-remote"></button></label>
-              <label class="modal-field"><span id="pull-branch-label" class="modal-field-name"></span><input id="pull-branch" type="text" list="pull-branches" autocomplete="off" spellcheck="false" aria-required="true" data-testid="pull-branch" /></label>
+              <label class="modal-field"><span id="pull-branch-label" class="modal-field-name"></span><span class="field-with-suggestions"><input id="pull-branch" type="text" autocomplete="off" spellcheck="false" aria-required="true" aria-labelledby="pull-branch-label" data-testid="pull-branch" /></span></label>
             </div>
-            <datalist id="pull-branches" data-testid="pull-branches"></datalist>
             <div id="pull-options" class="pull-options" data-testid="pull-options"></div>
             <div id="pull-message" class="modal-message" data-testid="pull-message" role="status"></div>
             <div class="modal-actions">

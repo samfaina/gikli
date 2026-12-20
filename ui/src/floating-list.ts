@@ -1,6 +1,6 @@
 // The list of choices that floats beside a control, drawn by gikli with the look of its menus: where it opens, when it closes, and
 // how the keys move in it. The control keeps the focus and names the option in focus with aria-activedescendant, so a text field
-// can open one as a select does. In a modal dialog the list goes inside the dialog, to show over it, and no card cuts it off. What
+// can open one as a select does, or to suggest values. In a modal dialog the list goes inside the dialog, to show over it, and no card cuts it off. What
 // decides which option a key goes to is in `list-step.ts`, and where the list goes in `list-place.ts`.
 
 import { icon } from "./icons";
@@ -27,6 +27,8 @@ export interface FloatingList {
   setRows(rows: readonly ListRow[], chosen: number): void;
   /** Moves the focus in the list as `key` does: an arrow key, Home, End, PageUp or PageDown. */
   move(key: string): void;
+  /** Takes the focus of the list off its options, and shows it from its top. */
+  unfocus(): void;
   /** Goes to the option whose name starts with what the user has typed, `char` last. */
   type(char: string): void;
   /** Whether the user is still typing a name. */
@@ -39,8 +41,17 @@ export interface FloatingList {
 /** Counts the lists, so that each has an id of its own. */
 let made = 0;
 
-/** The list of choices of `control`, which calls `picked` with the row the user clicks. */
-export function createFloatingList(control: HTMLElement, picked: (index: number) => void): FloatingList {
+/** How the list of a text field that suggests values differs from that of a select. */
+export interface Suggesting {
+  /** What beside the control opens and closes the list: a press on it is left to it. */
+  opener: HTMLElement;
+}
+
+/**
+ * The list of choices of `control`, which calls `picked` with the row the user clicks. With `suggesting`, its rows are suggestions:
+ * none is chosen, and none is in focus until the user takes the focus to one.
+ */
+export function createFloatingList(control: HTMLElement, picked: (index: number) => void, suggesting?: Suggesting): FloatingList {
   made += 1;
   const list = document.createElement("div");
   list.id = `floating-list-${made}`;
@@ -55,7 +66,7 @@ export function createFloatingList(control: HTMLElement, picked: (index: number)
   /** Ends what opening the list listens to; null while it is closed. */
   let open: AbortController | null = null;
 
-  const option = (index: number): HTMLElement | null => list.children[index] as HTMLElement | null;
+  const option = (index: number): HTMLElement | null => (list.children[index] as HTMLElement | undefined) ?? null;
 
   /** Puts the focus of the list on the row `index`, and scrolls the list to show it. */
   function activate(index: number): void {
@@ -100,7 +111,10 @@ export function createFloatingList(control: HTMLElement, picked: (index: number)
         item.dataset.testid = "select-option";
         item.dataset.value = row.value;
         item.setAttribute("role", "option");
-        item.setAttribute("aria-selected", String(index === chosen));
+        // A suggestion says nothing here: a screen reader takes the one in focus as selected.
+        if (suggesting === undefined) {
+          item.setAttribute("aria-selected", String(index === chosen));
+        }
         if (row.disabled === true) {
           item.setAttribute("aria-disabled", "true");
         }
@@ -130,7 +144,8 @@ export function createFloatingList(control: HTMLElement, picked: (index: number)
     list.style.left = "0";
     list.style.top = "0";
     const size = { width: list.offsetWidth, height: list.scrollHeight };
-    const { left, top, maxHeight } = placeList(at, size, { width: window.innerWidth, height: window.innerHeight }, gap);
+    const room = { width: window.innerWidth, height: window.innerHeight };
+    const { left, top, maxHeight } = placeList(at, size, room, gap, suggesting !== undefined);
     list.style.left = `${left}px`;
     list.style.top = `${top}px`;
     list.style.maxHeight = `${maxHeight}px`;
@@ -168,7 +183,8 @@ export function createFloatingList(control: HTMLElement, picked: (index: number)
     document.addEventListener(
       "pointerdown",
       (event) => {
-        if (!(event.target instanceof Node && (list.contains(event.target) || control.contains(event.target)))) {
+        const pressed = event.target;
+        if (!(pressed instanceof Node && [list, control, suggesting?.opener].some((element) => element?.contains(pressed)))) {
           close();
         }
       },
@@ -252,7 +268,7 @@ export function createFloatingList(control: HTMLElement, picked: (index: number)
       place();
       titleCutNames();
       const first = rows[chosen] !== undefined && rows[chosen]!.disabled !== true ? chosen : (stepOption(rows, -1, "Home") ?? -1);
-      activate(first);
+      activate(suggesting === undefined ? first : -1);
       reveal();
       watch(open.signal);
     },
@@ -274,10 +290,14 @@ export function createFloatingList(control: HTMLElement, picked: (index: number)
       titleCutNames();
       list.scrollTop = scrolled;
       const still = rows.findIndex((row) => row.value === was && row.disabled !== true);
-      activate(still >= 0 ? still : (stepOption(rows, -1, "Home") ?? -1));
+      activate(still >= 0 ? still : suggesting === undefined ? (stepOption(rows, -1, "Home") ?? -1) : -1);
     },
     move(key) {
       goTo(stepOption(rows, active, key));
+    },
+    unfocus() {
+      activate(-1);
+      list.scrollTop = 0;
     },
     type(char) {
       // A list with nothing to offer did not open.
