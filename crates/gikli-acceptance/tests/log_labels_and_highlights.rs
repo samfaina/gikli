@@ -557,7 +557,10 @@ fn an_edge_of_thirty_rows_is_drawn_whole() {
             vec![]
         )
     );
-    assert_eq!(drawn[30], ("Base", 0, vec![(0, 0)], vec![], vec![], vec![]));
+    assert_eq!(
+        drawn[30],
+        ("Base", 0, vec![(0, 0), (1, 0)], vec![], vec![], vec![])
+    );
     assert_eq!(
         repository.git(&["rev-list", "--count", "side^..main"]),
         "29\n",
@@ -590,7 +593,10 @@ fn long_edges_are_drawn_whole_once_the_user_turns_them_on() {
             vec![]
         )
     );
-    assert_eq!(drawn[41], ("Base", 0, vec![(0, 0)], vec![], vec![], vec![]));
+    assert_eq!(
+        drawn[41],
+        ("Base", 0, vec![(0, 0), (1, 0)], vec![], vec![], vec![])
+    );
     assert!(
         sandbox.gikli().settings().show_long_edges,
         "the setting stays"
@@ -698,12 +704,15 @@ fn a_merge_whose_second_parent_is_far_below_cuts_only_that_edge() {
             "Old side work",
             1,
             vec![(0, 0)],
-            vec![(0, 0), (1, 0)],
+            vec![(0, 0), (1, 1)],
             vec![(1, "Merge")],
             vec![]
         )
     );
-    assert_eq!(drawn[42], ("Base", 0, vec![(0, 0)], vec![], vec![], vec![]));
+    assert_eq!(
+        drawn[42],
+        ("Base", 0, vec![(0, 0), (1, 0)], vec![], vec![], vec![])
+    );
     assert_eq!(
         repository.git(&["rev-parse", "HEAD^2"]),
         format!("{}\n", rows[41].hash),

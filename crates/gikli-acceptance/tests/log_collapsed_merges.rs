@@ -245,8 +245,8 @@ fn a_collapsed_octopus_merge_hides_what_each_other_parent_alone_brought_in() {
         drawn(&rows),
         vec![
             ("Octopus", 0, vec![], vec![(0, 0), (0, 1)]),
-            ("kept", 1, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 0)]),
-            ("Base", 0, vec![(0, 0)], vec![]),
+            ("kept", 1, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 1)]),
+            ("Base", 0, vec![(0, 0), (1, 0)], vec![]),
         ]
     );
 }

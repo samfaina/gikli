@@ -33,8 +33,8 @@ pub struct LogRow {
     /// The hashes of its parents, the first parent first. The left arrow goes to the first.
     pub parents: Vec<String>,
     /// The hashes of its children, newest first, those shown before those a collapsed merge hides,
-    /// except that the one in its own column of the graph, whose line runs straight down to it,
-    /// comes first. The right arrow goes to the first.
+    /// except that the one whose first-parent line runs straight down its column of the graph to
+    /// it comes first. The right arrow goes to the first.
     pub children: Vec<String>,
     pub subject: String,
     pub author: String,
@@ -390,8 +390,8 @@ impl Visibility {
 #[serde(rename_all = "camelCase")]
 struct Child {
     hash: String,
-    /// The column of its node, where its edge to the commit starts. None when that edge is not
-    /// drawn whole.
+    /// The column its first-parent line runs down to the commit: that of its node. None for an
+    /// edge to a later parent, or one not drawn whole.
     column: Option<usize>,
     /// Whether its edge to the commit is cut, drawn as an arrow at each end.
     cut: bool,
@@ -485,7 +485,7 @@ impl Walk {
         } else {
             GraphRow::node_alone()
         };
-        // The child in the same column, with its edge drawn, has its line run straight down here.
+        // The child whose first-parent line runs down this column reaches the node straight.
         if let Some(on_its_line) = children
             .iter()
             .position(|child| child.column == Some(graph.column))
@@ -493,14 +493,14 @@ impl Walk {
             let child = children.remove(on_its_line);
             children.insert(0, child);
         }
-        for parent in &parents {
+        for (index, parent) in parents.iter().enumerate() {
             let cut = graph
                 .arrows_down
                 .iter()
                 .any(|arrow| &arrow.target == parent);
             let child = Child {
                 hash: hash.to_owned(),
-                column: (with_graph && !cut && drawn.contains(parent)).then_some(graph.column),
+                column: (with_graph && index == 0 && !cut).then_some(graph.column),
                 cut: with_graph && cut,
                 hidden: false,
             };
@@ -1444,11 +1444,15 @@ impl Lanes {
     ) -> GraphRow {
         let waiting = self.lane_of(hash);
         let column = waiting.unwrap_or_else(|| self.free_lane_from(0));
-        let above = self.straight_lines();
-        let arrows_up = arrows(column, above.iter().map(|line| line.from), children_cut);
-        if let Some(lane) = waiting {
-            self.0[lane] = None;
+        let mut above = self.straight_lines();
+        // The lanes that wait for the commit turn into its node, and are free from here on.
+        for line in &mut above {
+            if self.0[line.from].as_deref() == Some(hash) {
+                line.to = column;
+                self.0[line.from] = None;
+            }
         }
+        let arrows_up = arrows(column, above.iter().map(|line| line.from), children_cut);
         let mut below = self.straight_lines();
         let mut parents_cut = Vec::new();
         for (index, parent) in parents.iter().enumerate() {
@@ -1456,7 +1460,7 @@ impl Lanes {
                 parents_cut.push(parent.clone());
                 continue;
             }
-            let to = self.route_parent(parent, index == 0, column, &mut below);
+            let to = self.route_parent(parent, index == 0, column);
             below.push(GraphLine { from: column, to });
         }
         below.sort_unstable();
@@ -1474,26 +1478,13 @@ impl Lanes {
     }
 
     /// Gives `parent` of the commit in `column` its lane, and returns it. A first parent keeps to
-    /// the column of its commit, even when a lane further right was already waiting for it, whose
-    /// line in `below` turns to that column. So the first-parent line of a branch stays straight.
-    fn route_parent(
-        &mut self,
-        parent: &str,
-        first: bool,
-        column: usize,
-        below: &mut [GraphLine],
-    ) -> usize {
-        if let Some(lane) = self.lane_of(parent) {
-            if !first || lane < column {
-                return lane;
-            }
-            self.0[lane] = None;
-            if let Some(line) = below.iter_mut().find(|line| line.from == lane) {
-                line.to = column;
-            }
-        }
+    /// the column of its commit, even when another lane already waits for it, so the line turns
+    /// only in the row of the parent. A later parent joins the lane that waits for it, if any.
+    fn route_parent(&mut self, parent: &str, first: bool, column: usize) -> usize {
         let lane = if first {
             column
+        } else if let Some(lane) = self.lane_of(parent) {
+            return lane;
         } else {
             self.free_lane_from(column + 1)
         };
@@ -1512,8 +1503,8 @@ impl Lanes {
             .collect()
     }
 
-    /// The lane waiting for the commit `hash`. There is one at most: a parent something already
-    /// waits for joins the lane that waits for it.
+    /// The leftmost lane waiting for the commit `hash`. There may be others, as each line of a
+    /// first parent keeps its own lane, whether or not another one waits.
     fn lane_of(&self, hash: &str) -> Option<usize> {
         self.0
             .iter()

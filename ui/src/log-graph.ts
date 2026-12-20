@@ -1,5 +1,5 @@
-// The shape of the lines of the Log graph, drawn as Fork draws them: straight down a lane, a rounded corner where a line
-// leaves or reaches its node sideways, and a smooth S where it moves from one lane to another away from it. This works out
+// The shape of the lines of the Log graph, drawn as Fork draws them: straight down a lane, and a rounded corner where a
+// line leaves or reaches its node sideways, the only places the core moves a line from one lane to another. This works out
 // the SVG path of each line, with no DOM, so the shapes are tested on their own (ADR-0014); the Log draws them.
 
 import type { GraphLine } from "./core";
@@ -19,8 +19,8 @@ export interface NodePlace {
 }
 
 /**
- * The SVG path of `line`, from the height `top` in its `from` lane to the height `bottom` in its `to` lane. An end at `node`
- * meets it sideways, through a corner as round as the line's height allows; a line that changes lanes elsewhere bends in an S.
+ * The SVG path of `line`, from the height `top` in its `from` lane to the height `bottom` in its `to` lane. A line that changes
+ * lanes has one end at `node`, which it meets sideways, through a corner as round as the line's height allows.
  */
 export function linePath(line: GraphLine, top: number, bottom: number, node: NodePlace): string {
   const x1 = laneCenter(line.from);
@@ -35,10 +35,6 @@ export function linePath(line: GraphLine, top: number, bottom: number, node: Nod
     // Out of the node sideways, then down into the lane it goes to.
     return `M ${x1} ${top} H ${x2 - toward * radius} Q ${x2} ${top} ${x2} ${top + radius} V ${bottom}`;
   }
-  if (line.to === node.column && bottom === node.y) {
-    // Down its lane, then sideways into the node.
-    return `M ${x1} ${top} V ${bottom - radius} Q ${x1} ${bottom} ${x1 + toward * radius} ${bottom} H ${x2}`;
-  }
-  const middle = (top + bottom) / 2;
-  return `M ${x1} ${top} C ${x1} ${middle} ${x2} ${middle} ${x2} ${bottom}`;
+  // Down its lane, then sideways into the node.
+  return `M ${x1} ${top} V ${bottom - radius} Q ${x1} ${bottom} ${x1 + toward * radius} ${bottom} H ${x2}`;
 }

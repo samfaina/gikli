@@ -209,8 +209,8 @@ fn a_merge_opens_a_lane_for_the_branch_it_brings_in_and_the_lane_closes_at_the_f
         vec![
             ("Merge", 0, vec![], vec![(0, 0), (0, 1)]),
             ("Side work", 1, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 1)]),
-            ("Main work", 0, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 0)]),
-            ("Base", 0, vec![(0, 0)], vec![]),
+            ("Main work", 0, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 1)]),
+            ("Base", 0, vec![(0, 0), (1, 0)], vec![]),
         ]
     );
     assert_git_lists(&repository, WHOLE_GRAPH, &page.rows);
@@ -238,8 +238,8 @@ fn branches_that_run_in_parallel_each_keep_a_lane_until_they_meet() {
             ("Side two", 0, vec![], vec![(0, 0)]),
             ("Main two", 1, vec![(0, 0)], vec![(0, 0), (1, 1)]),
             ("Side one", 0, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 1)]),
-            ("Main one", 1, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 0)]),
-            ("Base", 0, vec![(0, 0)], vec![]),
+            ("Main one", 1, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 1)]),
+            ("Base", 0, vec![(0, 0), (1, 0)], vec![]),
         ]
     );
     assert_git_lists(&repository, WHOLE_GRAPH, &page.rows);
@@ -250,10 +250,7 @@ fn a_merge_of_three_branches_gives_each_one_its_own_lane() {
     let sandbox = Sandbox::new();
     let repository = sandbox.repository("app");
     repository.commit_at(1, "Base");
-    for (minute, branch) in [(2, "one"), (3, "two")] {
-        repository.git(&["switch", "--quiet", "--create", branch, "main"]);
-        repository.commit_at(minute, branch);
-    }
+    branch_from_main(&repository, &[(2, "one"), (3, "two")]);
     repository.git(&["switch", "--quiet", "main"]);
     repository.git_at(
         4,
@@ -280,10 +277,15 @@ fn a_merge_of_three_branches_gives_each_one_its_own_lane() {
                 "two",
                 2,
                 vec![(0, 0), (1, 1), (2, 2)],
-                vec![(0, 0), (1, 1), (2, 0)]
+                vec![(0, 0), (1, 1), (2, 2)]
             ),
-            ("one", 1, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 0)]),
-            ("Base", 0, vec![(0, 0)], vec![]),
+            (
+                "one",
+                1,
+                vec![(0, 0), (1, 1), (2, 2)],
+                vec![(0, 0), (1, 1), (2, 2)]
+            ),
+            ("Base", 0, vec![(0, 0), (1, 0), (2, 0)], vec![]),
         ]
     );
     assert_git_lists(&repository, WHOLE_GRAPH, &page.rows);
@@ -319,13 +321,129 @@ fn a_commit_two_merges_bring_in_keeps_one_lane() {
                 "Merge one",
                 2,
                 vec![(0, 0), (1, 1)],
-                vec![(0, 0), (1, 1), (2, 0), (2, 1)]
+                vec![(0, 0), (1, 1), (2, 1), (2, 2)]
             ),
-            ("Side", 1, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 0)]),
-            ("Base", 0, vec![(0, 0)], vec![]),
+            (
+                "Side",
+                1,
+                vec![(0, 0), (1, 1), (2, 2)],
+                vec![(0, 0), (1, 1), (2, 2)]
+            ),
+            ("Base", 0, vec![(0, 0), (1, 0), (2, 0)], vec![]),
         ]
     );
     assert_git_lists(&repository, WHOLE_GRAPH, &page.rows);
+}
+
+#[test]
+fn several_branches_that_start_from_one_commit_each_run_down_to_its_station() {
+    let sandbox = Sandbox::new();
+    let repository = repository_with_three_branches_from_one_commit(&sandbox);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+
+    let page = gikli.read_log(&root, None, 50).expect("read the log");
+
+    assert_eq!(
+        drawn(&page.rows),
+        vec![
+            ("three", 0, vec![], vec![(0, 0)]),
+            ("two", 1, vec![(0, 0)], vec![(0, 0), (1, 1)]),
+            ("one", 2, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 1), (2, 2)]),
+            ("Base", 0, vec![(0, 0), (1, 0), (2, 0)], vec![]),
+        ]
+    );
+    assert_git_lists(&repository, WHOLE_GRAPH, &page.rows);
+}
+
+/// A repository where the branches `one`, `two` and `three` each took a commit from Base, `three`
+/// last.
+fn repository_with_three_branches_from_one_commit(sandbox: &Sandbox) -> TestRepository {
+    let repository = sandbox.repository("app");
+    repository.commit_at(1, "Base");
+    branch_from_main(&repository, &[(2, "one"), (3, "two"), (4, "three")]);
+    repository
+}
+
+/// Starts each of `branches` from main, with one commit of its own made at its minute.
+fn branch_from_main(repository: &TestRepository, branches: &[(i64, &str)]) {
+    for &(minute, branch) in branches {
+        repository.git(&["switch", "--quiet", "--create", branch, "main"]);
+        repository.commit_at(minute, branch);
+    }
+}
+
+#[test]
+fn a_branch_left_of_the_lane_its_parent_waits_in_takes_the_parents_station() {
+    let sandbox = Sandbox::new();
+    let repository = sandbox.repository("app");
+    repository.commit_at(1, "Base");
+    repository.git(&["switch", "--quiet", "--create", "left"]);
+    repository.commit_at(2, "Left one");
+    repository.commit_at(4, "Left two");
+    repository.git(&["switch", "--quiet", "--create", "right", "main"]);
+    repository.commit_at(3, "Right");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+
+    let page = gikli.read_log(&root, None, 50).expect("read the log");
+
+    assert_eq!(
+        drawn(&page.rows),
+        vec![
+            ("Left two", 0, vec![], vec![(0, 0)]),
+            ("Right", 1, vec![(0, 0)], vec![(0, 0), (1, 1)]),
+            ("Left one", 0, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 1)]),
+            ("Base", 0, vec![(0, 0), (1, 0)], vec![]),
+        ]
+    );
+    let base = page.rows.last().expect("the log has Base");
+    assert_eq!(
+        base.children,
+        vec![
+            repository.commit_of("left~1"),
+            repository.commit_of("right")
+        ],
+        "the right arrow goes up the lane Base is in"
+    );
+    assert_git_lists(&repository, WHOLE_GRAPH, &page.rows);
+}
+
+#[test]
+fn the_right_arrow_goes_up_the_straight_line_and_not_to_a_merge_that_reaches_it_sideways() {
+    let sandbox = Sandbox::new();
+    let repository = sandbox.repository("app");
+    repository.commit_at(1, "Base");
+    repository.commit_at(2, "Under");
+    repository.commit_at(3, "Over");
+    // A merge of a commit its first parent already holds, which `git merge` does not make.
+    let merge = repository.git_at(
+        4,
+        &[
+            "commit-tree",
+            "-p",
+            "HEAD",
+            "-p",
+            "HEAD~1",
+            "-m",
+            "Merge",
+            "HEAD^{tree}",
+        ],
+    );
+    repository.git(&["update-ref", "refs/heads/main", merge.trim()]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+
+    let page = gikli.read_log(&root, None, 50).expect("read the log");
+
+    assert_eq!(
+        log_subjects(&page.rows),
+        vec!["Merge", "Over", "Under", "Base"]
+    );
+    assert_eq!(
+        page.rows[2].children,
+        vec![repository.commit_of("main^1"), repository.commit_of("main")]
+    );
 }
 
 #[test]
@@ -388,10 +506,26 @@ fn the_log_comes_page_by_page_and_the_graph_goes_on_across_the_pages() {
         vec![
             ("Merge", 0, vec![], vec![(0, 0), (0, 1)]),
             ("Side work", 1, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 1)]),
-            ("Main work", 0, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 0)]),
-            ("Base", 0, vec![(0, 0)], vec![]),
+            ("Main work", 0, vec![(0, 0), (1, 1)], vec![(0, 0), (1, 1)]),
+            ("Base", 0, vec![(0, 0), (1, 0)], vec![]),
         ]
     );
+    assert_git_lists(&repository, WHOLE_GRAPH, &rows);
+}
+
+#[test]
+fn the_graph_goes_on_across_pages_while_several_lanes_wait_for_one_commit() {
+    let sandbox = Sandbox::new();
+    let repository = repository_with_three_branches_from_one_commit(&sandbox);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+    let whole = gikli.read_log(&root, None, 50).expect("read the log");
+
+    let pages = all_pages(&gikli, &root, 1);
+
+    let rows: Vec<LogRow> = pages.iter().flat_map(|page| page.rows.clone()).collect();
+    assert_eq!(pages.len(), 4);
+    assert_eq!(drawn(&rows), drawn(&whole.rows));
     assert_git_lists(&repository, WHOLE_GRAPH, &rows);
 }
 

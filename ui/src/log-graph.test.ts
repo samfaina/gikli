@@ -1,5 +1,5 @@
-// Tests of the shape of the lines of the Log graph: straight down a lane, a rounded corner where a line meets its node, and
-// an S-curve where a line moves between lanes (#213).
+// Tests of the shape of the lines of the Log graph: straight down a lane, and a rounded corner where a line meets its node
+// (#213).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -26,9 +26,8 @@ function shape(d: string): { start: Point; end: Point; leaving: Point; arriving:
     } else if (command === "V") {
       at = [at[0], take()];
       points.push(at);
-    } else if (command === "Q" || command === "C") {
-      const count = command === "Q" ? 2 : 3;
-      for (let point = 0; point < count; point++) {
+    } else if (command === "Q") {
+      for (let point = 0; point < 2; point++) {
         at = [take(), take()];
         points.push(at);
       }
@@ -78,15 +77,5 @@ describe("a line of the Log graph", () => {
     assert.deepEqual(line.end, [laneCenter(1), 14]);
     assert.deepEqual(line.leaving, DOWN);
     assert.deepEqual(line.arriving, LEFT);
-  });
-
-  it("leaves and reaches a lane heading down when it moves between lanes away from its node", () => {
-    // A line closing up the gap a branch that ended left.
-    const line = shape(linePath({ from: 2, to: 1 }, 14, 28, { column: 0, y: 14 }));
-
-    assert.deepEqual(line.start, [laneCenter(2), 14]);
-    assert.deepEqual(line.end, [laneCenter(1), 28]);
-    assert.deepEqual(line.leaving, DOWN);
-    assert.deepEqual(line.arriving, DOWN);
   });
 });
