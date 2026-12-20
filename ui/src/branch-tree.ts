@@ -1,7 +1,8 @@
 // The branches as the branch selector and the branches pane of the log draw them: each group a
-// list, with its directories open, and each local branch with its incoming and outgoing commits.
-// The core lists, groups and searches the branches; this only draws them.
+// list, with its directories open unless the pane keeps one closed, and each local branch with its
+// incoming and outgoing commits. The core lists, groups and searches the branches; this only draws them.
 
+import type { ClosedDirectories } from "./closed-directories";
 import type { Branch, BranchNode, Branches, RefLabel, Upstream } from "./core";
 import { t } from "./strings";
 
@@ -22,7 +23,7 @@ export function branchGroup(testId: string, heading: HTMLElement, list: HTMLElem
   return section;
 }
 
-/** What a drawn branch does when the user acts on it, and which one is chosen. */
+/** What a drawn list of branches does when the user acts on a branch, which one is chosen, and which directories are closed. */
 export interface BranchActions {
   /** The user clicked the branch, or pressed Enter on it. */
   pick(branch: Branch): void;
@@ -30,9 +31,11 @@ export interface BranchActions {
   open?(branch: Branch): void;
   /** The branch shown as chosen, if any. */
   chosen?: RefLabel | null;
+  /** The directories the user closed, which stay closed. Without it, every directory is drawn open. */
+  closedDirectories?: ClosedDirectories;
 }
 
-/** The list of `nodes`, with each directory open and each branch named within its directory. */
+/** The list of `nodes`, with each branch named within its directory. */
 export function branchList(nodes: BranchNode[], actions: BranchActions, directory = ""): HTMLUListElement {
   const list = document.createElement("ul");
   list.className = "branch-list";
@@ -52,12 +55,16 @@ function branchNodeItem(node: BranchNode, actions: BranchActions, directory: str
   const item = document.createElement("li");
   if (node.kind === "directory") {
     const details = document.createElement("details");
-    details.open = true;
+    const closed = actions.closedDirectories;
+    details.open = closed?.isClosed(node.path) !== true;
     details.dataset.testid = "branch-directory";
     details.dataset.path = node.path;
     const summary = document.createElement("summary");
     summary.className = "branch-directory-name";
     summary.textContent = withinDirectory(node.path, directory);
+    // A click, which Enter and Space send too, comes before the directory opens or closes: one open now is being closed.
+    // Not the toggle event, which comes later, and also for a directory that is only drawn.
+    summary.addEventListener("click", () => closed?.set(node.path, details.open));
     details.append(summary, branchList(node.children, actions, node.path));
     item.append(details);
   } else {

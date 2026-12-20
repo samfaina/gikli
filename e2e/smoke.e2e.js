@@ -4828,6 +4828,38 @@ exit 1
       runGit(repository, gitconfig, "branch", "--delete", "--force", "smoke/renamed");
     });
 
+    it("keeps a directory closed in the branches pane as the pane is drawn again", async () => {
+      const repository = process.env.GIKLI_E2E_REPOSITORY;
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      runGit(repository, gitconfig, "branch", "smoke-closed/inside", "HEAD");
+      const inPane = (name) => $(`[data-testid="log-branches-list"] [data-testid="branch"][data-name="${name}"]`);
+      const directory = '[data-testid="log-branches-list"] [data-testid="branch-directory"][data-path="smoke-closed"]';
+      const isOpen = () => $(directory).getProperty("open");
+
+      await $('[data-testid="open-log"]').click();
+      await inPane("smoke-closed/inside").waitForDisplayed({ timeout: 30000 });
+      await untilLogRead();
+      await $(`${directory} > summary`).click();
+      await inPane("smoke-closed/inside").waitForDisplayed({ timeout: 30000, reverse: true });
+      await chooseInBranchesPane(inPane("main"));
+      assert.equal(await isOpen(), false, "picking a branch leaves it closed");
+
+      // A branch in a directory of its own shows that the pane was drawn again, with that directory open.
+      runGit(repository, gitconfig, "branch", "smoke-appeared/inside", "HEAD");
+      await $('[data-testid="log-refresh"]').click();
+      await inPane("smoke-appeared/inside").waitForDisplayed({ timeout: 30000 });
+      assert.equal(await isOpen(), false, "a refresh leaves it closed");
+
+      // Open again for the cases after this one, which share the tab.
+      await untilLogRead();
+      await $(`${directory} > summary`).click();
+      await inPane("smoke-closed/inside").waitForDisplayed({ timeout: 30000 });
+      await chooseInBranchesPane($('[data-testid="log-all-branches"]'));
+      await $('[data-testid="nav-changes"]').click();
+      await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+      runGit(repository, gitconfig, "branch", "--delete", "--force", "smoke-closed/inside", "smoke-appeared/inside");
+    });
+
     it("works with the index in Staging mode, and brings the Changelists back", async () => {
       const repository = process.env.GIKLI_E2E_REPOSITORY;
       const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
