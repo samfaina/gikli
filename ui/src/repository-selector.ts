@@ -4,6 +4,7 @@
 // the commands that change which Repositories the Project holds.
 
 import { addRepository, ignoreRepository, removeRepository, type Project, type Repository } from "./core";
+import { createFloatingMenu } from "./floating-list";
 import { icon } from "./icons";
 import { pathInProject } from "./operations-view";
 import { heldOutOfView, heldStates, markerOf, sameState, type RepositoryMarker, type RepositoryState } from "./repository-state";
@@ -90,12 +91,10 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
 
   const menu = document.createElement("div");
   menu.id = `repository-selector-menu-${created}`;
-  menu.className = "context-menu repository-selector-menu";
+  menu.className = "context-menu";
   menu.dataset.testid = "repository-selector-menu";
   menu.setAttribute("role", "dialog");
   menu.setAttribute("aria-label", t("repositorySelectorMenu"));
-  menu.tabIndex = -1;
-  menu.hidden = true;
   button.setAttribute("aria-controls", menu.id);
   view.append(button, menu);
 
@@ -116,75 +115,26 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     options: Map<string, { marker: HTMLElement; option: HTMLButtonElement; path: string; title: string }>;
   } = { roots: [], inView: null, name: "", found: null, invalid: null, states: new Map(), options: new Map() };
 
-  /** Whether the list is being drawn again, which takes the focus from it for a moment without the user leaving it. */
-  let redrawing = false;
-
+  const floating = createFloatingMenu(menu);
+  // The list opens under the button, with the focus on the Repository in view.
   button.addEventListener("click", () => {
-    if (menu.hidden) {
-      open();
+    if (floating.isOpen()) {
+      floating.close();
     } else {
-      close();
+      floating.open({ button }, menu.querySelector<HTMLButtonElement>('[aria-current="true"]'));
     }
   });
-  // So that clicking in the list does not take the focus from it, which would close it first.
-  menu.addEventListener("mousedown", (event) => event.preventDefault());
-  menu.addEventListener("focusout", (event) => {
-    if (!redrawing && !(event.relatedTarget instanceof Node && (menu.contains(event.relatedTarget) || event.relatedTarget === button))) {
-      close();
-    }
-  });
-  menu.addEventListener("keydown", (event) => {
-    const items = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-    const from = items.indexOf(document.activeElement as HTMLButtonElement);
-    if (event.key === "Escape") {
-      // The list closes, and not the view under it, as the Log does on Escape.
-      event.stopPropagation();
-      close();
-      button.focus();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const to = from === -1 ? (event.key === "ArrowDown" ? 0 : items.length - 1) : (from + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
-      items[to]?.focus();
-    } else if (event.key === "Home" || event.key === "End") {
-      event.preventDefault();
-      items[event.key === "Home" ? 0 : items.length - 1]?.focus();
-    }
-  });
-
-  /** Opens the list under the button, with the focus on the Repository in view. */
-  function open(): void {
-    menu.hidden = false;
-    button.setAttribute("aria-expanded", "true");
-    const under = button.getBoundingClientRect();
-    const gap = parseFloat(getComputedStyle(menu).getPropertyValue("--space-2"));
-    menu.style.left = `${Math.max(0, Math.min(under.left, window.innerWidth - menu.offsetWidth))}px`;
-    menu.style.top = `${under.bottom + gap}px`;
-    (menu.querySelector<HTMLButtonElement>('[aria-current="true"]') ?? menu.querySelector<HTMLButtonElement>("button:not(:disabled)"))?.focus();
-  }
-
-  function close(): void {
-    if (!menu.hidden) {
-      menu.hidden = true;
-      button.setAttribute("aria-expanded", "false");
-    }
-  }
 
   function show(project: Project, inView: Repository | null, states: ReadonlyMap<string, RepositoryState>): void {
-    // Whatever happens while it is drawn again, the list closes again when the focus leaves it.
-    redrawing = true;
-    try {
-      draw(project, inView, states);
-    } finally {
-      redrawing = false;
-    }
+    floating.redraw(() => draw(project, inView, states));
   }
 
   function draw(project: Project, inView: Repository | null, states: ReadonlyMap<string, RepositoryState>): void {
     // An open list stays open, with the focus on the same button when it is still there: the user may be in the middle of it.
     if (!needsSelector(project)) {
-      close();
+      floating.close();
     }
-    const wasOpen = !menu.hidden;
+    const wasOpen = floating.isOpen();
     const refocus = wasOpen ? focusedChoice() : null;
     view.hidden = !needsSelector(project);
     const shownName = inView === null ? t("repositorySelectorNone") : pathInProject(project.folder, inView.root);
@@ -244,7 +194,7 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
         title: "",
       });
       option.addEventListener("click", () => {
-        close();
+        floating.close();
         button.focus();
         if (!current) {
           host.chosen(repository);
@@ -292,7 +242,7 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
             return;
           }
           changing = true;
-          close();
+          floating.close();
           button.focus();
           try {
             host.changed(await choice.act(project.folder, repository), choice.adds ? repository : null);
@@ -332,13 +282,8 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
       ),
     );
     paint(states);
-    if (wasOpen) {
-      // Taking the focus out of the list as it was drawn again may have closed it.
-      menu.hidden = false;
-      button.setAttribute("aria-expanded", "true");
-      if (refocus !== null) {
-        (refocus() ?? menu.querySelector<HTMLButtonElement>("button:not(:disabled)") ?? menu).focus();
-      }
+    if (wasOpen && refocus !== null) {
+      (refocus() ?? menu.querySelector<HTMLButtonElement>("button:not(:disabled)") ?? menu).focus();
     }
   }
 
@@ -398,7 +343,7 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     }
   }
 
-  return { view, show, update, close };
+  return { view, show, update, close: floating.close };
 }
 
 /** A Repository where nothing happens. */

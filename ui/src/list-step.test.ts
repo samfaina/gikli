@@ -1,10 +1,10 @@
 // Tests of where the keys take the selection in a list: the stashes of the Stashes view and the files of one (#215), and the
-// options of the list a select opens, typed names among them (#469).
+// options of the list a select opens, typed names among them (#469). And where they take the focus in a menu (#471).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { choiceKey, isTyping, stepOption, stepSelection, typedOption, typeText, type KeyPress } from "./list-step.ts";
+import { choiceKey, isTyping, stepItem, stepOption, stepSelection, typedOption, typeText, type KeyPress } from "./list-step.ts";
 
 describe("where the arrow keys take the selection in a list", () => {
   it("goes to the next row on ArrowDown and to the one before on ArrowUp", () => {
@@ -167,5 +167,36 @@ describe("what a key does on a select", () => {
     assert.equal(choiceKey(press("Tab"), true, false), "leave");
     // WebKitGTK reports Shift+Tab with "Unidentified" as its key.
     assert.equal(choiceKey(press("Unidentified", { code: "Tab" }), true, false), "leave");
+  });
+});
+
+describe("where a key takes the focus in a menu", () => {
+  it("goes to the next item on ArrowDown and to the one before on ArrowUp", () => {
+    assert.equal(stepItem(1, "ArrowDown", 4), 2);
+    assert.equal(stepItem(1, "ArrowUp", 4), 0);
+  });
+
+  it("goes around the ends", () => {
+    assert.equal(stepItem(3, "ArrowDown", 4), 0);
+    assert.equal(stepItem(0, "ArrowUp", 4), 3);
+    assert.equal(stepItem(0, "ArrowDown", 1), 0);
+  });
+
+  it("starts on the first item with ArrowDown and on the last with ArrowUp, from the menu itself", () => {
+    assert.equal(stepItem(-1, "ArrowDown", 4), 0);
+    assert.equal(stepItem(-1, "ArrowUp", 4), 3);
+  });
+
+  it("goes to the first and the last item on Home and End", () => {
+    assert.equal(stepItem(2, "Home", 4), 0);
+    assert.equal(stepItem(1, "End", 4), 3);
+    assert.equal(stepItem(-1, "End", 4), 3);
+  });
+
+  it("does nothing for another key, or in a menu where no item takes the focus", () => {
+    assert.equal(stepItem(1, "Enter", 4), null);
+    assert.equal(stepItem(1, "PageDown", 4), null);
+    assert.equal(stepItem(-1, "ArrowDown", 0), null);
+    assert.equal(stepItem(-1, "Home", 0), null);
   });
 });

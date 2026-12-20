@@ -2,6 +2,7 @@
 // on the Repository the log shows, one the log gives the menu, so later actions on commits add theirs
 // there.
 
+import { createFloatingMenu } from "./floating-list";
 import { t } from "./strings";
 
 /** An action of the commit menu: on the one commit selected, and disabled while several are, unless it acts on several. */
@@ -48,36 +49,10 @@ export function createCommitMenu(container: HTMLElement, failed: (error: unknown
   menu.className = "context-menu";
   menu.dataset.testid = "commit-menu";
   menu.setAttribute("role", "menu");
-  // So that the menu takes the focus when every item is disabled, and still closes as it goes.
-  menu.tabIndex = -1;
-  menu.hidden = true;
   container.append(menu);
-  let returnFocus: HTMLElement | null = null;
-
-  const close = (): void => {
-    menu.hidden = true;
-  };
-  // So that clicking an item does not take the focus from it, which would close the menu first.
-  menu.addEventListener("mousedown", (event) => event.preventDefault());
-  menu.addEventListener("focusout", (event) => {
-    if (!(event.relatedTarget instanceof Node && menu.contains(event.relatedTarget))) {
-      close();
-    }
-  });
-  menu.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      close();
-      returnFocus?.focus();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const items = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-      const from = items.indexOf(document.activeElement as HTMLButtonElement);
-      items[(from + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
-    }
-  });
+  const floating = createFloatingMenu(menu);
 
   function open(hashes: string[], x: number, y: number, from: HTMLElement): void {
-    returnFocus = from;
     const offered = [...COMMIT_ACTIONS, ...actions].filter((action) => action.offered?.(hashes) !== false);
     const items = offered.map((action) => {
       const item = document.createElement("button");
@@ -87,8 +62,8 @@ export function createCommitMenu(container: HTMLElement, failed: (error: unknown
       item.textContent = action.label();
       item.disabled = (hashes.length > 1 && action.several !== true) || action.enabled?.(hashes) === false;
       item.addEventListener("click", () => {
-        close();
-        returnFocus?.focus();
+        floating.close();
+        from.focus();
         const [first] = hashes;
         const run = action.several === true ? action.run(hashes) : first === undefined ? null : action.run(first);
         run?.catch(failed);
@@ -96,10 +71,7 @@ export function createCommitMenu(container: HTMLElement, failed: (error: unknown
       return item;
     });
     menu.replaceChildren(...items);
-    menu.hidden = false;
-    menu.style.left = `${Math.min(x, window.innerWidth - menu.offsetWidth)}px`;
-    menu.style.top = `${Math.min(y, window.innerHeight - menu.offsetHeight)}px`;
-    (items.find((item) => !item.disabled) ?? menu).focus();
+    floating.open({ x, y, from: () => from });
   }
 
   return { open };

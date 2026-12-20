@@ -34,6 +34,7 @@ import {
 } from "./core";
 import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
+import { createFloatingMenu } from "./floating-list";
 import { labelWithIcon } from "./icons";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { operationInProgressView, type OperationsHost } from "./operation-in-progress";
@@ -211,9 +212,13 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
       items.push({ testId: "branch-menu-merge", label: t("branchSelectorMenuMerge"), run: () => void merge(shown, label) });
     }
     // From the keyboard the menu opens on no point, so it opens at the branch.
-    const from = button.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
     const atPoint = event.clientX !== 0 || event.clientY !== 0;
-    menu.open(items, atPoint ? event.clientX : from.left, atPoint ? event.clientY : from.bottom, button);
+    // A search still being read draws the branches again under the menu; the same one can be listed twice, as under Recent.
+    const same = () =>
+      [...groups.querySelectorAll<HTMLButtonElement>('[data-testid="branch"]')].filter((other) => other.dataset.name === name && other.dataset.kind === kind);
+    const at = same().indexOf(button);
+    menu.open(items, atPoint ? event.clientX : box.left, atPoint ? event.clientY : box.bottom, () => same()[at] ?? null);
   });
 
   function draw(shown: Repository, listed: Branches, operation: OperationInProgress | null, search: string): void {
@@ -382,41 +387,15 @@ interface BranchMenuItem {
 }
 
 /** The menu of a branch in the selector, added to `container`. */
-function createBranchMenu(container: HTMLElement): { open(items: BranchMenuItem[], x: number, y: number, from: HTMLElement): void } {
+function createBranchMenu(container: HTMLElement): { open(items: BranchMenuItem[], x: number, y: number, from: () => HTMLElement | null): void } {
   const menu = document.createElement("div");
   menu.className = "context-menu";
   menu.dataset.testid = "branch-menu";
   menu.setAttribute("role", "menu");
-  menu.hidden = true;
   container.append(menu);
-  let returnFocus: HTMLElement | null = null;
+  const floating = createFloatingMenu(menu);
 
-  const close = (): void => {
-    menu.hidden = true;
-  };
-  // So that clicking an item does not take the focus from it, which would close the menu first.
-  menu.addEventListener("mousedown", (event) => event.preventDefault());
-  menu.addEventListener("focusout", (event) => {
-    if (!(event.relatedTarget instanceof Node && menu.contains(event.relatedTarget))) {
-      close();
-    }
-  });
-  menu.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      // The selector stays open: Escape closes only the menu.
-      event.stopPropagation();
-      close();
-      returnFocus?.focus();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const items = [...menu.children] as HTMLElement[];
-      const from = items.indexOf(document.activeElement as HTMLElement);
-      items[(from + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
-    }
-  });
-
-  function open(items: BranchMenuItem[], x: number, y: number, from: HTMLElement): void {
-    returnFocus = from;
+  function open(items: BranchMenuItem[], x: number, y: number, from: () => HTMLElement | null): void {
     const buttons = items.map((entry) => {
       const item = document.createElement("button");
       item.type = "button";
@@ -424,16 +403,13 @@ function createBranchMenu(container: HTMLElement): { open(items: BranchMenuItem[
       item.setAttribute("role", "menuitem");
       item.textContent = entry.label;
       item.addEventListener("click", () => {
-        close();
+        floating.close();
         entry.run();
       });
       return item;
     });
     menu.replaceChildren(...buttons);
-    menu.hidden = false;
-    menu.style.left = `${Math.min(x, window.innerWidth - menu.offsetWidth)}px`;
-    menu.style.top = `${Math.min(y, window.innerHeight - menu.offsetHeight)}px`;
-    buttons[0]?.focus();
+    floating.open({ x, y, from });
   }
 
   return { open };

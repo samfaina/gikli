@@ -1,5 +1,6 @@
 // Where the keys take the selection in a list: the rows of the Stashes view, and the options of the list a select opens, typed
-// names among them. The view or the list draws and this decides, with no DOM, so the rules are tested on their own (ADR-0014).
+// names among them; and where they take the focus among the items of a menu. The view, the list or the menu draws and this
+// decides, with no DOM, so the rules are tested on their own (ADR-0014).
 
 /**
  * The row `key` selects in a list of `count` rows, from the row `from` (-1 when none is selected): the next or the one before,
@@ -21,6 +22,22 @@ export function stepSelection(from: number, key: string, count: number): number 
     default:
       return null;
   }
+}
+
+/**
+ * The item `key` takes the focus to in a menu of `count` items, from the item `from` (-1 when the focus is on the menu itself):
+ * the next or the one before, going around the ends, or the first or the last. Null for another key, or when no item takes the
+ * focus.
+ */
+export function stepItem(from: number, key: string, count: number): number | null {
+  // In a list a select or a view walks, the arrow keys stop at the ends: only past one does a menu differ.
+  if (count > 0 && key === "ArrowDown" && from === count - 1) {
+    return 0;
+  }
+  if (count > 0 && key === "ArrowUp" && from <= 0) {
+    return count - 1;
+  }
+  return stepSelection(from, key, count);
 }
 
 /** An option of a list of choices, as far as the keys care. */

@@ -2,6 +2,7 @@
 
 import { addFiles, forceAddFiles, moveChanges, unstageFiles, type Change, type ChangeSet, type MoveTarget, type Repository } from "./core";
 import { hasShortcutKey } from "./dom";
+import { createFloatingMenu } from "./floating-list";
 import { createModalDialog, modalActions, modalCheck, modalError, modalField } from "./modal-dialog";
 import { createRollbackForm } from "./rollback-form";
 import { createRowSelection, type RowGroup } from "./row-selection";
@@ -119,30 +120,15 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
   menu.className = "context-menu";
   menu.dataset.testid = "change-menu";
   menu.setAttribute("role", "menu");
-  menu.hidden = true;
-  /** The row the menu was opened on, which gets the focus back. */
+  const floating = createFloatingMenu(menu);
+  /** The row the menu was opened on. */
   let menuRow: HTMLElement | null = null;
-  const closeMenu = (): void => {
-    menu.hidden = true;
+  /** Finds the row the menu was opened on as drawn now: a read since then can have drawn the rows again. */
+  const menuRowFinder = (): (() => HTMLElement | null) => {
+    const path = menuRow?.dataset.path;
+    const group = selection.group();
+    return () => rowsOf(group).find((drawn) => pathOf(drawn) === path) ?? null;
   };
-  // So that clicking the item does not take the focus from it, which would close the menu first.
-  menu.addEventListener("mousedown", (event) => event.preventDefault());
-  menu.addEventListener("focusout", (event) => {
-    if (!(event.relatedTarget instanceof Node && menu.contains(event.relatedTarget))) {
-      closeMenu();
-    }
-  });
-  menu.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      closeMenu();
-      menuRow?.focus();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const items = [...menu.children] as HTMLElement[];
-      const from = items.indexOf(document.activeElement as HTMLElement);
-      items[(from + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
-    }
-  });
   /**
    * An item of the menu, which runs `act` on the selected paths. The focus goes back to the row the menu was opened on, and so
    * does it from a form the item opens, once the form closes: `backToRow` finds the row again if the rows were drawn again.
@@ -154,12 +140,9 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
     item.setAttribute("role", "menuitem");
     item.textContent = text;
     item.addEventListener("click", () => {
-      const path = menuRow?.dataset.path;
-      const group = selection.group();
-      const backToRow = (): HTMLElement | null => rowsOf(group).find((drawn) => pathOf(drawn) === path) ?? null;
-      // The row as drawn now: a read since the menu opened can have drawn the rows again.
+      const backToRow = menuRowFinder();
       backToRow()?.focus();
-      closeMenu();
+      floating.close();
       // A read since the menu opened can have found that nothing selected is a change any more.
       const paths = selection.paths();
       if (paths.length > 0) {
@@ -210,12 +193,8 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
     event.preventDefault();
     includeInSelection(row);
     menuRow = row;
-    const items = itemsOf[selection.group()];
-    menu.replaceChildren(...items);
-    menu.hidden = false;
-    menu.style.left = `${Math.min(event.clientX, window.innerWidth - menu.offsetWidth)}px`;
-    menu.style.top = `${Math.min(event.clientY, window.innerHeight - menu.offsetHeight)}px`;
-    items[0]?.focus();
+    menu.replaceChildren(...itemsOf[selection.group()]);
+    floating.open({ x: event.clientX, y: event.clientY, from: menuRowFinder() });
   });
 
   changes.addEventListener("dragstart", (event) => {

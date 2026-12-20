@@ -509,13 +509,15 @@ input[type="checkbox"]:disabled:checked {
 
 /* ------------------------------------------------------------------ Context menu */
 
-/* The list of a select looks as a context menu does. */
+/* The list of a select looks as a context menu does. Each scrolls where the window has no room for it whole. */
 .context-menu,
 .floating-list {
   position: fixed;
   z-index: 10;
   display: flex;
   flex-direction: column;
+  max-width: min(var(--size-dialog), calc(100vw - 2 * var(--space-2)));
+  overflow: hidden auto;
   padding: var(--space-2);
   border-radius: var(--radius-lg);
   background: var(--panel);
@@ -552,8 +554,6 @@ input[type="checkbox"]:disabled:checked {
 
 /* The list of a select: at least as wide as its control, which floating-list.ts sets, and it scrolls past the window. */
 .floating-list {
-  max-width: min(var(--size-dialog), calc(100vw - 2 * var(--space-2)));
-  overflow: hidden auto;
   color: var(--ink);
   font: var(--type-body);
 }
@@ -1166,13 +1166,7 @@ body {
   color: var(--ink);
 }
 
-/* In the menu of the +, a hairline parts them from the three actions under them. The menu scrolls when the window is too short. */
-.add-project-menu {
-  max-width: var(--size-dialog);
-  max-height: calc(100vh - var(--size-strip) - var(--space-4));
-  overflow-y: auto;
-}
-
+/* In the menu of the +, a hairline parts them from the three actions under them. */
 .add-project-menu .recent-projects {
   margin-bottom: var(--space-2);
   padding-bottom: var(--space-2);
@@ -1593,8 +1587,6 @@ body {
 /* The menu of every open Project: as wide as its longest name, from the least a menu is up to the widest a tab is. */
 .tab-overflow-menu {
   max-width: var(--size-tab-max);
-  max-height: calc(100vh - var(--size-strip) - var(--space-4));
-  overflow-y: auto;
 }
 
 .context-menu .tab-overflow-item {
@@ -1785,12 +1777,6 @@ body {
 .repository-selector-button .project-tab-marker .icon {
   color: var(--accent);
   visibility: visible;
-}
-
-.repository-selector-menu {
-  max-width: var(--size-dialog);
-  max-height: calc(100vh - var(--size-strip) - var(--size-view-header));
-  overflow-y: auto;
 }
 
 .repository-selector-group ul {

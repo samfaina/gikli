@@ -1,11 +1,12 @@
-// The list of choices that floats beside a control, drawn by gikli with the look of its menus: where it opens, when it closes, and
-// how the keys move in it. The control keeps the focus and names the option in focus with aria-activedescendant, so a text field
-// can open one as a select does, or to suggest values. In a modal dialog the list goes inside the dialog, to show over it, and no
-// card cuts it off. What decides which option a key goes to is in `list-step.ts`, and where the list goes in `list-place.ts`.
+// What floats over the window beside what opened it, drawn by gikli: the list of choices of a control, and its menus. For each,
+// where it opens, when it closes, and how the keys move in it. The control of a list keeps the focus and names the option in focus
+// with aria-activedescendant, so a text field can open one as a select does, or to suggest values; in a modal dialog the list goes
+// inside the dialog, to show over it, and no card cuts it off. A menu takes the focus itself, on one of its buttons. What decides
+// which option or item a key goes to is in `list-step.ts`, and where a list or a menu goes in `list-place.ts`.
 
 import { icon } from "./icons";
-import { placeList } from "./list-place";
-import { isTyping, stepOption, typedOption, typeText, type ListedOption, type Typed } from "./list-step";
+import { placeAtPoint, placeList } from "./list-place";
+import { isTyping, stepItem, stepOption, typedOption, typeText, type ListedOption, type Typed } from "./list-step";
 import { dismissTooltip } from "./tooltip";
 
 /** An option of a floating list. */
@@ -309,6 +310,145 @@ export function createFloatingList(control: HTMLElement, picked: (index: number)
     },
     isTyping: () => isTyping(typed, performance.now()),
     active: () => active,
+    close,
+  };
+}
+
+/**
+ * What a menu opens at: the button it drops from, which a click on opens and closes it, or a point of the window, as of a right
+ * click on the element `from` finds. Escape gives the focus back to the button, or to what `from` finds then, which is not the same
+ * element when it was drawn again under the menu.
+ */
+export type MenuAnchor = { button: HTMLElement } | { x: number; y: number; from: () => HTMLElement | null };
+
+export interface FloatingMenu {
+  isOpen(): boolean;
+  /**
+   * Opens the menu at `anchor`, with the focus on `first`, or else on its first button that can take it, or, when none can, on the
+   * menu itself.
+   */
+  open(anchor: MenuAnchor, first?: HTMLElement | null): void;
+  /** Runs `draw`, which draws the items again: it takes the focus from the menu for a moment without the user leaving it. */
+  redraw(draw: () => void): void;
+  close(): void;
+}
+
+/**
+ * Makes `menu`, whose items are its buttons, open and close as every menu of gikli does. What an item does, and whether the menu
+ * closes on it, is its owner's to say.
+ */
+export function createFloatingMenu(menu: HTMLElement): FloatingMenu {
+  // So that it takes the focus when no item can, and closes as the focus leaves it.
+  menu.tabIndex = -1;
+  menu.hidden = true;
+
+  /** What the menu is open at, and what ends what opening it listens to; null while it is closed. */
+  let shown: { anchor: MenuAnchor; watching: AbortController } | null = null;
+  let redrawing = false;
+
+  const takers = (): HTMLButtonElement[] => [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+
+  /** Puts the menu where it shows whole, or scrolls, at its anchor. */
+  function place(): void {
+    if (shown === null) {
+      return;
+    }
+    const { anchor } = shown;
+    const gap = parseFloat(getComputedStyle(menu).getPropertyValue("--space-2"));
+    const room = { width: window.innerWidth, height: window.innerHeight };
+    // Measured where it has the whole window's width, so its size does not depend on where the last one was.
+    menu.style.left = "0";
+    menu.style.top = "0";
+    const placed = () => {
+      const size = { width: menu.offsetWidth, height: menu.scrollHeight };
+      // It never covers its button, which the next click on closes it.
+      return "button" in anchor ? placeList(anchor.button.getBoundingClientRect(), size, room, gap, true) : placeAtPoint(anchor, size, room, gap);
+    };
+    menu.style.maxHeight = `${placed().maxHeight}px`;
+    // Measured again: a height that makes it scroll gives it a scrollbar, which widens it.
+    const { left, top } = placed();
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  }
+
+  function close(): void {
+    if (shown === null) {
+      return;
+    }
+    const { anchor, watching } = shown;
+    shown = null;
+    watching.abort();
+    dismissTooltip();
+    menu.hidden = true;
+    if ("button" in anchor) {
+      anchor.button.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  // So that clicking in the menu does not take the focus from it, which would close it first.
+  menu.addEventListener("mousedown", (event) => event.preventDefault());
+  /** Closes the menu as the focus leaves it and the button it drops from. */
+  function leave(event: FocusEvent): void {
+    const to = event.relatedTarget;
+    // The focus on the button leaves it open: the click that brought it there closes it.
+    const stays =
+      to instanceof Node && (menu.contains(to) || (shown !== null && "button" in shown.anchor && shown.anchor.button.contains(to)));
+    if (!redrawing && !stays) {
+      close();
+    }
+  }
+  menu.addEventListener("focusout", leave);
+  menu.addEventListener("keydown", (event) => {
+    if (shown === null) {
+      return;
+    }
+    if (event.key === "Escape") {
+      const { anchor } = shown;
+      const back = "button" in anchor ? anchor.button : anchor.from();
+      // The menu takes it: nothing under it, as the branch selector or a file history, is left.
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      back?.focus();
+      return;
+    }
+    const items = takers();
+    const to = stepItem(items.indexOf(document.activeElement as HTMLButtonElement), event.key, items.length);
+    if (to !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      items[to]!.focus();
+    }
+  });
+
+  return {
+    isOpen: () => shown !== null,
+    open(anchor, first) {
+      close();
+      const watching = new AbortController();
+      shown = { anchor, watching };
+      menu.hidden = false;
+      if ("button" in anchor) {
+        anchor.button.setAttribute("aria-expanded", "true");
+        // The focus can go to the button and from there to something else.
+        anchor.button.addEventListener("focusout", leave, { signal: watching.signal });
+      }
+      place();
+      (first ?? takers()[0] ?? menu).focus();
+      window.addEventListener("resize", place, { signal: watching.signal });
+      // What it holds changed, as items that come or go while it is open: it can need another place.
+      const changes = new MutationObserver(place);
+      changes.observe(menu, { subtree: true, childList: true, characterData: true });
+      watching.signal.addEventListener("abort", () => changes.disconnect());
+    },
+    redraw(draw) {
+      redrawing = true;
+      try {
+        draw();
+      } finally {
+        redrawing = false;
+      }
+    },
     close,
   };
 }
