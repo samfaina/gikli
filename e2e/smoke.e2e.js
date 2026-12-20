@@ -923,9 +923,9 @@ describe("gikli", () => {
         const shown = document.getElementById("tooltip");
         return shown === null || shown.hidden ? null : shown.textContent;
       });
-    await browser.waitUntil(async () => (await tooltip()) === "Close Settings", {
+    await browser.waitUntil(async () => (await tooltip()) === "Back (Esc)", {
       timeout: 30000,
-      timeoutMsg: "no tooltip on the close button of Settings",
+      timeoutMsg: "no tooltip on the back button of Settings",
     });
 
     await browser.keys([Key.Escape]);
@@ -4896,6 +4896,40 @@ exit 1
 
         await $('[data-testid="file-history-close"]').click();
         await view.waitForDisplayed({ timeout: 30000, reverse: true });
+        await $('[data-testid="nav-changes"]').click();
+        await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+      });
+
+      it("leaves the file history with Escape once the focus is out of the list, after what has the focus took it", async () => {
+        const commit = newestCommit("--", FIRST_FILE);
+        await $('[data-testid="open-log"]').click();
+        const logRow = $(`[data-testid="log-row"][data-hash="${commit.hash}"]`);
+        await logRow.waitForDisplayed({ timeout: 30000 });
+        await untilLogDrawn();
+        await logRow.click();
+        const showHistory = $(`[data-testid="log-changes-content"] .change:has(> .change-path[title="${FIRST_FILE}"]) [data-testid="show-file-history"]`);
+        await showHistory.waitForDisplayed({ timeout: 30000 });
+        await showHistory.click();
+        const view = $('[data-testid="file-history"]');
+        await view.waitForDisplayed({ timeout: 30000 });
+        const affected = $('[data-testid="file-history-affected-file"]');
+        await affected.waitForDisplayed({ timeout: 30000 });
+
+        // The menu of the + takes the Escape that closes it, and the file history stays.
+        await $('[data-testid="add-project"]').click();
+        const menu = $('[data-testid="add-project-menu"]');
+        await menu.waitForDisplayed({ timeout: 30000 });
+        await browser.keys([Key.Escape]);
+        await menu.waitForDisplayed({ timeout: 30000, reverse: true });
+        await browser.pause(500);
+        assert.equal(await view.isDisplayed(), true, "the Escape that closed the menu of the + left the file history");
+
+        // A file of the commit takes no focus, so after a click on one nothing has it.
+        await affected.click();
+        assert.equal(await browser.execute(() => document.activeElement === document.body), true, "the focus is out of the screen");
+        await browser.keys([Key.Escape]);
+        await view.waitForDisplayed({ timeout: 30000, reverse: true });
+        await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
         await $('[data-testid="nav-changes"]').click();
         await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
       });

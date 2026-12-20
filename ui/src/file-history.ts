@@ -21,8 +21,9 @@ import {
   type Repository,
 } from "./core";
 import { createDiffPreview } from "./diff-view";
+import { backButton, isBackEscape } from "./back";
 import { type Elements } from "./dom";
-import { iconButton, labelWithIcon } from "./icons";
+import { labelWithIcon } from "./icons";
 import { cell, fillCommitRow } from "./listed-commit";
 import { note, SHORT_HASH_LENGTH, statusLetter } from "./log-details";
 import { makeSelect } from "./select";
@@ -74,7 +75,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
   element<HTMLElement>("file-history-branch-label").textContent = t("fileHistoryBranch");
   element<HTMLElement>("file-history-limit-label").textContent = t("fileHistoryRowLimit");
   labelWithIcon(refreshButton, "refresh-cw", t("fileHistoryRefresh"));
-  iconButton(closeButton, "x", t("fileHistoryClose"));
+  backButton(closeButton);
   getButton.textContent = t("fileHistoryGet");
   getButton.title = t("fileHistoryGetHint");
   previewTitle.textContent = t("fileHistoryPreview");
@@ -85,12 +86,6 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
   branchSelect.addEventListener("change", () => void read());
   limitInput.addEventListener("change", () => void changeLimit());
   list.addEventListener("keydown", onKey);
-  view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && event.target === list) {
-      event.preventDefault();
-      close();
-    }
-  });
 
   function open(toShow: Repository, file: string): void {
     repository = toShow;
@@ -107,9 +102,20 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     void listBranches(toShow);
     void read();
     list.focus();
+    window.addEventListener("keydown", onEscape);
+  }
+
+  // Escape goes back from anywhere while the screen is the one on screen, as from Settings.
+  function onEscape(event: KeyboardEvent): void {
+    if (view.getClientRects().length === 0 || !isBackEscape(event)) {
+      return;
+    }
+    event.preventDefault();
+    close();
   }
 
   function close(): void {
+    window.removeEventListener("keydown", onEscape);
     repository = null;
     latestRead += 1;
     latestSelection += 1;

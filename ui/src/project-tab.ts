@@ -307,9 +307,15 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       if (notificationsView.nextElementSibling !== selectorErrors) {
         notificationsView.after(selectorErrors);
       }
-      if (header.firstElementChild !== selector.view) {
+      // First in the header, but for the back arrow of a screen opened over a view, which comes before it.
+      const back = header.querySelector(":scope > .view-back");
+      if ((back === null ? header.firstElementChild : back.nextElementSibling) !== selector.view) {
         selector.close();
-        header.prepend(selector.view);
+        if (back === null) {
+          header.prepend(selector.view);
+        } else {
+          back.after(selector.view);
+        }
       }
     } else if (container.firstElementChild !== notificationsView) {
       container.prepend(notificationsView);

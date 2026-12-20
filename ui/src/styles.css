@@ -1635,6 +1635,26 @@ body {
   letter-spacing: var(--tracking-view-title);
 }
 
+/*
+ * The back arrow, first in the header of a view opened over another. The arrow drawn in it, not its round pill, lines up with the
+ * text in the cards under it, where the title starts in a header with none. The margin above and below leaves room for its focus
+ * ring in a header that wraps, whose first line is at its very top; in a header of one line it moves nothing.
+ */
+.view-back.button-icon {
+  flex: none;
+  margin-block: var(--space-2);
+  margin-left: calc(-1 * var(--space-4));
+}
+
+/* A title too long for its line wraps or ends beside the arrow. After a Repository selector it takes a whole line, as in any header. */
+.view-back ~ .view-title {
+  max-width: calc(100% - var(--size-control));
+}
+
+.view-back ~ .repository-selector:not([hidden]) ~ .view-title {
+  max-width: none;
+}
+
 /* The Repository selector: which Repository the views show, and a count of those found and not added. */
 .repository-selector {
   display: inline-flex;
@@ -1858,9 +1878,9 @@ body {
 }
 
 /*
- * A select that filters what the view shows, at the right end of the header, apart from its actions and options, before the close
- * button only: the funnel at its left names its job. While it narrows the view, its pill takes accent-wash and the funnel the
- * accent, so the view reads as narrowed.
+ * A select that filters what the view shows, last at the right end of the header, apart from its actions and options: the funnel
+ * at its left names its job. While it narrows the view, its pill takes accent-wash and the funnel the accent, so the view reads
+ * as narrowed.
  */
 .view-filter {
   position: relative;

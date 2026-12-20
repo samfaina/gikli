@@ -60,7 +60,7 @@ npm run screenshots -- docs/design/after
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
 | `11-settings`, `11-settings-git-tested` | Settings over the Project's views, and the result of testing the git path |
-| `11-settings-tooltip-dismissed` | *New.* Settings still in view after Escape hid the tooltip of Close Settings, the focus on that button (#341) |
+| `11-settings-tooltip-dismissed` | *New.* Settings still in view after Escape hid the tooltip of the back arrow of Settings, the focus on that button (#341) |
 | `11-settings-git-missing` | The result of testing a path where there is no git |
 | `11-settings-git-path-unsaved` | A path to git typed and not saved, kept when the user leaves Settings and comes back |
 | `11-settings-no-project` | Settings with no Project tab open |
@@ -155,14 +155,17 @@ npm run screenshots -- docs/design/after
 | `20-diff-modified-file` | A side-by-side diff (HEAD / Local) with the unchanged lines folded |
 | `20-diff-keyboard-head` | *New.* The keyboard in the diff: Shift+Tab from the local side, where the diff opens, reached the HEAD side, which has the focus ring (#358) |
 | `20-diff-keyboard-local` | *New.* Tab back to the local side: its focus ring, and the tooltip that names the indent shortcut and the key of the unchanged lines (#358, #360) |
-| `20-diff-keyboard-header` | *New.* Shift+Tab twice more: the focus on Close Diff in the header, with no ring left on the editors (#358) |
+| `20-diff-keyboard-header` | *New.* Shift+Tab twice more: the focus on the last action of the header, with no ring left on the editors (#358) |
 | `20-diff-folded-row-tooltip` | *New.* The pointer on a folded row: its tooltip names Ctrl+= (#360) |
 | `20-diff-lines-shown-by-key` | *New.* Ctrl+= with the cursor on the line under the folded row: its lines show on both sides, and the cursor's line stays where it was, so the first lines scroll out of view (#360) |
 | `20-diff-lines-expanded` | *New.* Expand Unchanged Lines pressed: no folded row, the button disabled and the focus in the local side (#360) |
 | `21-diff-with-unsaved-edit` | The local side edited and not saved |
 | `22-diff-next-file` | The next file |
 | `23-diff-new-file`, `24-diff-deleted-file` | A new file and a deleted file |
+| `24-diff-long-path-least-size` | *New.* The window at its least size (480 × 320) on a file whose path is longer than the header is wide: the path wraps beside the back arrow, which stays whole (#468) |
+| `24-diff-back-focused-least-size` | *New.* The back arrow reached by the keyboard in that wrapped header: its focus ring shows whole above it, and its tooltip reads Back (Esc) (#468) |
 | `25-diff-moved-file` | A moved file, whose title says where it came from, in a Project of several Repositories |
+| `25-diff-moved-file-least-size` | *New.* The same at the least size of the window: the back arrow comes first, before the Repository selector (#468) |
 | `26-diff-save-failed` | Edits that could not be saved, as the file changed on disk: the error and Discard My Edits… |
 | `73-diff-conflicted-file` | A file in conflict, with its conflict blocks outlined |
 | `73-diff-conflict-tag-focused` | *New.* The keyboard on the Conflict tag: its focus ring and its tooltip (#360) |
