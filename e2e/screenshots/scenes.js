@@ -227,16 +227,27 @@ function recentProject(page, place, name) {
  * says the Project's folder name, or its whole path while another open Project shares the name.
  */
 async function chooseLogProject(page, ending) {
-  const filter = testId(page, "operation-log-filter");
-  const value = await filter.evaluate(
-    (select, wanted) => [...select.options].find((option) => (wanted === null ? option.value === "" : option.textContent.endsWith(wanted)))?.value,
-    ending,
-  );
-  if (value === undefined) {
-    throw new Error(`the filter of the Operation Log offers no Project ending in ${ending}`);
-  }
-  await filter.selectOption({ value });
+  await testId(page, "operation-log-filter").click();
+  const wanted =
+    ending === null
+      ? page.locator(`${byTestId("select-option")}[data-value=""]`)
+      : testId(page, "select-option").filter({ hasText: new RegExp(`${ending.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) });
+  await wanted.click();
+  await testId(page, "select-list").waitFor({ state: "detached" });
   await page.mouse.move(0, 0);
+}
+
+/** Opens the list of the select `id` with a click. */
+async function openSelectList(page, id) {
+  await testId(page, id).click();
+  await testId(page, "select-list").waitFor();
+  await page.mouse.move(0, 0);
+}
+
+/** Closes the list of the select that is open, as Escape does. */
+async function closeSelectList(page) {
+  await page.keyboard.press("Escape");
+  await testId(page, "select-list").waitFor({ state: "detached" });
 }
 
 /** Opens the + of the strip above the views, and chooses `item` in its menu: open-folder, toggle-clone or new-repository. */
@@ -1611,6 +1622,20 @@ export const LAUNCHES = [
         },
       },
       {
+        // The previous messages open at the least size: the list stays inside the window, and scrolls (#469).
+        shot: "69-select-list-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await testId(page, "commit-previous-messages").scrollIntoViewIfNeeded();
+          await openSelectList(page, "commit-previous-messages");
+        },
+        after: async ({ page }) => {
+          await closeSelectList(page);
+          await page.setViewportSize(shownSize);
+          await page.locator(".window-body").evaluate((body) => body.scrollTo(0, 0));
+        },
+      },
+      {
         // The first item of the Navigation bar at the least size, reached by the keyboard: its focus ring and tooltip show whole.
         shot: "69-navigation-first-item-least-size",
         run: async ({ page }) => {
@@ -1672,6 +1697,40 @@ export const LAUNCHES = [
           await moved.waitFor();
           await untilChangesRead(page);
           await moved.click();
+        },
+      },
+      {
+        // The target of Move to Changelist open by the keyboard, inside the dialog, which does not cut it off: the Changelist
+        // chosen has the check, and the option in focus the ring (#469).
+        shot: "67-move-to-changelist-list",
+        run: async ({ page }) => {
+          await openContextMenu(page, changeRow(page, CONTRIBUTING), "change-menu");
+          await testId(page, "move-to-another-changelist").click();
+          await testId(page, "move-form").waitFor();
+          await testId(page, "move-form-target").press("ArrowDown");
+          await testId(page, "select-list").waitFor();
+        },
+        after: async ({ page }) => {
+          await closeSelectList(page);
+          await testId(page, "move-form-cancel").click();
+          await testId(page, "move-form").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // The same with forced colors emulated (#469).
+        shot: "67-move-to-changelist-list",
+        forcedColors: true,
+        run: async ({ page }) => {
+          await openContextMenu(page, changeRow(page, CONTRIBUTING), "change-menu");
+          await testId(page, "move-to-another-changelist").click();
+          await testId(page, "move-form").waitFor();
+          await testId(page, "move-form-target").press("ArrowDown");
+          await testId(page, "select-list").waitFor();
+        },
+        after: async ({ page }) => {
+          await closeSelectList(page);
+          await testId(page, "move-form-cancel").click();
+          await testId(page, "move-form").waitFor({ state: "hidden" });
         },
       },
       {
@@ -2282,11 +2341,29 @@ export const LAUNCHES = [
         run: async ({ page, samples }) => {
           await chooseLogProject(page, path.join("projects", "acme-web"));
           await testId(page, "log-entry").first().waitFor();
-          const label = await testId(page, "operation-log-filter").evaluate((select) => select.selectedOptions[0].textContent);
+          const label = await testId(page, "operation-log-filter").textContent();
           if (!label.includes(path.sep)) {
             throw new Error(`the option of ${samples.acmeWeb} should say its whole path, and says ${label}`);
           }
         },
+      },
+      {
+        // The list of the filter open under it, drawn by gikli as its menus are: the Project chosen has the check and strong type,
+        // and a path longer than the list ends in an ellipsis (#469).
+        shot: "12-operation-log-filter-list",
+        run: async ({ page }) => {
+          await openSelectList(page, "operation-log-filter");
+        },
+        after: ({ page }) => closeSelectList(page),
+      },
+      {
+        // The same with forced colors emulated: the list keeps an edge, and the option in focus is filled with Highlight (#469).
+        shot: "12-operation-log-filter-list",
+        forcedColors: true,
+        run: async ({ page }) => {
+          await openSelectList(page, "operation-log-filter");
+        },
+        after: ({ page }) => closeSelectList(page),
       },
       {
         // Clear All, with the Project still chosen, empties the whole log: the list says there is no command of that Project yet.

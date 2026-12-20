@@ -325,6 +325,35 @@ async function startClone(target, remote = process.env.GIKLI_E2E_REMOTE) {
   await $('[data-testid="start-clone"]').click();
 }
 
+/** Opens the list of the select `testId` with a click, and waits for it. */
+async function openSelect(testId) {
+  await $(`[data-testid="${testId}"]`).click();
+  await $('[data-testid="select-list"]').waitForDisplayed({ timeout: 30000 });
+}
+
+/** Waits for the list of a select to be gone. */
+async function expectSelectClosed() {
+  await $('[data-testid="select-list"]').waitForExist({ timeout: 30000, reverse: true });
+}
+
+/** Chooses with the pointer the option of value `value` in the select `testId`. */
+async function chooseInSelect(testId, value) {
+  await openSelect(testId);
+  await $(`[data-testid="select-option"][data-value="${cssPath(value)}"]`).click();
+  await expectSelectClosed();
+}
+
+/** The value and the name of each option the select `testId` offers, read from its list, which Escape closes again. */
+async function offeredIn(testId) {
+  await openSelect(testId);
+  const offered = await browser.execute(() =>
+    [...document.querySelectorAll('[data-testid="select-option"]')].map((option) => [option.dataset.value, option.textContent]),
+  );
+  await browser.keys([Key.Escape]);
+  await expectSelectClosed();
+  return offered;
+}
+
 /** `path` written in a CSS string, where a backslash escapes what follows it, so it is written twice. */
 function cssPath(path) {
   return path.replaceAll("\\", "\\\\");
@@ -1231,19 +1260,13 @@ describe("gikli", () => {
       const folders = () =>
         browser.execute(() => [...document.querySelectorAll('[data-testid="log-entry"] .log-folder')].map((shown) => shown.textContent));
       const filter = $('[data-testid="operation-log-filter"]');
-      // Sets the choice and fires the change a pick fires: the engines differ on whether a click on an option does.
-      const choose = (value) =>
-        browser.execute((wanted) => {
-          const select = document.querySelector('[data-testid="operation-log-filter"]');
-          select.value = wanted;
-          select.dispatchEvent(new Event("change", { bubbles: true }));
-        }, value);
+      const choose = (value) => chooseInSelect("operation-log-filter", value);
       await chooseTab(clone);
       await $('[data-testid="toggle-operation-log"]').click();
       await $('[data-testid="operation-log"]').waitForDisplayed({ timeout: 30000 });
 
       // All Projects first, then each Project open in a tab, in the order of the tabs, by its folder name.
-      const offered = await Promise.all(await $$('[data-testid="operation-log-filter"] option').map(async (option) => [await option.getValue(), await option.getText()]));
+      const offered = await offeredIn("operation-log-filter");
       assert.deepEqual(offered, [["", "All Projects"], [startup, path.basename(startup)], [clone, "clone"]]);
       assert.equal(await filter.getAttribute("aria-label"), "Filter by Project", "it has no visible label, so its accessible name says what it filters by");
       assert.equal(await $('[data-testid="clear-operation-log"] .button-label').getText(), "Clear");
@@ -1254,6 +1277,39 @@ describe("gikli", () => {
       assert.ok((await folders()).length > 0, "the Project has commands to show");
       assert.equal(await $('[data-testid="clear-operation-log"] .button-label').getText(), "Clear All", "Clear empties the whole log while a Project is chosen");
       assert.match(await $('[data-testid="operation-log-filter-field"]').getAttribute("class"), /\bfiltering\b/, "the select reads as narrowing the log");
+
+      // The keyboard alone: Enter opens the list on the option chosen, the arrow keys, Home and End move in it, Enter chooses, and
+      // Escape closes it with nothing changed and goes no further, so the Operation Log stays.
+      await browser.execute(() => document.querySelector('[data-testid="operation-log-filter"]').focus());
+      const inFocus = () =>
+        browser.execute(() => {
+          const control = document.querySelector('[data-testid="operation-log-filter"]');
+          return document.getElementById(control.getAttribute("aria-activedescendant"))?.dataset.value ?? null;
+        });
+      await browser.keys(["Enter"]);
+      await $('[data-testid="select-list"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await inFocus(), clone);
+      await browser.keys(["Home"]);
+      assert.equal(await inFocus(), "");
+      await browser.keys([Key.Escape]);
+      await expectSelectClosed();
+      assert.equal(await filter.getValue(), clone);
+      assert.equal(await $('[data-testid="operation-log"]').isDisplayed(), true, "Escape closed the list alone");
+      assert.equal(await browser.execute(() => document.activeElement?.dataset.testid), "operation-log-filter");
+      await browser.keys(["ArrowDown"]);
+      await $('[data-testid="select-list"]').waitForDisplayed({ timeout: 30000 });
+      // The pointer back over the control, long enough for its tooltip to show: it would cover the list it opened.
+      await filter.moveTo();
+      await browser.pause(1000);
+      assert.equal(await browser.execute(() => document.getElementById("tooltip")?.checkVisibility() ?? false), false, "no tooltip over the open list");
+      await browser.keys(["ArrowUp", "Enter"]);
+      await expectSelectClosed();
+      assert.equal(await filter.getValue(), startup);
+      await browser.keys([" "]);
+      await $('[data-testid="select-list"]').waitForDisplayed({ timeout: 30000 });
+      await browser.keys(["End", " "]);
+      await expectSelectClosed();
+      assert.equal(await filter.getValue(), clone);
 
       // The choice survives leaving the Operation Log and coming back.
       await $('[data-testid="operation-log-close"]').click();
@@ -1282,7 +1338,7 @@ describe("gikli", () => {
       await $('[data-testid="toggle-operation-log"]').click();
       await $('[data-testid="operation-log"]').waitForDisplayed({ timeout: 30000 });
       assert.equal(await $('[data-testid="operation-log-filter"]').getValue(), "");
-      assert.equal((await $$('[data-testid="operation-log-filter"] option')).length, 2, "All Projects and the Project still open");
+      assert.equal((await offeredIn("operation-log-filter")).length, 2, "All Projects and the Project still open");
       await $('[data-testid="operation-log-close"]').click();
       await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
     });
@@ -3410,6 +3466,41 @@ describe("gikli", () => {
       );
 
       await expectChangeIn("Changes", STAGED_FILE);
+    });
+
+    it("offers the Changelists to move to in a list inside the dialog, where Escape closes the list alone", async () => {
+      await idleRefresh();
+      await openContextMenu(`${changelist("Changes")} [data-testid="change"][data-path="${STAGED_FILE}"]`);
+      await $('[data-testid="move-to-another-changelist"]').click();
+      const target = $('[data-testid="move-form-target"]');
+      await target.waitForDisplayed({ timeout: 30000 });
+      assert.equal(await focusedTestId(), "move-form-target");
+      const chosen = await target.getValue();
+      assert.equal(await $('[data-testid="move-form-name"]').isDisplayed(), false, "the form is on a Changelist there is");
+
+      await browser.keys(["Enter"]);
+      const list = $('[data-testid="move-form"] [data-testid="select-list"]');
+      await list.waitForDisplayed({ timeout: 30000 });
+      await browser.keys(["End"]);
+      await browser.keys([Key.Escape]);
+      await expectSelectClosed();
+      assert.equal(await $('[data-testid="move-form"]').isDisplayed(), true, "Escape closed the list alone");
+      assert.equal(await target.getValue(), chosen);
+      assert.equal(await focusedTestId(), "move-form-target");
+
+      // New Changelist… is the last option, and needs a name.
+      await browser.keys([" "]);
+      await list.waitForDisplayed({ timeout: 30000 });
+      await browser.keys(["End", "Enter"]);
+      await expectSelectClosed();
+      await $('[data-testid="move-form-name"]').waitForDisplayed({ timeout: 30000 });
+
+      await chooseInSelect("move-form-target", chosen);
+      await $('[data-testid="move-form-name"]').waitForDisplayed({ timeout: 30000, reverse: true });
+
+      // With the list closed, Escape does what Cancel does.
+      await browser.keys([Key.Escape]);
+      await $('[data-testid="move-form"]').waitForDisplayed({ timeout: 30000, reverse: true });
     });
 
     it("keeps a comment on a Changelist, saved with Ctrl+Enter from the comment, where Enter adds a line", async () => {

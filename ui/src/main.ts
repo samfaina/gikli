@@ -80,6 +80,7 @@ import { StartScreen } from "./start-screen";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
 import { createLogEntries } from "./operation-log-entries";
 import { belongsToProject, projectOptions, type FilterProject, type ProjectOption } from "./operation-log-filter";
+import { makeSelect } from "./select";
 import { promptFolder } from "./prompt-source";
 import { ReopenedTabs } from "./reopened-tabs";
 import { t, type StringKey } from "./strings";
@@ -126,7 +127,7 @@ const operationLogEntries = element<HTMLElement>("operation-log-entries");
 const softWrapInput = element<HTMLInputElement>("operation-log-soft-wrap");
 const clearOperationLogButton = element<HTMLButtonElement>("clear-operation-log");
 const logFilterField = element<HTMLElement>("operation-log-filter-field");
-const logFilterSelect = element<HTMLSelectElement>("operation-log-filter");
+const logFilterSelect = makeSelect(element<HTMLButtonElement>("operation-log-filter"));
 const useCredentialHelperInput = element<HTMLInputElement>("use-credential-helper");
 const cloneSubmodulesInput = element<HTMLInputElement>("clone-submodules-recursively");
 const diffLocalSideEditableInput = element<HTMLInputElement>("diff-local-side-editable");
@@ -2093,10 +2094,7 @@ function showLogFilter(): void {
   const offered = JSON.stringify(logFilterOptions);
   if (logFilterSelect.dataset.offered !== offered) {
     logFilterSelect.dataset.offered = offered;
-    logFilterSelect.replaceChildren(
-      new Option(t("allProjects"), ""),
-      ...logFilterOptions.map(({ folder, label }) => new Option(label, folder)),
-    );
+    logFilterSelect.offer([{ value: "", label: t("allProjects") }, ...logFilterOptions.map(({ folder, label }) => ({ value: folder, label, path: label === folder }))]);
   }
   logFilterSelect.value = logFilterFolder ?? "";
   applyLogFilter(false);

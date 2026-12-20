@@ -30,6 +30,7 @@ import { cell } from "./listed-commit";
 import { stepSelection } from "./list-step";
 import { note } from "./log-details";
 import { STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
+import { makeSelect } from "./select";
 import { t } from "./strings";
 
 /** What the stashes tab needs from the window around it. */
@@ -67,7 +68,7 @@ function sameStashes(a: Stash[], b: Stash[]): boolean {
 export function createStashesView(element: Elements, host: StashesViewHost): StashesView {
   const view = element<HTMLElement>("stashes");
   const title = element<HTMLElement>("stashes-title");
-  const againstSelect = element<HTMLSelectElement>("stashes-against");
+  const againstSelect = makeSelect(element<HTMLButtonElement>("stashes-against"));
   const newButton = element<HTMLButtonElement>("stashes-new");
   const unstashButton = element<HTMLButtonElement>("stashes-unstash");
   const dropButton = element<HTMLButtonElement>("stashes-drop");
@@ -91,7 +92,10 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   let latestFile = 0;
 
   element<HTMLElement>("stashes-against-label").textContent = t("stashesAgainst");
-  againstSelect.replaceChildren(new Option(t("stashesAgainstLocal"), "local"), new Option(t("stashesAgainstParent"), "parent"));
+  againstSelect.offer([
+    { value: "local", label: t("stashesAgainstLocal") },
+    { value: "parent", label: t("stashesAgainstParent") },
+  ]);
   labelWithIcon(newButton, "archive", t("stashOpen"));
   unstashButton.textContent = t("stashesUnstash");
   dropButton.textContent = t("stashesDrop");

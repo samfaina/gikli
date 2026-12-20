@@ -71,20 +71,20 @@ export function installTooltips(): void {
     }
   });
   // A click or a scroll takes the tooltip away; the title stays aside while the pointer is still on its element.
-  document.addEventListener("pointerdown", () => dismiss(), true);
-  document.addEventListener("scroll", () => dismiss(), true);
+  document.addEventListener("pointerdown", () => dismissTooltip(), true);
+  document.addEventListener("scroll", () => dismissTooltip(), true);
   document.addEventListener("keydown", (event) => {
     // The tooltip of an editor covers lines of it, so it goes as soon as the user works in it. An Escape is left to what is below,
     // which notes that it hid one.
     if (event.key !== "Escape" && owner !== null && event.target === owner && owner.dataset.tooltipFocus === "tab") {
-      dismiss();
+      dismissTooltip();
     }
     if (event.key === "Escape") {
       // A hidden tooltip has no box, and neither has one left in a dialog that closed.
       if (tooltip !== null && tooltip.getClientRects().length > 0) {
         hidingEscape = event;
       }
-      dismiss();
+      dismissTooltip();
     }
   });
 }
@@ -124,7 +124,8 @@ function schedule(element: HTMLElement, pointer: boolean): void {
 
 function show(element: HTMLElement): void {
   // An element that no longer shows, as a button of a modal dialog that closed during the delay, has nowhere to anchor it.
-  if (!element.isConnected || element.getClientRects().length === 0) {
+  // Nor does a select with its list open show one, which would cover the list.
+  if (!element.isConnected || element.getClientRects().length === 0 || element.matches('.select[aria-expanded="true"]')) {
     return;
   }
   const text = movedTitle ?? element.title;
@@ -168,7 +169,7 @@ function show(element: HTMLElement): void {
 }
 
 /** Takes the tooltip away and stops it from coming, but leaves the owner as it is. */
-function dismiss(): void {
+export function dismissTooltip(): void {
   window.clearTimeout(timer);
   if (tooltip !== null) {
     tooltip.hidden = true;
@@ -180,7 +181,7 @@ function dismiss(): void {
 
 /** Takes the tooltip away, and gives its owner its title back unless something gave it another meanwhile. */
 function release(): void {
-  dismiss();
+  dismissTooltip();
   if (owner !== null && movedTitle !== null && !owner.getAttribute("title")) {
     owner.title = movedTitle;
   }

@@ -66,7 +66,7 @@
             <label><input id="operation-log-soft-wrap" type="checkbox" data-testid="operation-log-soft-wrap" /><span id="operation-log-soft-wrap-label"></span></label>
           </div>
           <!-- A filter of what the view shows goes at the right end of the header, apart from its actions, before the close button. -->
-          <span id="operation-log-filter-field" class="view-filter" data-testid="operation-log-filter-field"><select id="operation-log-filter" data-testid="operation-log-filter"></select></span>
+          <span id="operation-log-filter-field" class="view-filter" data-testid="operation-log-filter-field"><button id="operation-log-filter" type="button" data-testid="operation-log-filter"></button></span>
           <button id="operation-log-close" type="button" data-testid="operation-log-close"></button>
         </header>
         <div id="operation-log-messages" class="view-messages" data-testid="operation-log-messages" role="alert"></div>
@@ -215,7 +215,7 @@
               <h2 id="file-history-title" class="view-title file-history-title" data-testid="file-history-title"></h2>
               <div class="view-actions">
                 <button id="file-history-refresh" class="button-ghost" type="button" data-testid="file-history-refresh"></button>
-                <label><span id="file-history-branch-label"></span><select id="file-history-branch" data-testid="file-history-branch"></select></label>
+                <label><span id="file-history-branch-label"></span><button id="file-history-branch" type="button" aria-labelledby="file-history-branch-label" data-testid="file-history-branch"></button></label>
                 <label><span id="file-history-limit-label"></span><input id="file-history-limit" class="file-history-limit" type="number" min="1" step="1" data-testid="file-history-limit" /></label>
               </div>
               <button id="file-history-close" type="button" data-testid="file-history-close"></button>
@@ -267,7 +267,7 @@
               <div class="log-main">
                 <div class="log-filters">
                   <span id="log-search-field" class="field-with-icon log-search"><input id="log-search" type="search" data-testid="log-search" /></span>
-                  <select id="log-search-history" class="log-search-history" data-testid="log-search-history"></select>
+                  <button id="log-search-history" class="log-search-history" type="button" data-testid="log-search-history"></button>
                   <label class="log-search-option"><input id="log-search-regex" type="checkbox" data-testid="log-search-regex" /><span id="log-search-regex-label"></span></label>
                   <label class="log-search-option"><input id="log-search-match-case" type="checkbox" data-testid="log-search-match-case" /><span id="log-search-match-case-label"></span></label>
                   <span id="log-go-to-field" class="field-with-icon log-go-to"><input id="log-go-to" type="text" list="log-go-to-suggestions" autocomplete="off" spellcheck="false" data-testid="log-go-to" /></span>
@@ -307,7 +307,7 @@
                 <button id="stashes-drop" class="button-ghost button-danger" type="button" data-testid="stashes-drop" disabled></button>
                 <button id="stashes-clear" class="button-ghost button-danger" type="button" data-testid="stashes-clear" disabled></button>
                 <button id="stashes-refresh" class="button-ghost" type="button" data-testid="stashes-refresh"></button>
-                <label><span id="stashes-against-label"></span><select id="stashes-against" data-testid="stashes-against"></select></label>
+                <label><span id="stashes-against-label"></span><button id="stashes-against" type="button" aria-labelledby="stashes-against-label" data-testid="stashes-against"></button></label>
               </div>
             </header>
             <!-- The stashes, newest first; under them, the files of the one selected beside the diff of the file selected. -->
@@ -355,7 +355,7 @@
           <form class="modal-dialog modal-form">
             <h2 id="pull-title" class="modal-title"></h2>
             <div class="modal-fields">
-              <label class="modal-field"><span id="pull-remote-label" class="modal-field-name"></span><select id="pull-remote" data-testid="pull-remote"></select></label>
+              <label class="modal-field"><span id="pull-remote-label" class="modal-field-name"></span><button id="pull-remote" type="button" aria-labelledby="pull-remote-label" data-testid="pull-remote"></button></label>
               <label class="modal-field"><span id="pull-branch-label" class="modal-field-name"></span><input id="pull-branch" type="text" list="pull-branches" autocomplete="off" spellcheck="false" aria-required="true" data-testid="pull-branch" /></label>
             </div>
             <datalist id="pull-branches" data-testid="pull-branches"></datalist>
@@ -458,7 +458,7 @@
         <dialog id="stash-dialog" class="modal" data-testid="stash-dialog" aria-labelledby="stash-dialog-title">
           <form class="modal-dialog modal-form">
             <h2 id="stash-dialog-title" class="modal-title"></h2>
-            <label class="modal-field"><span id="stash-dialog-repository-label" class="modal-field-name"></span><select id="stash-dialog-repository" data-testid="stash-dialog-repository"></select></label>
+            <label class="modal-field"><span id="stash-dialog-repository-label" class="modal-field-name"></span><button id="stash-dialog-repository" type="button" aria-labelledby="stash-dialog-repository-label" data-testid="stash-dialog-repository"></button></label>
             <p id="stash-dialog-branch" class="hint" data-testid="stash-dialog-branch"></p>
             <label class="modal-field"><span id="stash-dialog-message-label" class="modal-field-name"></span><input id="stash-dialog-message" type="text" autocomplete="off" spellcheck="false" autofocus data-testid="stash-dialog-message" /></label>
             <div class="modal-checks">
@@ -531,7 +531,7 @@
                   <span id="push-branch" class="push-branch" data-testid="push-branch"></span>
                   <span class="push-arrow" aria-hidden="true">→</span>
                   <span id="push-target" class="push-target" data-testid="push-target">
-                    <select id="push-remote" data-testid="push-remote"></select>
+                    <button id="push-remote" type="button" data-testid="push-remote"></button>
                     <span aria-hidden="true">/</span>
                     <input id="push-target-branch" type="text" spellcheck="false" data-testid="push-target-branch" />
                     <span id="push-new-branch" class="push-new-branch" data-testid="push-new-branch" hidden></span>
@@ -566,7 +566,7 @@
           <div id="push-message" class="modal-message" data-testid="push-message" role="status"></div>
           <div class="modal-actions">
             <label class="modal-check"><input id="push-tags" type="checkbox" data-testid="push-tags" /><span id="push-tags-label"></span></label>
-            <select id="push-tags-choice" data-testid="push-tags-choice" disabled></select>
+            <button id="push-tags-choice" type="button" data-testid="push-tags-choice" disabled></button>
             <span class="push-footer-gap"></span>
             <button id="push-cancel" type="button" data-testid="push-cancel"></button>
             <button id="push-start" class="button-primary" type="submit" data-testid="push-start" disabled></button>

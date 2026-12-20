@@ -25,6 +25,7 @@ import { folderName, showPaths, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { fillCommitRow } from "./listed-commit";
 import { note } from "./log-details";
+import { makeSelect } from "./select";
 import { t } from "./strings";
 
 /** What the push dialog needs from the window around it. */
@@ -58,7 +59,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   const repositoryName = element<HTMLElement>("push-repository");
   const branchName = element<HTMLElement>("push-branch");
   const targetView = element<HTMLElement>("push-target");
-  const remoteSelect = element<HTMLSelectElement>("push-remote");
+  const remoteSelect = makeSelect(element<HTMLButtonElement>("push-remote"));
   const targetBranch = element<HTMLInputElement>("push-target-branch");
   const newBadge = element<HTMLElement>("push-new-branch");
   const defineView = element<HTMLElement>("push-define-remote");
@@ -72,7 +73,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   const previewTitle = element<HTMLElement>("push-preview-title");
   const preview = element<HTMLElement>("push-preview");
   const tagsCheck = element<HTMLInputElement>("push-tags");
-  const tagsChoice = element<HTMLSelectElement>("push-tags-choice");
+  const tagsChoice = makeSelect(element<HTMLButtonElement>("push-tags-choice"));
   const pushButton = element<HTMLButtonElement>("push-start");
   const cancelButton = element<HTMLButtonElement>("push-cancel");
 
@@ -103,7 +104,10 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   defineButton.textContent = t("pushDefine");
   element<HTMLElement>("push-tags-label").textContent = t("pushTags");
   tagsChoice.setAttribute("aria-label", t("pushTagsChoice"));
-  tagsChoice.replaceChildren(new Option(t("pushTagsAll"), "all"), new Option(t("pushTagsCurrentBranch"), "currentBranch"));
+  tagsChoice.offer([
+    { value: "all", label: t("pushTagsAll") },
+    { value: "currentBranch", label: t("pushTagsCurrentBranch") },
+  ]);
   filesTitle.textContent = t("pushChangedFiles");
   previewTitle.textContent = t("pushFileChanges");
 
@@ -211,7 +215,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     targetView.hidden = target === null;
     defineView.hidden = target !== null;
     if (fromCore && target !== null) {
-      remoteSelect.replaceChildren(...read.remotes.map((remote) => new Option(remote, remote)));
+      remoteSelect.offer(read.remotes.map((remote) => ({ value: remote, label: remote })));
       remoteSelect.value = target.remote;
       targetBranch.value = target.branch;
     }

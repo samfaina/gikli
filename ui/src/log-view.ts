@@ -51,6 +51,7 @@ import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { LANE_WIDTH, laneCenter, linePath, type NodePlace } from "./log-graph";
 import { shownLabels } from "./log-labels";
 import { pathInProject } from "./operations-view";
+import { makeSelect } from "./select";
 import { t } from "./strings";
 
 /** What the log view needs from the window around it. */
@@ -151,7 +152,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   const fetchButton = element<HTMLButtonElement>("log-fetch");
   const refreshButton = element<HTMLButtonElement>("log-refresh");
   const searchInput = element<HTMLInputElement>("log-search");
-  const searchHistory = element<HTMLSelectElement>("log-search-history");
+  const searchHistory = makeSelect(element<HTMLButtonElement>("log-search-history"));
   const regexInput = element<HTMLInputElement>("log-search-regex");
   const matchCaseInput = element<HTMLInputElement>("log-search-match-case");
   const branchesPane = element<HTMLElement>("log-branches-list");
@@ -638,11 +639,15 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   /** Offers the searches the user ran, newest first, with their options, beside the search field. */
   async function listSearches(): Promise<void> {
     searches = await logSearchHistory().catch(() => [] as TextSearch[]);
-    const prompt = new Option(t("logRecentSearches"), "");
-    prompt.disabled = true;
-    searchHistory.replaceChildren(prompt, ...searches.map((search, index) => new Option(recentSearchLabel(search), String(index))));
+    const prompt = { value: "", label: t("logRecentSearches"), disabled: true };
+    searchHistory.offer([prompt, ...searches.map((search) => ({ value: recentSearchValue(search), label: recentSearchLabel(search) }))]);
     searchHistory.value = "";
     searchHistory.disabled = searches.length === 0;
+  }
+
+  /** What tells the search from the others, wherever it is among them. */
+  function recentSearchValue(search: TextSearch): string {
+    return JSON.stringify([search.text, search.regex, search.matchCase]);
   }
 
   /** The search as the recent searches name it: its text, and the options it has on. */
@@ -659,7 +664,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
 
   /** Runs again the search the user picked from the recent searches, with its text and options. */
   function runRecentSearch(): void {
-    const picked = searches[Number(searchHistory.value)];
+    const picked = searches.find((search) => recentSearchValue(search) === searchHistory.value);
     searchHistory.value = "";
     if (picked === undefined) {
       return;

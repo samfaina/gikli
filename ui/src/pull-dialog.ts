@@ -7,6 +7,7 @@ import { pull, pullPlan, type PullOptions, type PullPlan, type Repository } from
 import { dialogOpenings, type ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
+import { makeSelect } from "./select";
 import { t, type StringKey } from "./strings";
 
 /** What the pull dialog needs from the window around it. */
@@ -51,7 +52,7 @@ const CONTRADICTIONS: [OptionName, OptionName][] = [
 export function createPullDialog(element: Elements, host: PullDialogHost): PullDialog {
   const view = element<HTMLDialogElement>("pull-dialog");
   const title = element<HTMLElement>("pull-title");
-  const remoteSelect = element<HTMLSelectElement>("pull-remote");
+  const remoteSelect = makeSelect(element<HTMLButtonElement>("pull-remote"));
   const branchInput = element<HTMLInputElement>("pull-branch");
   const branchList = element<HTMLDataListElement>("pull-branches");
   const optionsView = element<HTMLElement>("pull-options");
@@ -112,7 +113,7 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
     plan = null;
     title.textContent = t("pullTitle", { branch: "…", name: folderName(toShow.root) });
     title.title = toShow.root;
-    remoteSelect.replaceChildren();
+    remoteSelect.offer([]);
     branchInput.value = "";
     branchList.replaceChildren();
     for (const check of checks.values()) {
@@ -138,7 +139,7 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
       }
       plan = read;
       title.textContent = t("pullTitle", { branch: read.branch, name: folderName(shown.root) });
-      remoteSelect.replaceChildren(...read.remotes.map((remote) => new Option(remote.name, remote.name)));
+      remoteSelect.offer(read.remotes.map((remote) => ({ value: remote.name, label: remote.name })));
       remoteSelect.value = read.remote ?? "";
       branchInput.value = read.sourceBranch ?? "";
       listBranches();

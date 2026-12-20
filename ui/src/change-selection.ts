@@ -5,6 +5,7 @@ import { hasShortcutKey } from "./dom";
 import { createModalDialog, modalActions, modalCheck, modalError, modalField } from "./modal-dialog";
 import { createRollbackForm } from "./rollback-form";
 import { createRowSelection, type RowGroup } from "./row-selection";
+import { makeSelect } from "./select";
 import { t } from "./strings";
 import type { ClosingTab } from "./tab-lifecycle";
 
@@ -293,8 +294,9 @@ function moveForm(host: ChangeSelectionHost): {
   const title = document.createElement("h2");
   title.textContent = t("moveFormTitle");
 
-  const targetSelect = document.createElement("select");
+  const targetSelect = makeSelect(document.createElement("button"));
   targetSelect.dataset.testid = "move-form-target";
+  targetSelect.setAttribute("aria-label", t("moveFormTarget"));
   const targetLabel = modalField(t("moveFormTarget"), targetSelect);
 
   const name = document.createElement("input");
@@ -368,8 +370,8 @@ function moveForm(host: ChangeSelectionHost): {
     view: modal.dialog,
     open: (changeSet, paths, returnTo) => {
       moving = paths;
-      const options = changeSet.changelists.map((list) => new Option(list.name, list.id));
-      targetSelect.replaceChildren(...options, new Option(t("moveFormNewChangelist"), NEW_CHANGELIST));
+      const options = changeSet.changelists.map((list) => ({ value: list.id, label: list.name }));
+      targetSelect.offer([...options, { value: NEW_CHANGELIST, label: t("moveFormNewChangelist") }]);
       // A move is away from the Changelists the changes are in.
       const elsewhere = changeSet.changelists.find((list) => !list.group.changes.some((change) => paths.includes(change.path)));
       targetSelect.value = elsewhere?.id ?? NEW_CHANGELIST;
