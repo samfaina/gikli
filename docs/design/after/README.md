@@ -188,7 +188,7 @@ npm run screenshots -- docs/design/after
 | `36-log-fetch-gone-upstream-tooltip` | *New.* The same branch once its upstream on `origin` is not there, as the Branches pane marks it: the tooltip of Fetch says the upstream is gone from its remote (#421) |
 | `36-log-fetch-long-remote-branch` | *New.* A remote branch with a long name picked: Fetch ends it in an ellipsis, and its tooltip names it whole and says it fetches it alone, from its remote |
 | `37-log-text-search` | A text search |
-| `38-log-go-to` | The "Go to hash, branch or tag" field |
+| `38-log-go-to` | The "Go to hash, branch or tag" field, with the list of the names that hold what was typed and one in focus by the keyboard (#470) |
 | `39-log-narrow` | The log in a window under about 900 px wide: the graph on top, the branches and the selected merge commit under it |
 | `39-log-long-subject` | *New.* Commits whose subjects are longer than their column: the bullets of `main`, `origin/main` and `v1` whole beside the cut subject, and a commit with more refs than fit, HEAD's bullet whole, the others cut to their least width and those that do not fit left out (#473) |
 | `39-log-long-subject-narrow` | *New.* The same commits in a window 860 px wide (#473) |
@@ -206,6 +206,7 @@ npm run screenshots -- docs/design/after
 | `14-branch-selector-menu` | The menu of a branch: Check Out / Merge into Current |
 | `15-branch-selector-search` | A search in the selector |
 | `40-new-branch-dialog` | A new branch |
+| `40-new-branch-suggestions` | *New.* The prefixes its name suggests, listed inside the dialog (#470) |
 | `41-rename-branch-dialog` | Renaming a branch |
 | `42-delete-branches-dialog` | Deleting branches |
 | `43-branch-deleted-notification` | The notification after a delete, with Restore |
@@ -226,6 +227,7 @@ npm run screenshots -- docs/design/after
 | `51-stashes-empty` | The stashes view of a Repository with no stashes |
 | `52-unstash-dialog` | Applying or popping a stash |
 | `53-pull-dialog` | Pull |
+| `53-pull-suggestions` | *New.* The branches of the remote, as the chevron of Pull's Branch opens them all (#470) |
 | `54-push-dialog` | Push: the commits it will send, their files and a diff |
 | `55-rejected-push-dialog` | A rejected push: Merge / Rebase |
 | `56-rejected-push-merge-not-undone` | *New.* The same merge cancelled while its hook holds it, after the file it brought in was edited: git would not undo it, so the failure under the dialog says that the incoming changes are still staged (#447) |

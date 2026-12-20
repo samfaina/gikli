@@ -302,18 +302,27 @@ input[type="search"]::-webkit-search-cancel-button {
   mask: var(--clear-mark) center / contain no-repeat;
 }
 
-/* The button that opens the suggestions of a field with a list (Go to, Pull's Branch): Lucide's chevron-down in ink-muted, as
-   a select draws it, in place of the engine's own triangle. */
-input[list]::-webkit-calendar-picker-indicator {
-  width: var(--size-icon);
-  height: var(--size-icon);
-  margin: 0;
-  padding: 0;
-  appearance: none;
-  color: transparent;
-  background: var(--select-chevron) center / contain no-repeat;
-  cursor: default;
-  opacity: 1;
+/* A field that suggests values (ui/src/suggestion-field.ts): the chevron of a select at its right, which opens them all. */
+.field-with-suggestions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.field-with-suggestions > input {
+  flex: 1;
+  width: 0;
+  padding-right: calc(var(--space-5) + var(--size-icon) + var(--space-2));
+}
+
+/* The icon where a select draws it, in a box of 24 px for the pointer. */
+.field-chevron {
+  position: absolute;
+  right: var(--space-2);
+  width: calc(var(--size-icon) + 2 * var(--space-2));
+  height: calc(var(--size-icon) + 2 * var(--space-2));
+  background: var(--select-chevron) center / var(--size-icon) no-repeat;
 }
 
 /* ------------------------------------------------------------------ Checkbox */

@@ -1312,12 +1312,19 @@ export const LAUNCHES = [
         },
       },
       {
+        // The list of the suggestions under Go to, with one in focus by the keyboard (#470).
         shot: "38-log-go-to",
         run: async ({ page }) => {
           await testId(page, "log-go-to").click();
-          await page.keyboard.type("v0.2");
+          await page.keyboard.type("v0.");
+          await testId(page, "select-list").waitFor();
+          await page.keyboard.press("ArrowDown");
         },
-        after: ({ page }) => testId(page, "log-go-to").fill(""),
+        after: async ({ page }) => {
+          await testId(page, "log-go-to").fill("");
+          await testId(page, "log-go-to").blur();
+          await testId(page, "select-list").waitFor({ state: "detached" });
+        },
       },
       {
         shot: "39-log-narrow",
@@ -1361,6 +1368,20 @@ export const LAUNCHES = [
           await testId(page, "log-new-branch").click();
           await testId(page, "new-branch").waitFor();
           await testId(page, "new-branch-name").fill("feature/wishlist");
+        },
+        after: async ({ page }) => {
+          await testId(page, "new-branch-cancel").click();
+          await testId(page, "new-branch").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // The prefixes a new branch's name suggests, listed inside the dialog, which does not cut them off (#470).
+        shot: "40-new-branch-suggestions",
+        run: async ({ page }) => {
+          await testId(page, "log-new-branch").click();
+          await testId(page, "new-branch").waitFor();
+          await testId(page, "new-branch-name").press("ArrowDown");
+          await testId(page, "select-list").waitFor();
         },
         after: async ({ page }) => {
           await testId(page, "new-branch-cancel").click();
@@ -1496,6 +1517,21 @@ export const LAUNCHES = [
           await testId(page, "open-pull").first().click();
           await testId(page, "pull-dialog").waitFor();
           await page.waitForFunction(() => !document.querySelector('[data-testid="pull-start"]')?.disabled);
+        },
+        after: async ({ page }) => {
+          await testId(page, "pull-cancel").click();
+          await testId(page, "pull-dialog").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // The branches of the remote, all of them, as the chevron of Pull's Branch opens them (#470).
+        shot: "53-pull-suggestions",
+        run: async ({ page }) => {
+          await testId(page, "open-pull").first().click();
+          await testId(page, "pull-dialog").waitFor();
+          await page.waitForFunction(() => !document.querySelector('[data-testid="pull-start"]')?.disabled);
+          await page.locator(`${byTestId("pull-branch")} + ${byTestId("field-chevron")}`).click();
+          await testId(page, "select-list").waitFor();
         },
         after: async ({ page }) => {
           await testId(page, "pull-cancel").click();

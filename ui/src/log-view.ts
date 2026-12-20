@@ -53,6 +53,7 @@ import { shownLabels } from "./log-labels";
 import { pathInProject } from "./operations-view";
 import { makeSelect } from "./select";
 import { t } from "./strings";
+import { suggestValues } from "./suggestion-field";
 
 /** What the log view needs from the window around it. */
 export interface LogViewHost extends ClosingTab {
@@ -119,8 +120,6 @@ const INTERCHANGE_HEIGHT = 11;
 /** The width and height of the plus that marks a collapsed merge inside its capsule, from the middle of its stroke ends. */
 const COLLAPSED_MARK_WIDTH = 6;
 const COLLAPSED_MARK_HEIGHT = 4;
-/** How long the user stops typing a revision before the names that match are looked up, in milliseconds. */
-const SUGGESTION_DELAY = 150;
 const SVG = "http://www.w3.org/2000/svg";
 
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" });
@@ -161,7 +160,6 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   const renameBranchButton = element<HTMLButtonElement>("log-rename-branch");
   const deleteBranchesButton = element<HTMLButtonElement>("log-delete-branches");
   const goToInput = element<HTMLInputElement>("log-go-to");
-  const goToList = element<HTMLDataListElement>("log-go-to-suggestions");
 
   let repository: Repository | null = null;
   let rows: LogRow[] = [];
@@ -190,7 +188,6 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   let current: CurrentBranch | null = null;
   /** The read of where HEAD is, which the first page of the log waits for, so HEAD shows folded from the start. Never fails. */
   let headRead: Promise<void> = Promise.resolve();
-  let suggestionTimer: number | undefined;
   /** How many changes of the merges collapsed are under way. */
   let changing = 0;
   /** The change of the merges collapsed under way, which the next one waits for. */
@@ -342,9 +339,13 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   regexInput.addEventListener("change", () => searchInput.value !== "" && applyFilter());
   matchCaseInput.addEventListener("change", () => searchInput.value !== "" && applyFilter());
   searchHistory.addEventListener("change", runRecentSearch);
-  goToInput.addEventListener("input", scheduleSuggestions);
+  // The branches and tags whose name holds what the user typed to go to. Before the listener below, so that the Enter that takes a
+  // suggestion goes nowhere.
+  const goToNames = suggestValues(goToInput, async (text) =>
+    repository === null ? [] : (await goToSuggestions(repository, text)).map((label) => label.name),
+  );
   goToInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && goToInput.value.trim() !== "") {
+    if (event.key === "Enter" && !event.defaultPrevented && goToInput.value.trim() !== "") {
       void goToRevision(goToInput.value);
     }
   });
@@ -371,6 +372,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     labelFetchButton();
     searchInput.value = "";
     goToInput.value = "";
+    goToNames.forget();
     title.textContent = t("logTitle");
     historyCut.hidden = true;
     view.hidden = false;
@@ -447,6 +449,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
    * keeping the one chosen. Each local branch says how far it is from its upstream.
    */
   async function listBranches(shown: Repository): Promise<void> {
+    // Go to has its chevron only while there is a name to suggest.
+    goToNames.checkForAny();
     let read: BranchGroups & Pick<Branches, "current">;
     try {
       read = await readBranches(shown, "");
@@ -685,24 +689,6 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     };
     list.scrollTop = 0;
     void startOver().then(() => listSearches());
-  }
-
-  function scheduleSuggestions(): void {
-    window.clearTimeout(suggestionTimer);
-    suggestionTimer = window.setTimeout(() => void suggest(), SUGGESTION_DELAY);
-  }
-
-  /** Offers the branches and tags whose name holds what the user typed to go to. */
-  async function suggest(): Promise<void> {
-    const shown = repository;
-    if (shown === null) {
-      return;
-    }
-    const text = goToInput.value;
-    const suggestions = await goToSuggestions(shown, text).catch(() => [] as RefLabel[]);
-    if (repository === shown && goToInput.value === text) {
-      goToList.replaceChildren(...suggestions.map((label) => new Option(label.name)));
-    }
   }
 
   /** Selects the commit `revision` names: a hash, a branch or a tag. */

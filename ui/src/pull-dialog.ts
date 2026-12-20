@@ -8,6 +8,7 @@ import { dialogOpenings, type ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { makeSelect } from "./select";
+import { suggestValues } from "./suggestion-field";
 import { t, type StringKey } from "./strings";
 
 /** What the pull dialog needs from the window around it. */
@@ -54,7 +55,6 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
   const title = element<HTMLElement>("pull-title");
   const remoteSelect = makeSelect(element<HTMLButtonElement>("pull-remote"));
   const branchInput = element<HTMLInputElement>("pull-branch");
-  const branchList = element<HTMLDataListElement>("pull-branches");
   const optionsView = element<HTMLElement>("pull-options");
   const message = element<HTMLElement>("pull-message");
   const pullButton = element<HTMLButtonElement>("pull-start");
@@ -90,7 +90,15 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
     }),
   );
 
+  // The branches of the remote chosen, as it had them when it was last fetched.
+  const branches = suggestValues(
+    branchInput,
+    () => plan?.remotes.find((candidate) => candidate.name === remoteSelect.value)?.branches ?? [],
+    { delay: 0 },
+  );
+
   const modal = modalDialog(view, () => {
+    branches.forget();
     repository = null;
     plan = null;
     latestRead += 1;
@@ -102,7 +110,8 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
     void startPull();
   });
   remoteSelect.addEventListener("change", () => {
-    listBranches();
+    branches.forget();
+    branches.checkForAny();
     allowPull();
   });
   branchInput.addEventListener("input", allowPull);
@@ -115,7 +124,6 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
     title.title = toShow.root;
     remoteSelect.offer([]);
     branchInput.value = "";
-    branchList.replaceChildren();
     for (const check of checks.values()) {
       check.checked = false;
     }
@@ -142,8 +150,8 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
       remoteSelect.offer(read.remotes.map((remote) => ({ value: remote.name, label: remote.name })));
       remoteSelect.value = read.remote ?? "";
       branchInput.value = read.sourceBranch ?? "";
-      listBranches();
       message.textContent = read.remotes.length === 0 ? t("pullNoRemote") : "";
+      branches.checkForAny();
       allowPull();
       branchInput.focus();
     } catch (error) {
@@ -151,12 +159,6 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
         message.replaceChildren(host.errorView(error));
       }
     }
-  }
-
-  /** Offers the branches of the remote chosen, as it had them when it was last fetched. */
-  function listBranches(): void {
-    const remote = plan?.remotes.find((candidate) => candidate.name === remoteSelect.value);
-    branchList.replaceChildren(...(remote?.branches ?? []).map((branch) => new Option(branch)));
   }
 
   /** Keeps each option that contradicts one ticked from being ticked too. */

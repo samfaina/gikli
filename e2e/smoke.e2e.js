@@ -3792,6 +3792,131 @@ exit 1
       await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
     });
 
+    it("suggests values in a list of its own under Go to, a new branch's name and Pull's Branch, which take any text", async () => {
+      const repository = process.env.GIKLI_E2E_REPOSITORY;
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      const git = (...args) => runGit(repository, gitconfig, ...args).trim();
+      git("branch", "suggest/alpha", "HEAD");
+      git("branch", "suggest/beta", "HEAD");
+      git("remote", "add", "suggested", process.env.GIKLI_E2E_REMOTE);
+      git("fetch", "--quiet", "suggested");
+
+      const list = $('[data-testid="select-list"]');
+      /** What the list open offers, or null with no list. */
+      const offered = () =>
+        browser.execute(() => {
+          const list = document.querySelector('[data-testid="select-list"]');
+          return list && [...list.querySelectorAll('[data-testid="select-option"]')].map((option) => option.dataset.value);
+        });
+      const expectOffered = async (values) =>
+        browser.waitUntil(async () => JSON.stringify(await offered()) === JSON.stringify(values), {
+          timeout: 30000,
+          timeoutMsg: `the list did not offer ${JSON.stringify(values)}`,
+        });
+      /** What a screen reader hears of the field `testId`: its role, whether its list is open, and the suggestion in focus. */
+      const heard = (testId) =>
+        browser.execute((testId) => {
+          const field = document.querySelector(`[data-testid="${testId}"]`);
+          const inFocus = document.getElementById(field.getAttribute("aria-activedescendant"));
+          return [field.getAttribute("role"), field.getAttribute("aria-expanded"), inFocus?.dataset.value ?? null, document.activeElement === field];
+        }, testId);
+      const chevron = (testId) => $(`[data-testid="${testId}"] + [data-testid="field-chevron"]`);
+
+      try {
+        await $('[data-testid="open-log"]').click();
+        await $('[data-testid="log-row"]').waitForDisplayed({ timeout: 30000 });
+
+        // Go to: typing narrows the list, the arrows move in it with the cursor in the field, and Enter fills the field.
+        const goTo = $('[data-testid="log-go-to"]');
+        await goTo.setValue("suggest/");
+        await expectOffered(["suggest/alpha", "suggest/beta"]);
+        assert.deepEqual(await heard("log-go-to"), ["combobox", "true", null, true]);
+        await browser.keys(["ArrowDown"]);
+        await browser.keys(["ArrowDown"]);
+        assert.deepEqual(await heard("log-go-to"), ["combobox", "true", "suggest/beta", true]);
+        await browser.keys(["Enter"]);
+        await expectSelectClosed();
+        assert.equal(await goTo.getValue(), "suggest/beta");
+        assert.equal(await $('[data-testid="log-row"][aria-selected="true"]').isExisting(), false, "taking a suggestion goes nowhere");
+
+        // Escape closes the list alone; the chevron opens all of them, whatever the field holds.
+        await chevron("log-go-to").click();
+        await list.waitForDisplayed({ timeout: 30000 });
+        assert.ok((await offered()).includes("main"), "the chevron opens the whole list");
+        await browser.keys([Key.Escape]);
+        await expectSelectClosed();
+        assert.equal(await goTo.getValue(), "suggest/beta");
+
+        // Past the suggestions, Enter goes to what was typed, as it did.
+        const hash = git("rev-parse", "HEAD");
+        await goTo.setValue(hash);
+        await expectSelectClosed();
+        await browser.keys(["Enter"]);
+        await browser.waitUntil(async () => (await $('[data-testid="log-row"][aria-selected="true"]').isExisting()), {
+          timeout: 30000,
+          timeoutMsg: "Enter did not go to the commit typed",
+        });
+
+        // A new branch's name: the dialog stays under Escape and under the Enter that takes a suggestion.
+        await $('[data-testid="log-new-branch"]').click();
+        const newBranch = $('[data-testid="new-branch"]');
+        await newBranch.waitForDisplayed({ timeout: 30000 });
+        const name = $('[data-testid="new-branch-name"]');
+        await name.setValue("sugg");
+        await expectOffered(["suggest/"]);
+        await browser.keys([Key.Escape]);
+        await expectSelectClosed();
+        assert.equal(await newBranch.isDisplayed(), true, "Escape closed the list alone");
+        await browser.keys(["ArrowDown"]);
+        await expectOffered(["suggest/"]);
+        assert.deepEqual(await heard("new-branch-name"), ["combobox", "true", "suggest/", true]);
+        await browser.keys(["Enter"]);
+        await expectSelectClosed();
+        assert.equal(await name.getValue(), "suggest/");
+        assert.equal(await newBranch.isDisplayed(), true, "the Enter that takes a suggestion saves no form");
+        await browser.keys(["m", "y", " ", "o", "w", "n"]);
+        await browser.waitUntil(async () => (await name.getValue()) === "suggest/my-own", { timeout: 30000, timeoutMsg: "the name did not take what was typed" });
+        await $('[data-testid="new-branch-cancel"]').click();
+        await newBranch.waitForDisplayed({ timeout: 30000, reverse: true });
+
+        // Pull's Branch: the branches of the remote chosen, and any other text.
+        await $('[data-testid="nav-changes"]').click();
+        await $('[data-testid="open-pull"]').click();
+        const pull = $('[data-testid="pull-dialog"]');
+        await pull.waitForDisplayed({ timeout: 30000 });
+        await $('[data-testid="pull-remote"]').waitForEnabled({ timeout: 30000 });
+        await browser.waitUntil(async () => (await $('[data-testid="pull-remote"]').getValue()) !== "", { timeout: 30000, timeoutMsg: "no remote to pull from" });
+        await chooseInSelect("pull-remote", "suggested");
+        const branch = $('[data-testid="pull-branch"]');
+        await chevron("pull-branch").click();
+        await expectOffered(["main"]);
+        await $('[data-testid="select-option"][data-value="main"]').click();
+        await expectSelectClosed();
+        assert.equal(await branch.getValue(), "main");
+        await branch.setValue("not-there-yet");
+        await expectSelectClosed();
+        assert.equal(await $('[data-testid="pull-start"]').isEnabled(), true);
+        await branch.setValue("ai");
+        await expectOffered(["main"]);
+        await browser.keys([Key.Escape]);
+        await expectSelectClosed();
+        assert.equal(await pull.isDisplayed(), true, "Escape closed the list alone");
+        assert.equal(await branch.getValue(), "ai");
+        await browser.keys([Key.Escape]);
+        await pull.waitForDisplayed({ timeout: 30000, reverse: true });
+      } finally {
+        for (const testId of ["new-branch-cancel", "pull-cancel"]) {
+          if (await $(`[data-testid="${testId}"]`).isDisplayed()) {
+            await $(`[data-testid="${testId}"]`).click();
+          }
+        }
+        await $('[data-testid="nav-changes"]').click();
+        await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+        git("remote", "remove", "suggested");
+        git("branch", "--delete", "--force", "suggest/alpha", "suggest/beta");
+      }
+    });
+
     /**
      * Closes what a case about branches leaves open when it fails halfway, so the next cases find the
      * window as they expect: the branch selector, with the menu of a branch in it, and the dialog of a
