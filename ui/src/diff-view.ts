@@ -22,8 +22,9 @@ import {
 } from "./core";
 import { isInView, isShowBesideKey, regionsBesideLine, type FoldedRegion } from "./folded-regions";
 import { diffTheme } from "./diff-theme";
+import { backButton } from "./back";
 import { hasShortcutKey, isMac, pathNodes, type Elements } from "./dom";
-import { type IconName, icon, iconButton, labelWithIcon } from "./icons";
+import { type IconName, icon, labelWithIcon } from "./icons";
 import { t, type StringKey } from "./strings";
 
 /** What the diff view needs from the window around it. */
@@ -399,8 +400,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
   setUpButton("diff-next-file", "diffNextFile", "shortcutNextFile", () => void moveToFile("next"), "chevron-right");
   setUpButton("diff-save", "diffSave", "shortcutSave", () => void saveEdits(), "save");
   const closeButton = element<HTMLButtonElement>("diff-close");
-  iconButton(closeButton, "x", t("diffClose"));
-  closeButton.title = t("diffWithShortcut", { action: t("diffClose"), shortcut: t("shortcutClose") });
+  backButton(closeButton);
   closeButton.addEventListener("click", () => void close());
 
   section.addEventListener("keydown", (event) => {

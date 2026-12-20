@@ -60,22 +60,22 @@
       </main>
       <section id="operation-log" class="window-view operation-log-view" data-testid="operation-log" aria-labelledby="operation-log-title" hidden>
         <header class="view-header">
+          <button id="operation-log-close" class="view-back" type="button" data-testid="operation-log-close"></button>
           <h2 id="operation-log-title" class="view-title"></h2>
           <div class="view-actions">
             <button id="clear-operation-log" class="button-ghost button-danger" type="button" data-testid="clear-operation-log"></button>
             <label><input id="operation-log-soft-wrap" type="checkbox" data-testid="operation-log-soft-wrap" /><span id="operation-log-soft-wrap-label"></span></label>
           </div>
-          <!-- A filter of what the view shows goes at the right end of the header, apart from its actions, before the close button. -->
+          <!-- A filter of what the view shows goes at the right end of the header, apart from its actions, last in it. -->
           <span id="operation-log-filter-field" class="view-filter" data-testid="operation-log-filter-field"><button id="operation-log-filter" type="button" data-testid="operation-log-filter"></button></span>
-          <button id="operation-log-close" type="button" data-testid="operation-log-close"></button>
         </header>
         <div id="operation-log-messages" class="view-messages" data-testid="operation-log-messages" role="alert"></div>
         <div id="operation-log-entries" class="operation-log operation-log-entries" data-testid="operation-log-entries" tabindex="0"></div>
       </section>
       <section id="settings" class="window-view" data-testid="settings" aria-labelledby="settings-title" hidden>
         <header class="view-header">
+          <button id="settings-close" class="view-back" type="button" data-testid="settings-close"></button>
           <h2 id="settings-title" class="view-title"></h2>
-          <button id="settings-close" type="button" data-testid="settings-close"></button>
         </header>
         <div id="settings-messages" class="view-messages" data-testid="settings-messages" role="alert"></div>
         <!-- The settings, in groups, in a card that scrolls under the header. -->
@@ -188,6 +188,7 @@
           <!-- The diff: a header on the ground as a view has, then a card with the two sides. -->
           <section id="diff" class="diff" data-testid="diff" aria-labelledby="diff-title" hidden>
             <header class="view-header">
+              <button id="diff-close" class="view-back" type="button" data-testid="diff-close"></button>
               <h2 id="diff-title" class="view-title diff-title" data-testid="diff-title"></h2>
               <span id="diff-conflict" class="diff-tag" data-testid="diff-conflict" tabindex="0" hidden></span>
               <div class="view-actions">
@@ -198,7 +199,6 @@
                 <button id="diff-next-file" class="button-ghost" type="button" data-testid="diff-next-file"></button>
                 <button id="diff-save" class="button-primary" type="button" data-testid="diff-save"></button>
               </div>
-              <button id="diff-close" type="button" data-testid="diff-close"></button>
             </header>
             <div class="diff-card">
               <div id="diff-message" class="diff-message" data-testid="diff-message" role="status"></div>
@@ -212,13 +212,13 @@
           <!-- A file history: its own header on the ground, then the revisions and, beside them, the selected one, each a card. -->
           <section id="file-history" class="file-history-screen" data-testid="file-history" aria-labelledby="file-history-title" hidden>
             <header class="view-header">
+              <button id="file-history-close" class="view-back" type="button" data-testid="file-history-close"></button>
               <h2 id="file-history-title" class="view-title file-history-title" data-testid="file-history-title"></h2>
               <div class="view-actions">
                 <button id="file-history-refresh" class="button-ghost" type="button" data-testid="file-history-refresh"></button>
                 <label><span id="file-history-branch-label"></span><button id="file-history-branch" type="button" aria-labelledby="file-history-branch-label" data-testid="file-history-branch"></button></label>
                 <label><span id="file-history-limit-label"></span><input id="file-history-limit" class="file-history-limit" type="number" min="1" step="1" data-testid="file-history-limit" /></label>
               </div>
-              <button id="file-history-close" type="button" data-testid="file-history-close"></button>
             </header>
             <div class="file-history-layout">
               <div class="file-history-main">

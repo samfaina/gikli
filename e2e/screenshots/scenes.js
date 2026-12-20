@@ -473,6 +473,8 @@ const CART = "src/components/cart.ts";
 const STYLES = "styles/main.css";
 const CONTRIBUTING = "docs/CONTRIBUTING.md";
 const PRODUCT = "src/pages/product.ts";
+/** A file git does not track, whose path is longer than the header of its diff is wide at the window's least size. */
+const DEEP_FILE = "src/components/checkout/payment-methods/payment-method-selector.ts";
 const ENV_EXAMPLE = ".env.example";
 const GITIGNORE = ".gitignore";
 
@@ -902,7 +904,7 @@ export const LAUNCHES = [
       },
       { shot: "11-settings", run: ({ page }) => toggleSettings(page, true) },
       {
-        // Escape hid the tooltip of Close Settings, which the keyboard brought: Settings stay, the focus on the button.
+        // Escape hid the tooltip of the back button of Settings, which the keyboard brought: Settings stay, the focus on the button.
         shot: "11-settings-tooltip-dismissed",
         run: async ({ page }) => {
           await tooltipBefore(page, "git-path");
@@ -1066,6 +1068,30 @@ export const LAUNCHES = [
       },
       { shot: "23-diff-new-file", run: ({ page }) => openDiff(page, PRODUCT), after: ({ page }) => closeDiff(page) },
       { shot: "24-diff-deleted-file", run: ({ page }) => openDiff(page, CONTRIBUTING), after: ({ page }) => closeDiff(page) },
+      {
+        // A long path at the window's least size: it wraps beside the back arrow, which stays whole.
+        shot: "24-diff-long-path-least-size",
+        run: async ({ page, samples }) => {
+          const file = path.join(samples.acmeWeb, DEEP_FILE);
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, 'export const selectors = ["card", "transfer"];\n');
+          await openDiff(page, DEEP_FILE);
+          await page.setViewportSize(LEAST_VIEWPORT);
+        },
+      },
+      {
+        // The back arrow reached by the keyboard in that wrapped header: its focus ring shows whole, and its tooltip names Esc.
+        shot: "24-diff-back-focused-least-size",
+        run: ({ page }) => tooltipBefore(page, "diff-previous-difference"),
+        // The file removed, so that the sample stays as it was.
+        after: async ({ page, samples }) => {
+          await page.setViewportSize(VIEWPORT);
+          await closeDiff(page);
+          fs.rmSync(path.join(samples.acmeWeb, path.dirname(path.dirname(DEEP_FILE))), { recursive: true });
+          await changeRow(page, DEEP_FILE).waitFor({ state: "detached" });
+          await untilChangesRead(page);
+        },
+      },
       {
         // The file changed on disk after the diff read it, so the edits cannot be saved: the error, and the way out of them.
         shot: "26-diff-save-failed",
@@ -1982,7 +2008,13 @@ export const LAUNCHES = [
           await page.waitForFunction(() => document.querySelector('[data-testid="diff-title"]')?.textContent === "OVERVIEW.md (from README.md)");
           await page.locator(".cm-merge-b .cm-content").waitFor();
         },
+      },
+      {
+        // The same at the window's least size: the back arrow comes before the Repository selector.
+        shot: "25-diff-moved-file-least-size",
+        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
         after: async ({ page, samples, git }) => {
+          await page.setViewportSize(VIEWPORT);
           await closeDiff(page);
           await git(path.join(samples.workspace, "api"), "mv", "OVERVIEW.md", "README.md");
           await testId(page, "refresh-changes").filter({ visible: true }).click();
@@ -1993,6 +2025,9 @@ export const LAUNCHES = [
       {
         shot: "83-git-prompt",
         run: async ({ page, samples }) => {
+          await untilChangesRead(page);
+          // The watcher reads once more a moment after the `git mv` of the step before; that read would ask before the click does.
+          await page.waitForTimeout(1000);
           await untilChangesRead(page);
           fs.writeFileSync(path.join(samples.sandbox, ASK_FOR_PASSWORD), "");
           // The header of Changes holds the actions of the Repository in view, api.

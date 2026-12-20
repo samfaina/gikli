@@ -66,6 +66,7 @@ import {
 } from "./core";
 import { createCloneTab, type CloneTab } from "./clone-tab";
 import { createCloseTabDialog, type CloseQuestion } from "./close-tab-dialog";
+import { backButton, isBackEscape } from "./back";
 import { element, folderName, hasShortcutKey, isMac, line, showPaths } from "./dom";
 import type { PathText } from "./path-wrap";
 import { displayNames, displayText, type DisplayName } from "./tab-names";
@@ -73,7 +74,7 @@ import { gitPathOnOpen } from "./git-path-draft";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
 import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog } from "./modal-dialog";
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
-import { hidTooltip, installTooltips } from "./tooltip";
+import { installTooltips } from "./tooltip";
 import { describeError, errorView, type FailureOffer } from "./failures";
 import { createRunningOperations, describeOperation } from "./operations-view";
 import { StartScreen } from "./start-screen";
@@ -194,8 +195,8 @@ element<HTMLElement>("auto-update-if-push-rejected-label").textContent = t("auto
 element<HTMLElement>("add-cherry-picked-from-for-protected-branches-label").textContent = t("addCherryPickedFromForProtectedBranches");
 element<HTMLElement>("staging-mode-label").textContent = t("stagingMode");
 element<HTMLElement>("staging-mode-hint").textContent = t("stagingModeHint");
-iconButton(element<HTMLButtonElement>("settings-close"), "x", t("closeSettings"));
-iconButton(element<HTMLButtonElement>("operation-log-close"), "x", t("closeOperationLog"));
+backButton(element<HTMLButtonElement>("settings-close"));
+backButton(element<HTMLButtonElement>("operation-log-close"));
 
 /**
  * An open Project tab: the views of its Project, and the tab that shows its name in the strip. The tab of a clone shows the clone
@@ -420,10 +421,9 @@ for (const id of ["settings-close", "operation-log-close"]) {
   element<HTMLButtonElement>(id).addEventListener("click", () => void leaveWindowView());
 }
 
-// Escape leaves a view of gikli too, from anywhere in the window, unless what has the focus took it first, as a modal dialog
-// over the view does, a prompt included, or it hid a tooltip. A key held down is one press, so its repeats do nothing.
+// Escape leaves a view of gikli too, from anywhere in the window, as its back arrow does.
 window.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || event.repeat || event.defaultPrevented || event.isComposing || windowView === null || isModalOpen() || hidTooltip(event)) {
+  if (windowView === null || !isBackEscape(event)) {
     return;
   }
   event.preventDefault();
@@ -774,6 +774,8 @@ addProjectMenu.addEventListener("keydown", (event) => {
   const items = [...addProjectMenu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
   const from = items.indexOf(document.activeElement as HTMLButtonElement);
   if (event.key === "Escape") {
+    // The menu takes it: nothing under it, as a file history, is left.
+    event.preventDefault();
     closeAddProjectMenu();
     addProjectButton.focus();
   } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
