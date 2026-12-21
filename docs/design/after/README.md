@@ -96,6 +96,7 @@ npm run screenshots -- docs/design/after
 | `85-clone-cancelled` | *New.* The tab of a clone the user cancelled before git had anything to check out: no error, the same two actions |
 | `86-dialog-checkout-held` | A dialog whose action runs: the blocked checkout dialog, its checkout held by a hook, with the operation's progress, the hook and Cancel in it, as two Escapes left it |
 | `86-operation-strip-progress` | *New.* The Operation strip, in the blocked checkout dialog that holds the window, with a fetch that reports its progress as a percent ("Receiving objects 34%") beside the held checkout, which reports none: the percent is a figure that changes while the user watches, so it keeps its width. No sample operation reports one, so the step sends the page the events of the fetch |
+| `86-operation-strip-cancelling` | *New.* The fetch's Cancel pressed with the keyboard: it looks disabled while it waits and keeps the focus, its ring around it (#508) |
 | `86-close-tab-question` | *New.* The question on closing a tab while an operation runs in its Project: Keep Tab, or Cancel Operation and Close |
 | `86-closing-tab-checkout-held` | A tab closing, its operations cancelled: the blocked checkout dialog, whose checkout already ended, still says that it runs |
 | `86-close-tab-question-wsl` | *New.* The question on closing a tab while a checkout that cannot be cancelled runs, as git runs inside WSL: Close Tab, a default button, leaves it running, and Keep Tab is the filled primary |
