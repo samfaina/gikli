@@ -10,5 +10,13 @@
         "reason": "user confirmed: Inter elegida en el grilling del rediseño (Q7), provisional y a iterar"
       }
     ]
+  },
+  "hook": {
+    "enabled": true,
+    "limits": {
+      "maxFindings": 5,
+      "maxChars": 8000
+    },
+    "quiet": true
   }
 }
