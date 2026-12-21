@@ -897,6 +897,8 @@ export const en = {
   operationProgress: "{operation}: {phase}",
   operationPercent: "{percent}%",
   operationStarting: "{operation}…",
+  operationHookAnnounced: "{operation}: waiting on the {hook} hook",
+  operationEnded: "{operation}: ended",
   unexpectedError: "Something went wrong: {message}",
 } as const;
 

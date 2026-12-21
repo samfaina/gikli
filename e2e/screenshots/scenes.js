@@ -2643,6 +2643,18 @@ export const LAUNCHES = [
           await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 2);
           await page.mouse.move(0, 0);
         },
+      },
+      {
+        // The fetch's Cancel pressed with the keyboard: it looks disabled while it waits, and keeps the focus. The core knows no
+        // such operation, so nothing ends it.
+        shot: "86-operation-strip-cancelling",
+        run: async ({ page }) => {
+          const cancel = page.locator('[data-testid="operations"] [data-testid="cancel-operation"]').nth(1);
+          await cancel.focus();
+          await page.keyboard.press("Enter");
+          await page.locator('[data-testid="cancel-operation"][aria-disabled="true"]').waitFor();
+          await page.waitForTimeout(QUIET);
+        },
         after: async ({ page }) => {
           await emitCoreEvent(page, "operationFinished", { id: MADE_UP_OPERATION });
           await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 1);

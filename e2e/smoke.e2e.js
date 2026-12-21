@@ -471,6 +471,19 @@ async function expectNoStrip() {
   }
 }
 
+/** Sends the page `event` as the core sends its own, for a moment of a long operation git gives no hand on. */
+function emitCoreEvent(event, payload) {
+  return browser.execute(
+    (sent) => window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "gikli://event", payload: sent }),
+    { event, payload },
+  );
+}
+
+/** Checks that the focus is still on the element the page kept as `window.__e2eHeldCancel`, now `after` something. */
+async function expectCancelFocused(after) {
+  assert.equal(await browser.execute(() => document.activeElement === window.__e2eHeldCancel), true, `Cancel keeps the focus ${after}`);
+}
+
 /** Checks that the focus is on the element whose `data-testid` is `testId`. */
 async function expectFocus(testId) {
   assert.equal(await browser.execute(() => document.activeElement?.dataset.testid ?? null), testId);
@@ -1882,7 +1895,7 @@ describe("gikli", () => {
       await cancel.waitForDisplayed({ timeout: 30000 });
       await cancel.click();
 
-      // Queried afresh: the view is rebuilt on every event, and any rebuild would make a held element look gone.
+      // Queried afresh: the row goes once the operation ends.
       await browser.waitUntil(async () => (await $$('[data-testid="operation"]')).length === 0, {
         timeout: 30000,
         timeoutMsg: "the operation stayed in the view",
@@ -2477,6 +2490,68 @@ describe("gikli", () => {
       assert.equal(await $('[data-testid="window-operations"]').isDisplayed(), false, "the window's own strip stays for operations no tab shows");
       assert.match(await $('[data-testid="operations"]').getText(), /Checking out smoke\/marked/);
       await untilMarker(marked, "running");
+
+      // The row changes in place while the operation reports: its Cancel keeps the focus, and only what matters is announced.
+      const [running] = await browser.execute(() => window.__TAURI_INTERNALS__.invoke("running_operations"));
+      const announced = () =>
+        browser.execute(() => {
+          const strip = [...document.querySelectorAll('[data-testid="operations"]')].find((shown) => shown.checkVisibility());
+          return strip?.previousElementSibling?.textContent ?? null;
+        });
+      await browser.execute(() => {
+        const cancels = [...document.querySelectorAll('[data-testid="operations"] [data-testid="cancel-operation"]')];
+        window.__e2eHeldCancel = cancels.find((shown) => shown.checkVisibility());
+        window.__e2eHeldCancel.focus();
+      });
+      for (const percent of [10, 55]) {
+        await emitCoreEvent("operationProgress", { id: running.id, progress: { phase: "Updating files", percent } });
+        await browser.waitUntil(async () => (await $('[data-testid="operations"]').getText()).includes(`${percent}%`), {
+          timeout: 30000,
+          timeoutMsg: `the row did not show ${percent}%`,
+        });
+        await expectCancelFocused("as the operation reports its progress");
+        assert.equal(await announced(), "Checking out smoke/marked: Updating files", "the phase is announced, not its percent");
+      }
+      await emitCoreEvent("operationHook", { id: running.id, hook: "reference-transaction" });
+      await browser.waitUntil(
+        async () => (await announced()) === "Checking out smoke/marked: waiting on the reference-transaction hook",
+        { timeout: 30000, timeoutMsg: "the hook was not announced" },
+      );
+      await expectCancelFocused("as the operation waits on another hook");
+      assert.equal(
+        await browser.execute(() => {
+          const bar = window.__e2eHeldCancel.parentElement.querySelector("progress");
+          return document.getElementById(bar.getAttribute("aria-labelledby"))?.textContent;
+        }),
+        "Checking out smoke/marked: Updating files 55%",
+        "the bar is named after its row's text",
+      );
+      // A second operation, made up, comes and reports beside it.
+      const beside = { id: 1000000, operation: { kind: "fetchAll", repository: { root: marked } }, cancellable: true };
+      await emitCoreEvent("operationStarted", beside);
+      await emitCoreEvent("operationProgress", { id: beside.id, progress: { phase: "Receiving objects", percent: 34 } });
+      await browser.waitUntil(async () => (await displayedCount('[data-testid="operations"] [data-testid="operation"]')) === 2, {
+        timeout: 30000,
+        timeoutMsg: "the second operation did not show",
+      });
+      await expectCancelFocused("as another operation starts and reports");
+      // Pressed, it keeps the focus while it waits. The core knows no such operation, so nothing ends it.
+      await browser.execute(() => {
+        const rows = [...document.querySelectorAll('[data-testid="operations"] [data-testid="operation"]')];
+        window.__e2eHeldCancel = rows.filter((row) => row.checkVisibility())[1].querySelector('[data-testid="cancel-operation"]');
+        window.__e2eHeldCancel.focus();
+      });
+      await browser.keys([Key.Enter]);
+      await browser.waitUntil(async () => await browser.execute(() => window.__e2eHeldCancel.getAttribute("aria-disabled") === "true"), {
+        timeout: 30000,
+        timeoutMsg: "the pressed Cancel did not wait",
+      });
+      await expectCancelFocused("once pressed");
+      await emitCoreEvent("operationFinished", { id: beside.id });
+      await browser.waitUntil(async () => (await displayedCount('[data-testid="operations"] [data-testid="operation"]')) === 1, {
+        timeout: 30000,
+        timeoutMsg: "the second operation stayed",
+      });
 
       await chooseTab(startup);
 

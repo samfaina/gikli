@@ -179,6 +179,14 @@ button:disabled {
   background: transparent;
 }
 
+/* A ghost button that waits and keeps the focus, as the Cancel of an operation once pressed, looks disabled. */
+.button-ghost[aria-disabled="true"],
+.button-ghost[aria-disabled="true"]:hover,
+.button-ghost[aria-disabled="true"]:active {
+  background: transparent;
+  color: var(--ink-faint);
+}
+
 /* A ghost button that turns a mode on says so while the mode lasts, as the selected option of a segmented choice does. */
 .button-ghost[aria-pressed="true"],
 .button-ghost[aria-pressed="true"]:hover:not(:disabled),
@@ -2939,6 +2947,16 @@ body {
   flex: 0 0 160px;
 }
 
+/* What only screen readers get, as the changes of the long operations: in the page, taking no room. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* What HEAD of each Repository is on, and how far its branch is from its upstream. */
 .status-area {
   display: flex;
@@ -4469,7 +4487,10 @@ li.change:hover > .file-history-button {
     color: HighlightText;
   }
 
-  .floating-list-option[aria-disabled="true"] {
+  .floating-list-option[aria-disabled="true"],
+  .button-ghost[aria-disabled="true"],
+  .button-ghost[aria-disabled="true"]:hover,
+  .button-ghost[aria-disabled="true"]:active {
     color: GrayText;
   }
 

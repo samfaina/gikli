@@ -1,10 +1,14 @@
 // The long operations running, each with its progress, the hook it waits on and the way to cancel it. Each shows in a strip
 // above the Status area of the Project tab whose Project holds its Repository, always in view there and never in the way; a
 // clone shows in the tab it opened, and an operation no open tab shows, in the window's own strip.
+//
+// The row of an operation is changed in place while it runs, so that its Cancel keeps the focus and the pointer. A strip is no
+// live region: what a screen reader is told is said beside it, once for each change that matters (operation-announcements.ts).
 
 import { cancelOperation, type CoreEvent, type LongOperation, type RunningOperation } from "./core";
 import { folderName, pathNodes } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
+import { announcedChange, type AnnouncedChange } from "./operation-announcements";
 import { describeOperationAction, describeOperationKind } from "./operation-in-progress";
 import type { PathText } from "./path-wrap";
 import { t, type StringKey } from "./strings";
@@ -28,10 +32,16 @@ export interface RunningOperations {
   /** Cancels the long operation `id`, as its Cancel does. Rejects with a Failure when the core cannot. */
   cancel(id: number): Promise<void>;
   /**
-   * Shows in the strip `view`, from now on, the long operations `shows` says yes to, each in the words `describe` gives it.
-   * Returns what stops it, as when the tab of the strip closes.
+   * Shows in the strip `view`, from now on, the long operations `shows` says yes to, each in the words `describe` gives it, and
+   * says their changes in the live region `announcer`, which goes wherever the strip goes. Returns what stops it, as when the
+   * tab of the strip closes.
    */
-  showIn(view: HTMLElement, shows: (running: RunningOperation) => boolean, describe: (operation: LongOperation) => PathText): () => void;
+  showIn(
+    view: HTMLElement,
+    announcer: HTMLElement,
+    shows: (running: RunningOperation) => boolean,
+    describe: (operation: LongOperation) => PathText,
+  ): () => void;
   /** Shows each strip again, as after a tab opened or closed, which changes which strip an operation belongs to. */
   refresh(): void;
   /**
@@ -44,8 +54,23 @@ export interface RunningOperations {
 /** One strip of operations, with which operations it shows and how it says what each does. */
 interface Strip {
   view: HTMLElement;
+  announcer: HTMLElement;
   shows: (running: RunningOperation) => boolean;
   describe: (operation: LongOperation) => PathText;
+  /** The row of each operation the strip shows, by its id. */
+  rows: Map<number, Row>;
+  /** The timer that empties the live region, while it says something. */
+  emptying?: number;
+}
+
+/** How long what was said stays in a live region, read by then, so that it is not found there long after. */
+const SAID_FOR_MS = 15_000;
+
+/** The row of one operation in a strip, made when the operation shows there and changed in place until it goes. */
+interface Row {
+  element: HTMLElement;
+  /** Shows how `operation` stands now, as `described`, its Cancel waiting while `cancelling`. */
+  update(operation: RunningOperation, described: PathText, cancelling: boolean): void;
 }
 
 /** The long operations running, which the strips given to `showIn` show. A cancel that fails goes to `report`. */
@@ -58,66 +83,91 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
   const cancelling = new Set<number>();
   const strips = new Set<Strip>();
   const listeners = new Set<() => void>();
+  /** The changes not said yet, each with its operation. */
+  let unsaid: { operation: RunningOperation; change: AnnouncedChange }[] = [];
+  /** How many rows were made, so that each row's text has an id of its own to name its bar. */
+  let rowsMade = 0;
 
   function show(): void {
     strips.forEach(draw);
     listeners.forEach((listener) => listener());
   }
 
-  function draw({ view, shows, describe }: Strip): void {
+  function draw({ view, shows, describe, rows }: Strip): void {
     const mine = [...running.values()].filter(shows);
     view.hidden = mine.length === 0;
-    view.replaceChildren(...mine.map((operation) => operationView(operation, describe)));
+    for (const [id, row] of rows) {
+      if (!mine.some((operation) => operation.id === id)) {
+        row.element.remove();
+        rows.delete(id);
+      }
+    }
+    mine.forEach((operation, place) => {
+      let row = rows.get(operation.id);
+      if (row === undefined) {
+        row = createRow(operation, `operation-text-${++rowsMade}`, () => {
+          if (!cancelling.has(operation.id)) {
+            void cancel(operation.id).catch(report);
+          }
+        });
+        rows.set(operation.id, row);
+      }
+      // Only a new row is put in: the others keep their order, and moving one would take the focus from its Cancel.
+      if (view.children[place] !== row.element) {
+        view.insertBefore(row.element, view.children[place] ?? null);
+      }
+      row.update(operation, describe(operation.operation), cancelling.has(operation.id));
+    });
   }
 
-  function operationView({ id, operation, progress, hook, cancellable }: RunningOperation, describe: Strip["describe"]): HTMLElement {
-    const item = document.createElement("div");
-    item.className = "operation";
-    item.dataset.testid = "operation";
-    const described = describe(operation);
-    const name = described.text;
-    const text = document.createElement("span");
-    if (progress === null) {
-      text.append(...pathNodes(t("operationStarting", { operation: name }), described.paths));
-    } else {
-      // The percent is a figure that changes while the user watches, so it is a part of its own (see The Tabular Rule in DESIGN.md).
-      const percent = document.createElement("span");
-      percent.className = "operation-percent";
-      percent.textContent = t("operationPercent", { percent: String(progress.percent) });
-      text.append(...pathNodes(`${t("operationProgress", { operation: name, phase: progress.phase })} `, described.paths), percent);
+  /** Keeps what to say of an operation that went from `before` to `after`, `undefined` when it does not run. */
+  function announce(before: RunningOperation | undefined, after: RunningOperation | undefined): void {
+    const change = announcedChange(before, after);
+    const operation = after ?? before;
+    if (change === null || operation === undefined) {
+      return;
     }
-    const bar = document.createElement("progress");
-    bar.max = 100;
-    if (progress !== null) {
-      bar.value = progress.percent;
+    // Said once what brought the change is done with it: a clone that starts is claimed by its tab, whose strip then says it.
+    if (unsaid.length === 0) {
+      queueMicrotask(say);
     }
-    item.append(text, bar);
-    if (hook !== null) {
-      const waiting = document.createElement("span");
-      waiting.dataset.testid = "operation-hook";
-      waiting.textContent = t("operationWaitingOnHook", { hook });
-      item.append(waiting);
+    unsaid.push({ operation, change });
+  }
+
+  /** Says each change kept, in the live region of every strip that shows its operation, in that strip's words. */
+  function say(): void {
+    const changes = unsaid;
+    unsaid = [];
+    for (const strip of strips) {
+      const { announcer, shows, describe } = strip;
+      const said = changes
+        .filter(({ operation }) => shows(operation))
+        .map(({ operation, change }) => announcement(change, describe(operation.operation).text));
+      if (said.length > 0) {
+        // Each in a block of its own, so that two said at once are not read as one sentence.
+        announcer.replaceChildren(...said.map(sentenceBlock));
+        window.clearTimeout(strip.emptying);
+        strip.emptying = window.setTimeout(() => announcer.replaceChildren(), SAID_FOR_MS);
+      }
     }
-    if (cancellable) {
-      const cancelButton = document.createElement("button");
-      cancelButton.type = "button";
-      cancelButton.className = "button-ghost";
-      cancelButton.dataset.testid = "cancel-operation";
-      cancelButton.textContent = t("operationCancel");
-      // Named after its operation, so it is not taken for the Cancel of a dialog it shows in.
-      cancelButton.setAttribute("aria-label", t("operationCancelNamed", { operation: name }));
-      cancelButton.title = t("operationCancelNamed", { operation: name });
-      cancelButton.disabled = cancelling.has(id);
-      cancelButton.addEventListener("click", () => void cancel(id).catch(report));
-      item.append(cancelButton);
+  }
+
+  /** Changes the operation `id`, while it runs, as an event says, and shows it in each strip. */
+  function change(id: number, told: Partial<Pick<RunningOperation, "progress" | "hook">>): void {
+    const shown = running.get(id);
+    if (shown !== undefined) {
+      const before = { ...shown };
+      Object.assign(shown, told);
+      announce(before, shown);
+      show();
     }
-    return item;
   }
 
   /** Takes the operation `id` as finished, and shows each strip without it. */
   function end(id: number): void {
     finished.add(id);
     cancelling.delete(id);
+    announce(running.get(id), undefined);
     running.delete(id);
     show();
   }
@@ -142,8 +192,8 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
     get: (id) => running.get(id),
     ended: end,
     cancel,
-    showIn(view, shows, describe) {
-      const strip = { view, shows, describe };
+    showIn(view, announcer, shows, describe) {
+      const strip: Strip = { view, announcer, shows, describe, rows: new Map() };
       strips.add(strip);
       draw(strip);
       return () => {
@@ -159,32 +209,25 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
     },
     handle(event) {
       switch (event.event) {
-        case "operationStarted":
-          running.set(event.payload.id, {
+        case "operationStarted": {
+          const started: RunningOperation = {
             id: event.payload.id,
             operation: event.payload.operation,
             progress: null,
             hook: null,
             cancellable: event.payload.cancellable,
-          });
+          };
+          announce(running.get(started.id), started);
+          running.set(started.id, started);
           show();
           break;
-        case "operationProgress": {
-          const shown = running.get(event.payload.id);
-          if (shown !== undefined) {
-            shown.progress = event.payload.progress;
-            show();
-          }
-          break;
         }
-        case "operationHook": {
-          const shown = running.get(event.payload.id);
-          if (shown !== undefined) {
-            shown.hook = event.payload.hook;
-            show();
-          }
+        case "operationProgress":
+          change(event.payload.id, { progress: event.payload.progress });
           break;
-        }
+        case "operationHook":
+          change(event.payload.id, { hook: event.payload.hook });
+          break;
         case "operationFinished":
           end(event.payload.id);
           break;
@@ -193,12 +236,103 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
     merge(read) {
       for (const operation of read) {
         if (!finished.has(operation.id) && !running.has(operation.id)) {
+          announce(undefined, operation);
           running.set(operation.id, { ...operation });
         }
       }
       show();
     },
   };
+}
+
+/** The row of `operation`, whose text takes the id `textId` and whose Cancel calls `onCancel`. */
+function createRow({ cancellable }: RunningOperation, textId: string, onCancel: () => void): Row {
+  const item = document.createElement("div");
+  item.className = "operation";
+  item.dataset.testid = "operation";
+  const text = document.createElement("span");
+  text.id = textId;
+  const bar = document.createElement("progress");
+  bar.max = 100;
+  bar.setAttribute("aria-labelledby", textId);
+  item.append(text, bar);
+  let waiting: HTMLElement | null = null;
+  let cancelButton: HTMLButtonElement | null = null;
+  if (cancellable) {
+    cancelButton = document.createElement("button");
+    cancelButton.type = "button";
+    cancelButton.className = "button-ghost";
+    cancelButton.dataset.testid = "cancel-operation";
+    cancelButton.textContent = t("operationCancel");
+    cancelButton.addEventListener("click", onCancel);
+    item.append(cancelButton);
+  }
+  return {
+    element: item,
+    update({ progress, hook }, described, cancelling) {
+      const name = described.text;
+      if (progress === null) {
+        text.replaceChildren(...pathNodes(t("operationStarting", { operation: name }), described.paths));
+        bar.removeAttribute("value");
+      } else {
+        // The percent is a figure that changes while the user watches, so it is a part of its own (see The Tabular Rule in DESIGN.md).
+        const percent = document.createElement("span");
+        percent.className = "operation-percent";
+        percent.textContent = t("operationPercent", { percent: String(progress.percent) });
+        text.replaceChildren(...pathNodes(`${t("operationProgress", { operation: name, phase: progress.phase })} `, described.paths), percent);
+        bar.value = progress.percent;
+      }
+      if (hook === null) {
+        waiting?.remove();
+        waiting = null;
+      } else {
+        if (waiting === null) {
+          waiting = document.createElement("span");
+          waiting.dataset.testid = "operation-hook";
+          // Put in before Cancel, which stays where it is.
+          item.insertBefore(waiting, cancelButton);
+        }
+        waiting.textContent = t("operationWaitingOnHook", { hook });
+      }
+      if (cancelButton === null) {
+        return;
+      }
+      // Named after its operation, so it is not taken for the Cancel of a dialog it shows in. Set only when the name changes,
+      // as the tooltip moves the title aside while the pointer rests on the button.
+      const named = t("operationCancelNamed", { operation: name });
+      if (cancelButton.getAttribute("aria-label") !== named) {
+        cancelButton.setAttribute("aria-label", named);
+        cancelButton.title = named;
+      }
+      // Not `disabled`, which would take the focus from the button the user just pressed.
+      if (cancelling) {
+        cancelButton.setAttribute("aria-disabled", "true");
+      } else {
+        cancelButton.removeAttribute("aria-disabled");
+      }
+    },
+  };
+}
+
+/** A sentence said in a live region, as a block of its own. */
+function sentenceBlock(sentence: string): HTMLElement {
+  const block = document.createElement("div");
+  block.textContent = sentence;
+  return block;
+}
+
+/** What a screen reader is told of `change` to the operation that does `operation`. */
+function announcement(change: AnnouncedChange, operation: string): string {
+  switch (change.kind) {
+    case "start":
+      return t("operationStarting", { operation });
+    case "phase":
+      return t("operationProgress", { operation, phase: change.phase });
+    case "hook":
+      return t("operationHookAnnounced", { operation, hook: change.hook });
+    case "end":
+      return t("operationEnded", { operation });
+  }
 }
 
 /**

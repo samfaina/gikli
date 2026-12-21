@@ -206,6 +206,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   notificationsView.setAttribute("aria-label", t("notificationsTitle"));
   const operationsStrip = element<HTMLElement>("operations");
   operationsStrip.setAttribute("aria-label", t("operationsTitle"));
+  const operationsAnnouncer = element<HTMLElement>("operations-announcer");
 
   /** Each view, in an element of its own that also holds what opens over it in its place, as the diff over Changes. */
   const views: Record<ProjectView, HTMLElement> = {
@@ -871,6 +872,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   layout();
   const stopShowingOperations = start.operations.showIn(
     operationsStrip,
+    operationsAnnouncer,
     ({ operation }) => operation.kind !== "clone" && shownRepositories.has(operation.repository.root),
     describeRunning,
   );
@@ -879,7 +881,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   /**
    * Keeps the strip of the long operations where the user can reach it: in the modal dialog of the tab opened last while one shows,
    * above its actions, as everything behind a modal dialog is out of reach, so that the operation a dialog's action runs shows its
-   * progress and its Cancel there; and above the status area once none shows. Returns what stops it, as when the tab closes.
+   * progress and its Cancel there; and above the status area once none shows. What says its changes to screen readers goes with
+   * it. Returns what stops it, as when the tab closes.
    */
   function followModals(): () => void {
     const home = operationsStrip.nextElementSibling;
@@ -891,11 +894,14 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         if (operationsStrip.nextElementSibling !== home) {
           foot.insertBefore(operationsStrip, home);
         }
-        return;
+      } else {
+        const actions = [...card.children].find((child) => child.classList.contains("modal-actions")) ?? null;
+        if (operationsStrip.parentElement !== card || operationsStrip.nextElementSibling !== actions) {
+          card.insertBefore(operationsStrip, actions);
+        }
       }
-      const actions = [...card.children].find((child) => child.classList.contains("modal-actions")) ?? null;
-      if (operationsStrip.parentElement !== card || operationsStrip.nextElementSibling !== actions) {
-        card.insertBefore(operationsStrip, actions);
+      if (operationsStrip.previousElementSibling !== operationsAnnouncer) {
+        operationsStrip.before(operationsAnnouncer);
       }
     };
     const observer = new MutationObserver((records) => {

@@ -106,10 +106,12 @@ export function createCloneTab(url: string, folder: string, start: CloneTabStart
     markStarted = resolve;
   });
 
-  const stopShowing = start.operations.showIn(element<HTMLElement>("clone-tab-operations"), ({ id }) => id === operation, () => ({
-    text: t("cloneTabOperation"),
-    paths: [],
-  }));
+  const stopShowing = start.operations.showIn(
+    element<HTMLElement>("clone-tab-operations"),
+    element<HTMLElement>("clone-tab-operations-announcer"),
+    ({ id }) => id === operation,
+    () => ({ text: t("cloneTabOperation"), paths: [] }),
+  );
 
   return {
     kind: "clone",

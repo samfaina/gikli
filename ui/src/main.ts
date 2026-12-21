@@ -277,7 +277,12 @@ function describeInWindow(operation: LongOperation): PathText {
   return describeOperation(operation, operation.kind === "clone" ? null : operation.repository.root);
 }
 
-operations.showIn(element<HTMLElement>("window-operations"), windowShows, describeInWindow);
+operations.showIn(
+  element<HTMLElement>("window-operations"),
+  element<HTMLElement>("window-operations-announcer"),
+  windowShows,
+  describeInWindow,
+);
 
 /** The notifications raised, by id: each shows in the tab of its Project, and one that opens later takes the ones about it. */
 const raisedNotifications = new Map<number, Notification>();
