@@ -71,6 +71,7 @@ import { element, folderName, hasShortcutKey, isMac, line, showPaths } from "./d
 import type { PathText } from "./path-wrap";
 import { displayNames, displayText, type DisplayName } from "./tab-names";
 import { gitPathOnOpen } from "./git-path-draft";
+import { headerAction, renameAction, toggleAction } from "./header-actions";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
 import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog } from "./modal-dialog";
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
@@ -128,7 +129,7 @@ const gitTestResult = element<HTMLElement>("git-test-result");
 const operationLogPanel = element<HTMLElement>("operation-log");
 const operationLogMessages = element<HTMLElement>("operation-log-messages");
 const operationLogEntries = element<HTMLElement>("operation-log-entries");
-const softWrapInput = element<HTMLInputElement>("operation-log-soft-wrap");
+const softWrapButton = element<HTMLButtonElement>("operation-log-soft-wrap");
 const clearOperationLogButton = element<HTMLButtonElement>("clear-operation-log");
 const logFilterField = element<HTMLElement>("operation-log-filter-field");
 const logFilterSelect = makeSelect(element<HTMLButtonElement>("operation-log-filter"));
@@ -179,7 +180,8 @@ gitPathInput.placeholder = t("gitPathPlaceholder");
 testGitButton.textContent = t("testGit");
 saveGitPathButton.textContent = t("saveGitPath");
 element<HTMLElement>("operation-log-title").textContent = t("operationLog");
-element<HTMLElement>("operation-log-soft-wrap-label").textContent = t("softWrap");
+const showSoftWrapPressed = toggleAction(softWrapButton, "text-wrap", t("softWrap"));
+headerAction(clearOperationLogButton, "eraser", t("clearOperationLog"));
 showClearLabel(false);
 // The filter of the Operation Log: no visible label, so its accessible name and its tooltip say what it filters by.
 logFilterSelect.setAttribute("aria-label", t("filterByProject"));
@@ -546,17 +548,16 @@ saveOnChange(stagingModeInput, async (checked) => {
   return saved.stagingMode;
 });
 
-softWrapInput.addEventListener("change", async () => {
-  softWrapInput.disabled = true;
+softWrapButton.addEventListener("click", async () => {
+  softWrapButton.disabled = true;
   try {
-    const saved = await setOperationLogSoftWrap(softWrapInput.checked);
+    const saved = await setOperationLogSoftWrap(softWrapButton.getAttribute("aria-pressed") !== "true");
     showSoftWrap(saved.operationLogSoftWrap);
     operationLogMessages.replaceChildren();
   } catch (error) {
-    softWrapInput.checked = !softWrapInput.checked;
     reportIn("operation-log", error);
   } finally {
-    softWrapInput.disabled = false;
+    softWrapButton.disabled = false;
   }
 });
 
@@ -2107,27 +2108,9 @@ logFilterSelect.addEventListener("change", () => {
   applyLogFilter(true);
 });
 
-/**
- * Writes the label of Clear: Clear, or Clear All while a Project is chosen. Its room is always that of Clear All, so that Soft wrap
- * after it does not move when the filter narrows the log.
- */
+/** Names Clear: Clear, or Clear All while a Project is chosen. Its icon is the same, so nothing in the header moves. */
 function showClearLabel(all: boolean): void {
-  // Called whenever the filter is applied, which a tab opening or closing does too: the label is drawn only when it changes.
-  if (clearOperationLogButton.dataset.label === String(all)) {
-    return;
-  }
-  clearOperationLogButton.dataset.label = String(all);
-  const shown = document.createElement("span");
-  shown.className = "button-label";
-  shown.textContent = t(all ? "clearAllOperationLog" : "clearOperationLog");
-  const room = document.createElement("span");
-  room.className = "button-label-room";
-  room.setAttribute("aria-hidden", "true");
-  room.textContent = t("clearAllOperationLog");
-  const stack = document.createElement("span");
-  stack.className = "button-label-stack";
-  stack.append(shown, room);
-  clearOperationLogButton.replaceChildren(stack);
+  renameAction(clearOperationLogButton, t(all ? "clearAllOperationLog" : "clearOperationLog"));
 }
 
 /**
@@ -2189,7 +2172,7 @@ function logEntryView(entry: OperationLogEntry): HTMLElement {
 
 /** Wraps long lines of the operation log to its width, or lets them scroll sideways. */
 function showSoftWrap(softWrap: boolean): void {
-  softWrapInput.checked = softWrap;
+  showSoftWrapPressed(softWrap);
   operationLogEntries.classList.toggle("soft-wrap", softWrap);
 }
 

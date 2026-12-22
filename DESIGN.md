@@ -219,6 +219,27 @@ components:
     textColor: "{colors.ink-muted}"
     rounded: "{rounded.pill}"
     size: "28px"
+  button-icon-toggle:
+    textColor: "{colors.ink-muted}"
+    rounded: "{rounded.pill}"
+    size: "28px"
+  button-icon-toggle-pressed:
+    backgroundColor: "{colors.accent-wash}"
+    textColor: "{colors.accent}"
+    rounded: "{rounded.pill}"
+    size: "28px"
+  capsule:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.pill}"
+    padding: "4px"
+    height: "36px"
+  view-header:
+    padding: "4px 8px 4px 24px"
+    height: "44px"
+  view-header-title:
+    textColor: "{colors.ink}"
+    typography: "{typography.view-title}"
+    width: "240px"
   text-field:
     backgroundColor: "{colors.field}"
     textColor: "{colors.ink}"

@@ -69,7 +69,8 @@ npm run screenshots -- docs/design/after
 | `11-settings-save-failed` | A setting that could not be saved, as the settings file is read-only: the error under the header of Settings |
 | `12-operation-log` | The operation log (the git commands run), over the Project's views |
 | `12-operation-log-no-project` | The operation log with no Project tab open |
-| `12-operation-log-filtered` | *New.* The operation log over three open Projects, narrowed to `conflict-demo` with the filter at the right end of its header: only its commands show, the select has the `accent-wash` fill and the accent funnel, and Clear reads Clear All (#303) |
+| `12-operation-log-least-size` | *New.* The Operation Log's header at the least size: Clear and Soft wrap as capsules, the Project filter on a line of its own after them, right-aligned (#513) |
+| `12-operation-log-filtered` | *New.* The operation log over three open Projects, narrowed to `conflict-demo` with the filter after the capsules of its header: only its commands show, the select has the `accent-wash` fill and the accent funnel, and Clear, an eraser, says Clear All in its tooltip (#303, #513) |
 | `12-operation-log-filtered-same-name` | *New.* The same narrowed to the `acme-web` that shares its name with another open Project: its option says its whole path, ending in an ellipsis in the select (#303) |
 | `12-operation-log-filtered-empty` | *New.* Clear All with that Project still chosen: the whole log is empty and the list says there is no git command of the Project yet, naming it (#303) |
 | `12-operation-log-filter-list` | *New.* The list of that filter, open under it, drawn by gikli as its menus are: the Project chosen with Lucide's check and in strong type, a path longer than the list ending in an ellipsis (#469) |
@@ -126,7 +127,9 @@ npm run screenshots -- docs/design/after
 | Screenshot | What it shows |
 |---|---|
 | `01-changes` | The main view: the active Changelist, Unversioned Files and the commit panel |
-| `01-changes-fetch-tooltip` | *New.* Fetch all remotes in the header of Changes, focused by the keyboard: its tooltip says it fetches every remote of the Repository and prunes the remote branches gone from them |
+| `01-changes-fetch-tooltip` | *New.* Fetch all remotes in the header of Changes, an icon in the first capsule, focused by the keyboard: its tooltip says it fetches every remote of the Repository and prunes the remote branches gone from them |
+| `01-changes-push-tooltip` | *New.* The pointer on Push…, an icon in the first capsule of Changes: its tooltip is its name, with the ellipsis, as no action in a view header shows a word (#513) |
+| `01-changes-least-size` | *New.* The header of Changes at the window's least size (480 × 320): the title, then its three capsules on one line, pinned at the right end (#513) |
 | `01-changes-status-detached` | *New.* A detached HEAD: the Status area shows it as a bullet filled with `ink`, as the Log draws it, reading "Detached HEAD at" its short hash (#462) |
 | `01-changes-status-long-branch` | *New.* A branch whose name is too long for its bullet: it ends in an ellipsis, and the line after it, "No upstream", stays in place (#462) |
 | `01-changes-status-hover` | *New.* The bullet of that branch hovered: its fill steps from `ink-muted` to `ink`, and its tooltip names the whole branch (#462) |
@@ -142,7 +145,8 @@ npm run screenshots -- docs/design/after
 | `07-new-changelist-form-shortcut` | The tooltip of a form's primary action, which names its shortcut (Ctrl+Enter) |
 | `07-rename-changelist-form` | *New.* Rename Changelist, open on Name with all its text selected (#347) |
 | `07-comment-changelist-form` | *New.* Comment on a Changelist that has a comment of more lines than the field shows: nothing selected, the text scrolled to its end, where the caret is (the screenshots hide it) (#347) |
-| `08-changes-ignored-files` | With the ignored files shown |
+| `08-changes-ignored-files` | With the ignored files shown: Show ignored files, a toggle in the last capsule, pressed |
+| `08-changes-toggle-pressed-tooltip` | *New.* The pointer on that pressed toggle: its tooltip says its name and that it is on, "Show ignored files (on)" (#513) |
 | `62-commit-panel-message` | The commit panel with a message |
 | `62-commit-panel-shortcut` | The tooltip of Commit, which names its shortcut (Ctrl+Enter) |
 | `63-commit-panel-amend` | Amending the last commit |
@@ -188,19 +192,20 @@ npm run screenshots -- docs/design/after
 |---|---|
 | `30-log` | The log with its graph, the branches pane, the changed files and the details |
 | `30-log-fetch-tooltip` | *New.* Fetch all remotes in the header of the Log, with no branch picked, and its tooltip |
+| `30-log-least-size` | *New.* The Log's header at the least size: Fetch, Refresh and what the graph shows (Show long edges and the pair of Expand and Collapse all merges, the first pressed) on one line (#513) |
 | `31-log-merge-commit-selected` | A merge commit selected (the changes against each parent) |
 | `32-log-commit-selected` | An ordinary commit selected |
 | `33-log-commit-changes-flat` | The changed files as a flat list |
 | `34-log-commit-menu` | The context menu of a commit |
 | `34-log-commit-menu-least-size` | *New.* The same menu with the window at its least size: moved in from the pointer to show whole (#471) |
-| `35-log-long-edges` | The "Show long edges" option |
+| `35-log-long-edges` | The "Show long edges" option, a toggle in the last capsule of the Log's header: pressed, with the `accent-wash` fill |
 | `36-log-branch-directory-closed` | *New.* The local directory `feature` closed in the Branches pane, then `main` picked, which draws the pane again: `feature` stays closed (#487) |
 | `36-log-filtered-by-branch` | The log filtered by a branch |
 | `36-log-fetch-branch-tooltip` | *New.* The same: Fetch names the local branch picked, and its tooltip says it fetches that branch alone, from its upstream, by name |
 | `36-log-fetch-no-upstream-tooltip` | *New.* A local branch with no upstream picked: the tooltip of Fetch says there is nothing to fetch for it alone |
 | `36-log-fetch-local-upstream-tooltip` | *New.* The same branch once it follows `main`, a local branch: the tooltip of Fetch says it has no upstream on a remote, as for one with no upstream (#421) |
 | `36-log-fetch-gone-upstream-tooltip` | *New.* The same branch once its upstream on `origin` is not there, as the Branches pane marks it: the tooltip of Fetch says the upstream is gone from its remote (#421) |
-| `36-log-fetch-long-remote-branch` | *New.* A remote branch with a long name picked: Fetch ends it in an ellipsis, and its tooltip names it whole and says it fetches it alone, from its remote |
+| `36-log-fetch-long-remote-branch` | *New.* A remote branch with a long name picked: Fetch, an icon, keeps its size, and its tooltip names the branch whole and says it fetches it alone, from its remote (#513) |
 | `37-log-text-search` | A text search |
 | `38-log-go-to` | The "Go to hash, branch or tag" field, with the list of the names that hold what was typed and one in focus by the keyboard (#470) |
 | `39-log-narrow` | The log in a window under about 900 px wide: the graph on top, the branches and the selected merge commit under it |
@@ -226,6 +231,8 @@ npm run screenshots -- docs/design/after
 | `43-branch-deleted-notification` | The notification after a delete, with Restore |
 | `44-unmerged-commits-dialog` | The commits the deleted branch took with it |
 | `45-file-history`, `46-file-history-first-revision` | The history of a file |
+| `46-file-history-long-branch` | *New.* A branch with a long name chosen in the history of a file: the Branch select is capped and ends it in an ellipsis, so the header does not move (#513) |
+| `46-file-history-long-path-least-size` | *New.* The history of a file with a longer path at the least size: the title wraps beside the back arrow, then Refresh in its capsule, then Branch and Rows on a line of their own (#513) |
 | `47-file-history-narrow` | The history of a file in a window under about 900 px wide: the selected revision under the revisions |
 | `60-blocked-checkout-dialog` | A checkout blocked by local changes |
 | `61-local-commits-dialog` | A checkout of a remote branch that would lose local commits |
@@ -238,6 +245,7 @@ npm run screenshots -- docs/design/after
 | `50-stash-dialog` | Making a stash |
 | `51-stashes` | The stashes view, with files and a diff |
 | `51-stashes-narrow` | The stashes view in a window 860 px wide: the files above the diff |
+| `51-stashes-least-size` | *New.* The Stashes' header at the least size: its three capsules (Stash… and Refresh; Unstash… and Drop; Clear… alone), then Compare with on a line of its own, right-aligned (#513) |
 | `51-stashes-empty` | The stashes view of a Repository with no stashes |
 | `52-unstash-dialog` | Applying or popping a stash |
 | `53-pull-dialog` | Pull |

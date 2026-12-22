@@ -7,7 +7,7 @@
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { branchGroup, branchList, sameLabel, type BranchActions, type BranchGroups } from "./branch-tree";
 import { createClosedDirectories } from "./closed-directories";
-import { anyCollapsed, collapse, collapseAll, expand, expandAll, isCollapsed, NONE_COLLAPSED } from "./collapsed-merges";
+import { anyCollapsed, collapse, collapseAll, expand, expandAll, isCollapsed, NONE_COLLAPSED, pressedOfMerges } from "./collapsed-merges";
 import { createCommitMenu } from "./commit-menu";
 import {
   branches as readBranches,
@@ -47,7 +47,8 @@ import {
 } from "./core";
 import { type Elements } from "./dom";
 import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
-import { icon, iconButton, labelWithIcon } from "./icons";
+import { headerAction, renameAction, toggleAction } from "./header-actions";
+import { icon, iconButton } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { LANE_WIDTH, laneCenter, linePath, type NodePlace } from "./log-graph";
 import { shownLabels } from "./log-labels";
@@ -146,7 +147,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   const fetchRestButton = element<HTMLButtonElement>("log-fetch-rest");
   const list = element<HTMLElement>("log-list");
   const rowsView = element<HTMLElement>("log-rows");
-  const longEdgesInput = element<HTMLInputElement>("log-long-edges");
+  const longEdgesButton = element<HTMLButtonElement>("log-long-edges");
   const collapseAllButton = element<HTMLButtonElement>("log-collapse-all");
   const expandAllButton = element<HTMLButtonElement>("log-expand-all");
   const fetchButton = element<HTMLButtonElement>("log-fetch");
@@ -183,8 +184,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   let listed: BranchGroups = { local: [], remote: [] };
   /** The directories the user closed in the branches pane, kept while the Project tab of this log is open. */
   const closedDirectoriesOf = createClosedDirectories();
-  /** The tooltip of the fetch button, or null for none. */
-  let fetchTitle: string | null = null;
+  /** Whether long edges are drawn whole, as the setting is saved. */
+  let longEdges = false;
   /** The searches the user ran, newest first, as the recent searches list them. */
   let searches: TextSearch[] = [];
   /** What HEAD is on, as the branches pane read it: its branch's bullet takes HEAD's place. Null until read. */
@@ -272,7 +273,6 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     return rows.some((row) => row.hash === hash && row.parents.length > 1);
   }
 
-  element<HTMLElement>("log-long-edges-label").textContent = t("logLongEdges");
   element<HTMLElement>("log-search-regex-label").textContent = t("logSearchRegex");
   element<HTMLElement>("log-search-match-case-label").textContent = t("logSearchMatchCase");
   element<HTMLElement>("log-branches-title").textContent = t("logBranchesTitle");
@@ -317,17 +317,26 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   element<HTMLElement>("log-history-cut-text").textContent = t("logHistoryCut");
   fetchRestButton.textContent = t("logFetchRest");
   fetchRestButton.addEventListener("click", () => void fetchRest());
+  headerAction(fetchButton, "cloud-download", t("fetchAllRemotes"));
   labelFetchButton();
   fetchButton.addEventListener("click", () => void fetchChosen());
-  labelWithIcon(refreshButton, "refresh-cw", t("logRefresh"));
+  headerAction(refreshButton, "refresh-cw", t("logRefresh"));
   refreshButton.addEventListener("click", refresh);
-  longEdgesInput.addEventListener("change", () => void changeLongEdges());
-  labelWithIcon(collapseAllButton, "chevrons-down-up", t("logCollapseAll"));
-  collapseAllButton.title = t("logCollapseAllTitle");
-  collapseAllButton.addEventListener("click", () => void collapseAllMerges());
-  labelWithIcon(expandAllButton, "chevrons-up-down", t("logExpandAll"));
-  expandAllButton.title = t("logExpandAllTitle");
-  expandAllButton.addEventListener("click", () => void expandAllMerges());
+  const showLongEdges = toggleAction(longEdgesButton, "spline", t("logLongEdges"));
+  longEdgesButton.addEventListener("click", () => void changeLongEdges());
+  // The pair: Expand all merges is pressed while every merge is expanded, Collapse all merges while every one is collapsed.
+  const showExpandAll = toggleAction(expandAllButton, "chevrons-up-down", t("logExpandAll"));
+  expandAllButton.addEventListener("click", () => {
+    if (pressedOfMerges(filter.collapsed) !== "expanded") {
+      void expandAllMerges();
+    }
+  });
+  const showCollapseAll = toggleAction(collapseAllButton, "chevrons-down-up", t("logCollapseAll"));
+  collapseAllButton.addEventListener("click", () => {
+    if (pressedOfMerges(filter.collapsed) !== "collapsed") {
+      void collapseAllMerges();
+    }
+  });
   searchInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       applyFilter();
@@ -382,7 +391,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     host.opened();
     list.scrollTop = 0;
     void settings().then((current) => {
-      longEdgesInput.checked = current.showLongEdges;
+      longEdges = current.showLongEdges;
+      showLongEdges(longEdges);
     });
     headRead = readHead(toShow);
     void listBranches(toShow);
@@ -559,29 +569,29 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   }
 
   /**
-   * Says on the fetch button what it fetches, the branch chosen in the filter or every remote, and adds in its tooltip what the
-   * label leaves out, so the two always name the same scope.
+   * Names the fetch button for what it fetches, the branch chosen in the filter or every remote, and says the scope in its tooltip,
+   * which the icon alone does not: its width never changes with the branch.
    */
   function labelFetchButton(): void {
     if (chosen === null) {
-      labelFetchText(t("fetchAllRemotes"));
       // Before the log opens on a Repository, as when the view is made, the host is not asked for its Project.
       const project = repository === null ? null : host.project();
-      titleFetchButton(
+      nameFetchButton(
+        t("fetchAllRemotes"),
         repository === null || project === null ? null : t("fetchAllRemotesTitle", { repository: pathInProject(project, repository.root) }),
       );
       return;
     }
     const picked = chosen;
     const branch = picked.name;
-    labelFetchText(t("fetchBranch", { branch }));
+    const name = t("fetchBranch", { branch });
     if (picked.kind === "remote") {
-      titleFetchButton(t("fetchRemoteBranchTitle", { branch }));
+      nameFetchButton(name, t("fetchRemoteBranchTitle", { branch }));
       return;
     }
     // Until the branches are read, the log does not know the upstream yet.
     const local = branchesOf(listed.local).find((listedBranch) => sameLabel(listedBranch.label, picked));
-    titleFetchButton(local === undefined ? t("fetchLocalBranchTitle", { branch }) : localBranchFetchTitle(branch, local.upstream));
+    nameFetchButton(name, local === undefined ? t("fetchLocalBranchTitle", { branch }) : localBranchFetchTitle(branch, local.upstream));
   }
 
   /** What the fetch button says in its tooltip of the local branch `branch`, which follows `upstream`. */
@@ -595,28 +605,12 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       : t("fetchLocalBranchFromTitle", { branch, upstream: upstream.name });
   }
 
-  /** Puts `text` on the fetch button after its icon, in a label a long branch name ends in an ellipsis in. */
-  function labelFetchText(text: string): void {
-    const label = document.createElement("span");
-    label.className = "log-fetch-label";
-    label.textContent = text;
-    fetchButton.replaceChildren(icon("cloud-download"), label);
-  }
-
   /**
-   * Gives the fetch button the tooltip `text`, or none. The same text is not written again, as the branches are read again after
-   * each fetch with the pointer still on the button, where the title written back would show the system's own tooltip.
+   * Gives the fetch button the accessible name `name` and the tooltip `title`, or `name` when there is none. The branches are read
+   * again after each fetch with the pointer still on the button, which is why the tooltip is written with `renameAction`.
    */
-  function titleFetchButton(text: string | null): void {
-    if (text === fetchTitle) {
-      return;
-    }
-    fetchTitle = text;
-    if (text === null) {
-      fetchButton.removeAttribute("title");
-    } else {
-      fetchButton.title = text;
-    }
+  function nameFetchButton(name: string, title: string | null): void {
+    renameAction(fetchButton, name, title ?? name);
   }
 
   /** Fetches the branch chosen in the filter, or every remote when none is, and reads the log again. */
@@ -789,26 +783,27 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
 
   /** Saves whether long edges are drawn whole, and reads the log again to draw them so. */
   async function changeLongEdges(): Promise<void> {
-    longEdgesInput.disabled = true;
+    longEdgesButton.disabled = true;
     try {
-      const saved = await setShowLongEdges(longEdgesInput.checked);
-      longEdgesInput.checked = saved.showLongEdges;
+      const saved = await setShowLongEdges(!longEdges);
+      longEdges = saved.showLongEdges;
+      showLongEdges(longEdges);
       await startOver();
     } catch (error) {
-      longEdgesInput.checked = !longEdgesInput.checked;
+      showLongEdges(longEdges);
       message.replaceChildren(host.errorView(error));
     } finally {
-      longEdgesInput.disabled = false;
+      longEdgesButton.disabled = false;
     }
   }
 
-  /** Says which of Collapse all merges and Expand all merges would change anything. */
+  /** Presses the one of Expand all merges and Collapse all merges that says how the merges are, or neither while some are of each. */
   function drawCollapseButtons(): void {
-    const merges = filter.collapsed;
-    collapseAllButton.disabled = changing > 0 || (merges.all && merges.expanded.length === 0);
-    // Collapse all is a mode: the button says it is on while it lasts.
-    collapseAllButton.setAttribute("aria-pressed", String(merges.all));
-    expandAllButton.disabled = changing > 0 || !anyCollapsed(merges);
+    const pressed = pressedOfMerges(filter.collapsed);
+    showExpandAll(pressed === "expanded");
+    showCollapseAll(pressed === "collapsed");
+    expandAllButton.disabled = changing > 0;
+    collapseAllButton.disabled = changing > 0;
   }
 
   /** How far below the top of the list the row of the commit `hash` is, in pixels, or null when the log does not show it. */

@@ -168,6 +168,28 @@ function show(element: HTMLElement): void {
   shown.style.left = `${left}px`;
 }
 
+/**
+ * Gives `target` the tooltip `text`, or none. While the pointer is on it its title is aside, so the new text waits there and the
+ * attribute is not written, which would show the system's own tooltip; the same text is not written again either.
+ */
+export function retitle(target: HTMLElement, text: string | null): void {
+  if (target === owner && movedTitle !== null) {
+    movedTitle = text ?? "";
+    // A tooltip already on screen, as one the keyboard focus brought to a toggle that Enter has just pressed, says the new text.
+    if (tooltip !== null && !tooltip.hidden) {
+      if (movedTitle === "") {
+        dismissTooltip();
+      } else {
+        show(target);
+      }
+    }
+  } else if (text === null) {
+    target.removeAttribute("title");
+  } else if (target.title !== text) {
+    target.title = text;
+  }
+}
+
 /** Takes the tooltip away and stops it from coming, but leaves the owner as it is. */
 export function dismissTooltip(): void {
   window.clearTimeout(timer);

@@ -63,11 +63,13 @@
           <button id="operation-log-close" class="view-back" type="button" data-testid="operation-log-close"></button>
           <h2 id="operation-log-title" class="view-title"></h2>
           <div class="view-actions">
-            <button id="clear-operation-log" class="button-ghost button-danger" type="button" data-testid="clear-operation-log"></button>
-            <label><input id="operation-log-soft-wrap" type="checkbox" data-testid="operation-log-soft-wrap" /><span id="operation-log-soft-wrap-label"></span></label>
+            <div class="capsule"><button id="clear-operation-log" type="button" data-testid="clear-operation-log"></button></div>
+            <div class="capsule"><button id="operation-log-soft-wrap" type="button" data-testid="operation-log-soft-wrap"></button></div>
           </div>
-          <!-- A filter of what the view shows goes at the right end of the header, apart from its actions, last in it. -->
-          <span id="operation-log-filter-field" class="view-filter" data-testid="operation-log-filter-field"><button id="operation-log-filter" type="button" data-testid="operation-log-filter"></button></span>
+          <!-- A filter of what the view shows goes after the capsules, with the other values, last in the header. -->
+          <div class="view-values">
+            <span id="operation-log-filter-field" class="view-filter" data-testid="operation-log-filter-field"><button id="operation-log-filter" type="button" data-testid="operation-log-filter"></button></span>
+          </div>
         </header>
         <div id="operation-log-messages" class="view-messages" data-testid="operation-log-messages" role="alert"></div>
         <div id="operation-log-entries" class="operation-log operation-log-entries" data-testid="operation-log-entries" tabindex="0"></div>
@@ -193,12 +195,17 @@
               <h2 id="diff-title" class="view-title diff-title" data-testid="diff-title"></h2>
               <span id="diff-conflict" class="diff-tag" data-testid="diff-conflict" tabindex="0" hidden></span>
               <div class="view-actions">
-                <button id="diff-previous-difference" class="button-ghost" type="button" data-testid="diff-previous-difference"></button>
-                <button id="diff-next-difference" class="button-ghost" type="button" data-testid="diff-next-difference"></button>
-                <button id="diff-expand-unchanged" class="button-ghost" type="button" data-testid="diff-expand-unchanged"></button>
-                <button id="diff-previous-file" class="button-ghost" type="button" data-testid="diff-previous-file"></button>
-                <button id="diff-next-file" class="button-ghost" type="button" data-testid="diff-next-file"></button>
-                <button id="diff-save" class="button-primary" type="button" data-testid="diff-save"></button>
+                <div class="capsule">
+                  <button id="diff-previous-difference" type="button" data-testid="diff-previous-difference"></button>
+                  <button id="diff-next-difference" type="button" data-testid="diff-next-difference"></button>
+                  <button id="diff-expand-unchanged" type="button" data-testid="diff-expand-unchanged"></button>
+                </div>
+                <div class="capsule">
+                  <button id="diff-previous-file" type="button" data-testid="diff-previous-file"></button>
+                  <button id="diff-next-file" type="button" data-testid="diff-next-file"></button>
+                </div>
+                <!-- Keeps its place while the file cannot be saved. -->
+                <div id="diff-save-capsule" class="capsule"><button id="diff-save" class="button-primary" type="button" data-testid="diff-save"></button></div>
               </div>
             </header>
             <div class="diff-card">
@@ -216,8 +223,10 @@
               <button id="file-history-close" class="view-back" type="button" data-testid="file-history-close"></button>
               <h2 id="file-history-title" class="view-title file-history-title" data-testid="file-history-title"></h2>
               <div class="view-actions">
-                <button id="file-history-refresh" class="button-ghost" type="button" data-testid="file-history-refresh"></button>
-                <label><span id="file-history-branch-label"></span><button id="file-history-branch" type="button" aria-labelledby="file-history-branch-label" data-testid="file-history-branch"></button></label>
+                <div class="capsule"><button id="file-history-refresh" type="button" data-testid="file-history-refresh"></button></div>
+              </div>
+              <div class="view-values">
+                <label><span id="file-history-branch-label"></span><button id="file-history-branch" class="file-history-branch" type="button" aria-labelledby="file-history-branch-label" data-testid="file-history-branch"></button></label>
                 <label><span id="file-history-limit-label"></span><input id="file-history-limit" class="file-history-limit" type="number" min="1" step="1" data-testid="file-history-limit" /></label>
               </div>
             </header>
@@ -246,11 +255,13 @@
             <header class="view-header">
               <h2 id="log-title" class="view-title" data-testid="log-title"></h2>
               <div class="view-actions">
-                <button id="log-fetch" class="button-ghost" type="button" data-testid="log-fetch"></button>
-                <button id="log-refresh" class="button-ghost" type="button" data-testid="log-refresh"></button>
-                <label><input id="log-long-edges" type="checkbox" data-testid="log-long-edges" /><span id="log-long-edges-label"></span></label>
-                <button id="log-collapse-all" class="button-ghost" type="button" data-testid="log-collapse-all"></button>
-                <button id="log-expand-all" class="button-ghost" type="button" data-testid="log-expand-all"></button>
+                <div class="capsule"><button id="log-fetch" type="button" data-testid="log-fetch"></button></div>
+                <div class="capsule"><button id="log-refresh" type="button" data-testid="log-refresh"></button></div>
+                <div class="capsule">
+                  <button id="log-long-edges" type="button" data-testid="log-long-edges"></button>
+                  <button id="log-expand-all" type="button" data-testid="log-expand-all"></button>
+                  <button id="log-collapse-all" type="button" data-testid="log-collapse-all"></button>
+                </div>
               </div>
             </header>
             <!-- Three cards: the Branches pane beside the Navigation bar, the graph with the search above it, then the selected commit. -->
@@ -302,11 +313,17 @@
             <header class="view-header">
               <h2 id="stashes-title" class="view-title" data-testid="stashes-title"></h2>
               <div class="view-actions">
-                <button id="stashes-new" class="button-ghost" type="button" data-testid="stashes-new"></button>
-                <button id="stashes-unstash" class="button-ghost" type="button" data-testid="stashes-unstash" disabled></button>
-                <button id="stashes-drop" class="button-ghost button-danger" type="button" data-testid="stashes-drop" disabled></button>
-                <button id="stashes-clear" class="button-ghost button-danger" type="button" data-testid="stashes-clear" disabled></button>
-                <button id="stashes-refresh" class="button-ghost" type="button" data-testid="stashes-refresh"></button>
+                <div class="capsule">
+                  <button id="stashes-new" type="button" data-testid="stashes-new"></button>
+                  <button id="stashes-refresh" type="button" data-testid="stashes-refresh"></button>
+                </div>
+                <div class="capsule">
+                  <button id="stashes-unstash" type="button" data-testid="stashes-unstash" disabled></button>
+                  <button id="stashes-drop" class="button-danger" type="button" data-testid="stashes-drop" disabled></button>
+                </div>
+                <div class="capsule"><button id="stashes-clear" class="button-danger" type="button" data-testid="stashes-clear" disabled></button></div>
+              </div>
+              <div class="view-values">
                 <label><span id="stashes-against-label"></span><button id="stashes-against" type="button" aria-labelledby="stashes-against-label" data-testid="stashes-against"></button></label>
               </div>
             </header>

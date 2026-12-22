@@ -66,7 +66,8 @@ import { createConflictsDialog } from "./conflicts-dialog";
 import { createDeleteBranchesDialog } from "./delete-branches-dialog";
 import { createDiffView } from "./diff-view";
 import { copyTemplates, line, pathNodes } from "./dom";
-import { icon, iconButton, type IconName, labelWithIcon } from "./icons";
+import { capsule, headerAction, toggleAction } from "./header-actions";
+import { icon, iconButton, type IconName } from "./icons";
 import { describeError, errorView, type FailureOffer } from "./failures";
 import { createFileHistoryView } from "./file-history";
 import { createLocalCommitsDialog } from "./local-commits-dialog";
@@ -638,9 +639,9 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   // The selector marks a Repository where a long operation starts or ends, as the tab marks the Project.
   const stopFollowingOperations = start.operations.onChange(() => selector.update(repositoryStates()));
 
-  /** The options of the changes view, which end its header. */
-  const options = document.createElement("div");
-  options.className = "view-options";
+  /** The options of the changes view, a capsule of toggles, the last of its header. It shows once they are read. */
+  const options = capsule();
+  options.hidden = true;
 
   const logView = createLogView(element, {
     errorView,
@@ -1156,47 +1157,49 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   async function showViewOptions(): Promise<void> {
     const saved = await settings();
     options.replaceChildren(
-      settingCheckbox("group-by-folder", t("groupByFolder"), saved.changeGrouping === "folder", (checked) =>
-        setChangeGrouping(checked ? "folder" : "flat"),
+      settingToggle("group-by-folder", "folder-tree", t("groupByFolder"), saved.changeGrouping === "folder", (on) =>
+        setChangeGrouping(on ? "folder" : "flat"),
       ),
-      settingCheckbox("show-ignored-files", t("showIgnoredFiles"), saved.showIgnoredFiles, (checked) =>
-        setShowIgnoredFiles(checked),
-      ),
+      settingToggle("show-ignored-files", "eye", t("showIgnoredFiles"), saved.showIgnoredFiles, (on) => setShowIgnoredFiles(on)),
     );
+    options.hidden = false;
   }
 
-  /** A labelled checkbox for a setting of the changes view: it saves the setting with `save`, then reads every shown Repository's changes again. */
-  function settingCheckbox(
+  /**
+   * A toggle for a setting of the changes view: pressed, it saves the setting turned on with `save`, then reads every shown
+   * Repository's changes again. It shows the new state once it is saved, and says why it could not be if it was not.
+   */
+  function settingToggle(
     testId: string,
-    text: string,
-    checked: boolean,
-    save: (checked: boolean) => Promise<unknown>,
-  ): HTMLLabelElement {
-    const label = document.createElement("label");
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.dataset.testid = testId;
-    input.checked = checked;
-    input.addEventListener("change", async () => {
-      input.disabled = true;
+    symbol: IconName,
+    name: string,
+    on: boolean,
+    save: (on: boolean) => Promise<unknown>,
+  ): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.testid = testId;
+    const show = toggleAction(button, symbol, name, on);
+    button.addEventListener("click", async () => {
+      const turnedOn = button.getAttribute("aria-pressed") !== "true";
+      button.disabled = true;
       let failure: { error: unknown } | null = null;
       try {
-        await save(input.checked);
+        await save(turnedOn);
       } catch (error) {
         failure = { error };
       }
       whenOpen(() => {
-        input.disabled = false;
+        button.disabled = false;
         if (failure === null) {
+          show(turnedOn);
           readEveryChanges();
         } else {
-          input.checked = !input.checked;
           projectView.prepend(errorView(failure.error));
         }
       });
     });
-    label.append(input, document.createTextNode(text));
-    return label;
+    return button;
   }
 
   /**
@@ -1209,20 +1212,18 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const refresh = document.createElement("button");
     refresh.type = "button";
     refresh.dataset.testid = "refresh-changes";
-    refresh.className = "button-ghost";
-    labelWithIcon(refresh, "refresh-cw", t("refreshChanges"));
+    headerAction(refresh, "refresh-cw", t("refreshChanges"));
     const stashButton = document.createElement("button");
     stashButton.type = "button";
     stashButton.dataset.testid = "open-stash";
-    stashButton.className = "button-ghost";
-    labelWithIcon(stashButton, "archive", t("stashOpen"));
+    headerAction(stashButton, "archive", t("stashOpen"));
     stashButton.addEventListener("click", () => openStashDialog(repository));
     const fetchButton = document.createElement("button");
     fetchButton.type = "button";
     fetchButton.dataset.testid = "fetch-all";
-    fetchButton.className = "button-ghost";
-    labelWithIcon(fetchButton, "cloud-download", t("fetchAllRemotes"));
-    fetchButton.title = t("fetchAllRemotesTitle", { repository: pathInProject(folder, repository.root) });
+    headerAction(fetchButton, "cloud-download", t("fetchAllRemotes"), {
+      title: t("fetchAllRemotesTitle", { repository: pathInProject(folder, repository.root) }),
+    });
     fetchButton.addEventListener("click", async () => {
       fetchButton.disabled = true;
       let failure: { error: unknown } | null = null;
@@ -1243,14 +1244,12 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const pushButton = document.createElement("button");
     pushButton.type = "button";
     pushButton.dataset.testid = "open-push";
-    pushButton.className = "button-ghost";
-    labelWithIcon(pushButton, "arrow-up-from-line", t("pushOpen"));
+    headerAction(pushButton, "arrow-up-from-line", t("pushOpen"));
     pushButton.addEventListener("click", () => openPushDialog(repository));
     const pullButton = document.createElement("button");
     pullButton.type = "button";
     pullButton.dataset.testid = "open-pull";
-    pullButton.className = "button-ghost";
-    labelWithIcon(pullButton, "arrow-down-to-line", t("pullOpen"));
+    headerAction(pullButton, "arrow-down-to-line", t("pullOpen"));
     pullButton.addEventListener("click", () => pullDialog.open(repository));
     // Outside the rows, which are drawn again on every read: what the user is typing stays.
     const form = changelistForm(() => readChangesOf(repository.root), lifecycle);
@@ -1314,10 +1313,12 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         save: ({ name, description }) => createChangelist(repository, name, description),
       }),
     );
-    newChangelist.replaceChildren(icon("plus"), t("newChangelist"));
+    newChangelist.classList.remove("button-ghost");
+    headerAction(newChangelist, "plus", t("newChangelist"));
+    // Remote, then local: the capsules of the Repository in view, before the view's own.
     const headerActions = document.createElement("div");
     headerActions.className = "repository-actions";
-    headerActions.append(fetchButton, pullButton, pushButton, stashButton, newChangelist, refresh);
+    headerActions.append(capsule(fetchButton, pullButton, pushButton), capsule(stashButton, newChangelist, refresh));
     const watching = document.createElement("div");
     const features = document.createElement("div");
     // The changes as a card, and the commit panel as a card beside it.

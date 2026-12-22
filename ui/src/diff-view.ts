@@ -24,7 +24,8 @@ import { isInView, isShowBesideKey, regionsBesideLine, type FoldedRegion } from 
 import { diffTheme } from "./diff-theme";
 import { backButton } from "./back";
 import { hasShortcutKey, isMac, pathNodes, type Elements } from "./dom";
-import { type IconName, icon, labelWithIcon } from "./icons";
+import { headerAction } from "./header-actions";
+import { type IconName, icon } from "./icons";
 import { t, type StringKey } from "./strings";
 
 /** What the diff view needs from the window around it. */
@@ -379,26 +380,28 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
   const localLabel = element<HTMLElement>("diff-local-label");
   const content = element<HTMLElement>("diff-content");
   const saveButton = element<HTMLButtonElement>("diff-save");
+  /** Its capsule keeps its place while the file cannot be saved, so that nothing moves when one that cannot is opened. */
+  const saveCapsule = element<HTMLElement>("diff-save-capsule");
   const expandButton = element<HTMLButtonElement>("diff-expand-unchanged");
-  labelWithIcon(expandButton, "chevrons-up-down", t("diffExpandUnchanged"));
-  expandButton.title = t("diffExpandUnchangedTooltip");
+  headerAction(expandButton, "chevrons-up-down", t("diffExpandUnchanged"));
   expandButton.addEventListener("click", expandUnchanged);
   const previousFileButton = element<HTMLButtonElement>("diff-previous-file");
   const nextFileButton = element<HTMLButtonElement>("diff-next-file");
 
   const key = t(isMac() ? "shortcutKeyMac" : "shortcutKey");
-  const setUpButton = (id: string, label: StringKey, shortcut: StringKey, act: () => void, symbol: IconName): void => {
+  /** The key shortcuts take, as `aria-keyshortcuts` writes it. */
+  const modifier = isMac() ? "Meta" : "Control";
+  const setUpButton = (id: string, label: StringKey, shortcut: StringKey, keys: string, act: () => void, symbol: IconName): void => {
     const made = element<HTMLButtonElement>(id);
-    labelWithIcon(made, symbol, t(label));
-    made.title = t("diffWithShortcut", { action: t(label), shortcut: t(shortcut, { key }) });
+    headerAction(made, symbol, t(label), { title: t("diffWithShortcut", { action: t(label), shortcut: t(shortcut, { key }) }), keys });
     made.addEventListener("click", act);
   };
 
-  setUpButton("diff-previous-difference", "diffPreviousDifference", "shortcutPreviousDifference", () => void moveToDifference(-1), "chevron-up");
-  setUpButton("diff-next-difference", "diffNextDifference", "shortcutNextDifference", () => void moveToDifference(1), "chevron-down");
-  setUpButton("diff-previous-file", "diffPreviousFile", "shortcutPreviousFile", () => void moveToFile("previous"), "chevron-left");
-  setUpButton("diff-next-file", "diffNextFile", "shortcutNextFile", () => void moveToFile("next"), "chevron-right");
-  setUpButton("diff-save", "diffSave", "shortcutSave", () => void saveEdits(), "save");
+  setUpButton("diff-previous-difference", "diffPreviousDifference", "shortcutPreviousDifference", "Shift+F7", () => void moveToDifference(-1), "chevron-up");
+  setUpButton("diff-next-difference", "diffNextDifference", "shortcutNextDifference", "F7", () => void moveToDifference(1), "chevron-down");
+  setUpButton("diff-previous-file", "diffPreviousFile", "shortcutPreviousFile", `${modifier}+Alt+ArrowLeft`, () => void moveToFile("previous"), "chevron-left");
+  setUpButton("diff-next-file", "diffNextFile", "shortcutNextFile", `${modifier}+Alt+ArrowRight`, () => void moveToFile("next"), "chevron-right");
+  setUpButton("diff-save", "diffSave", "shortcutSave", `${modifier}+S`, () => void saveEdits(), "save");
   const closeButton = element<HTMLButtonElement>("diff-close");
   backButton(closeButton);
   closeButton.addEventListener("click", () => void close());
@@ -592,6 +595,11 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
     merge.b.focus();
   }
 
+  /** Shows Save, or only the place of its capsule while the file cannot be saved. */
+  function showSave(available: boolean): void {
+    saveCapsule.classList.toggle("vacant", !available);
+  }
+
   function updateControls(): void {
     if (shown === null) {
       return;
@@ -601,7 +609,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
     expandButton.disabled = merge === null || merge.b.state.field(foldedLines).size === 0;
     previousFileButton.disabled = diff.previousFile === null;
     nextFileButton.disabled = diff.nextFile === null;
-    saveButton.hidden = diff.content.kind !== "text" || diff.content.localReadOnly !== null;
+    showSave(diff.content.kind === "text" && diff.content.localReadOnly === null);
     saveButton.disabled = !hasEdits();
     const text = diff.content.kind === "text" ? diff.content : null;
     const noConflict = text === null || text.conflicts.length === 0;
@@ -685,7 +693,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
         content.replaceChildren();
         headLabel.textContent = "";
         localLabel.textContent = "";
-        saveButton.hidden = true;
+        showSave(false);
         expandButton.disabled = true;
         previousFileButton.disabled = true;
         nextFileButton.disabled = true;

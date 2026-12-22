@@ -25,7 +25,7 @@ import { STATUS_LABELS } from "./changes-list";
 import { createDiffPreview } from "./diff-view";
 import { type Elements } from "./dom";
 import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
-import { labelWithIcon } from "./icons";
+import { headerAction, renameAction } from "./header-actions";
 import { cell } from "./listed-commit";
 import { stepSelection } from "./list-step";
 import { note } from "./log-details";
@@ -96,11 +96,12 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     { value: "local", label: t("stashesAgainstLocal") },
     { value: "parent", label: t("stashesAgainstParent") },
   ]);
-  labelWithIcon(newButton, "archive", t("stashOpen"));
-  unstashButton.textContent = t("stashesUnstash");
-  dropButton.textContent = t("stashesDrop");
-  clearButton.textContent = t("stashesClear");
-  labelWithIcon(refreshButton, "refresh-cw", t("stashesRefresh"));
+  headerAction(newButton, "archive", t("stashOpen"));
+  // Unstash… and Drop act on the stash selected, which their tooltips name once there is one, with the key that does the same.
+  headerAction(unstashButton, "archive-restore", t("stashesUnstash"), { keys: "Enter" });
+  headerAction(dropButton, "archive-x", t("stashesDrop"), { keys: "Delete" });
+  headerAction(clearButton, "list-x", t("stashesClearAction"));
+  headerAction(refreshButton, "refresh-cw", t("stashesRefresh"));
   filesTitle.textContent = t("stashesFiles");
   list.setAttribute("aria-label", t("stashesTitle"));
   previewTitle.textContent = t("stashesPreview");
@@ -238,11 +239,21 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     clearButton.disabled = !available || (listed?.entries.length ?? 0) === 0;
     // With no stash there is nothing to compare.
     againstSelect.disabled = !available || (listed?.entries.length ?? 0) === 0;
+    // Where the Repository cannot stash, the tooltip says why; otherwise it says the name of the action.
     const reason = listed?.unavailable ?? null;
-    const why = reason === null ? "" : t(STASH_UNAVAILABLE_LABELS[reason]);
-    for (const button of [newButton, unstashButton, dropButton, clearButton]) {
-      button.title = why;
-    }
+    const why = reason === null ? null : t(STASH_UNAVAILABLE_LABELS[reason]);
+    renameAction(newButton, t("stashOpen"), why ?? t("stashOpen"));
+    renameAction(
+      unstashButton,
+      t("stashesUnstash"),
+      why ?? (selected === null ? t("stashesUnstash") : t("stashesUnstashSelected", { name: selected.name })),
+    );
+    renameAction(
+      dropButton,
+      t("stashesDrop"),
+      why ?? (selected === null ? t("stashesDrop") : t("stashesDropSelected", { name: selected.name })),
+    );
+    renameAction(clearButton, t("stashesClearAction"), why ?? t("stashesClearAction"));
   }
 
   function drawRows(read: Stashes): void {

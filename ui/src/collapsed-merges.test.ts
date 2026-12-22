@@ -3,7 +3,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { anyCollapsed, collapse, collapseAll, expand, expandAll, isCollapsed, NONE_COLLAPSED } from "./collapsed-merges.ts";
+import {
+  anyCollapsed,
+  collapse,
+  collapseAll,
+  expand,
+  expandAll,
+  isCollapsed,
+  NONE_COLLAPSED,
+  pressedOfMerges,
+} from "./collapsed-merges.ts";
 
 describe("which merges the log collapses", () => {
   it("collapses none to begin with", () => {
@@ -41,6 +50,22 @@ describe("which merges the log collapses", () => {
   it("forgets every collapsed merge and leaves the mode after Expand all", () => {
     assert.deepEqual(expandAll(), NONE_COLLAPSED);
     assert.equal(anyCollapsed(expand(collapseAll(), ["m1"])), true, "Collapse all with exceptions still collapses");
+  });
+
+  it("presses Expand all while every merge is expanded, as the log opens", () => {
+    assert.equal(pressedOfMerges(NONE_COLLAPSED), "expanded");
+    assert.equal(pressedOfMerges(expandAll()), "expanded");
+    assert.equal(pressedOfMerges(expand(collapse(NONE_COLLAPSED, "m1"), ["m1"])), "expanded");
+  });
+
+  it("presses Collapse all while every merge is collapsed, merges that arrive later too", () => {
+    assert.equal(pressedOfMerges(collapseAll()), "collapsed");
+    assert.equal(pressedOfMerges(collapse(expand(collapseAll(), ["m1"]), "m1")), "collapsed", "an exception collapsed again");
+  });
+
+  it("presses neither while some merges are collapsed and some are not", () => {
+    assert.equal(pressedOfMerges(collapse(NONE_COLLAPSED, "m1")), null);
+    assert.equal(pressedOfMerges(expand(collapseAll(), ["m1"])), null);
   });
 
   it("collapses a merge once, however often the user collapses it", () => {

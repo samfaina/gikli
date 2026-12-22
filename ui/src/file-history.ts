@@ -22,8 +22,8 @@ import {
 } from "./core";
 import { createDiffPreview } from "./diff-view";
 import { backButton, isBackEscape } from "./back";
-import { type Elements } from "./dom";
-import { labelWithIcon } from "./icons";
+import { showPaths, type Elements } from "./dom";
+import { headerAction } from "./header-actions";
 import { cell, fillCommitRow } from "./listed-commit";
 import { note, SHORT_HASH_LENGTH, statusLetter } from "./log-details";
 import { makeSelect } from "./select";
@@ -74,7 +74,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
 
   element<HTMLElement>("file-history-branch-label").textContent = t("fileHistoryBranch");
   element<HTMLElement>("file-history-limit-label").textContent = t("fileHistoryRowLimit");
-  labelWithIcon(refreshButton, "refresh-cw", t("fileHistoryRefresh"));
+  headerAction(refreshButton, "refresh-cw", t("fileHistoryRefresh"));
   backButton(closeButton);
   getButton.textContent = t("fileHistoryGet");
   getButton.title = t("fileHistoryGetHint");
@@ -93,7 +93,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     history = null;
     branches = [];
     branchSelect.offer([{ value: "", label: t("fileHistoryCurrentBranch") }]);
-    title.textContent = t("fileHistoryTitle", { path: file });
+    showPaths(title, t("fileHistoryTitle", { path: file }), [file]);
     view.hidden = false;
     host.opened();
     void settings().then((current) => {
