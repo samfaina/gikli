@@ -363,7 +363,8 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     }
     const tags: PushTags = tagsCheck.checked ? (tagsChoice.value as PushTags) : "none";
     pushButton.disabled = true;
-    message.textContent = t("pushPushing", { target: `${target.remote}/${target.branch}` });
+    // What runs shows in the line the dialog keeps for the operation.
+    message.replaceChildren();
     const action = openings.start();
     let failure: { error: unknown } | null = null;
     try {

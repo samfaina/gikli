@@ -4,7 +4,7 @@
 
 import { mergeBlocked, mergeOverLocalChanges, type RefLabel, type Repository } from "./core";
 import type { ClosingTab } from "./tab-lifecycle";
-import { folderName, pathNodes, type Elements } from "./dom";
+import { folderName, pathNodes, setWaiting, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
 
@@ -99,7 +99,9 @@ export function createBlockedMergeDialog(element: Elements, host: BlockedMergeDi
     }
     busy = true;
     saveButton.disabled = true;
-    message.textContent = t("blockedMergeSaving", { branch: current.branch.name });
+    // What runs shows in the line the dialog keeps for the operation, and its own Cancel waits.
+    message.replaceChildren();
+    setWaiting(cancelButton, true);
     let failure: { error: unknown } | null = null;
     try {
       // A merge that stops on a conflict opens the conflicts dialog, and keeps the changes saved until it is over.
@@ -111,6 +113,7 @@ export function createBlockedMergeDialog(element: Elements, host: BlockedMergeDi
     host.whenOpen(
       () => {
         busy = false;
+        setWaiting(cancelButton, false);
         host.headMoved(current.repository);
         const stillBlocked = failure === null ? null : mergeBlocked(failure.error);
         if (failure === null) {
@@ -126,6 +129,7 @@ export function createBlockedMergeDialog(element: Elements, host: BlockedMergeDi
       () => {
         // Its tab closed: nothing is read again, opened or shown for it.
         busy = false;
+        setWaiting(cancelButton, false);
         close();
       },
     );

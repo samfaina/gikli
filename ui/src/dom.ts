@@ -62,6 +62,18 @@ export function pathNodes(text: string, paths: readonly string[] = [text]): Node
   });
 }
 
+/**
+ * Shows `button`, the Cancel of a dialog whose action runs, as waiting while `waiting`: it does nothing, as the Cancel of the long
+ * operation that runs is the live one, and it keeps the focus it may have, which `disabled` would take.
+ */
+export function setWaiting(button: HTMLElement, waiting: boolean): void {
+  if (waiting) {
+    button.setAttribute("aria-disabled", "true");
+  } else {
+    button.removeAttribute("aria-disabled");
+  }
+}
+
 /** Shows `text` in `parent`, as {@link pathNodes} draws it. */
 export function showPaths(parent: Element, text: string, paths: readonly string[] = [text]): void {
   parent.replaceChildren(...pathNodes(text, paths));

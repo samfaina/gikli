@@ -277,12 +277,21 @@ function describeInWindow(operation: LongOperation): PathText {
   return describeOperation(operation, operation.kind === "clone" ? null : operation.repository.root);
 }
 
-operations.showIn(
-  element<HTMLElement>("window-operations"),
-  element<HTMLElement>("window-operations-announcer"),
-  windowShows,
-  describeInWindow,
-);
+/** The tab in view, while it shows its own views: not under Settings or the Operation Log, nor as the tab of a clone. */
+function tabInView(): ProjectTab | null {
+  return active !== null && windowView === null && active.tab.kind === "project" ? active.tab : null;
+}
+
+/** The progress of the long operations at the right of the Status area's row: those of the tab in view, then the window's own. */
+operations.showSlot(element<HTMLElement>("progress-slot"), element<HTMLElement>("window-operations-announcer"), [
+  {
+    testid: "operations",
+    label: t("operationsTitle"),
+    shows: (running) => tabInView()?.showsInFoot(running) ?? false,
+    describe: (operation) => tabInView()?.describeOperation(operation) ?? describeInWindow(operation),
+  },
+  { testid: "window-operations", shows: windowShows, describe: describeInWindow },
+]);
 
 /** The notifications raised, by id: each shows in the tab of its Project, and one that opens later takes the ones about it. */
 const raisedNotifications = new Map<number, Notification>();
@@ -341,6 +350,8 @@ async function showView(view: View): Promise<void> {
   if (active !== null) {
     active.tab.foot.hidden = windowView !== null;
   }
+  // The progress at the right of the Status area's row follows what shows: the tab's operations, or only the window's.
+  operations.refresh();
   showWindowTitle();
   if (windowView === "operation-log") {
     operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
@@ -1768,6 +1779,8 @@ function chooseTab(open: OpenTab, view: View = projectOf(open)?.view ?? "changes
       other.tab.showView(null);
     }
   }
+  // The progress at the right of the Status area's row shows the operations of the tab in view.
+  operations.refresh();
   open.strip.scrollIntoView({ block: "nearest", inline: "nearest" });
   tabOverflow.changed();
   // A clone has no views of a Project yet.

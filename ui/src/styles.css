@@ -818,30 +818,28 @@ input[type="checkbox"]:disabled:checked {
 }
 
 /*
- * The long operations of the tab, in the dialog open over it while one runs: its progress and its Cancel, a section of the card
- * outlined in `rule`, so the track of each bar shows on it.
+ * The line above the actions of a modal dialog of a Project tab, for the long operations of the tab: one line (`--size-control`)
+ * kept whether or not something runs, so that the card never grows. What shows in it is laid out as the foot's; a hook it waits on
+ * takes the place of the words, as the dialog's title already says what runs.
  */
-.modal-dialog > .operations {
-  margin: 0;
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
-  border: var(--line-hairline) solid var(--rule);
-  border-radius: var(--radius-lg);
-  background: none;
-  box-shadow: none;
+.modal-dialog > .progress-slot {
+  justify-content: flex-start;
+  max-width: none;
+  min-height: var(--size-control);
+  padding: 0;
 }
 
-/* In the card's width, what an operation does takes a line of its own, and its bar, the hook and Cancel the line under it. */
-.modal-dialog > .operations .operation {
-  flex-wrap: wrap;
-  row-gap: var(--space-2);
+.modal-dialog > .progress-slot .progress-line {
+  flex: 1 1 auto;
 }
 
-.modal-dialog > .operations .operation > span:first-child {
-  flex: 1 0 100%;
+.progress-slot-dialog .operation-words[data-hooked] .operation-text {
+  display: none;
 }
 
-.modal-dialog > .operations .operation progress {
-  flex: 1 1 0;
+/* The dialog's own Cancel, while its action runs, does nothing: the operation's Cancel is the live one. */
+.modal-actions button[aria-disabled="true"] {
+  color: var(--ink-faint);
 }
 
 /* The actions at the bottom right, the primary one last. */
@@ -989,20 +987,31 @@ body {
 }
 
 /*
- * The foot: the window's strip of the operations no open tab shows, then the branch selector of the tab in view, then
- * the strip of the long operations in its Repositories and its status area.
+ * The foot: the branch selector of the tab in view, then one row that keeps its height whatever shows: the Status area at its left,
+ * where HEAD is, and the progress of the long operations at its right, up to `--size-operation-slot-max`. Over Settings, the
+ * Operation Log and the welcome screen the row stays, with only its right part.
  */
 .window-foot {
-  display: flex;
+  display: grid;
   grid-row: 3;
   grid-column: 2;
-  flex-direction: column;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto);
 }
 
-/* The strip of the long operations of the tab in view stays right above its status area. */
-.window-foot .status-area,
-.window-foot .project-tab-part > .operations {
-  order: 1;
+.window-foot .branch-selector {
+  grid-row: 1;
+  grid-column: 1 / -1;
+}
+
+.window-foot .status-area {
+  grid-row: 2;
+  grid-column: 1;
+}
+
+.window-foot > .progress-slot {
+  grid-row: 2;
+  grid-column: 2;
+  align-self: stretch;
 }
 
 /* As in a page that scrolls, nothing is squeezed to fit; the views that fill the room grow into it. */
@@ -2904,47 +2913,247 @@ body {
 
 /* ------------------------------------------------------------------ Window foot */
 
-/* The long operations with their progress, and the status area under them: always in view and never in the way. */
+/* The foot of the window: the row of the Status area and the progress, always in view and never in the way. */
 .window-foot {
   flex: none;
   background: var(--ground);
 }
 
-.operations {
+/*
+ * The progress of the long operations: one line, at the right end of a row that keeps its height. One operation shows its words, a
+ * button that opens the list, then its percent, bar and Cancel; several show a count that opens the list, and one bar.
+ */
+.progress-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: var(--size-operation-slot-max);
+  min-height: var(--space-9);
+  padding: 0 var(--space-4);
+  color: var(--ink-muted);
+  font: var(--type-small);
+}
+
+.progress-line {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.operation-group {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* What shows fades in and leaves at once; under reduced motion nothing moves. */
+@keyframes progress-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+.operation[data-layout],
+.progress-summary {
+  animation: progress-enter var(--duration-enter) var(--ease-enter);
+}
+
+.operation[data-layout="inline"] {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/*
+ * The words end in an ellipsis, and a hook it waits on, a part of them, keeps its room. The ellipsis cuts the text inside the button,
+ * a flex box, which cannot cut its own; the text clips its overflow instead of hiding it, as WebKitGTK's driver takes an element
+ * that hides it for not displayed.
+ */
+.operation-words {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  font: var(--type-small);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.operation-words .operation-text {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: clip;
+  text-overflow: ellipsis;
+}
+
+.operation-words .operation-hook {
+  flex: none;
+}
+
+/* The Cancel of an operation that ended keeps its room, unseen and out of reach, so the line does not move while the end is read. */
+.operation [data-gone] {
+  visibility: hidden;
+}
+
+.operation-hook {
+  margin-left: var(--space-4);
+  color: var(--ink);
+}
+
+.operation-percent {
+  flex: none;
+  min-width: 4ch;
+  text-align: right;
+}
+
+.operation[data-layout="inline"] progress,
+.progress-summary progress {
+  flex: 0 0 var(--size-operation-progress-compact);
+}
+
+.progress-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.progress-summary-button {
+  min-width: 0;
+  overflow: clip;
+  font: var(--type-small);
+  white-space: nowrap;
+}
+
+/*
+ * The list of the running operations, over the views, at the right of the row that opens it: one row for each, all in one grid, so
+ * that their bars form a column, whether a row has a hook under its words or has no Cancel. Where it opens is set when it opens.
+ */
+.progress-list {
+  position: fixed;
+  z-index: 10;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  margin: 0 var(--space-4) var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6);
-  border-radius: var(--radius-xl);
+  gap: var(--space-3);
+  width: min(var(--size-operation-slot-max), calc(100vw - 2 * var(--space-4)));
+  max-height: 50vh;
+  overflow: hidden auto;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
   background: var(--panel);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-overlay);
+  color: var(--ink);
+  font: var(--type-body);
+  animation: overlay-enter var(--duration-enter) var(--ease-enter);
 }
 
-.operations[hidden],
-.status-area[hidden] {
-  display: none;
+.progress-list-title {
+  margin: 0;
 }
 
-.operation {
+.progress-list-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content var(--size-operation-progress) max-content;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+.progress-list .operation-group {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: var(--space-3) var(--space-5);
+}
+
+.operation[data-layout="list"] {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.operation-what {
+  grid-column: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A hook it waits on goes in the column of the words, under them, and never takes the bar's width. */
+.operation-what .operation-hook {
+  display: block;
+  margin: 0;
+  color: var(--ink-muted);
+  font: var(--type-small);
+}
+
+.operation[data-layout="list"] .operation-percent {
+  grid-column: 2;
+}
+
+.operation[data-layout="list"] progress {
+  grid-column: 3;
+  width: 100%;
+}
+
+.operation[data-layout="list"] [data-testid="cancel-operation"] {
+  grid-column: 4;
+}
+
+/* The card of a clone's tab: a row for each operation, as it shows there at once. */
+.operation:not([data-layout]) {
   display: flex;
   align-items: center;
   gap: var(--space-5);
 }
 
 /* What the operation does takes the room, so the bar, the hook and Cancel follow it at the right. */
-.operation > span {
+.operation:not([data-layout]) > span {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.operation [data-testid="operation-hook"] {
+.operation:not([data-layout]) [data-testid="operation-hook"] {
   flex: none;
 }
 
-.operation progress {
-  flex: 0 0 160px;
+.operation:not([data-layout]) progress {
+  flex: 0 0 var(--size-operation-progress);
+}
+
+/* Below about 900 px of window, a hook it waits on takes the place of the words, as the more useful of the two. */
+@media (max-width: 900px) {
+  .operation-words[data-hooked] .operation-text {
+    display: none;
+  }
+}
+
+/* On the ground of the window, the track of a bar takes `field-press`, as `field` barely shows on `ground` in light. */
+.window-foot > .progress-slot .progress-line progress {
+  background: var(--field-press);
+}
+
+.window-foot > .progress-slot .progress-line progress::-webkit-progress-bar {
+  background: var(--field-press);
+}
+
+.window-foot > .progress-slot .progress-line progress:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(var(--accent), var(--accent)) 0 0 / 40% 100% no-repeat var(--field-press);
+}
+
+/* The bar of an operation that ended stands still. */
+progress[data-held]:indeterminate::-webkit-progress-bar {
+  animation: none;
+  background-position: 50% 0;
 }
 
 /* What only screen readers get, as the changes of the long operations: in the page, taking no room. */
@@ -4455,14 +4664,13 @@ li.change:hover > .file-history-button {
   .project .view-empty,
   .changes-column,
   .commit-panel,
-  .operations,
+  .progress-list,
   .branch-selector,
   .file-history-preview {
     outline: var(--line-hairline) solid CanvasText;
   }
 
-  /* Three of them lose the shadow inside a card for a border of their own, which the mode keeps: no second line beside it. */
-  .modal-dialog > .operations,
+  /* Two of them lose the shadow inside a card for a border of their own, which the mode keeps: no second line beside it. */
   .file-history-detail .file-history-preview,
   .push-body .file-history-preview {
     outline: none;

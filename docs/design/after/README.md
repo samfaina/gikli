@@ -94,18 +94,25 @@ npm run screenshots -- docs/design/after
 | `85-clone-failed-narrow` | *New.* The same tab in a window 700 px wide: the Folder and the URL break only after a `\` or a `/`, each line ending on a whole folder name (#287) |
 | `85-clone-edit-form` | *New.* Edit and Try Again chosen: the clone form filled with the failed clone's URL and folder, over its tab |
 | `85-clone-cancelled` | *New.* The tab of a clone the user cancelled before git had anything to check out: no error, the same two actions |
-| `86-dialog-checkout-held` | A dialog whose action runs: the blocked checkout dialog, its checkout held by a hook, with the operation's progress, the hook and Cancel in it, as two Escapes left it |
-| `86-operation-strip-progress` | *New.* The Operation strip, in the blocked checkout dialog that holds the window, with a fetch that reports its progress as a percent ("Receiving objects 34%") beside the held checkout, which reports none: the percent is a figure that changes while the user watches, so it keeps its width. No sample operation reports one, so the step sends the page the events of the fetch |
-| `86-operation-strip-cancelling` | *New.* The fetch's Cancel pressed with the keyboard: it looks disabled while it waits and keeps the focus, its ring around it (#508) |
+| `86-progress-no-tab` | *New.* No tab open: the welcome screen, and the row of the foot, kept with only its right part, showing an operation no tab shows (made up, so that it reports a percent) |
+| `86-progress-one-percent` | *New.* One operation at the right end of the Status area's row, with a percent, a phase and a long name: the words end in an ellipsis and are a button, and the percent, the bar and Cancel keep their places. Made up, as no sample operation reports a percent |
+| `86-progress-hook` | *New.* The same operation waiting on a hook, which is part of the words' button |
+| `86-progress-not-cancellable` | *New.* An operation that cannot be cancelled, as one inside WSL: no Cancel |
+| `86-progress-several-list` | *New.* Three operations, the tab's and the window's: "3 operations running" with one bar, and the list they open over the views, with one row for each. One waits on a hook and one cannot be cancelled, and their bars form one column |
+| `86-progress-ended-held` | *New.* An operation that ended within its least time: "…: ended", its bar standing still and with no Cancel. The step makes the least time longer, so that both themes are taken before it leaves |
+| `86-progress-over-settings` | *New.* Settings with an operation no tab shows: the row of the foot stays with only its right part, and Settings' card is 32 px shorter than it was |
+| `86-dialog-checkout-held` | A dialog whose action runs: the blocked checkout dialog, its checkout held by a hook, with the line the dialog keeps above its actions saying what runs: the hook it waits on takes the place of the words, and the operation's Cancel is the live one while the dialog's own looks disabled, as two Escapes left it |
+| `86-progress-dialog-list` | *New.* A fetch that reports its progress as a percent beside the held checkout, in the dialog that holds the window: its line says "2 operations running" with one bar, and the list it opens, inside the dialog, has one row for each, the bars in one column. No sample operation reports a percent, so the step sends the page the events of the fetch |
+| `86-operation-strip-cancelling` | *New.* The fetch's Cancel in that list pressed with the keyboard: it looks disabled while it waits and keeps the focus, its ring around it (#508) |
 | `86-close-tab-question` | *New.* The question on closing a tab while an operation runs in its Project: Keep Tab, or Cancel Operation and Close |
 | `86-closing-tab-checkout-held` | A tab closing, its operations cancelled: the blocked checkout dialog, whose checkout already ended, still says that it runs |
 | `86-close-tab-question-wsl` | *New.* The question on closing a tab while a checkout that cannot be cancelled runs, as git runs inside WSL: Close Tab, a default button, leaves it running, and Keep Tab is the filled primary |
 | `86-close-tab-question-wsl-mixed` | *New.* The same with an operation that can be cancelled beside it: Close Tab is the filled danger, as it cancels that one, and the list marks the one that cannot be cancelled. No real Project has both, as its git runs all inside WSL or all on this machine, so the step sends the page the event of the second operation |
 | `86-close-window-question-wsl` | *New.* The question while the window closes: it says the checkout goes on inside WSL after gikli closes, and nothing will show when it ends |
-| `86-window-strip-wsl-checkout-left` | *New.* Close Tab chosen: the welcome screen, and the checkout still running in the window's own Operation strip, with no Cancel and its Repository named by its whole path |
-| `86-window-strip-long-path-narrow` | *New.* The window's own Operation strip in a window 700 px wide, with an operation in a Repository under a long path, which it names by its whole path: it breaks only after a separator (#287). The operation is made up, as in `86-close-tab-question-wsl-mixed` |
-| `86-close-gikli-question` | *New.* The window closing with no tab left and the checkout in the window's own strip: Close gikli? asks once more, with Keep Window as the filled primary |
-| `86-close-gikli-question-narrow` | *New.* The question on closing the window, in a window 700 px wide, which lists the operations of the window's own strip by their whole paths: each breaks only after a separator (#287) |
+| `86-progress-wsl-checkout-left` | *New.* Close Tab chosen: the welcome screen, and the checkout still running at the right of the row of the foot, which stays with only its right part, with no Cancel and its Repository named by its whole path |
+| `86-progress-window-list-narrow` | *New.* The window's own operations in a window 700 px wide, with an operation in a Repository under a long path, which the list they open names by its whole path: it breaks only after a separator (#287) |
+| `86-close-gikli-question` | *New.* The window closing with no tab left and the checkout in the window's own operations: Close gikli? asks once more, with Keep Window as the filled primary |
+| `86-close-gikli-question-narrow` | *New.* The question on closing the window, in a window 700 px wide, which lists the window's own operations by their whole paths: each breaks only after a separator (#287) |
 | `87-close-tab-question-again` | The question on closing a tab, back because another checkout started in the closing tab |
 | `88-kept-tab-checkout-cancelled` | The tab kept: its checkout, cancelled in its post-checkout hook once HEAD moved, is done, and a notification says the hook did not finish |
 | `89-hook-failed-notification` | A checkout whose post-checkout hook failed once HEAD moved: done, with a notification that shows what git and the hook wrote |
@@ -269,7 +276,7 @@ Every pair of `../current/` and this folder was reviewed side by side, light and
 - The Stash dialog named the Repository by its whole path, cut at the end (`50`).
 - The clone form's title wrote "repository" in lower case (`09`, `10`).
 - The steps took `30-log` before the Branches pane was read, and `52-unstash-dialog` before its warning showed.
-- The hyphen drew at the width of a figure in every text that inherited the root's tabular figures ("acme - docs", "post - checkout": `11`, `42`, `43`, `80`, `85`, `86`…). Tabular figures now apply only where figures line up or change in place, and `86-operation-strip-progress` shows a percent that does (#279).
+- The hyphen drew at the width of a figure in every text that inherited the root's tabular figures ("acme - docs", "post - checkout": `11`, `42`, `43`, `80`, `85`, `86`…). Tabular figures now apply only where figures line up or change in place, and `86-progress-dialog-list` shows a percent that does (#279).
 
 **Left for the maintainer, as they go against `DESIGN.md`:**
 

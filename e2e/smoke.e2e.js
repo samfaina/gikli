@@ -484,6 +484,17 @@ async function expectCancelFocused(after) {
   assert.equal(await browser.execute(() => document.activeElement === window.__e2eHeldCancel), true, `Cancel keeps the focus ${after}`);
 }
 
+/**
+ * How high the window's body, which holds the views and their cards, and its foot are. The progress of a long operation takes room
+ * the foot keeps for it, so neither changes while an operation starts, runs or ends.
+ */
+function viewHeights() {
+  return browser.execute(() => ({
+    body: document.getElementById("window-body").getBoundingClientRect().height,
+    foot: document.getElementById("window-foot").getBoundingClientRect().height,
+  }));
+}
+
 /** Checks that the focus is on the element whose `data-testid` is `testId`. */
 async function expectFocus(testId) {
   assert.equal(await browser.execute(() => document.activeElement?.dataset.testid ?? null), testId);
@@ -2262,11 +2273,10 @@ describe("gikli", () => {
 
     /** Checks that the blocked checkout dialog in view still says that it checks out, with no error. */
     async function expectDialogStillRuns() {
-      assert.equal(
-        await $('[data-testid="blocked-checkout-message"]').getText(),
-        `Saving the local changes, checking out ${HELD_BRANCH} and restoring them…`,
-        "the dialog still says that it checks out",
-      );
+      // What runs shows in the line above the dialog's actions, in place of its message, which says nothing of it. The operation
+      // ended, cancelled, so the line is empty, and the dialog's own Cancel waits until the checkout's answer comes.
+      assert.equal(await $('[data-testid="blocked-checkout-message"]').getText(), "", "the dialog's message makes room for what runs");
+      assert.equal(await $('[data-testid="blocked-checkout-cancel"]').getAttribute("aria-disabled"), "true", "the dialog still waits for its checkout");
       assert.equal(await displayedCount('[data-testid="blocked-checkout-dialog"] .message-error'), 0, "the dialog shows no error");
     }
 
@@ -2454,6 +2464,83 @@ describe("gikli", () => {
     });
   });
 
+  it("keeps the size of the views while a long operation starts, runs and ends, and shows it at the right of the Status area's row", async () => {
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    await chooseTab(startup);
+    await expectRepositoryRoot(startup);
+    const before = await viewHeights();
+    // The core knows no such operation: the page is told of one that waits on a hook, so that it runs as long as the case needs.
+    const held = { id: 2000000, operation: { kind: "fetchAll", repository: { root: startup } }, cancellable: true };
+    await emitCoreEvent("operationStarted", held);
+    await emitCoreEvent("operationHook", { id: held.id, hook: "reference-transaction" });
+    // Once it has run its reveal delay, not before: one that ends sooner shows nothing.
+    await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
+    const place = await browser.execute(() => {
+      const shown = (selector) => [...document.querySelectorAll(selector)].find((element) => element.checkVisibility());
+      const area = shown('[data-testid="status-area"]').getBoundingClientRect();
+      const operation = shown('[data-testid="operations"] [data-testid="operation"]').getBoundingClientRect();
+      return { areaRight: area.right, areaTop: area.top, areaBottom: area.bottom, left: operation.left, top: operation.top, bottom: operation.bottom };
+    });
+    assert.ok(place.left >= place.areaRight - 1, "the operation is at the right of the Status area");
+    assert.ok(place.top >= place.areaTop - 1 && place.bottom <= place.areaBottom + 1, "the operation is in the Status area's row");
+    assert.deepEqual(await viewHeights(), before, "the views and the foot keep their size while the operation runs");
+    await emitCoreEvent("operationFinished", { id: held.id });
+    await browser.waitUntil(async () => (await displayedCount('[data-testid="operation"]')) === 0, {
+      timeout: 30000,
+      timeoutMsg: "the operation stayed once it ended",
+    });
+    assert.deepEqual(await viewHeights(), before, "the views and the foot keep their size once the operation ended");
+  });
+
+  it("opens the list of several operations held at once, and each Cancel in it works", async () => {
+    const startup = process.env.GIKLI_E2E_REPOSITORY;
+    await chooseTab(startup);
+    await expectRepositoryRoot(startup);
+    // The core knows no such operations: the page is told of two that wait on a hook, so that they run as long as the case needs. A
+    // case that looks for the row of an operation must hold it, as one that runs less than its reveal delay shows nothing.
+    const operations = [2000001, 2000002].map((id) => ({ id, operation: { kind: "fetchAll", repository: { root: startup } }, cancellable: true }));
+    for (const operation of operations) {
+      await emitCoreEvent("operationStarted", operation);
+      await emitCoreEvent("operationHook", { id: operation.id, hook: "reference-transaction" });
+    }
+    const summary = $('[data-testid="operations-summary"]');
+    await summary.waitForDisplayed({ timeout: 30000 });
+    assert.equal(await summary.getText(), "2 operations running");
+    await summary.click();
+    await $('[data-testid="operations-list"]').waitForDisplayed({ timeout: 30000 });
+    assert.equal(await displayedCount('[data-testid="operations-list"] [data-testid="operation"]'), 2);
+    // Their bars form a column: the hook goes under the words and never takes the bar's width.
+    const bars = await browser.execute(() =>
+      [...document.querySelectorAll('[data-testid="operations-list"] [data-testid="operation"] progress')].map((bar) => {
+        const { left, width } = bar.getBoundingClientRect();
+        return { left, width };
+      }),
+    );
+    assert.equal(bars.length, 2);
+    assert.deepEqual(bars[0], bars[1], "the bars of the rows are one column");
+    for (const index of [0, 1]) {
+      await (await $$('[data-testid="operations-list"] [data-testid="cancel-operation"]'))[index].click();
+    }
+    await browser.waitUntil(
+      async () =>
+        await browser.execute(() =>
+          [...document.querySelectorAll('[data-testid="operations-list"] [data-testid="cancel-operation"]')].every(
+            (cancel) => cancel.getAttribute("aria-disabled") === "true",
+          ),
+        ),
+      { timeout: 30000, timeoutMsg: "each Cancel did not wait once pressed" },
+    );
+    for (const { id } of operations) {
+      await emitCoreEvent("operationFinished", { id });
+    }
+    // None runs any more: the list closes and nothing shows once the held end is over.
+    await $('[data-testid="operations-list"]').waitForDisplayed({ timeout: 30000, reverse: true });
+    await browser.waitUntil(async () => (await displayedCount('[data-testid="operation"]')) === 0, {
+      timeout: 30000,
+      timeoutMsg: "the operations stayed once they ended",
+    });
+  });
+
   it("shows a long operation and a notification only in the tab of their Project, and marks each tab", async () => {
     const sandbox = process.env.GIKLI_E2E_SANDBOX;
     const startup = process.env.GIKLI_E2E_REPOSITORY;
@@ -2478,15 +2565,16 @@ describe("gikli", () => {
       await found.waitForDisplayed({ timeout: 30000 });
       await found.click();
 
-      // The operation shows in the strip of its Project's tab, above its Status area, and the tab turns a spinner.
+      // The operation shows at the right end of its Project's Status area row, which keeps its height, and the tab turns a spinner.
       await $('[data-testid="operations"] [data-testid="operation-hook"]').waitForDisplayed({ timeout: 30000 });
-      assert.equal(
-        await browser.execute(() => {
-          const strip = [...document.querySelectorAll('[data-testid="operations"]')].find((shown) => shown.checkVisibility());
-          return strip?.nextElementSibling?.dataset.testid ?? null;
-        }),
-        "status-area",
-      );
+      const place = await browser.execute(() => {
+        const shown = (selector) => [...document.querySelectorAll(selector)].find((element) => element.checkVisibility());
+        const area = shown('[data-testid="status-area"]').getBoundingClientRect();
+        const operation = shown('[data-testid="operations"] [data-testid="operation"]').getBoundingClientRect();
+        return { areaRight: area.right, areaTop: area.top, areaBottom: area.bottom, left: operation.left, top: operation.top, bottom: operation.bottom };
+      });
+      assert.ok(place.left >= place.areaRight - 1, "the operation is at the right of the Status area");
+      assert.ok(place.top >= place.areaTop - 1 && place.bottom <= place.areaBottom + 1, "the operation is in the Status area's row");
       assert.equal(await $('[data-testid="window-operations"]').isDisplayed(), false, "the window's own strip stays for operations no tab shows");
       assert.match(await $('[data-testid="operations"]').getText(), /Checking out smoke\/marked/);
       await untilMarker(marked, "running");
@@ -2495,8 +2583,7 @@ describe("gikli", () => {
       const [running] = await browser.execute(() => window.__TAURI_INTERNALS__.invoke("running_operations"));
       const announced = () =>
         browser.execute(() => {
-          const strip = [...document.querySelectorAll('[data-testid="operations"]')].find((shown) => shown.checkVisibility());
-          return strip?.previousElementSibling?.textContent ?? null;
+          return document.getElementById("window-operations-announcer").textContent;
         });
       await browser.execute(() => {
         const cancels = [...document.querySelectorAll('[data-testid="operations"] [data-testid="cancel-operation"]')];
@@ -2523,22 +2610,23 @@ describe("gikli", () => {
           const bar = window.__e2eHeldCancel.parentElement.querySelector("progress");
           return document.getElementById(bar.getAttribute("aria-labelledby"))?.textContent;
         }),
-        "Checking out smoke/marked: Updating files 55%",
-        "the bar is named after its row's text",
+        "Checking out smoke/marked: Updating files",
+        "the bar is named after its row's words, the percent being outside them",
       );
-      // A second operation, made up, comes and reports beside it.
+      // A second operation, made up, comes and reports beside it: two show as a count with one bar, which opens the list.
       const beside = { id: 1000000, operation: { kind: "fetchAll", repository: { root: marked } }, cancellable: true };
       await emitCoreEvent("operationStarted", beside);
       await emitCoreEvent("operationProgress", { id: beside.id, progress: { phase: "Receiving objects", percent: 34 } });
-      await browser.waitUntil(async () => (await displayedCount('[data-testid="operations"] [data-testid="operation"]')) === 2, {
-        timeout: 30000,
-        timeoutMsg: "the second operation did not show",
-      });
-      await expectCancelFocused("as another operation starts and reports");
-      // Pressed, it keeps the focus while it waits. The core knows no such operation, so nothing ends it.
+      const summary = $('[data-testid="operations-summary"]');
+      await summary.waitForDisplayed({ timeout: 30000 });
+      assert.equal(await summary.getText(), "2 operations running");
+      await summary.click();
+      await $('[data-testid="operations-list"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await displayedCount('[data-testid="operations-list"] [data-testid="operation"]'), 2);
+      // Pressed, the Cancel of the second keeps the focus while it waits. The core knows no such operation, so nothing ends it.
       await browser.execute(() => {
-        const rows = [...document.querySelectorAll('[data-testid="operations"] [data-testid="operation"]')];
-        window.__e2eHeldCancel = rows.filter((row) => row.checkVisibility())[1].querySelector('[data-testid="cancel-operation"]');
+        const rows = [...document.querySelectorAll('[data-testid="operations-list"] [data-testid="operation"]')];
+        window.__e2eHeldCancel = rows[1].querySelector('[data-testid="cancel-operation"]');
         window.__e2eHeldCancel.focus();
       });
       await browser.keys([Key.Enter]);
@@ -2548,10 +2636,14 @@ describe("gikli", () => {
       });
       await expectCancelFocused("once pressed");
       await emitCoreEvent("operationFinished", { id: beside.id });
-      await browser.waitUntil(async () => (await displayedCount('[data-testid="operations"] [data-testid="operation"]')) === 1, {
+      await browser.waitUntil(async () => (await displayedCount('[data-testid="operations-list"] [data-testid="operation"]')) === 1, {
         timeout: 30000,
-        timeoutMsg: "the second operation stayed",
+        timeoutMsg: "the second operation stayed in the list",
       });
+      // Escape closes the list, and the focus goes back to what opened it.
+      await browser.keys([Key.Escape]);
+      await $('[data-testid="operations-list"]').waitForDisplayed({ timeout: 30000, reverse: true });
+      assert.equal(await browser.execute(() => document.activeElement?.classList.contains("operation-words") ?? false), true, "the focus is on the words");
 
       await chooseTab(startup);
 
@@ -2822,7 +2914,8 @@ describe("gikli", () => {
       await merge.click();
       await browser.waitUntil(() => fs.existsSync(heldMarker(hold)), { timeout: 30000, timeoutMsg: "the merge did not reach its hook" });
 
-      assert.equal(await cancel.isEnabled(), false, "Cancel is disabled while the merge runs");
+      // Waiting, not disabled: the Cancel of the operation in the dialog's line is the live one, and keeps the focus it has.
+      assert.equal(await cancel.getAttribute("aria-disabled"), "true", "Cancel waits while the merge runs");
       // The second Escape is the one the browser would take to close the dialog (#397).
       await browser.keys("Escape");
       await browser.keys("Escape");
@@ -2833,7 +2926,7 @@ describe("gikli", () => {
       fs.rmSync(hold);
 
       await $('[data-testid="rejected-push-message"] .message-error').waitForDisplayed({ timeout: 30000 });
-      assert.equal(await cancel.isEnabled(), true, "Cancel is back once the merge failed");
+      assert.equal(await cancel.getAttribute("aria-disabled"), null, "Cancel is back once the merge failed");
       // The hook that refused left the merge for the user to commit or abort.
       await runGitPastIndexLock(mine, gitconfig, "merge", "--abort");
       await merge.click();

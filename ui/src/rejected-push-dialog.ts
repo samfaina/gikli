@@ -4,7 +4,7 @@
 
 import { updateAndPush, type PushTags, type PushTarget, type Repository, type UpdateMethod } from "./core";
 import type { ClosingTab } from "./tab-lifecycle";
-import { folderName, type Elements } from "./dom";
+import { folderName, setWaiting, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { offeredAction } from "./offered-action";
 import { t } from "./strings";
@@ -80,7 +80,7 @@ export function createRejectedPushDialog(element: Elements, host: RejectedPushDi
     mergeButton.disabled = !allowed;
     rebaseButton.disabled = !allowed;
     rememberCheck.disabled = !allowed;
-    cancelButton.disabled = !allowed;
+    setWaiting(cancelButton, !allowed);
   }
 
   async function update(method: UpdateMethod): Promise<void> {
@@ -89,7 +89,8 @@ export function createRejectedPushDialog(element: Elements, host: RejectedPushDi
       return;
     }
     allowChoice(false);
-    message.textContent = t("rejectedPushUpdating", { target: label(shown.target) });
+    // What runs shows in the line the dialog keeps for the operation.
+    message.replaceChildren();
     let failure: { error: unknown } | null = null;
     try {
       // An update that stops on a conflict opens the conflicts dialog, and pushes nothing.

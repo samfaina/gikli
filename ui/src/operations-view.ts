@@ -1,9 +1,12 @@
-// The long operations running, each with its progress, the hook it waits on and the way to cancel it. Each shows in a strip
-// above the Status area of the Project tab whose Project holds its Repository, always in view there and never in the way; a
-// clone shows in the tab it opened, and an operation no open tab shows, in the window's own strip.
+// The long operations running, each with its progress, the hook it waits on and the way to cancel it. Their progress shows at the
+// right end of the Status area's row of the window's foot, for those of the tab in view and the window's own, and in the line a
+// modal dialog of a Project tab keeps above its actions, for those of its tab (progress-slot.ts). A clone shows in the tab it opened,
+// in a card of its own.
 //
-// The row of an operation is changed in place while it runs, so that its Cancel keeps the focus and the pointer. A strip is no
-// live region: what a screen reader is told is said beside it, once for each change that matters (operation-announcements.ts).
+// What shows in a slot, and when, follows progress-timeline.ts: an operation shows once it has run a while, and once shown stays a
+// while, saying how it ended. The row of an operation is changed in place while it runs, so that its Cancel keeps the focus and
+// the pointer. A slot is no live region: what a screen reader is told is said beside it, once for each change that matters
+// (operation-announcements.ts), whether or not the slot shows it yet.
 
 import { cancelOperation, type CoreEvent, type LongOperation, type RunningOperation } from "./core";
 import { folderName, pathNodes } from "./dom";
@@ -11,7 +14,15 @@ import { SHORT_HASH_LENGTH } from "./log-details";
 import { announcedChange, type AnnouncedChange } from "./operation-announcements";
 import { describeOperationAction, describeOperationKind } from "./operation-in-progress";
 import type { PathText } from "./path-wrap";
+import { createProgressSlot, showCancel, type SlotEntry, type SlotGroupSpec } from "./progress-slot";
+import { createProgressTimeline, type ProgressTimeline } from "./progress-timeline";
 import { t, type StringKey } from "./strings";
+
+/** A group of the operations a slot shows: which ones, and how it says what each does. */
+export interface SlotGroup extends SlotGroupSpec {
+  shows: (running: RunningOperation) => boolean;
+  describe: (operation: LongOperation) => PathText;
+}
 
 export interface RunningOperations {
   /** Applies an event from the core about a long operation; it ignores any other. */
@@ -20,45 +31,55 @@ export interface RunningOperations {
   merge(running: RunningOperation[]): void;
   /** The long operations running in the Repositories `shows` says yes to. A clone runs in none. */
   runningIn(shows: (root: string) => boolean): RunningOperation[];
-  /** The long operations running that `shows` says yes to, a clone included: what a strip with that `shows` shows. */
+  /**
+   * The long operations running in the Repositories `shows` says yes to whose progress shows, or would, as those that ran a while:
+   * what the marker of a tab turns for. One that ends at once makes it turn for nothing.
+   */
+  visibleIn(shows: (root: string) => boolean): RunningOperation[];
+  /** The long operations running that `shows` says yes to, a clone included. */
   runningShown(shows: (running: RunningOperation) => boolean): RunningOperation[];
   /** The long operation `id`, while it runs. */
   get(id: number): RunningOperation | undefined;
   /**
    * Takes the long operation `id` as finished, as when the command that ran it returned before the event that says so came:
-   * the event comes on its own way. Each strip shows it no more.
+   * the event comes on its own way. Each slot and strip shows it no more.
    */
   ended(id: number): void;
   /** Cancels the long operation `id`, as its Cancel does. Rejects with a Failure when the core cannot. */
   cancel(id: number): Promise<void>;
   /**
-   * Shows in the strip `view`, from now on, the long operations `shows` says yes to, each in the words `describe` gives it, and
-   * says their changes in the live region `announcer`, which goes wherever the strip goes. Returns what stops it, as when the
-   * tab of the strip closes.
+   * Shows in `strip`, from now on, the long operations `shows` says yes to, each in the words `describe` gives it, a row for each,
+   * at once and until it ends, and says their changes in the live region `announcer`, which goes wherever the strip goes. It is the
+   * card of a clone's tab. Returns what stops it, as when the tab of the strip closes.
    */
   showIn(
-    view: HTMLElement,
+    strip: HTMLElement,
     announcer: HTMLElement,
     shows: (running: RunningOperation) => boolean,
     describe: (operation: LongOperation) => PathText,
   ): () => void;
-  /** Shows each strip again, as after a tab opened or closed, which changes which strip an operation belongs to. */
+  /**
+   * Makes `slot` a progress slot, which shows, from now on, the operations each of `groups` says yes to, once they ran a while and
+   * for a while after they end, and says their changes in `announcer`. Returns how to show it again, as when what the groups say yes
+   * to changed, and what stops it.
+   */
+  showSlot(slot: HTMLElement, announcer: HTMLElement, groups: SlotGroup[]): { redraw(): void; stop(): void };
+  /** Shows each slot and strip again, as after a tab opened or closed, which changes which of them an operation belongs to. */
   refresh(): void;
   /**
-   * Calls `listener` whenever the operations running change: one starts or ends, reports its progress or its hook, or the strips are
-   * shown again. Returns what stops it, as when the tab that listens closes.
+   * Calls `listener` whenever the operations running change: one starts or ends, reports its progress or its hook, shows after
+   * running a while, or the slots are shown again. Returns what stops it, as when the tab that listens closes.
    */
   onChange(listener: () => void): () => void;
 }
 
-/** One strip of operations, with which operations it shows and how it says what each does. */
-interface Strip {
-  view: HTMLElement;
+/** A place that shows long operations, and says what changed in them in a live region. */
+interface Surface {
   announcer: HTMLElement;
-  shows: (running: RunningOperation) => boolean;
-  describe: (operation: LongOperation) => PathText;
-  /** The row of each operation the strip shows, by its id. */
-  rows: Map<number, Row>;
+  /** Which operations it shows, and how it says what each does. */
+  groups: { shows: (running: RunningOperation) => boolean; describe: (operation: LongOperation) => PathText }[];
+  /** Shows what it shows now. */
+  render(): void;
   /** The timer that empties the live region, while it says something. */
   emptying?: number;
 }
@@ -66,36 +87,83 @@ interface Strip {
 /** How long what was said stays in a live region, read by then, so that it is not found there long after. */
 const SAID_FOR_MS = 15_000;
 
-/** The row of one operation in a strip, made when the operation shows there and changed in place until it goes. */
+/** The row of an operation in the card of a clone's tab, made when the operation shows there and changed in place until it goes. */
 interface Row {
   element: HTMLElement;
   /** Shows how `operation` stands now, as `described`, its Cancel waiting while `cancelling`. */
   update(operation: RunningOperation, described: PathText, cancelling: boolean): void;
 }
 
-/** The long operations running, which the strips given to `showIn` show. A cancel that fails goes to `report`. */
-export function createRunningOperations(report: (error: unknown) => void): RunningOperations {
+/** The milliseconds a duration token of the stylesheet gives, as `400ms`; none when it gives none. */
+function tokenMs(name: string): number {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const amount = parseFloat(value);
+  if (Number.isNaN(amount)) {
+    return 0;
+  }
+  return value.endsWith("ms") ? amount : amount * 1000;
+}
+
+/**
+ * The long operations running, which the slots and strips given to `showIn` and `showSlot` show. A cancel that fails goes to
+ * `report`. `now` is the clock, in ms.
+ */
+export function createRunningOperations(report: (error: unknown) => void, now: () => number = () => performance.now()): RunningOperations {
   /** The long operations running, by id, with the last progress each reported. */
   const running = new Map<number, RunningOperation>();
+  /** The long operations that ended and still show, as how they ended, with how they stood then. */
+  const ended = new Map<number, RunningOperation>();
   /** The long operations finished since the window started listening, so a late read does not show them again. */
   const finished = new Set<number>();
   /** The long operations the user asked to cancel and that have not finished yet. */
   const cancelling = new Set<number>();
-  const strips = new Set<Strip>();
+  const surfaces = new Set<Surface>();
   const listeners = new Set<() => void>();
   /** The changes not said yet, each with its operation. */
   let unsaid: { operation: RunningOperation; change: AnnouncedChange }[] = [];
   /** How many rows were made, so that each row's text has an id of its own to name its bar. */
   let rowsMade = 0;
+  /** When each operation shows and leaves; the stylesheet gives the times, read as each operation starts. */
+  const timeline: ProgressTimeline = createProgressTimeline(() => ({
+    reveal: tokenMs("--delay-progress-reveal"),
+    hold: tokenMs("--duration-progress-min"),
+  }));
+  /** The timer that shows the slots again when an operation shows or leaves by itself. */
+  let wake: number | undefined;
 
   function show(): void {
-    strips.forEach(draw);
+    surfaces.forEach((surface) => surface.render());
     listeners.forEach((listener) => listener());
+    window.clearTimeout(wake);
+    wake = undefined;
+    const next = timeline.nextChange(now());
+    if (next !== null) {
+      // A moment after, so that a timer that fires early does not find the time still to come.
+      wake = window.setTimeout(show, next + 1);
+    }
   }
 
-  function draw({ view, shows, describe, rows }: Strip): void {
+  /** The operations a slot of `groups` shows now, and how each stands. */
+  function slotEntries(groups: Surface["groups"]): SlotEntry[] {
+    const shown = timeline.shown(now());
+    for (const id of ended.keys()) {
+      if (!shown.some((entry) => entry.id === id)) {
+        ended.delete(id);
+      }
+    }
+    return shown.flatMap(({ id, phase }) => {
+      const operation = running.get(id) ?? ended.get(id);
+      const group = operation === undefined ? -1 : groups.findIndex((candidate) => candidate.shows(operation));
+      return operation === undefined || group === -1
+        ? []
+        : [{ operation, phase, group, words: groups[group]!.describe(operation.operation), cancelling: cancelling.has(id) }];
+    });
+  }
+
+  /** Shows in `strip` the operations of `groups`, a row for each, at once. */
+  function drawStrip(strip: HTMLElement, rows: Map<number, Row>, { shows, describe }: Surface["groups"][number]): void {
     const mine = [...running.values()].filter(shows);
-    view.hidden = mine.length === 0;
+    strip.hidden = mine.length === 0;
     for (const [id, row] of rows) {
       if (!mine.some((operation) => operation.id === id)) {
         row.element.remove();
@@ -113,8 +181,8 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
         rows.set(operation.id, row);
       }
       // Only a new row is put in: the others keep their order, and moving one would take the focus from its Cancel.
-      if (view.children[place] !== row.element) {
-        view.insertBefore(row.element, view.children[place] ?? null);
+      if (strip.children[place] !== row.element) {
+        strip.insertBefore(row.element, strip.children[place] ?? null);
       }
       row.update(operation, describe(operation.operation), cancelling.has(operation.id));
     });
@@ -134,25 +202,26 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
     unsaid.push({ operation, change });
   }
 
-  /** Says each change kept, in the live region of every strip that shows its operation, in that strip's words. */
+  /** Says each change kept, in the live region of every surface that shows its operation, in that surface's words. */
   function say(): void {
     const changes = unsaid;
     unsaid = [];
-    for (const strip of strips) {
-      const { announcer, shows, describe } = strip;
-      const said = changes
-        .filter(({ operation }) => shows(operation))
-        .map(({ operation, change }) => announcement(change, describe(operation.operation).text));
+    for (const surface of surfaces) {
+      const { announcer } = surface;
+      const said = changes.flatMap(({ operation, change }) => {
+        const group = surface.groups.find((candidate) => candidate.shows(operation));
+        return group === undefined ? [] : [announcement(change, group.describe(operation.operation).text)];
+      });
       if (said.length > 0) {
         // Each in a block of its own, so that two said at once are not read as one sentence.
         announcer.replaceChildren(...said.map(sentenceBlock));
-        window.clearTimeout(strip.emptying);
-        strip.emptying = window.setTimeout(() => announcer.replaceChildren(), SAID_FOR_MS);
+        window.clearTimeout(surface.emptying);
+        surface.emptying = window.setTimeout(() => announcer.replaceChildren(), SAID_FOR_MS);
       }
     }
   }
 
-  /** Changes the operation `id`, while it runs, as an event says, and shows it in each strip. */
+  /** Changes the operation `id`, while it runs, as an event says, and shows it in each surface. */
   function change(id: number, told: Partial<Pick<RunningOperation, "progress" | "hook">>): void {
     const shown = running.get(id);
     if (shown !== undefined) {
@@ -163,11 +232,16 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
     }
   }
 
-  /** Takes the operation `id` as finished, and shows each strip without it. */
+  /** Takes the operation `id` as finished, and shows each surface without it, or saying how it ended while it stays. */
   function end(id: number): void {
     finished.add(id);
+    const last = running.get(id);
+    timeline.ended(id, now(), cancelling.has(id));
+    if (last !== undefined) {
+      ended.set(id, last);
+    }
     cancelling.delete(id);
-    announce(running.get(id), undefined);
+    announce(last, undefined);
     running.delete(id);
     show();
   }
@@ -185,19 +259,51 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
     }
   }
 
+  /** Takes the operation `started` as running, from now. */
+  function start(started: RunningOperation): void {
+    // An operation told twice, as a read and then its event, keeps the time it started at: what shows does not go and come back.
+    if (!running.has(started.id)) {
+      timeline.started(started.id, now());
+    }
+    ended.delete(started.id);
+    running.set(started.id, started);
+  }
+
+  const runningIn: RunningOperations["runningIn"] = (shows) =>
+    [...running.values()].filter(({ operation }) => operation.kind !== "clone" && shows(operation.repository.root));
+
   return {
-    runningIn: (shows) =>
-      [...running.values()].filter(({ operation }) => operation.kind !== "clone" && shows(operation.repository.root)),
+    runningIn,
+    visibleIn: (shows) => runningIn(shows).filter(({ id }) => timeline.isRevealed(id, now())),
     runningShown: (shows) => [...running.values()].filter(shows),
     get: (id) => running.get(id),
     ended: end,
     cancel,
-    showIn(view, announcer, shows, describe) {
-      const strip: Strip = { view, announcer, shows, describe, rows: new Map() };
-      strips.add(strip);
-      draw(strip);
+    showIn(strip, announcer, shows, describe) {
+      const group = { shows, describe };
+      const rows = new Map<number, Row>();
+      const surface: Surface = { announcer, groups: [group], render: () => drawStrip(strip, rows, group) };
+      surfaces.add(surface);
+      surface.render();
       return () => {
-        strips.delete(strip);
+        surfaces.delete(surface);
+      };
+    },
+    showSlot(slotElement, announcer, groups) {
+      const slot = createProgressSlot(slotElement, groups, (id) => {
+        if (!cancelling.has(id)) {
+          void cancel(id).catch(report);
+        }
+      });
+      const surface: Surface = { announcer, groups, render: () => slot.draw(slotEntries(groups)) };
+      surfaces.add(surface);
+      surface.render();
+      return {
+        redraw: () => surface.render(),
+        stop: () => {
+          surfaces.delete(surface);
+          slot.dispose();
+        },
       };
     },
     refresh: show,
@@ -218,7 +324,7 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
             cancellable: event.payload.cancellable,
           };
           announce(running.get(started.id), started);
-          running.set(started.id, started);
+          start(started);
           show();
           break;
         }
@@ -237,7 +343,7 @@ export function createRunningOperations(report: (error: unknown) => void): Runni
       for (const operation of read) {
         if (!finished.has(operation.id) && !running.has(operation.id)) {
           announce(undefined, operation);
-          running.set(operation.id, { ...operation });
+          start({ ...operation });
         }
       }
       show();
@@ -297,19 +403,7 @@ function createRow({ cancellable }: RunningOperation, textId: string, onCancel: 
       if (cancelButton === null) {
         return;
       }
-      // Named after its operation, so it is not taken for the Cancel of a dialog it shows in. Set only when the name changes,
-      // as the tooltip moves the title aside while the pointer rests on the button.
-      const named = t("operationCancelNamed", { operation: name });
-      if (cancelButton.getAttribute("aria-label") !== named) {
-        cancelButton.setAttribute("aria-label", named);
-        cancelButton.title = named;
-      }
-      // Not `disabled`, which would take the focus from the button the user just pressed.
-      if (cancelling) {
-        cancelButton.setAttribute("aria-disabled", "true");
-      } else {
-        cancelButton.removeAttribute("aria-disabled");
-      }
+      showCancel(cancelButton, name, cancelling);
     },
   };
 }

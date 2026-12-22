@@ -66,7 +66,7 @@ Settled while grilling this brief. Terms as in `GLOSSARY.md`; lines marked [visu
 - Clone, New, Move and Rename Changelist, Rollback, Commit identity, Prompt, the branch dialogs, Pull and Push open as centred modal dialogs.
 - Settings and Operation Log are views of the Navigation bar.
 - A notification shows as a banner inside the tab of its Project, under the view header, until the user dismisses it.
-- A long operation shows its progress and Cancel in a strip inside the tab of its Project, above the Status area.
+- A long operation shows its progress and Cancel at the right end of the Status area's row, in the foot of the window, so that the views never change size.
 - While a long operation runs, its Project tab shows a spinner.
 - Clone opens a new tab at once, with its progress there. The tab becomes the cloned Project when the clone ends, or shows the error when it fails.
 - A Prompt opens as a modal over whatever tab is in view, with the Project's name in its title.

@@ -465,6 +465,38 @@ function emitCoreEvent(page, event, payload) {
   );
 }
 
+/** The operations the progress scenes make up (see {@link emitCoreEvent}): the ids they share, and where each runs. */
+const PROGRESS_OPERATIONS = { first: 9101, second: 9102, third: 9103, fourth: 9104, ended: 9105, window: 9106 };
+
+/** Makes up a long operation that starts in the Repository at `root`, as the core tells the page, and waits until its row shows. */
+async function startMadeUpOperation(page, { id, root, cancellable = true, operation, percent, phase = "Receiving objects", hook }) {
+  await emitCoreEvent(page, "operationStarted", {
+    id,
+    operation: operation ?? { kind: "fetchAll", repository: { root } },
+    cancellable,
+  });
+  if (percent !== undefined) {
+    await emitCoreEvent(page, "operationProgress", { id, progress: { phase, percent } });
+  }
+  if (hook !== undefined) {
+    await emitCoreEvent(page, "operationHook", { id, hook });
+  }
+}
+
+/** What `id` is in the progress at the right of the Status area's row of the foot, not in the line of a dialog. */
+const footProgress = (page, id) => page.locator(`[data-testid="progress-slot"] ${byTestId(id)}`);
+
+/** Waits until the progress at the right of the Status area's row shows `count` operations: their rows, or a count of several. */
+async function untilShown(page, count) {
+  if (count === 0) {
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="operation"]').length === 0);
+  } else if (count === 1) {
+    await page.locator('[data-testid="progress-slot"] [data-testid="operation"]').waitFor();
+  } else {
+    await page.waitForFunction((text) => [...document.querySelectorAll('[data-testid="operations-summary"]')].some((summary) => summary.textContent === text), `${count} operations running`);
+  }
+}
+
 /** Asks the window to close, as its close button does, without waiting for it to: the question that comes first holds it. */
 function closeWindow(page) {
   return page.evaluate(() => {
@@ -590,6 +622,25 @@ export const LAUNCHES = [
         run: async ({ page }) => {
           await page.waitForFunction(() => /^git \d/.test(document.querySelector('[data-testid="git-status"]')?.textContent ?? ""));
           await testId(page, "welcome").waitFor();
+        },
+      },
+      {
+        // No tab open: the row of the foot stays, with only its right part, which shows an operation no tab shows, as the clone of a
+        // tab that closed. It is made up, so it reports a percent (see emitCoreEvent).
+        shot: "86-progress-no-tab",
+        run: async ({ page, samples }) => {
+          await startMadeUpOperation(page, {
+            id: PROGRESS_OPERATIONS.window,
+            root: path.join(samples.clones, "acme-web"),
+            percent: 62,
+            phase: "Receiving objects",
+          });
+          await untilShown(page, 1);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await emitCoreEvent(page, "operationFinished", { id: PROGRESS_OPERATIONS.window });
+          await untilShown(page, 0);
         },
       },
       {
@@ -1889,6 +1940,109 @@ export const LAUNCHES = [
         },
         after: ({ git, samples }) => git(samples.acmeWeb, "config", "--unset", "core.hooksPath"),
       },
+      {
+        // One operation with a percent, a phase and a long name, at the right end of the Status area's row: the words end in an
+        // ellipsis, and the percent, the bar and Cancel keep their places. It is made up (see emitCoreEvent).
+        shot: "86-progress-one-percent",
+        run: async ({ page, samples }) => {
+          await showChanges(page);
+          await startMadeUpOperation(page, {
+            id: PROGRESS_OPERATIONS.first,
+            root: samples.acmeWeb,
+            operation: {
+              kind: "fetchBranch",
+              repository: { root: samples.acmeWeb },
+              remote: "origin",
+              branch: "feature/a-branch-whose-name-is-so-long-that-the-words-of-the-operation-cannot-show-it-whole",
+            },
+            percent: 34,
+          });
+          await untilShown(page, 1);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same operation waiting on a hook: the hook is part of the words' button.
+        shot: "86-progress-hook",
+        run: async ({ page }) => {
+          await emitCoreEvent(page, "operationHook", { id: PROGRESS_OPERATIONS.first, hook: "reference-transaction" });
+          await page.locator('[data-testid="progress-slot"] [data-testid="operation-hook"]').waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await emitCoreEvent(page, "operationFinished", { id: PROGRESS_OPERATIONS.first });
+          await untilShown(page, 0);
+        },
+      },
+      {
+        // An operation that cannot be cancelled, as one inside WSL: no Cancel.
+        shot: "86-progress-not-cancellable",
+        run: async ({ page, samples }) => {
+          await startMadeUpOperation(page, { id: PROGRESS_OPERATIONS.second, root: samples.acmeWeb, cancellable: false, percent: 58, phase: "Updating files" });
+          await untilShown(page, 1);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Several together: a count and one bar, and the list they open over the views, with one row for each. One waits on a hook
+        // and one cannot be cancelled, to see that their bars form a column.
+        shot: "86-progress-several-list",
+        run: async ({ page, samples }) => {
+          await startMadeUpOperation(page, { id: PROGRESS_OPERATIONS.third, root: samples.acmeWeb, percent: 20, phase: "Resolving deltas", hook: "post-checkout" });
+          await startMadeUpOperation(page, { id: PROGRESS_OPERATIONS.fourth, root: path.join(samples.clones, "acme-web"), percent: 81, phase: "Receiving objects" });
+          await untilShown(page, 3);
+          await footProgress(page, "operations-summary").click();
+          await footProgress(page, "operations-list").waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await page.keyboard.press("Escape");
+          await footProgress(page, "operations-list").waitFor({ state: "hidden" });
+          for (const id of [PROGRESS_OPERATIONS.second, PROGRESS_OPERATIONS.third, PROGRESS_OPERATIONS.fourth]) {
+            await emitCoreEvent(page, "operationFinished", { id });
+          }
+          await untilShown(page, 0);
+        },
+      },
+      {
+        // An operation that ended within its least time: the progress says so, its bar standing still and with no Cancel. The least
+        // time is made longer for this one, so that both themes are taken before it leaves.
+        shot: "86-progress-ended-held",
+        run: async ({ page, samples }) => {
+          await page.addStyleTag({ content: ":root { --duration-progress-min: 5s; }", id: "progress-min" });
+          await startMadeUpOperation(page, { id: PROGRESS_OPERATIONS.ended, root: samples.acmeWeb, percent: 74, phase: "Updating files" });
+          await untilShown(page, 1);
+          await emitCoreEvent(page, "operationFinished", { id: PROGRESS_OPERATIONS.ended });
+          await page.waitForFunction(() => /: ended$/.test(document.querySelector('[data-testid="progress-slot"] .operation-text')?.textContent ?? ""));
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await untilShown(page, 0);
+          await page.evaluate(() => document.getElementById("progress-min")?.remove());
+        },
+      },
+      {
+        // Over Settings the row stays, with only its right part, which shows the window's own operations: one in a Repository no
+        // tab shows. Settings' card is 32 px shorter than it was.
+        shot: "86-progress-over-settings",
+        run: async ({ page, samples }) => {
+          await startMadeUpOperation(page, {
+            id: PROGRESS_OPERATIONS.window,
+            root: path.join(samples.clones, "acme-web"),
+            cancellable: false,
+            percent: 45,
+            phase: "Receiving objects",
+          });
+          await toggleSettings(page, true);
+          await untilShown(page, 1);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await toggleSettings(page, false);
+          await emitCoreEvent(page, "operationFinished", { id: PROGRESS_OPERATIONS.window });
+          await untilShown(page, 0);
+        },
+      },
     ],
   },
   {
@@ -2629,27 +2783,25 @@ export const LAUNCHES = [
         },
       },
       {
-        // The Operation strip while a fetch reports its progress as a percent, beside the held checkout: no real operation of this
-        // sample reports one, so the step sends the page the events of a second operation (see emitCoreEvent). Its percent is a figure
-        // that changes while the user watches, so it keeps its width (The Tabular Rule).
-        shot: "86-operation-strip-progress",
+        // A fetch beside the held checkout, in the line the dialog keeps above its actions: a count and one bar, and the list they
+        // open in the dialog, one row for each, with the fetch's percent, which no real operation of this sample reports: the
+        // step sends the page the events of a second operation (see emitCoreEvent).
+        shot: "86-progress-dialog-list",
         run: async ({ page, samples }) => {
-          await emitCoreEvent(page, "operationStarted", {
-            id: MADE_UP_OPERATION,
-            operation: { kind: "fetchAll", repository: { root: samples.acmeDocs } },
-            cancellable: true,
-          });
-          await emitCoreEvent(page, "operationProgress", { id: MADE_UP_OPERATION, progress: { phase: "Receiving objects", percent: 34 } });
-          await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 2);
+          await startMadeUpOperation(page, { id: MADE_UP_OPERATION, root: samples.acmeDocs, percent: 34 });
+          const dialog = page.locator('[data-testid="blocked-checkout-dialog"]');
+          await dialog.locator(byTestId("operations-summary")).waitFor();
+          await dialog.locator(byTestId("operations-summary")).click();
+          await dialog.locator(byTestId("operations-list")).waitFor();
           await page.mouse.move(0, 0);
         },
       },
       {
-        // The fetch's Cancel pressed with the keyboard: it looks disabled while it waits, and keeps the focus. The core knows no
-        // such operation, so nothing ends it.
+        // The fetch's Cancel in the list, pressed with the keyboard: it looks disabled while it waits, and keeps the focus. The core
+        // knows no such operation, so nothing ends it.
         shot: "86-operation-strip-cancelling",
         run: async ({ page }) => {
-          const cancel = page.locator('[data-testid="operations"] [data-testid="cancel-operation"]').nth(1);
+          const cancel = page.locator('[data-testid="blocked-checkout-dialog"] [data-testid="operations-list"] [data-testid="cancel-operation"]').nth(1);
           await cancel.focus();
           await page.keyboard.press("Enter");
           await page.locator('[data-testid="cancel-operation"][aria-disabled="true"]').waitFor();
@@ -2657,7 +2809,9 @@ export const LAUNCHES = [
         },
         after: async ({ page }) => {
           await emitCoreEvent(page, "operationFinished", { id: MADE_UP_OPERATION });
-          await untilCount(page, '[data-testid="operations"] [data-testid="operation"]', 1);
+          await page.waitForFunction(() => document.querySelectorAll('[data-testid="operations-list"] [data-testid="operation"]').length === 1);
+          await page.keyboard.press("Escape");
+          await page.locator(`[data-testid="blocked-checkout-dialog"] ${byTestId("operations-list")}`).waitFor({ state: "hidden" });
         },
       },
       {
@@ -2875,7 +3029,7 @@ export const LAUNCHES = [
       {
         // Close Tab: the tab is gone, the welcome screen shows, and the checkout, still running, shows in the window's own
         // Operation strip, with no Cancel, naming its Repository by its whole path.
-        shot: "86-window-strip-wsl-checkout-left",
+        shot: "86-progress-wsl-checkout-left",
         run: async ({ page }) => {
           await testId(page, "project-tab-close").click();
           await testId(page, "close-tab-dialog").waitFor();
@@ -2886,9 +3040,9 @@ export const LAUNCHES = [
         },
       },
       {
-        // The window's own strip in a window 700 px wide, with an operation in a Repository under a long path, which it names by
-        // its whole path: the path breaks only after a separator (#287). The operation is made up (see emitCoreEvent).
-        shot: "86-window-strip-long-path-narrow",
+        // The window's own operations in a window 700 px wide, with an operation in a Repository under a long path, which they name by
+        // their whole path: the list they open breaks it only after a separator (#287). The operation is made up (see emitCoreEvent).
+        shot: "86-progress-window-list-narrow",
         run: async ({ page, samples }) => {
           await page.setViewportSize(PATH_VIEWPORT);
           await emitCoreEvent(page, "operationStarted", {
@@ -2896,8 +3050,14 @@ export const LAUNCHES = [
             operation: { kind: "fetchAll", repository: { root: path.join(samples.clones, "acme-web") } },
             cancellable: false,
           });
-          await untilCount(page, '[data-testid="window-operations"] [data-testid="operation"]', 2);
+          await untilShown(page, 2);
+          await footProgress(page, "operations-summary").click();
+          await footProgress(page, "operations-list").waitFor();
           await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await page.keyboard.press("Escape");
+          await footProgress(page, "operations-list").waitFor({ state: "hidden" });
         },
       },
       {
@@ -2914,7 +3074,7 @@ export const LAUNCHES = [
           await testId(page, "close-tab-keep").click();
           await testId(page, "close-tab-dialog").waitFor({ state: "hidden" });
           await emitCoreEvent(page, "operationFinished", { id: MADE_UP_OPERATION });
-          await untilCount(page, '[data-testid="window-operations"] [data-testid="operation"]', 1);
+          await untilShown(page, 1);
           await page.setViewportSize(VIEWPORT);
         },
       },
