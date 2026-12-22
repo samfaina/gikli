@@ -2404,9 +2404,12 @@ export const LAUNCHES = [
           // Back to what the steps after it count on: api alone with changes, and nothing found or no longer valid.
           const sharedUi = path.join(samples.workspace, "shared-ui");
           // The notification of the hook the cancel ended.
-          const dismiss = page.locator('[data-testid="notification"] [data-testid="dismiss-notification"]');
-          while ((await dismiss.count()) > 0) {
+          const dismissSelector = '[data-testid="notification"] [data-testid="dismiss-notification"]';
+          const dismiss = page.locator(dismissSelector);
+          for (let shown = await dismiss.count(); shown > 0; shown = await dismiss.count()) {
             await dismiss.first().click();
+            // The core takes the notification away after the click: counting again at once could still find it.
+            await untilCount(page, dismissSelector, shown - 1);
           }
           await git(sharedUi, "checkout", "--", "README.md");
           await git(sharedUi, "switch", "--quiet", "main");

@@ -98,17 +98,29 @@ button {
     color var(--duration-hover) var(--ease-out);
 }
 
-/* A select is a button that keeps its fill under the pointer. */
-button:hover:not(:disabled, .select) {
+/* A select is a button that keeps its fill under the pointer. A button that waits (disabled, or aria-disabled) takes no hover or press. */
+button:hover:not(:disabled, [aria-disabled="true"], .select) {
   background: var(--field-hover);
 }
 
-button:active:not(:disabled, .select) {
+button:active:not(:disabled, [aria-disabled="true"], .select) {
   background: var(--field-press);
 }
 
-button:disabled {
-  color: var(--ink-faint);
+/* A disabled control keeps its own colours and shows at --opacity-disabled: one rule for every button, and for the controls that
+   are disabled without being a button (a field, a checkbox with its words, an option of a segmented choice or of a list). */
+button:disabled,
+button[aria-disabled="true"],
+input:disabled,
+textarea:disabled,
+label:has(> input:is([type="checkbox"], [type="radio"]):disabled),
+.floating-list-option[aria-disabled="true"] {
+  opacity: var(--opacity-disabled);
+}
+
+/* The label of a checkbox or an option already dims the input in it: not twice. */
+label > input:is([type="checkbox"], [type="radio"]):disabled {
+  opacity: 1;
 }
 
 /* Primary: the accent fill, for the one action a card exists for. */
@@ -118,17 +130,12 @@ button:disabled {
   font-weight: var(--weight-strong);
 }
 
-.button-primary:hover:not(:disabled) {
+.button-primary:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--accent-hover);
 }
 
-.button-primary:active:not(:disabled) {
+.button-primary:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--accent-press);
-}
-
-.button-primary:disabled {
-  background: var(--field);
-  color: var(--ink-faint);
 }
 
 /* Danger: an action that takes something away. Filled only when it confirms it. */
@@ -141,14 +148,9 @@ button:disabled {
   color: var(--on-danger);
 }
 
-.button-danger.button-primary:hover:not(:disabled),
-.button-danger.button-primary:active:not(:disabled) {
+.button-danger.button-primary:hover:not(:disabled, [aria-disabled="true"]),
+.button-danger.button-primary:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--danger-hover);
-}
-
-.button-danger.button-primary:disabled {
-  background: var(--field);
-  color: var(--ink-faint);
 }
 
 /* Ghost: no fill, for the actions of a header or a row. */
@@ -162,29 +164,16 @@ button:disabled {
   padding: 0 var(--space-4);
 }
 
-.button-ghost:hover:not(:disabled),
-.button-icon:hover:not(:disabled) {
+.button-ghost:hover:not(:disabled, [aria-disabled="true"]),
+.button-icon:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--field);
   color: var(--ink);
 }
 
-.button-ghost:active:not(:disabled),
-.button-icon:active:not(:disabled) {
+.button-ghost:active:not(:disabled, [aria-disabled="true"]),
+.button-icon:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--field-hover);
   color: var(--ink);
-}
-
-.button-ghost:disabled,
-.button-icon:disabled {
-  background: transparent;
-}
-
-/* A ghost button that waits and keeps the focus, as the Cancel of an operation once pressed, looks disabled. */
-.button-ghost[aria-disabled="true"],
-.button-ghost[aria-disabled="true"]:hover,
-.button-ghost[aria-disabled="true"]:active {
-  background: transparent;
-  color: var(--ink-faint);
 }
 
 /* A ghost button that turns a mode on says so while the mode lasts, as the selected option of a segmented choice does. */
@@ -195,8 +184,9 @@ button:disabled {
   color: var(--accent);
 }
 
-.button-ghost.button-danger:not(:disabled),
-.button-icon.button-danger:not(:disabled) {
+/* :is(:enabled, :disabled) matches always: it only gives these the weight of the hover and press rules above, so the red stays. */
+.button-ghost.button-danger:is(:enabled, :disabled),
+.button-icon.button-danger:is(:enabled, :disabled) {
   color: var(--status-conflicted);
 }
 
@@ -243,11 +233,6 @@ textarea:focus-visible,
   outline-offset: 0;
 }
 
-input:disabled,
-textarea:disabled {
-  color: var(--ink-faint);
-}
-
 input[aria-invalid="true"],
 textarea[aria-invalid="true"] {
   outline: var(--focus-ring) solid var(--error-ink);
@@ -266,10 +251,6 @@ textarea[aria-invalid="true"] {
   font: var(--type-body);
   text-align: left;
   transition: none;
-}
-
-.select:disabled {
-  opacity: var(--opacity-disabled);
 }
 
 .select[hidden] {
@@ -373,15 +354,6 @@ input[type="checkbox"]:indeterminate::before {
   background: var(--on-accent);
 }
 
-input[type="checkbox"]:disabled {
-  border-color: var(--rule);
-  background: var(--field);
-}
-
-input[type="checkbox"]:disabled:checked {
-  background: var(--rule);
-}
-
 /* A checkbox and its text. Without specificity, so a form's own layout of its labels wins. */
 :where(label:has(> input[type="checkbox"])) {
   display: inline-flex;
@@ -441,10 +413,6 @@ input[type="checkbox"]:disabled:checked {
   background: var(--accent-wash);
   color: var(--accent);
   font-weight: var(--weight-strong);
-}
-
-.segmented label:has(input:disabled) {
-  color: var(--ink-faint);
 }
 
 /* ------------------------------------------------------------------ Card */
@@ -602,10 +570,6 @@ input[type="checkbox"]:disabled:checked {
 
 .floating-list-option[aria-selected="true"] > .icon {
   visibility: visible;
-}
-
-.floating-list-option[aria-disabled="true"] {
-  color: var(--ink-faint);
 }
 
 /* The option in focus, with the ring while the keyboard put it there: the focus itself stays on the control. */
@@ -837,11 +801,6 @@ input[type="checkbox"]:disabled:checked {
   display: none;
 }
 
-/* The dialog's own Cancel, while its action runs, does nothing: the operation's Cancel is the live one. */
-.modal-actions button[aria-disabled="true"] {
-  color: var(--ink-faint);
-}
-
 /* The actions at the bottom right, the primary one last. */
 .modal-actions {
   display: flex;
@@ -874,20 +833,15 @@ input[type="checkbox"]:disabled:checked {
   color: var(--error-ink);
 }
 
-.notification .button-ghost,
-.notification .button-icon {
+.notification .button-ghost:not(.button-danger),
+.notification .button-icon:not(.button-danger) {
   color: inherit;
 }
 
-.notification .button-ghost:hover:not(:disabled),
-.notification .button-icon:hover:not(:disabled) {
+.notification .button-ghost:hover:not(:disabled, [aria-disabled="true"]),
+.notification .button-icon:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--panel);
   color: inherit;
-}
-
-/* A ghost button of a banner that waits, as while an action on an Operation in progress is taken, shows it: it would keep the banner's ink. */
-.notification .button-ghost:disabled {
-  color: var(--ink-muted);
 }
 
 /* The danger action of a banner, as Abort is in the banner of an Operation in progress, keeps its colour on the banner, hovered too. */
@@ -1179,7 +1133,7 @@ body {
   color: var(--ink-muted);
 }
 
-.recent-projects .recent-project-remove.button-icon:hover:not(:disabled) {
+.recent-projects .recent-project-remove.button-icon:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--ink);
 }
 
@@ -2070,10 +2024,6 @@ body {
   align-items: center;
   gap: var(--space-3);
   min-height: var(--size-row);
-}
-
-.settings-check:has(input:disabled) {
-  color: var(--ink-faint);
 }
 
 .settings-group > .git-test-result + .settings-check {
@@ -4695,11 +4645,15 @@ li.change:hover > .file-history-button {
     color: HighlightText;
   }
 
+  /* GrayText already says disabled: no second fade on top of it. */
   .floating-list-option[aria-disabled="true"],
-  .button-ghost[aria-disabled="true"],
-  .button-ghost[aria-disabled="true"]:hover,
-  .button-ghost[aria-disabled="true"]:active {
+  button[aria-disabled="true"],
+  button:disabled,
+  input:disabled,
+  textarea:disabled,
+  label:has(> input:is([type="checkbox"], [type="radio"]):disabled) {
     color: GrayText;
+    opacity: 1;
   }
 
   .navigation-item[aria-current="page"],

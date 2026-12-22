@@ -235,8 +235,8 @@
   --focus-ring: 2px;
   --focus-offset: 2px;
 
-  /* How much of a disabled select shows: what it says it offers cannot be chosen, so the whole pill steps back. */
-  --opacity-disabled: 0.7;
+  /* How much of a disabled control shows, in its own colours: icon, words and fill. A button, a field, a select, a checkbox, an option. */
+  --opacity-disabled: 0.4;
 
   /* Motion: quiet and short. */
   --duration-hover: 120ms;
