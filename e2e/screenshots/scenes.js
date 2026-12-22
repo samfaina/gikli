@@ -78,6 +78,18 @@ const byTestId = (id) => `[data-testid="${id}"]`;
 /** The element with this data-testid. */
 const testId = (page, id) => page.locator(byTestId(id));
 
+/** Presses the toggle with this data-testid, and waits for it to say `on` in aria-pressed: it is disabled while its setting is saved. */
+async function pressToggle(page, id, on) {
+  await testId(page, id).click();
+  await page.waitForFunction(
+    ([selector, pressed]) => {
+      const toggle = document.querySelector(selector);
+      return toggle !== null && !toggle.disabled && toggle.getAttribute("aria-pressed") === String(pressed);
+    },
+    [byTestId(id), on],
+  );
+}
+
 /** The row of the change at `file`, in the group or Changelist `within` if given. */
 const changeRow = (page, file, within) => page.locator(`${within ?? ""} [data-testid="change"][data-path="${file}"]`.trim());
 
@@ -393,6 +405,25 @@ async function tooltipBefore(page, next) {
   await testId(page, next).filter({ visible: true }).first().focus();
   await page.keyboard.press("Shift+Tab");
   await page.locator("#tooltip").waitFor({ state: "visible" });
+}
+
+/** Brings the tooltip of the element that follows `previous` in the order of the Tab key, by focusing it with Tab. */
+async function tooltipAfter(page, previous) {
+  // The pointer a click left on a button holds its title aside, and no tooltip comes for the focus until it is gone.
+  await page.mouse.move(0, 0);
+  await testId(page, previous).filter({ visible: true }).first().focus();
+  await page.keyboard.press("Tab");
+  await page.locator("#tooltip").waitFor({ state: "visible" });
+}
+
+/** Chooses `name` in the Branch select of the file history, and waits for the history to be read again. */
+async function chooseHistoryBranch(page, name) {
+  await testId(page, "file-history-branch").click();
+  await testId(page, "select-option").filter({ hasText: name }).click();
+  await testId(page, "select-list").waitFor({ state: "detached" });
+  await page.mouse.move(0, 0);
+  await testId(page, "file-history-row").first().waitFor();
+  await page.locator('[data-testid="file-history-preview"] .cm-mergeView').waitFor();
 }
 
 /** Takes the tooltip away with Escape. */
@@ -749,6 +780,21 @@ export const LAUNCHES = [
         after: ({ page }) => dismissTooltip(page),
       },
       {
+        // The icons of a view header and their tooltip: Push…, with no word on the button.
+        shot: "01-changes-push-tooltip",
+        run: ({ page }) => tooltipBefore(page, "open-stash"),
+        after: ({ page }) => dismissTooltip(page),
+      },
+      {
+        // The header of Changes in the window's least size: its three capsules stay on one line, right-aligned.
+        shot: "01-changes-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await page.evaluate(() => document.activeElement?.blur());
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
         // HEAD on no branch: the Status area shows a bullet filled with ink, as the Log draws it, that reads Detached HEAD at the short
         // hash.
         shot: "01-changes-status-detached",
@@ -798,7 +844,7 @@ export const LAUNCHES = [
           await git(samples.acmeWeb, "switch", "--quiet", "main");
           await git(samples.acmeWeb, "branch", "--quiet", "--delete", LONG_LOCAL_BRANCH);
           await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
-          await page.locator("body").focus();
+          await page.evaluate(() => document.activeElement?.blur());
         },
       },
       {
@@ -954,9 +1000,16 @@ export const LAUNCHES = [
           await testId(page, "show-ignored-files").click();
           await testId(page, "ignored-files").waitFor();
         },
+      },
+      {
+        // A toggle pressed: the accent icon on accent-wash, and its tooltip says its name and that it is on.
+        shot: "08-changes-toggle-pressed-tooltip",
+        run: ({ page }) => tooltipAfter(page, "group-by-folder"),
         after: async ({ page }) => {
+          await dismissTooltip(page);
           await testId(page, "show-ignored-files").click();
           await testId(page, "ignored-files").waitFor({ state: "hidden" });
+          await page.mouse.move(0, 0);
         },
       },
       {
@@ -1018,7 +1071,13 @@ export const LAUNCHES = [
           await testId(page, "toggle-operation-log").click();
           await testId(page, "log-entry").first().waitFor();
         },
+      },
+      {
+        // The Operation Log's header at the least size: the capsules, then the Project filter on a line of its own.
+        shot: "12-operation-log-least-size",
+        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
         after: async ({ page }) => {
+          await page.setViewportSize(VIEWPORT);
           await showChanges(page);
           await testId(page, "operation-log").waitFor({ state: "hidden" });
         },
@@ -1201,6 +1260,15 @@ export const LAUNCHES = [
         run: ({ page }) => tooltipBefore(page, "log-refresh"),
         after: ({ page }) => dismissTooltip(page),
       },
+      {
+        // The Log's header at the least size: Fetch, Refresh and what the graph shows, on one line.
+        shot: "30-log-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await page.evaluate(() => document.activeElement?.blur());
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
       { shot: "31-log-merge-commit-selected", run: ({ page }) => selectCommit(page, "Merge branch 'feature/checkout'") },
       { shot: "32-log-commit-selected", run: ({ page }) => selectCommit(page, "Add the header and the cart") },
       {
@@ -1236,13 +1304,11 @@ export const LAUNCHES = [
       {
         shot: "35-log-long-edges",
         run: async ({ page }) => {
-          await testId(page, "log-long-edges").check();
-          await page.waitForFunction(() => !document.querySelector('[data-testid="log-long-edges"]')?.disabled);
+          await pressToggle(page, "log-long-edges", true);
           await untilLogRead(page);
         },
         after: async ({ page }) => {
-          await testId(page, "log-long-edges").uncheck();
-          await page.waitForFunction(() => !document.querySelector('[data-testid="log-long-edges"]')?.disabled);
+          await pressToggle(page, "log-long-edges", false);
           await untilLogRead(page);
         },
       },
@@ -1277,17 +1343,17 @@ export const LAUNCHES = [
         },
       },
       {
-        // Collapse all merges: every merge collapsed, and only Expand all merges left to change anything.
+        // Collapse all merges: every merge collapsed, and Collapse all merges, not Expand all merges, the one of the pair pressed.
         shot: "99-log-collapse-all",
         run: async ({ page }) => {
           await testId(page, "log-collapse-all").click();
-          await page.waitForFunction(() => document.querySelector('[data-testid="log-collapse-all"]')?.disabled === true);
+          await page.waitForFunction(() => document.querySelector('[data-testid="log-collapse-all"]')?.getAttribute("aria-pressed") === "true");
           await untilLogRead(page);
         },
         // Every merge expanded, and feature/checkout back where it was, here and on the remote.
         after: async ({ page, samples, git }) => {
           await testId(page, "log-expand-all").click();
-          await page.waitForFunction(() => document.querySelector('[data-testid="log-expand-all"]')?.disabled === true);
+          await page.waitForFunction(() => document.querySelector('[data-testid="log-expand-all"]')?.getAttribute("aria-pressed") === "true");
           await git(samples.acmeWeb, "update-ref", "refs/heads/feature/checkout", checkoutTip);
           await git(samples.acmeWeb, "update-ref", "refs/remotes/origin/feature/checkout", checkoutTip);
           await testId(page, "log-refresh").click();
@@ -1553,6 +1619,33 @@ export const LAUNCHES = [
         },
       },
       {
+        // A branch whose name is longer than the Branch select gets: capped, it ends in an ellipsis.
+        shot: "46-file-history-long-branch",
+        run: async ({ page, samples, git }) => {
+          await git(samples.acmeWeb, "branch", "--quiet", LONG_LOCAL_BRANCH, "main");
+          await testId(page, "file-history-refresh").click();
+          await chooseHistoryBranch(page, LONG_LOCAL_BRANCH);
+        },
+        after: async ({ page, samples, git }) => {
+          await chooseHistoryBranch(page, "Current branch");
+          await git(samples.acmeWeb, "branch", "--quiet", "--delete", "--force", LONG_LOCAL_BRANCH);
+        },
+      },
+      {
+        // The history of a file with a longer path at the least size: the title wraps beside the back arrow, and the capsule and the
+        // values keep to their own lines.
+        shot: "46-file-history-long-path-least-size",
+        run: async ({ page }) => {
+          await testId(page, "file-history-close").click();
+          await testId(page, "file-history").waitFor({ state: "hidden" });
+          await selectCommit(page, "Add the header and the cart");
+          await page.locator('[data-testid="log-changes-content"] .change:has(> .change-path[title="src/components/cart.ts"]) [data-testid="show-file-history"]').click();
+          await testId(page, "file-history-row").first().waitFor();
+          await page.setViewportSize(LEAST_VIEWPORT);
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
         shot: "47-file-history-narrow",
         run: ({ page }) => page.setViewportSize(NARROW_VIEWPORT),
         after: async ({ page }) => {
@@ -1597,6 +1690,12 @@ export const LAUNCHES = [
         after: async ({ page }) => {
           await page.setViewportSize(wideViewport);
         },
+      },
+      {
+        // The Stashes' header at the least size: three capsules, then Compare with on a line of its own, right-aligned.
+        shot: "51-stashes-least-size",
+        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
       },
       {
         shot: "52-unstash-dialog",

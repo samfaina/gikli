@@ -1170,6 +1170,63 @@ describe("gikli", () => {
     assert.equal(await url.getValue(), "git@example.com:owner/repo.git");
   });
 
+  /**
+   * Presses the toggle at `testId`, an option of what a view shows, and waits for the setting to be saved: it is disabled while it
+   * is, and then shows the other state in `aria-pressed`. Returns the state it shows now.
+   */
+  async function pressToggle(testId) {
+    const toggle = await $(`[data-testid="${testId}"]`);
+    const before = await toggle.getAttribute("aria-pressed");
+    assert.ok(before === "true" || before === "false", `${testId} says whether it is on, in aria-pressed`);
+    await toggle.click();
+    await browser.waitUntil(async () => (await toggle.isEnabled()) && (await toggle.getAttribute("aria-pressed")) !== before, {
+      timeout: 30000,
+      timeoutMsg: `${testId} did not change its state`,
+    });
+    return (await toggle.getAttribute("aria-pressed")) === "true";
+  }
+
+  it("turns the options of the headers on and off with toggle buttons that say their state", async () => {
+    // The case before left the clone form open, over Settings: each holds the window.
+    for (const close of ["cancel-clone", "settings-close"]) {
+      const button = await $(`[data-testid="${close}"]`);
+      if (await button.isDisplayed()) {
+        await button.click();
+      }
+    }
+    await showChanges();
+    for (const [testId, name] of [
+      ["group-by-folder", "Group by folder"],
+      ["show-ignored-files", "Show ignored files"],
+    ]) {
+      assert.equal(await $(`[data-testid="${testId}"]`).getAttribute("aria-label"), name, "the name of an icon alone is its accessible name");
+      const turnedOn = await pressToggle(testId);
+      assert.equal(await pressToggle(testId), !turnedOn, `${name} goes back`);
+    }
+
+    await $('[data-testid="open-log"]').click();
+    await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
+    assert.equal(await $('[data-testid="log-long-edges"]').getAttribute("aria-label"), "Show long edges");
+    const longEdges = await pressToggle("log-long-edges");
+    assert.equal(await pressToggle("log-long-edges"), !longEdges, "Show long edges goes back");
+    // Every merge is expanded as the log opens: the pair says so, and pressing the pressed one does nothing.
+    assert.equal(await $('[data-testid="log-expand-all"]').getAttribute("aria-pressed"), "true");
+    assert.equal(await $('[data-testid="log-collapse-all"]').getAttribute("aria-pressed"), "false");
+    await $('[data-testid="log-expand-all"]').click();
+    assert.equal(await $('[data-testid="log-expand-all"]').getAttribute("aria-pressed"), "true", "pressing the pressed one changes nothing");
+    await $('[data-testid="nav-changes"]').click();
+    await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+
+    await $('[data-testid="toggle-operation-log"]').click();
+    await $('[data-testid="operation-log"]').waitForDisplayed({ timeout: 30000 });
+    assert.equal(await $('[data-testid="operation-log-soft-wrap"]').getAttribute("aria-label"), "Soft wrap");
+    const softWrap = await pressToggle("operation-log-soft-wrap");
+    assert.equal(await $('[data-testid="operation-log-entries"]').getAttribute("class").then((names) => names.includes("soft-wrap")), softWrap);
+    assert.equal(await pressToggle("operation-log-soft-wrap"), !softWrap, "Soft wrap goes back");
+    await $('[data-testid="operation-log-close"]').click();
+    await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+  });
+
   describe("with a second Project in a tab of its own", () => {
     const startup = process.env.GIKLI_E2E_REPOSITORY;
     const clone = path.join(process.env.GIKLI_E2E_SANDBOX, "clone");
@@ -1306,13 +1363,14 @@ describe("gikli", () => {
       const offered = await offeredIn("operation-log-filter");
       assert.deepEqual(offered, [["", "All Projects"], [startup, path.basename(startup)], [clone, "clone"]]);
       assert.equal(await filter.getAttribute("aria-label"), "Filter by Project", "it has no visible label, so its accessible name says what it filters by");
-      assert.equal(await $('[data-testid="clear-operation-log"] .button-label').getText(), "Clear");
+      assert.equal(await $('[data-testid="clear-operation-log"]').getAttribute("aria-label"), "Clear");
       assert.ok((await folders()).some((folder) => !inside(folder, clone)), "the log holds the commands of the other Project too");
 
       await choose(clone);
       await browser.waitUntil(async () => (await folders()).every((folder) => inside(folder, clone)), { timeout: 30000, timeoutMsg: "the log still shows commands of another Project" });
       assert.ok((await folders()).length > 0, "the Project has commands to show");
-      assert.equal(await $('[data-testid="clear-operation-log"] .button-label').getText(), "Clear All", "Clear empties the whole log while a Project is chosen");
+      assert.equal(await $('[data-testid="clear-operation-log"]').getAttribute("aria-label"), "Clear All", "Clear empties the whole log while a Project is chosen");
+      assert.equal(await $('[data-testid="clear-operation-log"]').getAttribute("title"), "Clear All", "and its tooltip says so, as it shows no word");
       assert.match(await $('[data-testid="operation-log-filter-field"]').getAttribute("class"), /\bfiltering\b/, "the select reads as narrowing the log");
 
       // The keyboard alone: Enter opens the list on the option chosen, the arrow keys, Home and End move in it, Enter chooses, and
@@ -1357,7 +1415,7 @@ describe("gikli", () => {
 
       await choose("");
       await browser.waitUntil(async () => (await folders()).some((folder) => !inside(folder, clone)), { timeout: 30000, timeoutMsg: "All Projects did not show every command again" });
-      assert.equal(await $('[data-testid="clear-operation-log"] .button-label').getText(), "Clear");
+      assert.equal(await $('[data-testid="clear-operation-log"]').getAttribute("aria-label"), "Clear");
 
       await choose(clone);
       await $('[data-testid="operation-log-close"]').click();
@@ -3269,6 +3327,38 @@ describe("gikli", () => {
       assert.ok(fs.readFileSync(inRepository(FIRST_FILE)).equals(latin1), "the file is as it was");
     });
 
+    it("keeps its capsules where they are for a short path, a long one and a file that cannot be saved", async () => {
+      const place = async (testId) => (await $(`[data-testid="${testId}"]`).getLocation("x"));
+      const folder = "a-folder-with-a-long-name-for-the-title-to-wrap-in";
+      const long = `${folder}/another-folder-with-a-long-name/and-a-third-folder-with-a-long-name/a-file-with-a-long-name.txt`;
+      try {
+        await openDiff(FIRST_FILE);
+        const short = { next: await place("diff-next-file"), save: await place("diff-save") };
+        assert.equal(await $('[data-testid="diff-save"]').isDisplayed(), true, "Save is there while the file can be saved");
+        await closeDiff();
+
+        fs.mkdirSync(path.dirname(inRepository(long)), { recursive: true });
+        fs.writeFileSync(inRepository(long), numberedLines());
+        await readChangesAgain();
+        await openDiff(long);
+        assert.equal(await place("diff-next-file"), short.next, "Next File does not move with the path");
+        assert.equal(await place("diff-save"), short.save, "nor does Save");
+        await closeDiff();
+
+        // git reads Latin-1, and gikli edits UTF-8 only.
+        fs.writeFileSync(inRepository(FIRST_FILE), Buffer.from(`caf\u00e9\n${numberedLines(2)}`, "latin1"));
+        await openDiff(FIRST_FILE);
+        assert.match(await $('[data-testid="diff-local-label"]').getText(), /read-only/);
+        assert.equal(await $('[data-testid="diff-save"]').isDisplayed(), false, "Save gives way where the file cannot be saved");
+        assert.equal(await place("diff-next-file"), short.next, "its capsule keeps its place, so Next File does not move");
+        assert.equal(await $('[data-testid="diff-next-file"]').getAttribute("aria-keyshortcuts"), "Control+Alt+ArrowRight", "Next File says its key");
+        assert.equal(await $('[data-testid="diff-next-file"]').getAttribute("aria-label"), "Next File", "and its name, as it shows no word");
+        await closeDiff();
+      } finally {
+        fs.rmSync(inRepository(folder), { recursive: true, force: true });
+      }
+    });
+
     /** The text of the rows in place of folded lines, those of the HEAD side and those of the local side. */
     const foldedRows = () =>
       browser.execute(() =>
@@ -4512,7 +4602,9 @@ exit 1
         await $(hiddenRow).waitForExist({ timeout: 30000, reverse: true });
         // Both buttons wait while a change of the merges collapsed is under way.
         await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
-        assert.equal(await $('[data-testid="log-expand-all"]').isEnabled(), true, "Expand all merges has a merge to expand");
+        // One merge collapsed and the others not: neither of the pair is pressed.
+        assert.equal(await $('[data-testid="log-expand-all"]').getAttribute("aria-pressed"), "false", "some merges are collapsed");
+        assert.equal(await $('[data-testid="log-collapse-all"]').getAttribute("aria-pressed"), "false", "and some are not");
         // Dispatched, as WebKitWebDriver does not click inside an SVG.
         await browser.execute((selector) => {
           document.querySelector(selector).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
@@ -4521,11 +4613,12 @@ exit 1
         await $(hiddenRow).waitForExist({ timeout: 30000 });
         await $(mark).waitForExist({ timeout: 30000, reverse: true });
         await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
-        assert.equal(await $('[data-testid="log-expand-all"]').isEnabled(), false, "no merge is left collapsed");
+        assert.equal(await $('[data-testid="log-expand-all"]').getAttribute("aria-pressed"), "true", "no merge is left collapsed");
+        assert.equal(await $('[data-testid="log-collapse-all"]').getAttribute("aria-pressed"), "false");
       } finally {
         // The next cases start from main, with every merge expanded.
         await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
-        if (await $('[data-testid="log-expand-all"]').isEnabled()) {
+        if ((await $('[data-testid="log-expand-all"]').getAttribute("aria-pressed")) !== "true") {
           await $('[data-testid="log-expand-all"]').click();
         }
         await leaveLogAndWaitForOperations();

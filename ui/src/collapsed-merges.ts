@@ -17,6 +17,17 @@ export function anyCollapsed(merges: CollapsedMerges): boolean {
   return merges.all || merges.collapsed.length > 0;
 }
 
+/**
+ * Which of Expand all merges and Collapse all merges, the pair of toggles of the Log's header, is pressed: the first while every
+ * merge is expanded, the second while every one is collapsed (those that arrive later too), and neither while some are of each.
+ */
+export function pressedOfMerges(merges: CollapsedMerges): "expanded" | "collapsed" | null {
+  if (merges.all) {
+    return merges.expanded.length === 0 ? "collapsed" : null;
+  }
+  return merges.collapsed.length === 0 ? "expanded" : null;
+}
+
 /** `merges` with `merge` collapsed. After Collapse all, it is no longer an exception. */
 export function collapse(merges: CollapsedMerges, merge: string): CollapsedMerges {
   if (merges.all) {

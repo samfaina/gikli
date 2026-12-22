@@ -176,10 +176,16 @@ label > input:is([type="checkbox"], [type="radio"]):disabled {
   color: var(--ink);
 }
 
-/* A ghost button that turns a mode on says so while the mode lasts, as the selected option of a segmented choice does. */
+/*
+ * A ghost or icon button that turns a mode or an option on says so while it lasts, as the selected option of a segmented choice
+ * does, and the chosen item of the Navigation bar.
+ */
 .button-ghost[aria-pressed="true"],
 .button-ghost[aria-pressed="true"]:hover:not(:disabled),
-.button-ghost[aria-pressed="true"]:disabled {
+.button-ghost[aria-pressed="true"]:disabled,
+.button-icon[aria-pressed="true"],
+.button-icon[aria-pressed="true"]:hover:not(:disabled),
+.button-icon[aria-pressed="true"]:disabled {
   background: var(--accent-wash);
   color: var(--accent);
 }
@@ -195,6 +201,22 @@ label > input:is([type="checkbox"], [type="radio"]):disabled {
   width: var(--size-control);
   height: var(--size-control);
   padding: 0;
+}
+
+/* Primary and icon: the accent fill of the action a place exists for, as Save in the header of the diff. */
+.button-icon.button-primary,
+.button-icon.button-primary:hover:not(:disabled, [aria-disabled="true"]),
+.button-icon.button-primary:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button-icon.button-primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--accent-hover);
+}
+
+.button-icon.button-primary:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--accent-press);
 }
 
 /* ------------------------------------------------------------------ Text field, text area, select */
@@ -1589,33 +1611,47 @@ body {
 
 /* ------------------------------------------------------------------ View header */
 
-/* The header of a view, on the ground: the Repository selector where there is one, its title, then its actions. */
+/*
+ * The header of a view, on the ground. At the left, the back arrow, the Repository selector, the title and its tag; at the right
+ * end, the capsules of its actions, pinned, then its values (what a select or a field chooses). Everything on the first line is
+ * as tall as a capsule and starts at the top of it, so the title lines up with the controls and a title of several lines moves
+ * none of them. When the row has no room for the title and the capsules, the title takes its own line or lines and the capsules
+ * stay on one line, right-aligned; the values, with no room, drop to a line of their own, right-aligned too.
+ */
 .view-header {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2) var(--space-4);
   min-height: var(--size-view-header);
   /* The title lines up with the text in the cards under it: their margin, then their padding. */
-  padding: 0 var(--space-4) var(--space-2) calc(var(--space-4) + var(--space-6));
+  padding: var(--space-2) var(--space-4) var(--space-2) calc(var(--space-4) + var(--space-6));
 }
 
+/* The first line of the title is as high as a capsule is, centred in it: the 24 px of its line and the --space-3 above it. */
 .view-title {
-  margin: 0;
+  flex: 1 1 auto;
+  margin: var(--space-3) 0 0;
   font: var(--type-view-title);
   letter-spacing: var(--tracking-view-title);
 }
 
 /*
  * The back arrow, first in the header of a view opened over another. The arrow drawn in it, not its round pill, lines up with the
- * text in the cards under it, where the title starts in a header with none. The margin above and below leaves room for its focus
- * ring in a header that wraps, whose first line is at its very top; in a header of one line it moves nothing.
+ * text in the cards under it, where the title starts in a header with none. The margin above and below centres it in the first
+ * line and leaves room for its focus ring.
  */
 .view-back.button-icon {
   flex: none;
   margin-block: var(--space-2);
   margin-left: calc(-1 * var(--space-4));
+}
+
+/* The title of a file, which is a path, shares its line with the capsules while it keeps a width worth reading. */
+.diff-title,
+.file-history-title {
+  flex-basis: var(--size-view-title-min);
 }
 
 /* A title too long for its line wraps or ends beside the arrow. After a Repository selector it takes a whole line, as in any header. */
@@ -1631,7 +1667,7 @@ body {
 .repository-selector {
   display: inline-flex;
   min-width: 0;
-  margin-right: var(--space-2);
+  margin: var(--space-2) var(--space-2) var(--space-2) 0;
 }
 
 /* A default button, as a select is: it opens the list of the Project's Repositories. */
@@ -1801,46 +1837,55 @@ body {
   display: contents;
 }
 
+/*
+ * The capsules of a view's actions, pinned at the right end of the header, in one order: remote, local, moving through the view,
+ * what the view shows. Their place does not depend on the title or on the state of the view.
+ */
 .view-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
+  align-items: center;
+  gap: var(--space-5);
+  margin-left: auto;
+}
+
+/* A capsule, drawn as the Navigation bar's: the buttons of a group in a pill on the panel, 28 px icon buttons apart. */
+.capsule {
+  display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
 }
 
-/* The options of Changes, after the actions of the Repository in view. */
-.view-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-6);
-  margin-left: var(--space-4);
-}
-
-.view-options label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.view-actions > label {
-  margin-left: var(--space-4);
+/* The place of a capsule the view does not show now, as Save while the file is read-only, so that nothing moves. */
+.capsule.vacant {
+  visibility: hidden;
 }
 
 /*
- * The label of a button that says more than one thing, as Clear and Clear All: both strings share one cell, the one not shown
- * invisible, so the button is as wide as the longer and what follows it does not move when the label changes.
+ * What the view's header lets the user choose, after the capsules: a select or a field, each with its words. They drop to a line
+ * of their own, right-aligned, when the row has no room for them.
  */
-.button-label-stack {
-  display: inline-grid;
-  justify-items: center;
+.view-values {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-5);
+  /* As tall as a capsule, so a value is centred on the first line as the capsules are. */
+  min-height: calc(var(--size-control) + 2 * var(--space-2));
+  margin-left: auto;
 }
 
-.button-label-stack > * {
-  grid-area: 1 / 1;
-}
-
-.button-label-room {
-  visibility: hidden;
+.view-values > label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 /*
@@ -1853,7 +1898,6 @@ body {
   display: flex;
   align-items: center;
   min-width: 0;
-  margin-left: auto;
 }
 
 .view-filter > .icon {
@@ -2683,7 +2727,9 @@ body {
 /* Says, beside the title, that the file is in conflict. */
 .diff-tag {
   display: inline-flex;
+  flex: none;
   align-items: center;
+  margin-top: var(--space-4);
   height: var(--size-bullet);
   padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
@@ -3431,18 +3477,6 @@ details[open] > .branch-directory-name::before {
   margin: 0;
 }
 
-/*
- * The label of the Log's Fetch: a long branch name ends in an ellipsis, and the tooltip names it whole. Clipped, not hidden, so
- * WebKitWebDriver still reads its text (see Changes).
- */
-.log-fetch-label {
-  min-width: 0;
-  max-width: var(--size-log-fetch-label-max);
-  overflow: clip;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @media (max-width: 900px) {
   .log-layout {
     grid-template-columns: var(--size-log-branches) minmax(0, 1fr);
@@ -4082,9 +4116,12 @@ li.change:hover > .file-history-button {
  */
 .file-history-title {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+/* The Branch of the file history ends in an ellipsis where a name is longer than the Repository selector gets. */
+.file-history-branch {
+  max-width: var(--size-repository-selector-max);
 }
 
 .file-history-layout {
@@ -4611,6 +4648,7 @@ li.change:hover > .file-history-button {
   .welcome-recent-projects,
   .tab-notice-card,
   .navigation-group,
+  .capsule,
   .project .view-empty,
   .changes-column,
   .commit-panel,
@@ -4658,7 +4696,10 @@ li.change:hover > .file-history-button {
 
   .navigation-item[aria-current="page"],
   .navigation-item[aria-current="page"]:hover:not(:disabled),
-  .navigation-item[aria-current="page"]:active:not(:disabled) {
+  .navigation-item[aria-current="page"]:active:not(:disabled),
+  .button-icon[aria-pressed="true"],
+  .button-icon[aria-pressed="true"]:hover:not(:disabled),
+  .button-icon[aria-pressed="true"]:active:not(:disabled) {
     background: Highlight;
     color: HighlightText;
   }

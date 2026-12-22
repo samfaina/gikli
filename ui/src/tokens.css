@@ -176,6 +176,8 @@
   /* The narrowest a field gets beside another in a modal dialog, before they stack. */
   --size-field-min: 12em;
   --size-view-header: 44px;
+  /* The least width a title has in a view header before it takes a line of its own, under the capsules, as a path does. */
+  --size-view-title-min: 240px;
   /* The widest the Repository selector gets in a view header, and the count on it. */
   --size-repository-selector-max: 240px;
   /* The widest the select that filters what a view shows gets in its header (the Operation Log's), whole paths included. */
@@ -212,8 +214,6 @@
   --size-log-go-to: 170px;
   --size-log-go-to-max: 240px;
   --size-log-search-history-max: 180px;
-  /* The widest the label of the Log's Fetch gets, a long branch name ending in an ellipsis; its tooltip names it whole. */
-  --size-log-fetch-label-max: 240px;
   /* The commit panel beside the changes, and its message's least height. */
   --size-commit-panel: 360px;
   --size-commit-message-min: 96px;
