@@ -160,6 +160,8 @@ spacing:
   "8": "24px"
   "9": "32px"
   indent: "16px"
+opacity:
+  disabled: "0.4"
 components:
   button-default:
     backgroundColor: "{colors.field}"
