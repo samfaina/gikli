@@ -1117,11 +1117,13 @@ describe("gikli", () => {
   it("brings a prompt to the user and gives git the answer", async () => {
     const sandbox = process.env.GIKLI_E2E_SANDBOX;
     // Whichever read takes the marker raises the one prompt, also a read of the changes or of the
-    // status area that the watcher starts once it sees the save of the case before. A read already
-    // under way may have run the monitor before the marker came, so the click waits for it to end.
-    const refresh = await idleRefresh();
+    // status area that the watcher starts once it sees the save of the case before. The read here is
+    // started by a change of a file, not by a click on Refresh: the watcher's read can take the
+    // marker before the click, and the prompt, a modal dialog, then covers the button. A read
+    // already under way may have run the monitor before the marker came; the change starts another.
     fs.writeFileSync(path.join(sandbox, "ask-for-prompt"), "");
-    await refresh.click();
+    const file = path.join(process.env.GIKLI_E2E_REPOSITORY, process.env.GIKLI_E2E_UNTRACKED_FILE);
+    fs.writeFileSync(file, fs.readFileSync(file));
 
     const prompt = await $('[data-testid="prompt"]');
     await prompt.waitForDisplayed({ timeout: 30000 });
