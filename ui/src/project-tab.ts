@@ -35,6 +35,7 @@ import {
   type ChangeSet,
   type CoreEvent,
   type LongOperation,
+  type RunningOperation,
   type Notification,
   type NotificationAction,
   type OperationAction,
@@ -141,6 +142,8 @@ export interface ProjectTab {
   readonly repositoryRoots: readonly string[];
   /** What a long operation in one of its Repositories does, naming the Repository only where the Project holds several. */
   describeOperation(operation: LongOperation): PathText;
+  /** Whether the foot of the window shows `running` for it: it runs in a Repository the tab shows, and no modal dialog of the tab holds it. */
+  showsInFoot(running: RunningOperation): boolean;
   /** What its tab marks: whether its Repositories have uncommitted changes, and whether one has an Operation in progress. */
   readonly state: ProjectState;
   /**
@@ -173,7 +176,7 @@ export interface ProjectTabStart {
   viewChanged(view: ProjectView): void;
   /** Whether another tab shows the Repository at `root`: the core watches a Repository once, for every tab that shows it. */
   shownElsewhere(root: string): boolean;
-  /** The long operations running, whose strip above its status area shows those in its Repositories. */
+  /** The long operations running, whose progress shows in the line of its modal dialogs and, by their Repositories, in the foot. */
   operations: RunningOperations;
   /** Its {@link ProjectTab.state} may have changed, as after a read of its changes or of its status area. */
   stateChanged(): void;
@@ -204,8 +207,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   element<HTMLElement>("changes-title").textContent = t("changesTitle");
   const notificationsView = element<HTMLElement>("notifications");
   notificationsView.setAttribute("aria-label", t("notificationsTitle"));
-  const operationsStrip = element<HTMLElement>("operations");
-  operationsStrip.setAttribute("aria-label", t("operationsTitle"));
+  const operationsLine = element<HTMLElement>("operations");
   const operationsAnnouncer = element<HTMLElement>("operations-announcer");
 
   /** Each view, in an element of its own that also holds what opens over it in its place, as the diff over Changes. */
@@ -466,7 +468,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       current.repositories.map(({ root }) => [
         root,
         {
-          running: start.operations.runningIn((running) => running === root).length > 0,
+          running: start.operations.visibleIn((running) => running === root).length > 0,
           operationInProgress: inProgress.get(root) === true,
           changes: uncommitted.get(root) === true,
         },
@@ -870,38 +872,50 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   show(project);
   layout();
-  const stopShowingOperations = start.operations.showIn(
-    operationsStrip,
-    operationsAnnouncer,
-    ({ operation }) => operation.kind !== "clone" && shownRepositories.has(operation.repository.root),
-    describeRunning,
-  );
+  /** Whether a modal dialog of the tab is open, which holds the line of the long operations: everything behind it is out of reach. */
+  let lineInDialog = false;
+  const operationsSlot = start.operations.showSlot(operationsLine, operationsAnnouncer, [
+    {
+      testid: "operations",
+      label: t("operationsTitle"),
+      shows: ({ operation }) => lineInDialog && operation.kind !== "clone" && shownRepositories.has(operation.repository.root),
+      describe: describeRunning,
+    },
+  ]);
   const stopFollowingModals = followModals();
 
   /**
-   * Keeps the strip of the long operations where the user can reach it: in the modal dialog of the tab opened last while one shows,
-   * above its actions, as everything behind a modal dialog is out of reach, so that the operation a dialog's action runs shows its
-   * progress and its Cancel there; and above the status area once none shows. What says its changes to screen readers goes with
-   * it. Returns what stops it, as when the tab closes.
+   * Keeps the line of the long operations where the user can reach it: in the modal dialog of the tab opened last while one shows,
+   * above its actions, whether or not an operation runs, as everything behind a modal dialog is out of reach, so that the operation
+   * a dialog's action runs shows its progress and its Cancel there; and parked, with nothing in it, once none shows, as the foot of
+   * the window shows the tab's operations then. What says its changes to screen readers goes with it. Returns what stops it, as
+   * when the tab closes.
    */
   function followModals(): () => void {
-    const home = operationsStrip.nextElementSibling;
-    /** Which of the modal dialogs of the tab holds the strip. */
+    const home = operationsLine.nextElementSibling;
+    /** Which of the modal dialogs of the tab holds the line. */
     const holder = stripHolder<HTMLDialogElement>();
     const place = (): void => {
       const card = holder.holder()?.querySelector<HTMLElement>(".modal-dialog");
-      if (card === undefined || card === null) {
-        if (operationsStrip.nextElementSibling !== home) {
-          foot.insertBefore(operationsStrip, home);
+      const inDialog = card !== undefined && card !== null;
+      if (!inDialog) {
+        if (operationsLine.nextElementSibling !== home) {
+          foot.insertBefore(operationsLine, home);
         }
       } else {
         const actions = [...card.children].find((child) => child.classList.contains("modal-actions")) ?? null;
-        if (operationsStrip.parentElement !== card || operationsStrip.nextElementSibling !== actions) {
-          card.insertBefore(operationsStrip, actions);
+        if (operationsLine.parentElement !== card || operationsLine.nextElementSibling !== actions) {
+          card.insertBefore(operationsLine, actions);
         }
       }
-      if (operationsStrip.previousElementSibling !== operationsAnnouncer) {
-        operationsStrip.before(operationsAnnouncer);
+      if (operationsLine.previousElementSibling !== operationsAnnouncer) {
+        operationsLine.before(operationsAnnouncer);
+      }
+      if (inDialog !== lineInDialog) {
+        lineInDialog = inDialog;
+        operationsLine.hidden = !inDialog;
+        // The foot shows the tab's operations while no dialog holds them, and the line while one does.
+        start.operations.refresh();
       }
     };
     const observer = new MutationObserver((records) => {
@@ -960,6 +974,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     report,
     shows: (root) => shownRepositories.has(root),
     describeOperation: describeRunning,
+    showsInFoot: ({ operation }) => !lineInDialog && operation.kind !== "clone" && shownRepositories.has(operation.repository.root),
     get repositoryRoots() {
       return [...current.repositories, ...current.invalidRepositories].map(({ root }) => root);
     },
@@ -1014,7 +1029,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     fileHistoryView.close();
     logView.close();
     stashesView.close();
-    stopShowingOperations();
+    operationsSlot.stop();
     stopFollowingOperations();
     stopFollowingModals();
     for (const { repository } of shownRepositories.values()) {

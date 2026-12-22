@@ -139,7 +139,8 @@ export function createUnstashDialog(element: Elements, host: UnstashDialogHost):
     const thisOpen = latestOpen;
     busy = true;
     enable();
-    status.textContent = t("unstashDialogApplying");
+    // What runs shows in the line the dialog keeps for the operation.
+    status.replaceChildren();
     let failure: { error: unknown } | null = null;
     try {
       await change(project, current.repository, current.stash);

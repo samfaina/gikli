@@ -5,7 +5,7 @@
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { checkOutRemoteBranch, checkoutBlocked, localCommitsWouldBeLost, type CheckoutTarget, type LocalCommits, type Repository } from "./core";
 import type { ClosingTab } from "./tab-lifecycle";
-import { folderName, type Elements } from "./dom";
+import { folderName, setWaiting, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
 
@@ -95,7 +95,9 @@ export function createLocalCommitsDialog(element: Elements, host: LocalCommitsDi
     busy = true;
     allowChoice(false);
     const { remoteBranch } = current.lost;
-    message.textContent = t(localCommits === "drop" ? "localCommitsDropping" : "localCommitsRebasing", { remoteBranch });
+    // What runs shows in the line the dialog keeps for the operation, and its own Cancel waits.
+    message.replaceChildren();
+    setWaiting(cancelButton, true);
     let failure: { error: unknown } | null = null;
     try {
       // A rebase that stops on a conflict opens the conflicts dialog, and is in progress.
@@ -107,6 +109,7 @@ export function createLocalCommitsDialog(element: Elements, host: LocalCommitsDi
     host.whenOpen(
       () => {
         busy = false;
+        setWaiting(cancelButton, false);
         host.headMoved(current.repository);
         const blocked = failure === null ? null : checkoutBlocked(failure.error);
         if (failure === null) {
@@ -122,6 +125,7 @@ export function createLocalCommitsDialog(element: Elements, host: LocalCommitsDi
       () => {
         // Its tab closed: nothing is read again, opened or shown for it.
         busy = false;
+        setWaiting(cancelButton, false);
         close();
       },
     );

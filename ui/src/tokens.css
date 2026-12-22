@@ -141,6 +141,11 @@
   --size-checkbox: 15px;
   --size-bullet: 20px;
   --size-progress: 4px;
+  /* The bar of an operation in the list of running operations, and the shorter one beside its words in the foot. */
+  --size-operation-progress: 160px;
+  --size-operation-progress-compact: 96px;
+  /* The widest the progress at the right of the Status area's row gets. */
+  --size-operation-slot-max: 640px;
   --size-menu-min: 180px;
   --size-tooltip-max: 360px;
 
@@ -236,6 +241,9 @@
   /* Motion: quiet and short. */
   --duration-hover: 120ms;
   --duration-enter: 160ms;
+  /* The progress of an operation shows once it has run this long, and once shown stays at least the second. */
+  --delay-progress-reveal: 400ms;
+  --duration-progress-min: 600ms;
   /* One run of the band of a progress bar with no progress to show. */
   --duration-progress: 1.2s;
   /* One turn of a spinner, or one pulse of it under reduced motion. */

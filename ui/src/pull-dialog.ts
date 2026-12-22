@@ -194,7 +194,8 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
     }
     const source = { remote: remoteSelect.value, branch: branchInput.value.trim() };
     pullButton.disabled = true;
-    message.textContent = t("pullPulling", { source: `${source.remote}/${source.branch}` });
+    // What runs shows in the line the dialog keeps for the operation.
+    message.replaceChildren();
     const action = openings.start();
     let failure: { error: unknown } | null = null;
     try {

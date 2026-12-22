@@ -344,6 +344,32 @@ components:
     textColor: "{colors.accent}"
     rounded: "{rounded.pill}"
     height: "4px"
+  operation-progress:
+    backgroundColor: "{colors.field-press}"
+    textColor: "{colors.accent}"
+    typography: "{typography.small}"
+    rounded: "{rounded.pill}"
+    height: "32px"
+    width: "640px"
+  operation-progress-bar:
+    backgroundColor: "{colors.field-press}"
+    textColor: "{colors.accent}"
+    rounded: "{rounded.pill}"
+    height: "4px"
+    width: "96px"
+  operation-list:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "8px 12px"
+    width: "640px"
+  operation-list-bar:
+    backgroundColor: "{colors.field}"
+    textColor: "{colors.accent}"
+    rounded: "{rounded.pill}"
+    height: "4px"
+    width: "160px"
   line-bullet:
     backgroundColor: "{colors.lane-1}"
     textColor: "{colors.on-lane}"
@@ -425,6 +451,7 @@ Rules:
 - The Tabular Rule. Text uses Inter's proportional figures.
 - The Path Rule. A path the UI shows as a value breaks across lines only after a `\` or a `/`, with the separator staying at the end of the line, so that each line ends on a whole folder name (a drive such as `C:\`, a scheme such as `https://` and the `\\` of a network path st...
 - The Density Rule. Lists are 28 px per row with no extra padding.
+- The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms.
 - (+2 more)
 Elevation:
 - Card: --shadow-card
