@@ -229,6 +229,7 @@ npm run screenshots -- docs/design/after
 | `41-rename-branch-dialog` | Renaming a branch |
 | `42-delete-branches-dialog` | Deleting branches |
 | `43-branch-deleted-notification` | The notification after a delete, with Restore |
+| `43-branch-restore-failed` | *New.* Restore that failed as another branch took the name back: why, under the notification (#524) |
 | `44-unmerged-commits-dialog` | The commits the deleted branch took with it |
 | `45-file-history`, `46-file-history-first-revision` | The history of a file |
 | `46-file-history-long-branch` | *New.* A branch with a long name chosen in the history of a file: the Branch select is capped and ends it in an ellipsis, so the header does not move (#513) |
@@ -269,6 +270,8 @@ npm run screenshots -- docs/design/after
 | `74-merge-resolved` | *New.* The same merge once its file is resolved: the banner offers Commit Merge as its primary pill, and Abort (#392) |
 | `75-rebase-stopped` | A stopped rebase: one banner with Resolve, Skip Commit and Abort, and no other warning about it |
 | `75-rebase-abort-question` | *New.* The question Abort asks first for a rebase, which also says that the commits already applied are lost (#392) |
+| `76-log-abort-failed` | *New.* An Abort that failed on a lock another git left behind, in the Log: under the banner, why and what to do next (#524) |
+| `76-log-abort-failed-least-size` | *New.* The same with the window at its least size: the failure takes the room the Log has under the banner and scrolls in it (#524) |
 
 ## Review against the UI before
 

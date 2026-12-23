@@ -279,7 +279,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     }
     const hidden = [...over.children].filter(
       (shown): shown is HTMLElement =>
-        shown instanceof HTMLElement && shown !== screen && shown !== notificationsView && shown !== selectorErrors && !shown.hidden,
+        shown instanceof HTMLElement && shown !== screen && !underHeader.includes(shown) && !shown.hidden,
     );
     for (const shown of hidden) {
       shown.hidden = true;
@@ -299,7 +299,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   /**
    * Puts the notifications under the header of the view in view, or of the screen opened over it, as the diff, or at its top when
-   * that screen hides the header and has none of its own, as a file history; and the Repository selector left of the title in that header.
+   * that screen hides the header and has none of its own, as a file history, with the errors that go with them under them; and the
+   * Repository selector left of the title in that header.
    */
   function placeNotifications(): void {
     const container = views[view];
@@ -307,9 +308,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     if (header !== undefined) {
       if (header.nextElementSibling !== notificationsView) {
         header.after(notificationsView);
-      }
-      if (notificationsView.nextElementSibling !== selectorErrors) {
-        notificationsView.after(selectorErrors);
       }
       // First in the header, but for the back arrow of a screen opened over a view, which comes before it.
       const back = header.querySelector(":scope > .view-back");
@@ -323,6 +321,14 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       }
     } else if (container.firstElementChild !== notificationsView) {
       container.prepend(notificationsView);
+    }
+    let above = underHeader[0]!;
+    for (const below of underHeader.slice(1)) {
+      // Moved only when out of place: a live region put in the page again may be read out again.
+      if (above.nextElementSibling !== below) {
+        above.after(below);
+      }
+      above = below;
     }
   }
 
@@ -355,12 +361,20 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     return repositories.find((repository) => repository.root === viewedRoot) ?? repositories[0] ?? null;
   }
 
+  /** The root of the Repository in view when the views last showed one. */
+  let inViewBefore: string | undefined;
+
   /**
    * Shows the Repository in view in every view, and hides the others: its changes and its actions in Changes, its status in the
    * Status area, and its Log and its Stashes in place of another's.
    */
   function showRepositoryInView(): void {
     const inView = repositoryInView();
+    // Why an action failed goes with the Repository that was in view: under the banner of another it would read as its own.
+    if (inView?.root !== inViewBefore) {
+      inViewBefore = inView?.root;
+      clearActionFailure();
+    }
     for (const [root, shown] of shownRepositories) {
       shown.section.hidden = root !== inView?.root;
       shown.actions.hidden = root !== inView?.root;
@@ -522,6 +536,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   async function takeOperation(repository: Repository, action: OperationAction): Promise<void> {
     focusWasInBanner = banner?.view.contains(document.activeElement) === true;
     taking++;
+    clearActionFailure();
     if (banner !== null) {
       setBannerBusy(banner.view, true);
     }
@@ -537,7 +552,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         whenOpen(() => {
           try {
             if (failure !== null) {
-              report(failure.error);
+              showActionFailure(failure.error);
             }
             // An action that failed may still have moved HEAD, as when a hook after a commit fails.
             headMoved(repository);
@@ -599,7 +614,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     banner = {
       drawnFrom,
       view: operationBannerView(operation, named, {
-        resolve: () => conflictsDialog.open(inView),
+        resolve: () => {
+          clearActionFailure();
+          conflictsDialog.open(inView);
+        },
         take: (action) => takeOperation(inView, action),
         confirmAbort,
       }),
@@ -616,10 +634,37 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const statusArea = createStatusArea(element, describeError, (repository) => branchSelector.toggle(repository), operationsHost);
 
+  /**
+   * Why the last action of the banner or of a notification failed, if it did, under the notifications of the view in view: they
+   * show in every view, so what they end with does too.
+   */
+  const actionErrors = document.createElement("div");
+  actionErrors.className = "view-messages action-messages";
+  actionErrors.dataset.testid = "action-messages";
+  actionErrors.setAttribute("role", "alert");
+
+  /**
+   * Takes away why an action of the banner or of a notification failed. The next one does so as it starts, not as it ends: one that
+   * ends late takes nothing of a newer failure away.
+   */
+  function clearActionFailure(): void {
+    actionErrors.replaceChildren();
+  }
+
+  /** Shows why an action of the banner or of a notification failed, in place of any failure shown. */
+  function showActionFailure(error: unknown): void {
+    actionErrors.replaceChildren(errorView(error));
+    // One that scrolled keeps its place otherwise, and would hide the start of the next.
+    actionErrors.scrollTop = 0;
+  }
+
   /** The error of the last choice in the Repository selector that failed, under the notifications of the view in view. */
   const selectorErrors = document.createElement("div");
   selectorErrors.className = "selector-errors";
   selectorErrors.setAttribute("role", "alert");
+
+  /** What goes under the header of the view in view, in the order it shows: the banners, then the errors that go with them. */
+  const underHeader = [notificationsView, actionErrors, selectorErrors];
 
   const selector = createRepositorySelector({
     chosen: (repository) => {
@@ -1509,6 +1554,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           return;
         }
         buttons.forEach((other) => (other.disabled = true));
+        clearActionFailure();
         let ended: { outcome: Awaited<ReturnType<typeof actOnNotification>> } | { error: unknown };
         try {
           ended = { outcome: await actOnNotification(notification.id, action) };
@@ -1519,7 +1565,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           // A notification that stays, as after showing the commits, can be acted on again.
           buttons.forEach((other) => (other.disabled = false));
           if ("error" in ended) {
-            report(ended.error);
+            showActionFailure(ended.error);
             return;
           }
           const { outcome } = ended;
