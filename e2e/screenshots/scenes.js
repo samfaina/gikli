@@ -1585,6 +1585,20 @@ export const LAUNCHES = [
         },
       },
       {
+        // An action of a notification that fails says why under it: here Restore, once another branch took the name back.
+        shot: "43-branch-restore-failed",
+        run: async ({ page, samples, git }) => {
+          await git(samples.acmeWeb, "branch", "bugfix/header-overflow");
+          await page.locator('[data-testid="notification"][data-kind="branchesDeleted"] [data-testid="notification-action"][data-action="restoreBranches"]').click();
+          await page.locator(`${byTestId("action-messages")} .message-error`).waitFor();
+          await untilLogRead(page);
+        },
+        // The name is free again for the Restore of the step after the next, which takes the error away.
+        after: async ({ samples, git }) => {
+          await git(samples.acmeWeb, "branch", "--delete", "--force", "bugfix/header-overflow");
+        },
+      },
+      {
         shot: "44-unmerged-commits-dialog",
         run: async ({ page }) => {
           await page.locator('[data-testid="notification"][data-kind="branchesDeleted"] [data-testid="notification-action"][data-action="showUnmergedCommits"]').click();
@@ -2268,6 +2282,32 @@ export const LAUNCHES = [
         after: async ({ page }) => {
           await page.keyboard.press("Escape");
           await testId(page, "abort-operation-dialog").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // An Abort that fails says why under the banner, in the view in view: here the Log, with a lock another git left behind.
+        shot: "76-log-abort-failed",
+        run: async ({ page, samples }) => {
+          await openLog(page);
+          fs.writeFileSync(path.join(samples.conflictDemo, ".git", "index.lock"), "");
+          await page.locator('[data-testid="operation-banner-action"][data-action="abort"]').click();
+          await testId(page, "abort-operation-abort").click();
+          await page.locator(`${byTestId("action-messages")} ${byTestId("failure-explanation")}`).waitFor();
+          // The end of an action reads the log again.
+          await untilLogRead(page);
+        },
+      },
+      {
+        // At the window's least size the failure takes the room the Log has and scrolls in it, with nothing of it cut off.
+        shot: "76-log-abort-failed-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await page.evaluate(() => document.activeElement?.blur());
+        },
+        after: async ({ page, samples }) => {
+          await page.setViewportSize(VIEWPORT);
+          fs.rmSync(path.join(samples.conflictDemo, ".git", "index.lock"));
+          await leaveLog(page);
         },
       },
     ],

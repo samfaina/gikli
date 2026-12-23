@@ -149,6 +149,43 @@ async function answerFolderDialog(folder) {
 }
 
 /**
+ * Holds the commands the page sends from now on until the returned function sends them: only those in `only`, or every one but
+ * those in `but`, as to keep its reads of a Repository, and their git, away from the command under test. A command in `answers` is
+ * answered with its value at once, as a confirmation the user accepts. Like {@link answerFolderDialog}, it leans on how Tauri 2
+ * sends a command.
+ */
+async function holdCommands({ only, but, answers = {} }) {
+  await browser.execute(
+    (held, passed, answered) => {
+      const realFetch = window.__e2eRealFetch ?? window.fetch;
+      window.__e2eRealFetch = realFetch;
+      window.__e2eHeldCommands = [];
+      window.fetch = (input, init) => {
+        const command = decodeURIComponent(String(input).split("/").pop());
+        if (command in answered) {
+          const headers = { "Content-Type": "application/json", "Tauri-Response": "ok" };
+          return Promise.resolve(new Response(JSON.stringify(answered[command]), { headers }));
+        }
+        if (held === null ? passed.includes(command) : !held.includes(command)) {
+          return realFetch(input, init);
+        }
+        return new Promise((resolve, reject) => window.__e2eHeldCommands.push(() => realFetch(input, init).then(resolve, reject)));
+      };
+    },
+    only ?? null,
+    but ?? [],
+    answers,
+  );
+  return () =>
+    browser.execute(() => {
+      window.fetch = window.__e2eRealFetch;
+      for (const send of window.__e2eHeldCommands.splice(0)) {
+        send();
+      }
+    });
+}
+
+/**
  * Holds the answer of each `cancel_operation` the page sends from now on, until {@link releaseCancels}, and counts the answers of
  * the command `noted` that reach the page. The core cancels at once and its answer says nothing more, so while it is held the
  * cancelled call ends and its answer reaches the page first, as it may by chance. Like {@link answerFolderDialog}, it leans on
@@ -1605,6 +1642,17 @@ describe("gikli", () => {
       const notification = $('[data-testid="notification"][data-kind="branchesDeleted"]');
       await notification.waitForDisplayed({ timeout: 30000 });
       assert.equal(await notificationMessage(notification), `Deleted ${gone} in beta.`);
+
+      // A branch that took the name back makes Restore fail. Why goes when another Repository comes into view, as the error of the
+      // selector does: under the banners of that one it would read as its own.
+      runGit(beta, gitconfig, "branch", gone);
+      await notification.$('[data-testid="notification-action"][data-action="restoreBranches"]').click();
+      const why = '[data-testid="action-messages"] .message-error';
+      await untilDisplayedText(why, (text) => text.includes(gone), "nothing says why Restore failed");
+      await chooseInRepositorySelector(`[data-testid="repository-option"][data-root="${cssPath(beta)}"]`);
+      await $(why).waitForExist({ timeout: 30000, reverse: true });
+      runGit(beta, gitconfig, "branch", "--delete", "--force", gone);
+
       await notification.$('[data-testid="dismiss-notification"]').click();
       await notification.waitForExist({ timeout: 30000, reverse: true });
     });
@@ -5090,6 +5138,126 @@ exit 1
       await counts.waitForDisplayed({ timeout: 30000, reverse: true });
     });
 
+    // The banner shows in every view, so why one of its actions failed shows under it in the view in view (issue #524).
+    it("says under the banner, in the view in view, why Abort failed", async () => {
+      const file = "failed abort.txt";
+      const lock = inRepository(path.join(".git", "index.lock"));
+      const shown = '[data-testid="notifications"] + [data-testid="action-messages"] [data-testid="failure-explanation"]';
+      const inTheLog = `[data-testid="log"] > .view-header + ${shown}`;
+      const abort = async () => {
+        await $('[data-testid="operation-banner-action"][data-action="abort"]').click();
+        await $('[data-testid="abort-operation-dialog"]').waitForDisplayed({ timeout: 30000 });
+        await $('[data-testid="abort-operation-abort"]').click();
+      };
+      const staged = await unstageAll();
+      try {
+        // On branches of their own, so main keeps its commits.
+        git("switch", "--quiet", "--create", "smoke/abort-into");
+        commitFileHolding(file, "base", "Before the merge of the failed abort");
+        git("switch", "--quiet", "--create", "smoke/abort-from");
+        commitFileHolding(file, "theirs", "Theirs of the failed abort");
+        git("switch", "--quiet", "smoke/abort-into");
+        commitFileHolding(file, "ours", "Ours of the failed abort");
+        assert.throws(() => git(...FIXTURE_IDENTITY, "merge", "--quiet", "--no-edit", "smoke/abort-from"), /failed/, "git stops on a conflict");
+
+        await readChangesAgain();
+        await $('[data-testid="operation-banner"]').waitForDisplayed({ timeout: 30000 });
+        await $('[data-testid="open-log"]').click();
+        await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
+        await untilLogRead();
+
+        fs.writeFileSync(lock, "");
+        await abort();
+        await $(inTheLog).waitForDisplayed({ timeout: 30000 });
+        assert.equal(await $('[data-testid="action-messages"]').getAttribute("role"), "alert", "the failure is in a live region");
+        assert.equal(await $$('[data-testid="project"] > .message-error').length, 0, "nothing goes to the top of Changes");
+
+        await browser.execute((failure) => failure.setAttribute("data-first", ""), await $(shown));
+        await abort();
+        await $(`${inTheLog}:not([data-first])`).waitForDisplayed({ timeout: 30000 });
+        assert.equal(await $$('[data-testid="action-messages"] .message-error').length, 1, "a second failure replaces the first");
+
+        await $('[data-testid="open-stashes"]').click();
+        await $(shown).waitForDisplayed({ timeout: 30000 });
+        await $('[data-testid="nav-changes"]').click();
+        await $(shown).waitForDisplayed({ timeout: 30000 });
+        await openDiff(file);
+        await $(`[data-testid="diff"] > .view-header + ${shown}`).waitForDisplayed({ timeout: 30000 });
+        await closeDiff();
+
+        // Resolve is an action of the banner too: one that works takes the failure away.
+        await $('[data-testid="operation-banner-action"][data-action="resolve"]').click();
+        await $('[data-testid="conflicts"]').waitForDisplayed({ timeout: 30000 });
+        assert.equal(await $('[data-testid="action-messages"]').getProperty("childElementCount"), 0, "Resolve left the failure before it");
+        await $('[data-testid="conflicts-close"]').click();
+        await $('[data-testid="conflicts"]').waitForDisplayed({ timeout: 30000, reverse: true });
+
+        await $('[data-testid="open-log"]').click();
+        await $('[data-testid="log"]').waitForDisplayed({ timeout: 30000 });
+        await untilLogRead();
+        // gikli offers Remove Lock only while no git runs in the Repository, and the reads the end of an Abort starts run while
+        // the core looks for one: they wait until the lock is gone.
+        const removeLock = `${shown} [data-testid="failure-action"][data-action="removeIndexLock"]`;
+        const sendHeld = await holdCommands({
+          but: ["take_operation_action", "take_failure_action"],
+          answers: { "plugin:dialog|message": "Ok" },
+        });
+        try {
+          await abort();
+          await $(removeLock).waitForDisplayed({ timeout: 30000 });
+          await $(removeLock).click();
+          await browser.waitUntil(() => !fs.existsSync(lock), { timeout: 30000, timeoutMsg: "Remove Lock left the lock" });
+        } finally {
+          await sendHeld();
+        }
+
+        // A Restore still running as Abort fails takes nothing of that failure away when it works.
+        const kept = "smoke/abort-kept";
+        const repository = process.env.GIKLI_E2E_REPOSITORY;
+        git("branch", kept);
+        await browser.execute(
+          (root, names) => window.__TAURI_INTERNALS__.invoke("delete_branches", { project: root, repository: { root }, names }),
+          repository,
+          [kept],
+        );
+        const notification = $('[data-testid="notification"][data-kind="branchesDeleted"]');
+        await notification.waitForDisplayed({ timeout: 30000 });
+        const sendRestore = await holdCommands({ only: ["act_on_notification"] });
+        try {
+          await notification.$('[data-testid="notification-action"][data-action="restoreBranches"]').click();
+          fs.writeFileSync(lock, "");
+          await abort();
+          await $(shown).waitForDisplayed({ timeout: 30000 });
+        } finally {
+          await sendRestore();
+        }
+        await notification.waitForExist({ timeout: 30000, reverse: true });
+        assert.equal(await $(shown).isDisplayed(), true, "a Restore that ended late took the newer failure away");
+        fs.rmSync(lock);
+        git("branch", "--delete", "--force", kept);
+
+        await abort();
+        await browser.waitUntil(() => !hasRef("MERGE_HEAD"), { timeout: 30000, timeoutMsg: "the merge was not aborted" });
+        await browser.waitUntil(async () => (await $('[data-testid="action-messages"]').getProperty("childElementCount")) === 0, {
+          timeout: 30000,
+          timeoutMsg: "an Abort that worked left the failure before it",
+        });
+      } finally {
+        fs.rmSync(lock, { force: true });
+        if (await $('[data-testid="diff"]').isDisplayed()) {
+          await closeDiff().catch((error) => console.warn(`closing the diff failed: ${error.message}`));
+        }
+        await $('[data-testid="nav-changes"]')
+          .click()
+          .catch((error) => console.warn(`going back to Changes failed: ${error.message}`));
+        if (hasRef("MERGE_HEAD")) {
+          await gitPastIndexLock("merge", "--abort");
+        }
+        await endOperationAndReturnToMain("smoke/abort-into", "smoke/abort-from");
+        await stageAgain(staged);
+      }
+    });
+
     it("renames a branch and deletes it from the branches pane, and restores it from the notification", async () => {
       const repository = process.env.GIKLI_E2E_REPOSITORY;
       const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
@@ -5125,8 +5293,18 @@ exit 1
       assert.match(await notification.getText(), /smoke\/renamed/);
       assert.equal(hasBranch("smoke/renamed"), false);
 
-      await notification.$('[data-testid="notification-action"][data-action="restoreBranches"]').click();
+      // A branch that took the name back makes Restore fail: it says why under the notification, in the Log (issue #524).
+      const restore = notification.$('[data-testid="notification-action"][data-action="restoreBranches"]');
+      const failure = '[data-testid="log"] > .view-header + [data-testid="notifications"] + [data-testid="action-messages"] .message-error';
+      const why = $(failure);
+      runGit(repository, gitconfig, "branch", "smoke/renamed", "HEAD");
+      await restore.click();
+      await untilDisplayedText(failure, (text) => text.includes("smoke/renamed"), "the Log did not say why Restore failed");
+      runGit(repository, gitconfig, "branch", "--delete", "--force", "smoke/renamed");
+
+      await restore.click();
       await notification.waitForDisplayed({ timeout: 30000, reverse: true });
+      await why.waitForExist({ timeout: 30000, reverse: true });
       assert.equal(hasBranch("smoke/renamed"), true);
       await inPane("smoke/renamed").waitForDisplayed({ timeout: 30000 });
 

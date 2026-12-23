@@ -475,6 +475,7 @@ Rules:
 - The Path Rule. A path the UI shows as a value breaks across lines only after a `\` or a `/`, with the separator staying at the end of the line, so that each line ends on a whole folder name (a drive such as `C:\`, a scheme such as `https://` and the `\\` of a network path st...
 - The Density Rule. Lists are 28 px per row with no extra padding.
 - The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms.
+- Banners. Why an action of a banner or a notification failed shows under the banners of the view in view, whichever it is, one at a time, in a live region; the failures of actions taken inside a view show in that view.
 - (+2 more)
 Elevation:
 - Card: --shadow-card

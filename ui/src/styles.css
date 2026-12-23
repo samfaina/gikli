@@ -2179,6 +2179,29 @@ body {
   margin: 0;
 }
 
+/* Why an action of a banner or a notification failed. It breaks a path of its message anywhere rather than cut it. */
+.action-messages {
+  flex: none;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * An explained failure says much and can offer actions: a view that does not scroll as a whole, as the Log, gives it the room there
+ * is, and it scrolls in it, so that none of it is cut off.
+ */
+.action-messages:has(.failure-explanation) {
+  flex: 0 1 auto;
+  min-height: calc(2 * var(--size-row));
+}
+
+/* What it says once what a failure offered is done: a plain note, in line with the text of the error it takes the place of. */
+.action-messages > p:not(.message-error) {
+  margin: 0;
+  padding: 0 var(--space-5);
+  color: var(--ink-muted);
+}
+
 /*
  * The icon and the buttons line up with the first line of the message, not with the middle of the banner, which a message of
  * several lines, or what a hook wrote under it, makes taller: the icon and the first line are centred in the height of a button.
