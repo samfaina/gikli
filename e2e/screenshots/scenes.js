@@ -848,6 +848,22 @@ export const LAUNCHES = [
         },
       },
       {
+        // Forced colors emulated, with one file of the active Changelist unticked and the keyboard's focus on the box of a ticked
+        // one: the ticked boxes, the empty ones and the indeterminate one of the Changelist can be told apart (#519).
+        shot: "01-changes-ticked",
+        forcedColors: true,
+        run: async ({ page }) => {
+          await changeRow(page, STYLES).locator(byTestId("commit-tick")).uncheck();
+          await page.keyboard.press("Shift");
+          await changeRow(page, CART).locator(byTestId("commit-tick")).focus();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await changeRow(page, STYLES).locator(byTestId("commit-tick")).check();
+          await page.evaluate(() => document.activeElement?.blur());
+        },
+      },
+      {
         shot: "02-changes-flat",
         run: async ({ page }) => {
           await testId(page, "group-by-folder").click();
@@ -1023,6 +1039,25 @@ export const LAUNCHES = [
           await testId(page, "clone-url").fill("");
           await testId(page, "cancel-clone").click();
           await testId(page, "clone").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // Forced colors emulated: a setting ticked and disabled, since the one it depends on is off, shows its edge and its check
+        // in GrayText, under an empty box (#519).
+        shot: "11-settings-disabled-tick",
+        forcedColors: true,
+        run: async ({ page }) => {
+          await toggleSettings(page, true);
+          await testId(page, "show-push-dialog-only-for-protected-branches").check();
+          await testId(page, "show-push-dialog-for-commit-and-push").uncheck();
+          await page.locator(`${byTestId("show-push-dialog-only-for-protected-branches")}:disabled:checked`).waitFor();
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "show-push-dialog-for-commit-and-push").check();
+          await testId(page, "show-push-dialog-only-for-protected-branches").uncheck();
+          await toggleSettings(page, false);
         },
       },
       { shot: "11-settings", run: ({ page }) => toggleSettings(page, true) },

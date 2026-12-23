@@ -4648,7 +4648,8 @@ li.change:hover > .file-history-button {
  * what the redesign marks by a shadow or a fill alone would vanish. DESIGN.md (Forced colors) says what this keeps: each surface a
  * shadow draws gets a hairline outline in CanvasText, which the mode paints and which takes no room (so no third shadow is added and
  * nothing moves); the view in view of the Navigation bar is filled with Highlight and ringed in CanvasText; the Project tab in view
- * is outlined in Highlight, thicker than a surface's edge. System colors are the one place the UI names a color outside tokens.css:
+ * is outlined in Highlight, thicker than a surface's edge; a ticked or indeterminate checkbox is filled with Highlight, and a
+ * disabled one shows its edge and its mark in GrayText. System colors are the one place the UI names a color outside tokens.css:
  * the mode ignores the theme's tokens, and a system color is what it honors. `npm run test:design` checks that every selector with a
  * shadow is named here. It comes before the tabular figures, which stay last.
  */
@@ -4734,6 +4735,35 @@ li.change:hover > .file-history-button {
 
   .project-tab:has([aria-selected="true"]) {
     outline: var(--line-outline) solid Highlight;
+  }
+
+  /* The whole mark of a checkbox is a background, which the mode would take. Its ::before inherits forced-color-adjust. */
+  input[type="checkbox"]:checked,
+  input[type="checkbox"]:indeterminate {
+    border-color: Highlight;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  input[type="checkbox"]:checked::before,
+  input[type="checkbox"]:indeterminate::before {
+    background: HighlightText;
+  }
+
+  /* A box that keeps its colors keeps the accent in its focus ring too: give it the one the mode paints around an empty box. */
+  input[type="checkbox"]:focus-visible {
+    outline-color: CanvasText;
+  }
+
+  /* Disabled, in any state: no fill, the edge and the mark in GrayText. After the rules above, which it weighs as much as. */
+  input[type="checkbox"]:disabled {
+    border-color: GrayText;
+    background: Canvas;
+    forced-color-adjust: none;
+  }
+
+  input[type="checkbox"]:disabled::before {
+    background: GrayText;
   }
 }
 
