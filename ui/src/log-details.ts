@@ -15,6 +15,7 @@ import {
   type Repository,
 } from "./core";
 import { type Elements } from "./dom";
+import { toggleAction } from "./header-actions";
 import { iconButton, labelWithIcon } from "./icons";
 import { t, type StringKey } from "./strings";
 
@@ -58,21 +59,13 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
   changesTitle.textContent = t("logChangedFiles");
   empty.textContent = t("logSelectCommit");
   groupingButton.addEventListener("click", () => void changeGrouping());
+  // Pressed while the files are grouped by folder, as the toggle of the header of Changes.
+  const showGrouping = toggleAction(groupingButton, "folder-tree", t("groupByFolder"), grouping === "folder");
   void settings().then((current) => {
     grouping = current.commitChangesGrouping;
-    labelGroupingButton();
+    showGrouping(grouping === "folder");
   });
-  labelGroupingButton();
   clear();
-
-  function labelGroupingButton(): void {
-    // The button offers the other arrangement.
-    if (grouping === "folder") {
-      labelWithIcon(groupingButton, "list", t("logShowAsList"));
-    } else {
-      labelWithIcon(groupingButton, "list-tree", t("logShowAsTree"));
-    }
-  }
 
   /** With no commit selected, the card says to select one, and nothing else. */
   function clear(): void {
@@ -121,7 +114,7 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
     try {
       const saved = await setCommitChangesGrouping(grouping === "folder" ? "flat" : "folder");
       grouping = saved.commitChangesGrouping;
-      labelGroupingButton();
+      showGrouping(grouping === "folder");
       if (shown !== null) {
         latestRead += 1;
         await read(shown.repository, shown.hash, latestRead);
@@ -202,9 +195,10 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
     if (chips.length > BRANCHES_SHOWN) {
       const showAll = document.createElement("button");
       showAll.type = "button";
-      showAll.className = "log-commit-link";
+      // It reveals and leads nowhere, so it is a button and not a link.
+      showAll.className = "button-ghost";
       showAll.dataset.testid = "log-details-show-all-branches";
-      showAll.textContent = t("logShowAllBranches", { count: String(chips.length) });
+      labelWithIcon(showAll, "chevron-down", t("logShowAllBranches", { count: String(chips.length) }));
       showAll.addEventListener("click", () => {
         showAll.remove();
         list.append(...chips.slice(BRANCHES_SHOWN));

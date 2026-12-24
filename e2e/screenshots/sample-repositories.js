@@ -40,6 +40,8 @@ const PASSWORD_PROMPT = "Password for 'https://laura@git.example.com': ";
  *   {@link HOLD_CHECKOUT} is in `sandbox`;
  * - `projects/long-history`: a branch forked far down a long history, and a remote to fetch it from
  *   shallow;
+ * - `projects/acme-shop`: what makes gikli answer with a button: a merged branch with its remote one,
+ *   a stash that conflicts with the commit after it, and an untracked file another branch holds;
  * - `remote.git`: the remote of acme-web, which is also the one to clone;
  * - `sandbox`: what the app needs around them, as its global git configuration.
  *
@@ -67,6 +69,7 @@ export function createSampleRepositories(demo) {
     workspace: createWorkspace(path.join(root, "workspace"), gitconfig),
     acmeDocs: createAcmeDocs(path.join(root, "projects", "acme-docs"), gitconfig, sandbox),
     longHistory: createLongHistory(path.join(root, "projects", "long-history"), path.join(root, "long-history.git"), gitconfig),
+    acmeShop: createAcmeShop(path.join(root, "projects", "acme-shop"), path.join(root, "acme-shop.git"), gitconfig),
     clones: path.join(root, "clones"),
   };
   installPasswordPrompt(sandbox, path.join(samples.workspace, "api"), gitconfig);
@@ -310,6 +313,43 @@ function createLongHistory(folder, remote, gitconfig) {
   history.git("push", "--quiet", "--set-upstream", "origin", "main", "feature/archive");
   history.git("config", "remote.origin.followRemoteHEAD", "never");
   history.git("fetch", "--quiet", "origin");
+  return folder;
+}
+
+/**
+ * acme-shop: main, pushed to `remote`; fix/typo, merged into it and pushed too; a stash that rewrites the line of the README that
+ * the last commit of main rewrites, so that popping it stops on a conflict; a local change to src/cart.ts; and docs/receipts.md,
+ * untracked on main and tracked on feature/receipts, which keeps that branch from being checked out.
+ */
+function createAcmeShop(folder, remote, gitconfig) {
+  const shop = repository(folder, gitconfig);
+  const readme = (welcome) => `# acme-shop\n\n${welcome}\n`;
+  shop.git("config", "user.name", LAURA.name);
+  shop.git("config", "user.email", LAURA.email);
+  shop.commit("Start the shop", LAURA, "2026-01-14T09:05", {
+    "README.md": readme("The shop of Acme."),
+    "src/cart.ts": "export const cart: string[] = [];\n",
+  });
+  shop.git("switch", "--quiet", "--create", "fix/typo");
+  shop.commit("Name the list of items", MARC, "2026-01-14T11:30", { "src/cart.ts": "export const items: string[] = [];\n" });
+  shop.git("switch", "--quiet", "main");
+  shop.merge("fix/typo", LAURA, "2026-01-14T12:00");
+  shop.git("switch", "--quiet", "--create", "feature/receipts");
+  shop.commit("Explain the receipts", ANNA, "2026-01-14T15:45", { "docs/receipts.md": "# Receipts\n\nEvery order gets one by email.\n" });
+  shop.git("switch", "--quiet", "main");
+  write(folder, { "README.md": readme("The online shop of Acme.") });
+  git(folder, gitconfig, ["stash", "push", "--quiet", "--message", "Reword the welcome"], signedBy(LAURA, "2026-01-14T17:20"));
+  shop.commit("Say what the shop sells", LAURA, "2026-01-15T09:10", { "README.md": readme("Acme sells tools.") });
+  fs.mkdirSync(remote);
+  git(remote, gitconfig, ["init", "--quiet", "--bare"]);
+  shop.git("remote", "add", "origin", remote);
+  shop.git("push", "--quiet", "--set-upstream", "origin", "main", "fix/typo");
+  shop.git("config", "remote.origin.followRemoteHEAD", "never");
+  shop.git("fetch", "--quiet", "origin");
+  write(folder, {
+    "src/cart.ts": "export const items: string[] = [];\nexport const total = 0;\n",
+    "docs/receipts.md": "# Receipts\n\nTo be written.\n",
+  });
   return folder;
 }
 

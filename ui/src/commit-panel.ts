@@ -572,7 +572,10 @@ function askingForm(testId: string, content: HTMLElement[], proceed: () => void)
     element.addEventListener("click", clicked);
     return element;
   };
-  view.append(...content, button("proceed", t("commitWarningProceed"), proceed), button("cancel", t("commitWarningCancel"), close));
+  view.append(
+    ...content,
+    modalActions(button("cancel", t("commitWarningCancel"), close), button("proceed", t("commitWarningProceed"), proceed)),
+  );
 
   return {
     view,

@@ -23,6 +23,8 @@ colors:
   danger: "#c4262e"
   danger-hover: "#ad1f27"
   on-danger: "#ffffff"
+  message-hover: "#e5e8eb"
+  message-press: "#e2e5e8"
   lane-1: "#2f6f5e"
   lane-2: "#a84d18"
   lane-3: "#3262c8"
@@ -71,6 +73,8 @@ colors:
   danger-dark: "#ff7b72"
   danger-hover-dark: "#ff958e"
   on-danger-dark: "#2a0d0b"
+  message-hover-dark: "#31373c"
+  message-press-dark: "#343a3f"
   lane-1-dark: "#5fb89f"
   lane-2-dark: "#f08f52"
   lane-3-dark: "#6f9bf0"
@@ -196,6 +200,12 @@ components:
     rounded: "{rounded.pill}"
     padding: "0 12px"
     height: "28px"
+  button-danger-active:
+    backgroundColor: "{colors.field-press}"
+    textColor: "{colors.danger-hover}"
+  button-message-danger-active:
+    backgroundColor: "{colors.message-press}"
+    textColor: "{colors.danger-hover}"
   button-danger-confirm:
     backgroundColor: "{colors.danger}"
     textColor: "{colors.on-danger}"
@@ -204,6 +214,27 @@ components:
     height: "28px"
   button-danger-confirm-hover:
     backgroundColor: "{colors.danger-hover}"
+  button-message:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.pill}"
+    padding: "0 12px"
+    height: "28px"
+  button-message-hover:
+    backgroundColor: "{colors.message-hover}"
+  button-message-active:
+    backgroundColor: "{colors.message-press}"
+  button-message-danger:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.status-conflicted}"
+    rounded: "{rounded.pill}"
+    padding: "0 12px"
+    height: "28px"
+  link:
+    textColor: "{colors.accent}"
+    rounded: "{rounded.xs}"
+  link-hover:
+    textColor: "{colors.accent-hover}"
   button-ghost:
     textColor: "{colors.ink-muted}"
     rounded: "{rounded.pill}"
@@ -461,7 +492,7 @@ components:
 
 <!-- impeccable:design-map -->
 Name: gikli
-Colors: ground #e9ebee, panel #ffffff, panel-hover #f4f5f7, field #eef0f2, field-hover #e4e7ea, field-press #d9dde1, rule #e3e6e9, row-rule #f2f3f5, ink #1d2328, ink-muted #58616a, ink-faint #5f6770, accent #2f6f5e, accent-hover #285f51 (+83 more in the frontmatter)
+Colors: ground #e9ebee, panel #ffffff, panel-hover #f4f5f7, field #eef0f2, field-hover #e4e7ea, field-press #d9dde1, rule #e3e6e9, row-rule #f2f3f5, ink #1d2328, ink-muted #58616a, ink-faint #5f6770, accent #2f6f5e, accent-hover #285f51 (+87 more in the frontmatter)
 Fonts: Inter (view-title, title, body, body-strong, small, label, bullet); ui-monospace (mono)
 Spacing: 1 2px, 2 4px, 3 6px, 4 8px, 5 12px, 6 16px, 7 20px, 8 24px, 9 32px, indent 16px
 Radius: xs 4px, sm 6px, md 8px, lg 10px, xl 12px, dialog 14px, pill 999px
@@ -469,6 +500,7 @@ North Star: "Line Map"
 Rules:
 - The Lane Rule. A lane colour means a line: a branch, a ref or a Changelist.
 - The One Filled Pill Rule. In any card, at most one control is filled with the accent: the action the place exists for.
+- The Red Means Loss Rule. Red marks only an action that loses the user's work or something on a remote; outside the view headers each role takes one button variant (the table in Buttons), and an action in a message is a default button filled with `panel`.
 - The Word-Beside-Colour Rule. File status, notifications and conflicts always say what they are in text or a letter.
 - The Four Sizes Rule. Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets).
 - The Tabular Rule. Text uses Inter's proportional figures.

@@ -92,23 +92,28 @@ const TEXT_ON = {
     "--row-current",
     "--accent-wash",
     "--warning-bg",
+    // A button in a message, hovered and pressed. At rest it is filled with `panel`, above.
+    "--message-hover",
+    "--message-press",
     // The lines and words a diff tints.
     "--diff-removed",
     "--diff-removed-word",
     "--diff-added",
     "--diff-added-word",
   ],
-  // Also the ghost buttons of a banner while they wait, on the warning background.
-  "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--selection", "--row-current", "--warning-bg"],
+  "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--selection", "--row-current"],
   "--ink-faint": ["--ground", "--panel", "--panel-hover", "--field", "--selection", "--row-current"],
   "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
   "--on-accent": ["--accent", "--accent-hover", "--accent-press"],
+  // The red of a pressed danger button, on a card and in a message.
+  "--danger-hover": ["--field-press", "--message-press"],
   // The bullet of the Conflicts group in Changes is filled with the colour of a conflict.
   "--on-danger": ["--danger", "--danger-hover", "--status-conflicted"],
   // The markers of a conflict block in a diff sit on the lines it tints as added,
   // and a special character in a diff on the lines it tints (the diff draws no word tints yet).
-  // Also Abort, the danger action of the banner of an Operation in progress, on the warning background.
-  "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground", "--diff-added", "--diff-removed", "--warning-bg"],
+  // Also a danger action in a message, as Abort in the banner of an Operation in progress: at rest on `panel` and hovered. Pressed,
+  // it takes `danger-hover`; `message-press` stays listed for the fill to stay one this red reads on.
+  "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground", "--diff-added", "--diff-removed", "--message-hover", "--message-press"],
   "--on-lane": ["--lane-1", "--lane-2", "--lane-3", "--lane-4", "--lane-5", "--lane-6", "--lane-7"],
   "--info-ink": ["--info-bg"],
   // Also the local side of a diff that holds edits not saved, over its card.
@@ -123,6 +128,17 @@ for (const status of ["modified", "added", "deleted", "renamed", "copied", "untr
 for (const lane of [1, 2, 3, 4, 5, 6, 7]) {
   // A remote-tracking ref is an outlined bullet with lane-colored text on the card.
   TEXT_ON[`--lane-${lane}`] = ["--panel", "--row-current", "--selection"];
+}
+
+for (const theme of ["light", "dark"]) {
+  // A default button that takes something away is red on `field`, whose press fill is the darkest a button takes.
+  test(`the red of a pressed danger button meets WCAG AA on its fill in ${theme}`, () => {
+    const pressed = /\.button-danger:not\(\.button-primary, \.button-ghost, \.button-icon\):active[^{]*\{[^}]*color:\s*var\((--[\w-]+)\)/;
+    const red = withoutComments(STYLES).match(pressed)?.[1] ?? "--status-conflicted";
+    const tokens = themes()[theme];
+    const ratio = contrast(tokens.get(red), tokens.get("--field-press"));
+    assert.ok(ratio >= 4.5, `${red} on --field-press is ${ratio.toFixed(2)}:1`);
+  });
 }
 
 for (const theme of ["light", "dark"]) {
@@ -169,6 +185,27 @@ for (const theme of ["light", "dark"]) {
       }
     }
     assert.deepEqual(failing, [], "pairs under 3:1");
+  });
+}
+
+// WCAG asks no contrast of a button's fill. These floors only keep a hovered or pressed button in a message from melting into the
+// ground of its message, or from looking as it does at rest.
+for (const theme of ["light", "dark"]) {
+  test(`the hover and press fills of a button in a message show on every tone in ${theme}`, () => {
+    const tokens = themes()[theme];
+    const failing = [];
+    const floors = { "--info-bg": 1.04, "--warning-bg": 1.04, "--error-bg": 1.04, "--accent-wash": 1.04, "--panel": 1.2 };
+    for (const fill of ["--message-hover", "--message-press"]) {
+      assert.ok(tokens.has(fill), `${theme} defines ${fill}`);
+      for (const [ground, floor] of Object.entries(floors)) {
+        const ratio = contrast(tokens.get(fill), tokens.get(ground));
+        if (ratio < floor) {
+          failing.push(`${fill} on ${ground}: ${ratio.toFixed(3)}`);
+        }
+      }
+    }
+    assert.notEqual(tokens.get("--message-press"), tokens.get("--message-hover"), "pressing changes the fill");
+    assert.deepEqual(failing, [], "fills that do not show");
   });
 }
 
@@ -264,6 +301,15 @@ test("in forced-colors mode, every surface a shadow draws keeps an edge, since t
     }
   }
   assert.deepEqual(bare, [], "selectors with a shadow and no outline in the forced-colors block");
+});
+
+// A colour set on these buttons would outweigh the `GrayText` that says a disabled one, which the fade no longer does.
+test("in forced-colors mode, a disabled button in a message stays in GrayText", () => {
+  const coloring = [...withoutComments(STYLES).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, selector, body]) => selector.includes(":is(.notification, .message-error)") && /(^|;)\s*color\s*:/.test(body))
+    .map(([, selector]) => selector.trim())
+    .filter((selector) => !selector.includes(":not(:disabled"));
+  assert.deepEqual(coloring, []);
 });
 
 test("in forced-colors mode, a ticked or indeterminate checkbox and its mark take a background in a system color", () => {

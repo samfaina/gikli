@@ -42,14 +42,25 @@ export function errorView(error: unknown, retry?: () => void, offer?: FailureOff
 }
 
 /**
+ * What to show for `error`, with `button` inside it, under what it says, as a way out of it. What an explained `error` offers takes
+ * the place of the explanation alone, so `button` stays; `retry`, if given, runs once that is done.
+ */
+export function errorViewWithButton(error: unknown, button: HTMLButtonElement, retry?: () => void): HTMLElement {
+  const view = document.createElement("div");
+  const actions = document.createElement("div");
+  actions.className = "notification-actions";
+  actions.append(button);
+  view.append(errorContent(error, retry), actions);
+  view.classList.add("message-error");
+  return view;
+}
+
+/**
  * `error` with the button of `offer` under it. Once the offer is done, a plain note of what it did takes the place of the whole, and
  * the focus if the button had it; when it fails, why takes the place of the whole. Once what an explained `error` offers is done,
  * the offer goes, as the failure it answered is over, before `retry` runs.
  */
 function withOffer(error: unknown, retry: (() => void) | undefined, offer: FailureOffer): HTMLElement {
-  const view = document.createElement("div");
-  const actions = document.createElement("div");
-  actions.className = "notification-actions";
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.testid = offer.testId;
@@ -69,12 +80,10 @@ function withOffer(error: unknown, retry: (() => void) | undefined, offer: Failu
       view.replaceWith(errorView(error));
     }
   });
-  actions.append(button);
-  const content = errorContent(error, () => {
-    actions.remove();
+  const view = errorViewWithButton(error, button, () => {
+    button.parentElement?.remove();
     retry?.();
   });
-  view.append(content, actions);
   return view;
 }
 

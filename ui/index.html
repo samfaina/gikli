@@ -238,7 +238,7 @@
               <aside class="file-history-detail">
                 <div class="log-pane-header">
                   <h3 id="file-history-preview-title"></h3>
-                  <button id="file-history-get" type="button" data-testid="file-history-get" disabled></button>
+                  <button id="file-history-get" class="button-danger" type="button" data-testid="file-history-get" disabled></button>
                 </div>
                 <div id="file-history-preview" class="file-history-preview diff-content" data-testid="file-history-preview"></div>
                 <div class="log-pane-header">
@@ -299,7 +299,7 @@
                 <section id="log-changes" class="log-changes" data-testid="log-changes" aria-labelledby="log-changes-title" hidden>
                   <div class="log-pane-header">
                     <h3 id="log-changes-title"></h3>
-                    <button id="log-changes-grouping" class="button-ghost" type="button" data-testid="log-changes-grouping"></button>
+                    <button id="log-changes-grouping" type="button" data-testid="log-changes-grouping"></button>
                   </div>
                   <div id="log-changes-content" class="log-changes-content" data-testid="log-changes-content"></div>
                 </section>
@@ -500,8 +500,8 @@
             <div id="unstash-dialog-status" class="modal-message" data-testid="unstash-dialog-status" role="status"></div>
             <div class="modal-actions">
               <button id="unstash-dialog-cancel" type="button" data-testid="unstash-dialog-cancel"></button>
-              <button id="unstash-dialog-pop" type="button" data-testid="unstash-dialog-pop"></button>
-              <button id="unstash-dialog-apply" class="button-primary" type="button" data-testid="unstash-dialog-apply"></button>
+              <button id="unstash-dialog-apply" type="button" data-testid="unstash-dialog-apply"></button>
+              <button id="unstash-dialog-pop" class="button-primary" type="button" data-testid="unstash-dialog-pop"></button>
             </div>
           </div>
         </dialog>
@@ -591,8 +591,8 @@
         <section id="branch-selector" class="branch-selector" data-testid="branch-selector" role="dialog" aria-labelledby="branch-selector-title" hidden>
           <div class="branch-selector-header">
             <h2 id="branch-selector-title"></h2>
-            <button id="branch-selector-new-branch" class="button-ghost" type="button" data-testid="branch-selector-new-branch"></button>
-            <button id="branch-selector-close" class="button-ghost" type="button" data-testid="branch-selector-close"></button>
+            <button id="branch-selector-new-branch" type="button" data-testid="branch-selector-new-branch"></button>
+            <button id="branch-selector-close" type="button" data-testid="branch-selector-close"></button>
           </div>
           <div id="branch-selector-current" class="branch-selector-current" data-testid="branch-selector-current"></div>
           <input id="branch-selector-search" class="branch-selector-search" type="search" autocomplete="off" spellcheck="false" data-testid="branch-selector-search" />

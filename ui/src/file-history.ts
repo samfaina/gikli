@@ -291,7 +291,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
       return;
     }
     const hash = revision.hash.slice(0, SHORT_HASH_LENGTH);
-    const sure = await confirm(t("fileHistoryGetConfirm", { path, hash }), { title: t("fileHistoryGet"), kind: "warning" });
+    const sure = await confirm(t("fileHistoryGetConfirm", { path, hash }), { title: t("fileHistoryGetTitle"), kind: "warning" });
     if (!sure) {
       return;
     }
