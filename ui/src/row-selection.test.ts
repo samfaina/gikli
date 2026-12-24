@@ -142,6 +142,79 @@ describe("the selection of rows in the changes view", () => {
     assert.deepEqual(selection.paths(), []);
   });
 
+  // The lead is the row the view draws as the main one of several (#520).
+  describe("the lead", () => {
+    const rows = ["a", "b", "c", "d"];
+
+    it("is none while nothing is selected, and the clicked row after a click", () => {
+      const selection = selectionOver({ changelist: rows });
+      assert.equal(selection.lead(), null);
+
+      selection.click("changelist", "b", plain);
+      assert.equal(selection.lead(), "b");
+    });
+
+    it("stays on the row a Shift+click extends the selection from, whichever way it goes", () => {
+      const selection = selectionOver({ changelist: rows });
+      selection.click("changelist", "c", plain);
+
+      selection.click("changelist", "d", shift);
+      assert.equal(selection.lead(), "c");
+      selection.click("changelist", "a", shift);
+      assert.equal(selection.lead(), "c");
+    });
+
+    it("is the row a Ctrl+click adds", () => {
+      const selection = selectionOver({ changelist: rows });
+      selection.click("changelist", "c", plain);
+      selection.click("changelist", "a", ctrl);
+
+      assert.equal(selection.lead(), "a");
+    });
+
+    it("goes to the last of the rows still selected when a Ctrl+click takes the anchor away", () => {
+      const selection = selectionOver({ changelist: rows });
+      selection.click("changelist", "d", plain);
+      selection.click("changelist", "a", ctrl);
+      selection.click("changelist", "b", ctrl);
+
+      selection.click("changelist", "b", ctrl);
+      assert.deepEqual(selection.paths(), ["d", "a"]);
+      assert.equal(selection.lead(), "a");
+
+      selection.click("changelist", "a", ctrl);
+      selection.click("changelist", "d", ctrl);
+      assert.equal(selection.lead(), null);
+    });
+
+    it("goes to the last of the rows still selected when its row leaves the list, and to none when all of them do", () => {
+      const shown: Partial<Record<RowGroup, string[]>> = { changelist: rows };
+      const selection = selectionOver(shown);
+      selection.click("changelist", "b", plain);
+      selection.click("changelist", "d", shift);
+      assert.equal(selection.lead(), "b");
+
+      shown.changelist = ["a", "c", "d"];
+      selection.drawn();
+      assert.equal(selection.lead(), "d");
+
+      shown.changelist = ["a"];
+      selection.drawn();
+      assert.equal(selection.lead(), null);
+    });
+
+    it("stays where it is for a menu on a selected row, and goes to the row of a menu outside the selection", () => {
+      const selection = selectionOver({ changelist: rows });
+      selection.click("changelist", "a", plain);
+      selection.click("changelist", "c", shift);
+
+      selection.include("changelist", "b");
+      assert.equal(selection.lead(), "a");
+      selection.include("changelist", "d");
+      assert.equal(selection.lead(), "d");
+    });
+  });
+
   // So that a selection of conflicted files never takes the actions of another group (#443).
   it("keeps conflicted files in a group of their own, never selected with a file of another group", () => {
     const shown: Partial<Record<RowGroup, string[]>> = { conflicts: ["a", "b", "c"], ignored: ["d"], changelist: ["e"] };

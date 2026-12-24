@@ -138,7 +138,9 @@ npm run screenshots -- docs/design/after
 | `01-changes-status-hover` | *New.* The bullet of that branch hovered: its fill steps from `ink-muted` to `ink`, and its tooltip names the whole branch (#462) |
 | `01-changes-status-focus` | *New.* The same bullet focused by the keyboard: the 2 px accent ring around it, and its tooltip (#462) |
 | `02-changes-flat` | The same list, not grouped by folder |
-| `02-changes-multiple-selection` | *New.* Several changes selected at once, with one left out between them |
+| `02-changes-multiple-selection` | *New.* Several changes selected at once, with one left out between them: the lead, the last one clicked, on a plate of ink (#520) |
+| `02-changes-multiple-selection.forced-colors-light`, `.forced-colors-dark` | *New.* The same with Windows' forced-colors mode emulated: the selected rows filled with `Highlight`, their boxes and text in `HighlightText`, and a line inside the lead (#520) |
+| `02-changes-block-across-folders` | *New.* Two files next to each other in different folders, selected: one block, the lead in it (#520) |
 | `03-change-context-menu` | The context menu of a change |
 | `03-change-context-menu-least-size` | *New.* The same menu with the window at its least size: whole inside the window (#471) |
 | `04-move-to-changelist-form` | Moving to another Changelist |
@@ -199,9 +201,14 @@ npm run screenshots -- docs/design/after
 | `30-log-fetch-tooltip` | *New.* Fetch all remotes in the header of the Log, with no branch picked, and its tooltip |
 | `30-log-least-size` | *New.* The Log's header at the least size: Fetch, Refresh and what the graph shows (Show long edges and the pair of Expand and Collapse all merges, the first pressed) on one line (#513) |
 | `31-log-merge-commit-selected` | A merge commit selected (the changes against each parent) |
+| `32-log-several-selected` | *New.* Several commits selected, next to each other and apart: one block, with the lead, whose details show, as a plate of its own in it (#520) |
+| `32-log-several-selected.forced-colors-light`, `.forced-colors-dark` | *New.* The same with Windows' forced-colors mode emulated: the selected rows filled with `Highlight`, and a line inside the lead (#520) |
+| `32-log-lead-focused` | *New.* The keyboard's focus in the Log with a range selected: one ring, on the lead (#520) |
+| `32-log-row-hover` | *New.* The pointer on a commit HEAD reaches: the hover shows over its tint (#520) |
 | `32-log-commit-selected` | An ordinary commit selected |
 | `33-log-commit-changes-flat` | The changed files as a flat list |
 | `34-log-commit-menu` | The context menu of a commit |
+| `34-log-commit-menu.forced-colors-light`, `.forced-colors-dark` | *New.* The same menu with Windows' forced-colors mode emulated: its active item filled with `Highlight` (#520) |
 | `34-log-commit-menu-least-size` | *New.* The same menu with the window at its least size: moved in from the pointer to show whole (#471) |
 | `35-log-long-edges` | The "Show long edges" option, a toggle in the last capsule of the Log's header: pressed, with the `accent-wash` fill |
 | `36-log-branch-directory-closed` | *New.* The local directory `feature` closed in the Branches pane, then `main` picked, which draws the pane again: `feature` stays closed (#487) |
@@ -211,6 +218,7 @@ npm run screenshots -- docs/design/after
 | `36-log-fetch-local-upstream-tooltip` | *New.* The same branch once it follows `main`, a local branch: the tooltip of Fetch says it has no upstream on a remote, as for one with no upstream (#421) |
 | `36-log-fetch-gone-upstream-tooltip` | *New.* The same branch once its upstream on `origin` is not there, as the Branches pane marks it: the tooltip of Fetch says the upstream is gone from its remote (#421) |
 | `36-log-fetch-long-remote-branch` | *New.* A remote branch with a long name picked: Fetch, an icon, keeps its size, and its tooltip names the branch whole and says it fetches it alone, from its remote (#513) |
+| `36-log-tooltip-over-lead` | *New.* The keyboard's focus on the branch above the one chosen: the ring on its plate, and its tooltip over the ink plate of the chosen one, with an edge of its own (#520) |
 | `37-log-text-search` | A text search |
 | `38-log-go-to` | The "Go to hash, branch or tag" field, with the list of the names that hold what was typed and one in focus by the keyboard (#470) |
 | `39-log-narrow` | The log in a window under about 900 px wide: the graph on top, the branches and the selected merge commit under it |
@@ -220,6 +228,7 @@ npm run screenshots -- docs/design/after
 | `74-log-during-merge` | The log with a merge under way |
 | `90-log-long-edge-cut` | An edge longer than the log draws whole, cut short: the arrow where it leaves its commit |
 | `90-log-long-edge-cut-end` | The other end of that edge, at the bottom of the log: the arrow into the commit it forked from |
+| `90-log-last-row-selected` | *New.* The last commit of a scrolled log, selected by the arrow key: its plate whole, clear of the edge of the card (#520) |
 | `91-log-history-cut` | A shallow Repository: where its history is cut, and Fetch the rest |
 
 ## Branches

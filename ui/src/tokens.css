@@ -39,6 +39,8 @@
   --selection: #e3efea;
   /* The rows of the commits HEAD reaches, in the log. */
   --row-current: #f3f6f5;
+  /* A row under the pointer: a step of ink over whatever ground the row has. */
+  --row-hover: rgba(29, 35, 40, 0.04);
 
   /* Danger: the confirming button of a destructive action. */
   --danger: #c4262e;
@@ -278,6 +280,7 @@
     --accent-wash: #1f3530;
     --selection: #22332f;
     --row-current: #202528;
+    --row-hover: rgba(226, 230, 233, 0.04);
 
     --danger: #ff7b72;
     --danger-hover: #ff958e;

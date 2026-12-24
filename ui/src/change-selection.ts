@@ -5,12 +5,16 @@ import { hasShortcutKey } from "./dom";
 import { createFloatingMenu } from "./floating-list";
 import { createModalDialog, modalActions, modalCheck, modalError, modalField } from "./modal-dialog";
 import { createRollbackForm } from "./rollback-form";
+import { showPlates } from "./row-plate";
 import { createRowSelection, type RowGroup } from "./row-selection";
 import { makeSelect } from "./select";
 import { t } from "./strings";
 import type { ClosingTab } from "./tab-lifecycle";
 
 const CHANGE = '[data-testid="change"]';
+/** Each group of changes, and the row of each folder in it. */
+const CHANGE_GROUP = ".change-group";
+const FOLDER_ROW = ".change-folder-row";
 const CONFLICTS = '[data-testid="conflicts-group"]';
 const CHANGELIST = '[data-testid="changelist"]';
 const STAGED_CHANGES = '[data-testid="staged-changes"]';
@@ -85,10 +89,13 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
   const selection = createRowSelection((group) => rowsOf(group).map(pathOf));
 
   const showSelection = (): void => {
+    const isSelected = (row: HTMLElement): boolean => row.matches(CHANGE) && selection.has(groupOf(row), pathOf(row));
+    for (const group of changes.querySelectorAll(CHANGE_GROUP)) {
+      // With its folders: rows next to each other can be in different folders, and a folder can show between two rows.
+      showPlates([...group.querySelectorAll<HTMLElement>(`${CHANGE}, ${FOLDER_ROW}`)], isSelected, (row) => pathOf(row) === selection.lead());
+    }
     for (const row of changes.querySelectorAll<HTMLElement>(CHANGE)) {
-      const group = groupOf(row);
-      row.draggable = group === "changelist";
-      row.classList.toggle("selected", selection.has(group, pathOf(row)));
+      row.draggable = groupOf(row) === "changelist";
     }
   };
   /** A menu or a drag starts on `row`. */

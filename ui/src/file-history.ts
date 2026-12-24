@@ -26,6 +26,7 @@ import { showPaths, type Elements } from "./dom";
 import { headerAction } from "./header-actions";
 import { cell, fillCommitRow } from "./listed-commit";
 import { note, SHORT_HASH_LENGTH, statusLetter } from "./log-details";
+import { showPlates, watchLead } from "./row-plate";
 import { makeSelect } from "./select";
 import { t } from "./strings";
 
@@ -51,6 +52,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
   const title = element<HTMLElement>("file-history-title");
   const message = element<HTMLElement>("file-history-message");
   const list = element<HTMLElement>("file-history-list");
+  const leadChanged = watchLead(list);
   const branchSelect = makeSelect(element<HTMLButtonElement>("file-history-branch"));
   const limitInput = element<HTMLInputElement>("file-history-limit");
   const refreshButton = element<HTMLButtonElement>("file-history-refresh");
@@ -211,7 +213,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
   function drawRows(read: FileHistory): void {
     const rows = read.revisions.map((revision, index) => {
       const row = document.createElement("div");
-      row.className = "file-history-row";
+      row.className = "file-history-row list-row";
       row.dataset.testid = "file-history-row";
       row.dataset.index = String(index);
       row.setAttribute("role", "option");
@@ -243,9 +245,12 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     selected = revision;
     const thisSelection = ++latestSelection;
     const index = revision === null || history === null ? -1 : history.revisions.indexOf(revision);
-    for (const row of list.children) {
-      const isSelected = (row as HTMLElement).dataset.index === String(index);
-      row.classList.toggle("selected", isSelected);
+    const rows = [...list.children] as HTMLElement[];
+    const isShown = (row: HTMLElement): boolean => row.dataset.index === String(index);
+    showPlates(rows, isShown);
+    leadChanged();
+    for (const row of rows) {
+      const isSelected = isShown(row);
       row.setAttribute("aria-selected", String(isSelected));
       if (isSelected) {
         row.scrollIntoView({ block: "nearest" });

@@ -59,6 +59,12 @@ kbd {
   background: var(--selection);
 }
 
+/* Text selected on the plate of a lead, which is in the card's colour, as light as that ground or as dark. */
+.list-row.lead::selection,
+.list-row.lead ::selection {
+  color: var(--ink);
+}
+
 /* ------------------------------------------------------------------ Icon */
 
 /* A Lucide icon: 16 px, stroke 2, in the color of the text around it. */
@@ -464,38 +470,82 @@ input[type="checkbox"]:indeterminate::before {
 
 /* ------------------------------------------------------------------ List row and group header */
 
-/* A row of a list: 28 px, a hover, the selection and an inset focus ring. */
-.list-row,
-.changes li.change,
-.branch-item,
-.log-row,
-.file-history-row,
-.push-commit {
+/*
+ * A row of a list: 28 px, and its plate, one shape for every list, which shows the hover, the selection and the keyboard's focus.
+ * The plate is two layers behind the row's content, so it takes no room: `::before` is the hover, or the ground of the rows
+ * selected together, and `::after` the plate of the lead, the main one of them, and the edge of the focus. `ui/src/row-plate.ts`
+ * says which rows are selected, which one leads and which are next to each other. Each list sets where its plates start and end.
+ */
+.list-row {
+  position: relative;
+  isolation: isolate;
   min-height: var(--size-row);
 }
 
-/* `:where()` keeps the hover of a change under the selection rule below, so a selected row stays selected under the pointer. */
-.changes li.change:where([tabindex]):hover,
-.file-history-row:hover,
-.push-commit:hover,
-.log-row:hover {
-  background: var(--panel-hover);
+.list-row::before,
+.list-row::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
 }
 
-.changes li.change.selected,
-.log-row.selected,
-.file-history-row.selected,
-.push-commit.selected,
-.push-file.selected {
+/* Over whatever ground the row has. A selected row does not change, and an ignored file is no change to open. */
+.list-row:not(.selected, :disabled, .change-list .change:not([tabindex])):hover::before {
+  background: var(--row-hover);
+  content: "";
+}
+
+/* The rows selected beside the lead, and the lead among them: one block, with its outline around it and no line inside. */
+.list-row.selected:not(.lead)::before,
+.list-row.lead:is(.joins-above, .joins-below)::before {
+  border: var(--line-hairline) solid var(--ink-faint);
   background: var(--selection);
+  content: "";
 }
 
-.changes li.change:focus-visible,
-.log-list:focus-visible .log-row.selected,
-.file-history-list:focus-visible .file-history-row.selected,
-.file-history-list:focus-visible .push-commit.selected {
+.list-row.selected.joins-above::before {
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* It goes on under the next one, so that no seam shows between them where a row does not start on a whole pixel. */
+.list-row.selected.joins-below::before {
+  bottom: calc(-1 * var(--line-hairline));
+  border-bottom: 0;
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+/* The lead, whose details show and where the arrow keys start: a plate of ink. What it does to the row's text is further down. */
+.list-row.lead::after {
+  background: var(--ink);
+  content: "";
+}
+
+/* One ring, as the edge of one plate: the lead's while its list has the focus, or that of the row that takes the focus itself. */
+.list-row:focus-visible {
+  outline: none;
+}
+
+.list-row:focus-visible::after,
+:is(.log-list, .file-history-list, .stashes-list, .stashes-files-list):focus-visible .list-row.lead::after {
   outline: var(--focus-ring) solid var(--accent);
   outline-offset: calc(-1 * var(--focus-ring));
+  content: "";
+}
+
+/* On ink, a gap in the card's colour parts the ring from the plate: the ring covers the outer half of this border. */
+.list-row.lead:focus-visible::after,
+:is(.log-list, .file-history-list, .stashes-list, .stashes-files-list):focus-visible .list-row.lead::after {
+  border: calc(2 * var(--focus-ring)) solid var(--panel);
+}
+
+/* The ring of the list itself goes while its lead shows it, and is back once the lead is scrolled out of view (row-plate.ts). */
+:is(.log-list, .file-history-list).shows-lead:focus-visible {
+  outline: none;
 }
 
 /* A group heading inside a card. */
@@ -540,7 +590,7 @@ input[type="checkbox"]:indeterminate::before {
   justify-content: flex-start;
   min-height: var(--size-row);
   padding: 0 var(--space-4);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: transparent;
   font-weight: inherit;
   text-align: left;
@@ -568,7 +618,7 @@ input[type="checkbox"]:indeterminate::before {
   gap: var(--space-3);
   min-height: var(--size-row);
   padding: 0 var(--space-4);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   cursor: default;
 }
 
@@ -626,6 +676,8 @@ input[type="checkbox"]:indeterminate::before {
   background: var(--ink);
   color: var(--panel);
   font: var(--type-small);
+  /* Not seen on a card, it parts the tooltip from the plate of a lead, which is of ink too. */
+  outline: var(--line-hairline) solid var(--panel);
   overflow-wrap: anywhere;
   white-space: pre-line;
   pointer-events: none;
@@ -1127,7 +1179,7 @@ body {
   min-width: 0;
   min-height: var(--size-row);
   padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: transparent;
   font-weight: inherit;
   text-align: left;
@@ -1197,6 +1249,11 @@ body {
 .welcome-recent-projects .group-header,
 .welcome-recent-projects .recent-project-open {
   padding-inline: var(--space-5);
+}
+
+/* Concentric with the card, whose corners are rounder than a menu's. */
+.welcome-recent-projects .recent-project-open {
+  border-radius: var(--radius-md);
 }
 
 .welcome-recent-projects .recent-project-open:hover:not(:disabled) {
@@ -2458,7 +2515,7 @@ body {
 
 /*
  * The rows of a group. Each is as high as the next, so the line is placed by them: from the middle of the row of the first
- * file to that of the last, under the boxes of the header and the folders. It sits over the rows' tints, under the stations.
+ * file to that of the last, under the boxes of the header and the folders. The rows' plates start after it, so they never cover it.
  */
 .change-list .changes {
   margin: 0;
@@ -2502,14 +2559,19 @@ body {
   padding: 0 var(--space-5) 0 calc(var(--space-5) + var(--size-checkbox) + var(--space-3) + var(--depth, 0) * var(--space-indent));
 }
 
+/* Over the group's line, which its station covers. */
 .change-list li.change {
-  position: relative;
-  border-radius: var(--radius-sm);
+  z-index: 2;
+}
+
+/* Beside the line: the plate starts after the column of the stations. */
+.change-list li.change::before,
+.change-list li.change::after {
+  left: calc(var(--space-5) + var(--size-checkbox) + var(--space-1));
 }
 
 .change-station {
   position: absolute;
-  z-index: 2;
   top: calc((var(--size-row) - var(--size-station)) / 2);
   left: calc(var(--space-5) + (var(--size-checkbox) - var(--size-station)) / 2);
   width: var(--size-station);
@@ -3369,8 +3431,14 @@ progress[data-held]:indeterminate::-webkit-progress-bar {
   min-height: var(--size-row);
 }
 
+/* Commits to read, not to choose, so they have no plate. */
 .unmerged-commits-list .push-commit {
+  min-height: var(--size-row);
   padding: 0;
+}
+
+.unmerged-commits-list .push-commit:hover {
+  background: var(--panel-hover);
 }
 
 .branch-selector-empty {
@@ -3442,19 +3510,9 @@ details[open] > .branch-directory-name::before {
   text-align: left;
 }
 
+/* Its plate says the hover, not the fill a button takes. */
 .branch-item:hover:not(:disabled) {
-  background: var(--panel-hover);
-}
-
-.branch-item:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring));
-}
-
-/* The chosen branch keeps its tint under the pointer, as a selected row of the log does. */
-.branch-item.chosen,
-.branch-item.chosen:hover:not(:disabled) {
-  background: var(--selection);
-  font-weight: var(--weight-strong);
+  background: transparent;
 }
 
 .branch-name {
@@ -3644,9 +3702,11 @@ details[open] > .branch-directory-name::before {
   color: var(--ink-muted);
 }
 
+/* The padding keeps the edges of the card clear of the first and the last plate; `ROWS_PADDING` in log-view.ts counts it. */
 .log-list {
   flex: 1 1 0;
   min-height: 0;
+  padding: var(--space-2) 0;
   overflow: auto;
 }
 
@@ -3667,6 +3727,16 @@ details[open] > .branch-directory-name::before {
   min-height: 0;
   padding: 0 var(--space-5) 0 var(--space-4);
   white-space: nowrap;
+}
+
+/*
+ * Beside the map: the plate takes the columns after the graph, however many lanes it has, and none of them goes under it. It
+ * starts and ends --space-4 past their text, which leaves it --space-2 clear of the card's side.
+ */
+.log-row::before,
+.log-row::after {
+  grid-column: 2 / -1;
+  inset: 0 calc(-1 * var(--space-4));
 }
 
 /* A narrow graph card keeps the subject readable: the hash goes first, then the author. */
@@ -3695,27 +3765,9 @@ details[open] > .branch-directory-name::before {
   text-overflow: ellipsis;
 }
 
-/* The commits HEAD reaches. */
+/* The commits HEAD reaches, from edge to edge of the card, under the plate. */
 .log-row.current-branch {
   background: var(--row-current);
-}
-
-.log-row.current-branch:hover {
-  background: var(--panel-hover);
-}
-
-.log-row.selected,
-.log-row.selected:hover {
-  background: var(--selection);
-}
-
-/* The selected commit is marked by more than a tint: a hairline of the accent around it. */
-.log-row.selected,
-.file-history-row.selected,
-.push-commit.selected,
-.stashes-row.selected {
-  outline: var(--line-hairline) solid var(--accent);
-  outline-offset: calc(-1 * var(--line-hairline));
 }
 
 /* The user's own commits. */
@@ -4085,7 +4137,20 @@ details[open] > .branch-directory-name::before {
 .file-history-list {
   flex: 1 1 0;
   min-width: 0;
+  padding: var(--space-2) 0;
   overflow: auto;
+}
+
+/* A row the keys reach shows with the room of that padding around it, so that the edge of the list never cuts its plate. */
+.file-history-list,
+.stashes-list {
+  scroll-padding-block: var(--space-2);
+}
+
+/* Clear of the sides of the card, or of the box, that the rows run across. */
+:is(.file-history-row, .push-commit, .stashes-row)::before,
+:is(.file-history-row, .push-commit, .stashes-row)::after {
+  inset-inline: var(--space-2);
 }
 
 .file-history-row {
@@ -4180,7 +4245,6 @@ li.change:hover > .file-history-button {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding-top: var(--space-2);
   overflow: hidden;
 }
 
@@ -4248,7 +4312,6 @@ li.change:hover > .file-history-button {
   grid-template-columns: 7em minmax(0, 1fr) max-content;
   align-items: center;
   gap: var(--space-5);
-  min-height: var(--size-row);
   padding: 0 var(--space-6);
   white-space: nowrap;
   cursor: default;
@@ -4257,14 +4320,6 @@ li.change:hover > .file-history-button {
 .stashes-row > span {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.stashes-row:hover {
-  background: var(--panel-hover);
-}
-
-.stashes-row.selected {
-  background: var(--selection);
 }
 
 .stash-name {
@@ -4367,9 +4422,7 @@ li.change:hover > .file-history-button {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  min-height: var(--size-row);
   padding: 0 var(--space-3);
-  border-radius: var(--radius-sm);
   white-space: nowrap;
   cursor: default;
 }
@@ -4378,20 +4431,6 @@ li.change:hover > .file-history-button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.stash-file:hover {
-  background: var(--panel-hover);
-}
-
-.stash-file.selected {
-  background: var(--selection);
-}
-
-.stashes-list:focus-visible .stashes-row.selected,
-.stashes-files-list:focus-visible .stash-file.selected {
-  outline: var(--focus-ring) solid var(--accent);
-  outline-offset: calc(-1 * var(--focus-ring));
 }
 
 .stashes-list:focus-visible,
@@ -4451,7 +4490,7 @@ li.change:hover > .file-history-button {
 /* The commits take the room their rows need, at least one and up to a third of the box, and scroll past that. */
 .push-commits {
   flex: 0 0 auto;
-  min-height: var(--size-row);
+  min-height: calc(var(--size-row) + 2 * var(--space-2));
   max-height: 33%;
   border-bottom: var(--line-hairline) solid var(--rule);
 }
@@ -4483,8 +4522,9 @@ li.change:hover > .file-history-button {
   padding: var(--space-4) var(--space-5);
 }
 
+/* A quarter of the box, and the padding of its rows on top, so that the plate takes no room from the paths. */
 .push-files-pane {
-  flex: 0 0 max(25%, var(--size-push-files-min));
+  flex: 0 0 calc(max(25%, var(--size-push-files-min)) + 2 * var(--space-3));
   border-right: var(--line-hairline) solid var(--rule);
 }
 
@@ -4586,11 +4626,11 @@ li.change:hover > .file-history-button {
 }
 
 /*
- * A long path wraps, after a separator, rather than lose the name of its file to an ellipsis in the narrow column. The lines
- * it goes on in are indented, so that one path does not run into the next.
+ * A long path wraps, after a separator, rather than lose the name of its file to an ellipsis in the narrow column, and its plate
+ * grows with it. The lines it goes on in are indented, so that one path does not run into the next.
  */
 .push-files .push-file {
-  padding-left: var(--space-5);
+  padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--space-3) + var(--space-5));
   text-indent: calc(-1 * var(--space-5));
   white-space: normal;
 }
@@ -4651,6 +4691,39 @@ li.change:hover > .file-history-button {
   overflow-wrap: anywhere;
 }
 
+/* ------------------------------------------------------------------ The lead of a list */
+
+/*
+ * What the ink plate of the lead asks of the row on it: all its text in the card's colour, the muted text and the status of a file
+ * too, which keeps its word and its strike-through. After the rules that give those texts their colours, which it weighs as much as.
+ */
+.list-row.lead {
+  color: var(--panel);
+}
+
+.list-row.lead :is(.log-author, .log-date, .log-hash, .file-history-path, .stash-name, .stash-date, .branch-marks),
+.list-row.lead :is(.change-path, .change-detail, .change-status) {
+  color: inherit;
+}
+
+/* The filled bullets keep their lane; the outlined ones, and a detached HEAD's, which is in ink itself, take the card as ground. */
+.list-row.lead :is(.log-label-remote, .log-label-tag, .log-label-head) {
+  background: var(--panel);
+}
+
+.list-row.lead .log-label-head {
+  border-color: var(--panel);
+  color: var(--ink);
+}
+
+.list-row.lead input[type="checkbox"] {
+  border-color: var(--panel);
+}
+
+.list-row.lead input[type="checkbox"]:not(:checked, :indeterminate) {
+  background: transparent;
+}
+
 /* ------------------------------------------------------------------ Forced colors */
 
 /*
@@ -4658,8 +4731,9 @@ li.change:hover > .file-history-button {
  * what the redesign marks by a shadow or a fill alone would vanish. DESIGN.md (Forced colors) says what this keeps: each surface a
  * shadow draws gets a hairline outline in CanvasText, which the mode paints and which takes no room (so no third shadow is added and
  * nothing moves); the view in view of the Navigation bar is filled with Highlight and ringed in CanvasText; the Project tab in view
- * is outlined in Highlight, thicker than a surface's edge; a ticked or indeterminate checkbox is filled with Highlight, and a
- * disabled one shows its edge and its mark in GrayText. System colors are the one place the UI names a color outside tokens.css:
+ * is outlined in Highlight, thicker than a surface's edge; a selected row of a list and the active item of a menu are filled with
+ * Highlight; a ticked or indeterminate checkbox is filled with Highlight, and a disabled one shows its edge and its mark in
+ * GrayText. System colors are the one place the UI names a color outside tokens.css:
  * the mode ignores the theme's tokens, and a system color is what it honors. `npm run test:design` checks that every selector with a
  * shadow is named here. It comes before the tabular figures, which stay last.
  */
@@ -4710,11 +4784,100 @@ li.change:hover > .file-history-button {
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
-    outline-color: Highlight;
   }
 
   .floating-list > .floating-list-option[data-active] > .icon {
     color: HighlightText;
+  }
+
+  /* Inside the fill, as at its edge it would melt into the list. */
+  .floating-list[data-keyboard] > .floating-list-option[data-active] {
+    outline-color: HighlightText;
+    outline-offset: calc(-1 * (var(--focus-ring) + var(--line-hairline)));
+  }
+
+  /* So does the active item of a menu, with what it holds: its icon, a path, the marker of a tab. */
+  .context-menu button:hover:not(:disabled),
+  .context-menu button:focus-visible {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .context-menu button:focus-visible {
+    outline-color: HighlightText;
+    outline-offset: calc(-1 * (var(--focus-ring) + var(--line-hairline)));
+  }
+
+  .context-menu button:is(:hover:not(:disabled), :focus-visible) *,
+  .context-menu .recent-project-remove.button-icon:is(:hover, :focus-visible):not(:disabled) {
+    color: HighlightText;
+  }
+
+  .context-menu button:is(:hover:not(:disabled), :focus-visible) .project-tab-marker::before {
+    border-color: HighlightText;
+  }
+
+  .context-menu button:is(:hover:not(:disabled), :focus-visible) .project-tab-marker:not([data-marker="changes"])::before {
+    background: HighlightText;
+  }
+
+  /*
+   * A selected row is filled with Highlight, and all it holds on its plate is in HighlightText. The lead has a line inside its plate
+   * too, thicker with the focus. The station of a file, beside the plate, stays as those of the other rows.
+   */
+  .list-row.selected {
+    background: transparent;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .list-row.selected:not(.lead)::before,
+  .list-row.lead:is(.joins-above, .joins-below)::before,
+  .list-row.lead::after {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .list-row.lead::after {
+    outline: var(--line-hairline) solid HighlightText;
+    outline-offset: calc(-1 * (var(--line-hairline) + var(--space-1)));
+  }
+
+  .list-row.selected:focus-visible::after,
+  :is(.log-list, .file-history-list, .stashes-list, .stashes-files-list):focus-visible .list-row.lead::after {
+    border-color: Highlight;
+    outline: var(--focus-ring) solid HighlightText;
+    outline-offset: calc(-1 * (var(--focus-ring) + var(--space-1)));
+  }
+
+  .list-row.selected :is(.log-author, .log-date, .log-hash, .file-history-path, .stash-name, .stash-date, .branch-marks),
+  .list-row.selected :is(.change-path, .change-detail, .change-status) {
+    color: inherit;
+  }
+
+  .list-row.selected .log-label:is(.log-label-head, .log-label-local, .log-label-remote, .log-label-tag) {
+    border-color: HighlightText;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .list-row.selected .change-station {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .list-row.selected::selection,
+  .list-row.selected ::selection {
+    background: HighlightText;
+    color: Highlight;
+  }
+
+  /* The mode drops the step of ink of the hover. */
+  .list-row:not(.selected, :disabled, .change-list .change:not([tabindex])):hover::before {
+    background: none;
+    outline: var(--line-hairline) dashed CanvasText;
+    outline-offset: calc(-1 * var(--line-hairline));
   }
 
   /* GrayText already says disabled: no second fade on top of it. */
@@ -4774,6 +4937,12 @@ li.change:hover > .file-history-button {
 
   input[type="checkbox"]:disabled::before {
     background: GrayText;
+  }
+
+  /* On a selected row the fill is the row's: an edge and a mark in HighlightText. */
+  .list-row.selected input[type="checkbox"] {
+    border-color: HighlightText;
+    background: Highlight;
   }
 }
 

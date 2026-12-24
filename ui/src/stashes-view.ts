@@ -29,6 +29,7 @@ import { headerAction, renameAction } from "./header-actions";
 import { cell } from "./listed-commit";
 import { stepSelection } from "./list-step";
 import { note } from "./log-details";
+import { showPlates } from "./row-plate";
 import { STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
 import { makeSelect } from "./select";
 import { t } from "./strings";
@@ -259,7 +260,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   function drawRows(read: Stashes): void {
     const rows = read.entries.map((stash, index) => {
       const row = document.createElement("div");
-      row.className = "stashes-row";
+      row.className = "stashes-row list-row";
       row.dataset.testid = "stashes-row";
       row.dataset.index = String(index);
       row.setAttribute("role", "option");
@@ -307,9 +308,11 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     selected = stash;
     const thisSelection = ++latestSelection;
     const index = stash === null || listed === null ? -1 : listed.entries.indexOf(stash);
-    for (const row of list.children) {
-      const isSelected = (row as HTMLElement).dataset.index === String(index);
-      row.classList.toggle("selected", isSelected);
+    const rows = [...list.children] as HTMLElement[];
+    const isShown = (row: HTMLElement): boolean => row.dataset.index === String(index);
+    showPlates(rows, isShown);
+    for (const row of rows) {
+      const isSelected = isShown(row);
       row.setAttribute("aria-selected", String(isSelected));
       if (isSelected) {
         row.scrollIntoView({ block: "nearest" });
@@ -372,7 +375,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
         }
         paths.push(node.path);
         const item = document.createElement("li");
-        item.className = "change stash-file";
+        item.className = "change stash-file list-row";
         item.dataset.status = node.status;
         item.dataset.testid = "stashes-file";
         item.dataset.path = node.path;
@@ -404,9 +407,11 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   function showFile(path: string | null, reveal = false): void {
     selectedPath = path;
     const thisFile = ++latestFile;
-    for (const item of files.querySelectorAll<HTMLElement>("[data-testid=stashes-file]")) {
-      const isSelected = item.dataset.path === path;
-      item.classList.toggle("selected", isSelected);
+    const items = [...files.querySelectorAll<HTMLElement>("[data-testid=stashes-file]")];
+    const isShown = (item: HTMLElement): boolean => item.dataset.path === path;
+    showPlates(items, isShown);
+    for (const item of items) {
+      const isSelected = isShown(item);
       item.setAttribute("aria-selected", String(isSelected));
       // Only a choice of the user scrolls the list to the file, never a read of the stashes again.
       if (isSelected && reveal) {

@@ -79,6 +79,16 @@ function contrast(first, second) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+/** The hex color of the translucent `rgba(…)` color `over` drawn on the hex color `ground`. */
+function blend(over, ground) {
+  const [red, green, blue, alpha] = over.match(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/).slice(1).map(Number);
+  const channels = [red, green, blue].map((channel, at) => {
+    const under = parseInt(ground.slice(1 + 2 * at, 3 + 2 * at), 16);
+    return Math.round(channel * alpha + under * (1 - alpha));
+  });
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** Text tokens and the backgrounds each is drawn on. AA asks 4.5:1 of text. */
 const TEXT_ON = {
   "--ink": [
@@ -166,7 +176,8 @@ for (const theme of ["light", "dark"]) {
     const failing = [];
     const marks = {
       // The ring of a button in an error message is drawn outside it, on the error's background.
-      "--accent": ["--ground", "--panel", "--field", "--error-bg"],
+      // The ring of a row is drawn inside its plate, on the ground of the row.
+      "--accent": ["--ground", "--panel", "--field", "--error-bg", "--selection", "--row-current"],
       "--ink-faint": ["--panel", "--field"],
       // The dot of a tab whose Project has an Operation in progress or an unread notification, on a tab in view or not, and the same
       // dot on the button of the tabs the row hides, at rest, hovered and while its menu is open.
@@ -206,6 +217,29 @@ for (const theme of ["light", "dark"]) {
     }
     assert.notEqual(tokens.get("--message-press"), tokens.get("--message-hover"), "pressing changes the fill");
     assert.deepEqual(failing, [], "fills that do not show");
+  });
+}
+
+/** The colors a row of a list writes its text in: its own, those of a file's status, and the lanes of its outlined bullets. */
+const ROW_TEXT = ["--ink", "--ink-muted", "--ink-faint", ...Object.keys(TEXT_ON).filter((name) => /^--(status|lane)-/.test(name))];
+
+for (const theme of ["light", "dark"]) {
+  test(`the text of a hovered row meets WCAG AA contrast in ${theme}`, () => {
+    const tokens = themes()[theme];
+    const hover = tokens.get("--row-hover");
+    assert.match(hover ?? "", /^rgba\(/, `--row-hover is a translucent color in ${theme}`);
+    const failing = [];
+    for (const ground of ["--panel", "--row-current"]) {
+      const background = blend(hover, tokens.get(ground));
+      // A renamed path in the file history is in the accent; no other text of a row is.
+      for (const text of ground === "--panel" ? [...ROW_TEXT, "--accent"] : ROW_TEXT) {
+        const ratio = contrast(tokens.get(text), background);
+        if (ratio < 4.5) {
+          failing.push(`${text} on --row-hover over ${ground}: ${ratio.toFixed(2)}`);
+        }
+      }
+    }
+    assert.deepEqual(failing, [], "pairs under 4.5:1");
   });
 }
 
@@ -320,6 +354,31 @@ test("in forced-colors mode, a ticked or indeterminate checkbox and its mark tak
       const selector = `input[type="checkbox"]${state}${part}`;
       assert.ok(filled.has(selector), `${selector} takes a system color as its background`);
     }
+  }
+});
+
+test("in forced-colors mode, the selected rows of a list and the active item of a menu or of a select are marked by system colors", () => {
+  const declarations = forcedColorsDeclarations();
+  const valueOf = (selector, property) =>
+    declarations.find((declaration) => declaration.property === property && declaration.selector.split(",").some((one) => one.trim() === selector))?.value;
+  assert.equal(valueOf(".list-row.selected", "color"), "HighlightText", "the text of a selected row");
+  assert.equal(valueOf(".list-row.selected", "forced-color-adjust"), "none", "a selected row keeps the colors it names");
+  // By the selectors that give the plates their ground outside the mode, so that the rules here weigh as much as those.
+  const plates = [...withoutComments(STYLES).split("@media (forced-colors: active)")[0].matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, selector, body]) => /\.list-row\.(selected|lead)/.test(selector) && /background: var\(--(selection|ink)\)/.test(body))
+    .flatMap(([, selector]) => selector.split(/,(?![^(]*\))/).map((one) => one.trim()));
+  assert.equal(plates.length, 3, `the plates of the lead, of the rows beside it and of the lead among them: ${plates}`);
+  for (const plate of plates) {
+    const filled = declarations.filter(({ property, value }) => property === "background" && value === "Highlight");
+    assert.ok(filled.some(({ selector }) => selector.split(/,(?![^(]*\))/).some((one) => one.trim() === plate)), `${plate} is filled with Highlight`);
+  }
+  assert.match(valueOf(".list-row.lead::after", "outline") ?? "", /HighlightText$/, "the lead is more than filled");
+  for (const active of [".context-menu button:hover:not(:disabled)", ".context-menu button:focus-visible", ".floating-list > .floating-list-option[data-active]"]) {
+    assert.equal(valueOf(active, "background"), "Highlight", `the ground of ${active}`);
+    assert.equal(valueOf(active, "color"), "HighlightText", `the text of ${active}`);
+  }
+  for (const ringed of [".context-menu button:focus-visible", ".floating-list[data-keyboard] > .floating-list-option[data-active]"]) {
+    assert.equal(valueOf(ringed, "outline-color"), "HighlightText", `the ring of ${ringed}`);
   }
 });
 

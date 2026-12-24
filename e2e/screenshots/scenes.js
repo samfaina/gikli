@@ -99,6 +99,53 @@ const selectorBranch = (page, group, name) => page.locator(`[data-testid="branch
 /** The row of the log whose subject is `subject`. */
 const logRow = (page, subject) => testId(page, "log-row").filter({ has: page.locator(".log-subject", { hasText: subject }) });
 
+/**
+ * Selects several commits of acme-web with Ctrl+click: five next to each other, the lead, clicked last, in their middle, and one
+ * apart. The focus then leaves the list, so that no row shows it.
+ */
+async function selectSeveralCommits(page) {
+  await selectCommit(page, "Add the base styles");
+  for (const subject of [
+    "Bump the version to 0.3.0",
+    "Add a debounce helper for the search box",
+    "Follow the system's dark mode",
+    "Merge branch 'feature/checkout'",
+    "Keep a long title inside the header",
+  ]) {
+    await logRow(page, subject).click({ modifiers: ["Control"] });
+  }
+  await untilCount(page, `${byTestId("log-row")}.selected`, 6);
+  await untilLeadDetailsShown(page);
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(0, 0);
+}
+
+/** Waits until the details of the Log are those of its lead. */
+const untilLeadDetailsShown = (page) =>
+  page.waitForFunction(() => {
+    const lead = document.querySelector('[data-testid="log-row"].lead');
+    return lead !== null && document.querySelector('[data-testid="log-details"] .log-hash-value')?.textContent === lead.dataset.hash;
+  });
+
+/** Selects several changes of acme-web: a range from Shift+click, and a row added with Ctrl+click past the one it leaves out. */
+async function selectSeveralChanges(page) {
+  await changeRow(page, CONTRIBUTING).click();
+  await changeRow(page, CART).click({ modifiers: ["Shift"] });
+  await changeRow(page, GITIGNORE).click({ modifiers: ["Control"] });
+  await untilCount(page, SELECTED_CHANGES, 3);
+  await page.mouse.move(0, 0);
+}
+
+/** The rows of the selected changes. */
+const SELECTED_CHANGES = '[data-testid="change"].selected';
+
+/** Empties the selection of changes, as Ctrl+click on the only selected row does. */
+async function selectNoChange(page) {
+  await changeRow(page, CART).click();
+  await changeRow(page, CART).click({ modifiers: ["Control"] });
+  await untilCount(page, SELECTED_CHANGES, 0);
+}
+
 /** Waits until the diff of the file selected in the push dialog is drawn. */
 const untilPushDiffDrawn = (page) => page.locator('[data-testid="push-dialog"] .cm-merge-b .cm-lineNumbers .cm-gutterElement').nth(1).waitFor();
 
@@ -898,21 +945,29 @@ export const LAUNCHES = [
         },
       },
       {
-        // A range from Shift+click, and a row added with Ctrl+click past the one it leaves out.
         shot: "02-changes-multiple-selection",
+        run: ({ page }) => selectSeveralChanges(page),
+        after: ({ page }) => selectNoChange(page),
+      },
+      {
+        // The same with forced colors emulated: the selected rows are filled with Highlight, and the lead has a line inside (#520).
+        shot: "02-changes-multiple-selection",
+        forcedColors: true,
+        run: ({ page }) => selectSeveralChanges(page),
+        after: ({ page }) => selectNoChange(page),
+      },
+      {
+        // Two files next to each other, the last of a folder and the one after the folder: one block, though their rows are in
+        // different lists (#520).
+        shot: "02-changes-block-across-folders",
         run: async ({ page }) => {
-          await changeRow(page, CONTRIBUTING).click();
-          await changeRow(page, CART).click({ modifiers: ["Shift"] });
-          await changeRow(page, GITIGNORE).click({ modifiers: ["Control"] });
-          await untilCount(page, '[data-testid="change"].selected', 3);
+          await changeRow(page, GITIGNORE).click();
+          await changeRow(page, STYLES).click({ modifiers: ["Shift"] });
+          await untilCount(page, SELECTED_CHANGES, 2);
+          await page.evaluate(() => document.activeElement?.blur());
           await page.mouse.move(0, 0);
         },
-        // Ctrl+click on the only selected row empties the selection, as the steps that follow found it.
-        after: async ({ page }) => {
-          await changeRow(page, CART).click();
-          await changeRow(page, CART).click({ modifiers: ["Control"] });
-          await untilCount(page, '[data-testid="change"].selected', 0);
-        },
+        after: ({ page }) => selectNoChange(page),
       },
       {
         shot: "03-change-context-menu",
@@ -1328,6 +1383,38 @@ export const LAUNCHES = [
         after: ({ page }) => page.setViewportSize(VIEWPORT),
       },
       { shot: "31-log-merge-commit-selected", run: ({ page }) => selectCommit(page, "Merge branch 'feature/checkout'") },
+      {
+        // Several commits selected, next to each other and apart: one block, with the lead in it as a plate of its own (#520).
+        shot: "32-log-several-selected",
+        run: ({ page }) => selectSeveralCommits(page),
+      },
+      {
+        // The same with forced colors emulated: every selected row is filled with Highlight, and the lead has a line inside.
+        shot: "32-log-several-selected",
+        forcedColors: true,
+        run: async () => {},
+      },
+      {
+        // The keyboard's focus in the Log, with a range selected: one ring, on the lead (#520).
+        shot: "32-log-lead-focused",
+        run: async ({ page }) => {
+          await selectCommit(page, "Follow the system's dark mode");
+          await page.keyboard.press("ArrowUp");
+          await page.keyboard.press("ArrowDown");
+          await logRow(page, "Bump the version to 0.3.0").click({ modifiers: ["Shift"] });
+          await untilCount(page, `${byTestId("log-row")}.selected`, 4);
+          await untilLeadDetailsShown(page);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The pointer on a commit HEAD reaches, whose hover shows over its tint (#520).
+        shot: "32-log-row-hover",
+        run: async ({ page }) => {
+          await selectCommit(page, "Follow the system's dark mode");
+          await logRow(page, "Add the contributing guide").hover();
+        },
+      },
       { shot: "32-log-commit-selected", run: ({ page }) => selectCommit(page, "Add the header and the cart") },
       {
         shot: "33-log-commit-changes-flat",
@@ -1343,6 +1430,16 @@ export const LAUNCHES = [
       {
         shot: "34-log-commit-menu",
         run: ({ page }) => openContextMenu(page, logRow(page, "Follow the system's dark mode"), "commit-menu"),
+        after: ({ page }) => closeMenu(page, "commit-menu"),
+      },
+      {
+        // The same with forced colors emulated: the active item is filled with Highlight, as the selected commit under the menu is.
+        shot: "34-log-commit-menu",
+        forcedColors: true,
+        run: async ({ page }) => {
+          await openContextMenu(page, logRow(page, "Follow the system's dark mode"), "commit-menu");
+          await page.keyboard.press("ArrowDown");
+        },
         after: ({ page }) => closeMenu(page, "commit-menu"),
       },
       {
@@ -1446,6 +1543,17 @@ export const LAUNCHES = [
           await chooseInBranchesPane(page, "feature/dark-mode");
           await untilCount(page, byTestId("log-row"), 9);
         },
+      },
+      {
+        // The keyboard on the branch above the one chosen: its tooltip, of ink as the plate under it, keeps an edge there (#520).
+        shot: "36-log-tooltip-over-lead",
+        run: async ({ page }) => {
+          await page.mouse.move(0, 0);
+          await page.locator('[data-testid="log-branches-list"] [data-testid="branch"].lead').focus();
+          await page.keyboard.press("Shift+Tab");
+          await page.locator("#tooltip").waitFor({ state: "visible" });
+        },
+        after: ({ page }) => dismissTooltip(page),
       },
       {
         // Fetch names the local branch picked, and its tooltip says it fetches that branch alone, from its upstream, which it names.
@@ -3333,6 +3441,25 @@ export const LAUNCHES = [
               (row) => row.querySelector(".log-arrow") !== null && !row.textContent.includes("Archive the first notes"),
             ),
           );
+        },
+        after: async ({ page }) => {
+          await testId(page, "log-list").evaluate((list) => {
+            list.scrollTop = 0;
+          });
+        },
+      },
+      {
+        // The last commit of a scrolled log, selected by the arrow key: the card does not cut its plate (#520).
+        shot: "90-log-last-row-selected",
+        run: async ({ page }) => {
+          await testId(page, "log-list").evaluate((list) => {
+            list.scrollTop = list.scrollHeight;
+          });
+          await selectCommit(page, "Write the notes of 2026-02-02");
+          await page.keyboard.press("ArrowDown");
+          await page.waitForFunction(() => document.querySelector('[data-testid="log-row"].lead')?.textContent.includes("Write the notes of 2026-02-01"));
+          await untilLeadDetailsShown(page);
+          await page.mouse.move(0, 0);
         },
         after: async ({ page }) => {
           await testId(page, "log-list").evaluate((list) => {

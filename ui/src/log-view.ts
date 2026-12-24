@@ -53,6 +53,7 @@ import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { LANE_WIDTH, laneCenter, linePath, type NodePlace } from "./log-graph";
 import { shownLabels } from "./log-labels";
 import { pathInProject } from "./operations-view";
+import { showPlates, watchLead } from "./row-plate";
 import { makeSelect } from "./select";
 import { t } from "./strings";
 import { suggestValues } from "./suggestion-field";
@@ -104,6 +105,8 @@ const PAGE_SIZE = 200;
 const SEARCH_PAGE_SIZE = 5000;
 /** The height of a row in pixels: --size-row. */
 const ROW_HEIGHT = 28;
+/** The room above the first row and below the last, in pixels: the padding of `.log-list`, --space-2. */
+const ROWS_PADDING = 4;
 /** Rows drawn beyond each end of the view, and how close to the end the next page is asked for. */
 const ROWS_BEYOND_VIEW = 30;
 /** The number of lane colors in the tokens: --lane-1 to --lane-7. */
@@ -146,6 +149,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   const historyCut = element<HTMLElement>("log-history-cut");
   const fetchRestButton = element<HTMLButtonElement>("log-fetch-rest");
   const list = element<HTMLElement>("log-list");
+  const leadChanged = watchLead(list);
   const rowsView = element<HTMLElement>("log-rows");
   const longEdgesButton = element<HTMLButtonElement>("log-long-edges");
   const collapseAllButton = element<HTMLButtonElement>("log-collapse-all");
@@ -516,10 +520,10 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     };
     const every = document.createElement("button");
     every.type = "button";
-    every.className = "branch-item";
+    every.className = "branch-item list-row";
     every.dataset.testid = "log-all-branches";
     every.textContent = t("logAllBranches");
-    every.classList.toggle("chosen", chosen === null);
+    showPlates([every], () => chosen === null);
     every.setAttribute("aria-pressed", String(chosen === null));
     every.addEventListener("click", () => chooseBranch(null));
     const groups = [
@@ -809,7 +813,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   /** How far below the top of the list the row of the commit `hash` is, in pixels, or null when the log does not show it. */
   function offsetOf(hash: string): number | null {
     const index = rows.findIndex((row) => row.hash === hash);
-    return index < 0 ? null : index * ROW_HEIGHT - list.scrollTop;
+    return index < 0 ? null : ROWS_PADDING + index * ROW_HEIGHT - list.scrollTop;
   }
 
   /** Collapses the merge `hash`, which stays where it is on screen, and selects it when it now hides the selected commit. */
@@ -830,8 +834,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     });
   }
 
-  /** The commit at the top of the list, if any. */
+  /** The commit at the top of the list, if any. The end of a row that shows only in the room above the next one does not count. */
   function topRow(): LogRow | undefined {
+    // The row at `ROWS_PADDING` below the edge, which cancels out the padding above the first row.
     return rows[Math.floor(list.scrollTop / ROW_HEIGHT)];
   }
 
@@ -839,7 +844,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   async function collapseAllMerges(): Promise<void> {
     const top = topRow();
     await changeCollapsed(collapseAll, {
-      keep: top === undefined ? undefined : { hash: top.hash, offset: 0, mayHide: true },
+      keep: top === undefined ? undefined : { hash: top.hash, offset: ROWS_PADDING, mayHide: true },
       moveSelection: true,
     });
   }
@@ -914,7 +919,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
     const index = await placeOf(anchor);
     if (index >= 0 && repository === shown && filter === asRead) {
-      list.scrollTop = index * ROW_HEIGHT - (keep?.offset ?? 0);
+      list.scrollTop = ROWS_PADDING + index * ROW_HEIGHT - (keep?.offset ?? ROWS_PADDING);
       draw();
     }
   }
@@ -1034,11 +1039,13 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       selected = hash;
       panes.show(repository, hash);
     }
+    // From the padding above the row to the padding below it, so that the edge of the list never cuts its plate.
     const top = index * ROW_HEIGHT;
+    const bottom = top + ROWS_PADDING + ROW_HEIGHT + ROWS_PADDING;
     if (top < list.scrollTop) {
       list.scrollTop = top;
-    } else if (top + ROW_HEIGHT > list.scrollTop + list.clientHeight) {
-      list.scrollTop = top + ROW_HEIGHT - list.clientHeight;
+    } else if (bottom > list.scrollTop + list.clientHeight) {
+      list.scrollTop = bottom - list.clientHeight;
     }
     draw();
     return true;
@@ -1147,11 +1154,16 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     rowsView.style.height = `${(rows.length + (next === null ? 0 : 1)) * ROW_HEIGHT}px`;
     list.style.setProperty("--log-graph-width", `${columns * LANE_WIDTH}px`);
     list.style.setProperty("--log-row-height", `${ROW_HEIGHT}px`);
-    rowsView.replaceChildren(
-      ...rows
-        .slice(start, end)
-        .map((row, index) => rowView(row, start + index, columns, selection.has(row.hash), current, filter.text === null)),
+    const drawn = rows
+      .slice(start, end)
+      .map((row, index) => rowView(row, start + index, columns, selection.has(row.hash), current, filter.text === null));
+    showPlates(
+      drawn,
+      (row) => selection.has(row.dataset.hash as string),
+      (row) => row.dataset.hash === selected,
     );
+    rowsView.replaceChildren(...drawn);
+    leadChanged();
     hideSlicedBullets(rowsView);
     if (next !== null && reading === null && end + ROWS_BEYOND_VIEW >= rows.length) {
       void readPage(next);
@@ -1186,10 +1198,9 @@ function rowView(
   withGraph: boolean,
 ): HTMLElement {
   const view = document.createElement("div");
-  view.className = "log-row";
+  view.className = "log-row list-row";
   view.classList.toggle("current-branch", row.onCurrentBranch);
   view.classList.toggle("own", row.own);
-  view.classList.toggle("selected", selected);
   view.dataset.testid = "log-row";
   view.dataset.hash = row.hash;
   view.setAttribute("aria-selected", String(selected));

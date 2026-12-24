@@ -22,6 +22,11 @@ export interface RowSelection {
   has(group: RowGroup, path: string): boolean;
   /** The selected paths, in the order they were selected. */
   paths(): string[];
+  /**
+   * The main one of the selected rows, or null when none is selected: the row a Shift+click extends the selection from while it is
+   * selected, or else the last of those still selected.
+   */
+  lead(): string | null;
 }
 
 /** A selection over the rows of the view, where `rowsOf` answers the paths a group shows now, in its order. */
@@ -65,5 +70,6 @@ export function createRowSelection(rowsOf: (group: RowGroup) => string[]): RowSe
     group: () => selectedGroup,
     has,
     paths: () => [...selected],
+    lead: () => (anchor !== null && selected.has(anchor) ? anchor : ([...selected].at(-1) ?? null)),
   };
 }

@@ -4676,6 +4676,112 @@ exit 1
       }
     });
 
+    it("marks one lead among the commits a Shift+click selects, and keeps a commit an arrow selects whole in view", async () => {
+      /** The commits the log draws, in its order: the hash of each, and whether it is selected and the lead. */
+      const drawnRows = () =>
+        browser.execute(() =>
+          [...document.querySelectorAll('[data-testid="log-row"]')].map((row) => ({
+            hash: row.dataset.hash,
+            selected: row.classList.contains("selected"),
+            lead: row.classList.contains("lead"),
+          })),
+        );
+      // Dispatched, as a click with Shift held is not typed the same by every WebDriver.
+      const clickRow = (hash, shiftKey = false) =>
+        browser.execute(
+          (clicked, range) =>
+            document
+              .querySelector(`[data-testid="log-row"][data-hash="${clicked}"]`)
+              .dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: range })),
+          hash,
+          shiftKey,
+        );
+      /** Waits until the commits selected are `hashes`, the first of them the only lead and the one whose details show. */
+      const expectSelected = async (hashes) => {
+        const shown = async () => ({
+          selected: (await drawnRows()).filter((row) => row.selected).map((row) => row.hash),
+          leads: (await drawnRows()).filter((row) => row.lead).map((row) => row.hash),
+          details: await browser.execute(() => document.querySelector('[data-testid="log-details"] .log-hash-value')?.textContent ?? null),
+        });
+        const wanted = JSON.stringify({ selected: hashes, leads: [hashes[0]], details: hashes[0] });
+        await browser.waitUntil(async () => JSON.stringify(await shown()) === wanted, {
+          timeout: 30000,
+          timeoutMsg: `the log did not show ${wanted}`,
+        });
+      };
+      /** How far the row of the lead is inside the top and the bottom of the list, in pixels: negative where the list cuts it. */
+      const roomAroundLead = () =>
+        browser.execute(() => {
+          const list = document.querySelector('[data-testid="log-list"]').getBoundingClientRect();
+          const row = document.querySelector('[data-testid="log-row"].lead').getBoundingClientRect();
+          return { above: Math.round(row.top - list.top), below: Math.round(list.bottom - row.bottom) };
+        });
+      /** Scrolls the log to `top`, and selects the last commit that shows whole there. Resolves to the one after it. */
+      const selectLastWhole = async (top) => {
+        await browser.execute((to) => {
+          document.querySelector('[data-testid="log-list"]').scrollTop = to;
+        }, top);
+        // The log draws the rows of where it is scrolled to in the next frame.
+        const found = await browser.waitUntil(
+          () =>
+            browser.execute(() => {
+              const edge = document.querySelector('[data-testid="log-list"]').getBoundingClientRect().bottom;
+              const rows = [...document.querySelectorAll('[data-testid="log-row"]')];
+              const cut = rows.findIndex((row) => row.getBoundingClientRect().bottom > edge);
+              return cut > 0 ? { last: rows[cut - 1].dataset.hash, next: rows[cut].dataset.hash } : null;
+            }),
+          { timeout: 30000, timeoutMsg: "no commit shows under the ones in view" },
+        );
+        await clickRow(found.last);
+        await expectSelected([found.last]);
+        return found.next;
+      };
+      try {
+        // On a branch of its own, so main keeps its commits: enough of them for the log to scroll.
+        git("switch", "--quiet", "--create", "smoke/lead");
+        for (let made = 1; made <= 60; made += 1) {
+          git(...FIXTURE_IDENTITY, "commit", "--quiet", "--allow-empty", "--message", `To scroll past, ${made}`);
+        }
+
+        await $('[data-testid="open-log"]').click();
+        await $(`[data-testid="log-row"][data-hash="${commitOf("HEAD")}"]`).waitForDisplayed({ timeout: 30000 });
+        await untilLogRead();
+
+        const [first, second, third] = (await drawnRows()).map((row) => row.hash);
+        await clickRow(first);
+        await expectSelected([first]);
+        await clickRow(third, true);
+        await expectSelected([first, second, third]);
+
+        // An arrow at the bottom of the rows in view brings the next one in whole, with the room its plate keeps.
+        const next = await selectLastWhole(300);
+        await browser.execute(() => document.querySelector('[data-testid="log-list"]').focus());
+        await browser.keys(["ArrowDown"]);
+        await expectSelected([next]);
+        const room = await roomAroundLead();
+        assert.ok(room.above >= 4 && room.below >= 4, `the list cuts the row selected: ${JSON.stringify(room)}`);
+
+        // One ring says where the keyboard is: that row's while it shows, and the list's own once it is scrolled out of view.
+        const expectListRing = (rings, when) =>
+          browser.waitUntil(
+            () =>
+              browser.execute(
+                (wanted) => (getComputedStyle(document.querySelector('[data-testid="log-list"]')).outlineStyle !== "none") === wanted,
+                rings,
+              ),
+            { timeout: 30000, timeoutMsg: `the log ${rings ? "has no ring" : "keeps its own ring"} ${when}` },
+          );
+        await expectListRing(false, "with the row selected in view");
+        await browser.execute(() => {
+          document.querySelector('[data-testid="log-list"]').scrollTop = 0;
+        });
+        await expectListRing(true, "with the row selected out of view");
+      } finally {
+        await leaveLogAndWaitForOperations();
+        await endOperationAndReturnToMain("smoke/lead");
+      }
+    });
+
     // The panel commits as who the user said in the case that commits from it first.
     it("reverts a commit from the commit menu of the log, and commits the inverse commit from the panel as it starts", async () => {
       const file = "reverted.txt";

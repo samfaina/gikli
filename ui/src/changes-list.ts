@@ -510,7 +510,7 @@ function changeItem(
   ticks: CommitTicks | null,
 ): HTMLLIElement {
   const item = document.createElement("li");
-  item.className = "change";
+  item.className = "change list-row";
   item.dataset.testid = "change";
   item.dataset.status = change.status;
   item.dataset.path = change.path;
