@@ -233,7 +233,7 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
         const made = document.createElement("button");
         made.type = "button";
         made.setAttribute("aria-describedby", described.join(" "));
-        made.className = choice.danger ? "button-ghost button-danger" : "button-ghost";
+        made.className = "button-ghost";
         made.dataset.testid = choice.testId;
         made.textContent = t(choice.text);
         made.addEventListener("click", async () => {
@@ -259,7 +259,7 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     };
     const add: Choice = { testId: "add-repository", text: "addRepository", act: addRepository, adds: true };
     const ignore: Choice = { testId: "ignore-repository", text: "ignoreRepository", act: ignoreRepository };
-    const remove: Choice = { testId: "remove-repository", text: "removeRepository", act: removeRepository, danger: true };
+    const remove: Choice = { testId: "remove-repository", text: "removeRepository", act: removeRepository };
 
     menu.replaceChildren(
       ...group("repositories", t("repositoriesTitle"), options),
@@ -385,8 +385,6 @@ interface Choice {
   act: (folder: string, repository: Repository) => Promise<Project>;
   /** Whether it adds the Repository, which then comes into view. */
   adds?: boolean;
-  /** Whether it takes the Repository away from the Project. */
-  danger?: boolean;
 }
 
 /** A group of the list, with its heading and its `items`: nothing when it has none. */

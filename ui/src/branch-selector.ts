@@ -35,7 +35,7 @@ import {
 import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
 import { createFloatingMenu } from "./floating-list";
-import { labelWithIcon } from "./icons";
+import { iconButton } from "./icons";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { operationInProgressView, type OperationsHost } from "./operation-in-progress";
 import { t } from "./strings";
@@ -109,8 +109,10 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
   element<HTMLElement>("branch-selector-show-recent-label").textContent = t("branchSelectorShowRecent");
   element<HTMLElement>("branch-selector-show-tags-label").textContent = t("branchSelectorShowTags");
   element<HTMLElement>("branch-selector-group-by-directory-label").textContent = t("branchesGroupByDirectory");
-  closeButton.textContent = t("branchSelectorClose");
-  labelWithIcon(newBranchButton, "plus", t("branchSelectorNewBranch"));
+  iconButton(newBranchButton, "plus", t("branchSelectorNewBranch"));
+  iconButton(closeButton, "x", t("branchSelectorClose"));
+  closeButton.title = t("branchSelectorCloseTooltip");
+  closeButton.setAttribute("aria-keyshortcuts", "Escape");
   newBranchButton.addEventListener("click", () => {
     const shown = repository;
     if (shown !== null) {

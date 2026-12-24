@@ -32,6 +32,8 @@ import { t, type StringKey } from "./strings";
 export interface DiffViewHost {
   /** What to show for an error from the core. */
   errorView(error: unknown): HTMLElement;
+  /** What to show for an error from the core with `button` inside it, as the way out of it. */
+  errorViewWithButton(error: unknown, button: HTMLButtonElement): HTMLElement;
   /** The diff took the place of the changes view. */
   opened(): void;
   /** The changes view is back, and the user was last looking at the file at `path`. */
@@ -742,7 +744,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
       }
       return true;
     } catch (error) {
-      message.replaceChildren(host.errorView(error), discardEditsButton(file));
+      message.replaceChildren(host.errorViewWithButton(error, discardEditsButton(file)));
       return false;
     }
   }
@@ -751,7 +753,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
    * The way out of edits that cannot be saved, whatever the reason, as moving on and closing wait for
    * the save. It discards them after asking, and shows the file as it is now.
    */
-  function discardEditsButton(file: Shown): HTMLElement {
+  function discardEditsButton(file: Shown): HTMLButtonElement {
     const reload = document.createElement("button");
     reload.type = "button";
     reload.dataset.testid = "diff-discard-edits";

@@ -51,7 +51,6 @@ export function createBlockedCheckoutDialog(element: Elements, host: BlockedChec
 
   saveButton.textContent = t("blockedCheckoutSave");
   discardButton.textContent = t("blockedCheckoutDiscard");
-  cancelButton.textContent = t("blockedCheckoutCancel");
   saveButton.addEventListener("click", () => void checkOut({ kind: "saveAndRestore" }));
   discardButton.addEventListener("click", () => void discard());
   // Escape does what Cancel does, nothing while the action runs.
@@ -84,6 +83,8 @@ export function createBlockedCheckoutDialog(element: Elements, host: BlockedChec
     );
     // Saving or discarding local changes leaves the files git does not track in the way, so only moving them unblocks it.
     actions.hidden = blocked.localChanges.length === 0 || blocked.untrackedFiles.length > 0;
+    // Alone, the button that dismisses the dialog cancels nothing the user could go on with.
+    cancelButton.textContent = t(actions.hidden ? "blockedCheckoutClose" : "blockedCheckoutCancel");
     message.replaceChildren();
     allowChoice(true);
     modal.open(actions.hidden ? cancelButton : saveButton);
@@ -108,7 +109,7 @@ export function createBlockedCheckoutDialog(element: Elements, host: BlockedChec
     }
     const files = current.blocked.localChanges;
     const sure = await confirm(t("blockedCheckoutDiscardConfirm", { target: label(current.target), files: files.join("\n") }), {
-      title: t("blockedCheckoutDiscard"),
+      title: t("blockedCheckoutDiscardTitle"),
       kind: "warning",
     });
     if (sure && shown === current) {

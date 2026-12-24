@@ -625,6 +625,29 @@ function holdCall(page, command) {
 }
 
 /**
+ * Keeps every command the page sends from now on from reaching the core, but `passed`, until the step calls
+ * `window.__screenshotsSendHeld`: for what the core does only while nothing else reads the Repository.
+ */
+function holdCommandsBut(page, passed) {
+  return page.evaluate((passed) => {
+    const realFetch = window.fetch;
+    const held = [];
+    window.fetch = (input, init) => {
+      if (passed.includes(decodeURIComponent(String(input).split("/").pop()))) {
+        return realFetch(input, init);
+      }
+      return new Promise((resolve, reject) => held.push(() => realFetch(input, init).then(resolve, reject)));
+    };
+    window.__screenshotsSendHeld = () => {
+      window.fetch = realFetch;
+      for (const send of held.splice(0)) {
+        send();
+      }
+    };
+  }, passed);
+}
+
+/**
  * How long a step waits, in milliseconds, for what the page would do with an answer it just had: a dialog shows an error or reads
  * the status area again within a few milliseconds.
  */
@@ -3461,6 +3484,107 @@ export const LAUNCHES = [
           await page.keyboard.press("Escape");
           await testId(page, "clone-url").waitFor({ state: "hidden" });
           await page.waitForFunction(() => document.activeElement?.getAttribute("aria-selected") === "true");
+        },
+      },
+    ],
+  },
+  {
+    // The buttons gikli answers with: in a warning, in a failure and in a notification. Each step leaves what the next one needs.
+    name: "acme-shop",
+    project: (samples) => samples.acmeShop,
+    steps: [
+      {
+        // Committing on a detached HEAD warns first, with Cancel and Commit Anyway in one row.
+        shot: "62-commit-warning-detached",
+        run: async ({ page, samples, git }) => {
+          await page.locator('[data-testid="repository-root"]').waitFor();
+          await changeRow(page, "src/cart.ts").waitFor();
+          await git(samples.acmeShop, "switch", "--quiet", "--detach");
+          await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent?.startsWith("Detached HEAD at "));
+          await changeRow(page, "src/cart.ts").locator(byTestId("commit-tick")).check();
+          await testId(page, "commit-message").fill("Add the total of the cart");
+          await testId(page, "commit-submit").click();
+          await testId(page, "commit-warning").waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples, git }) => {
+          await testId(page, "commit-warning-cancel").click();
+          await testId(page, "commit-warning").waitFor({ state: "hidden" });
+          await testId(page, "commit-message").fill("");
+          await changeRow(page, "src/cart.ts").locator(byTestId("commit-tick")).uncheck();
+          await git(samples.acmeShop, "switch", "--quiet", "main");
+          await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
+          await untilChangesRead(page);
+        },
+      },
+      {
+        // Only an untracked file is in the way of the checkout: the dialog has nothing to offer but to close.
+        shot: "60-blocked-checkout-untracked",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await selectorBranch(page, "local", "feature/receipts").click();
+          await testId(page, "blocked-checkout-dialog").waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "blocked-checkout-cancel").click();
+          await testId(page, "blocked-checkout-dialog").waitFor({ state: "hidden" });
+          await closeBranchSelector(page);
+        },
+      },
+      {
+        // A failure gikli can explain and act on: the lock a git left behind, with Remove Lock under why.
+        shot: "06-add-failed-index-lock",
+        run: async ({ page, samples }) => {
+          await untilChangesRead(page);
+          fs.writeFileSync(path.join(samples.acmeShop, ".git", "index.lock"), "");
+          // gikli offers to remove the lock only while no git runs in the Repository: the reads the lock starts end first, and
+          // those that would start while the core looks for one wait.
+          await page.waitForTimeout(QUIET);
+          await openContextMenu(page, changeRow(page, "docs/receipts.md"), "change-menu");
+          await holdCommandsBut(page, ["add_files"]);
+          await testId(page, "add-to-git").click();
+          await page.locator('[data-testid="failure-action"][data-action="removeIndexLock"]').waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples }) => {
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          fs.rmSync(path.join(samples.acmeShop, ".git", "index.lock"));
+          await testId(page, "refresh-changes").click();
+          await untilChangesRead(page);
+        },
+      },
+      {
+        // Deleting a branch that follows a remote one offers to delete that one too: a loss, so its button is red.
+        shot: "43-branch-deleted-remote-offer",
+        run: async ({ page }) => {
+          await openLog(page);
+          await testId(page, "log-delete-branches").click();
+          await page.locator('[data-testid="delete-branches-branch"][data-name="fix/typo"]').check();
+          await testId(page, "delete-branches-delete").click();
+          await testId(page, "delete-branches").waitFor({ state: "hidden" });
+          await page.locator('[data-testid="notification-action"][data-action="deleteRemoteBranch"]').waitFor();
+          await untilLogRead(page);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "dismiss-notification").click();
+          await untilCount(page, byTestId("notification"), 0);
+          await leaveLog(page);
+        },
+      },
+      {
+        // A popped stash that stops on a conflict is kept, and its notification offers to drop it: a loss, so its button is red.
+        shot: "52-stash-kept-notification",
+        run: async ({ page }) => {
+          await testId(page, "open-stashes").click();
+          await testId(page, "stashes-unstash").click();
+          await testId(page, "unstash-dialog-pop").click();
+          await testId(page, "conflicts-close").click();
+          await testId(page, "conflicts").waitFor({ state: "hidden" });
+          await showChanges(page);
+          await page.locator('[data-testid="notification"][data-kind="stashKept"]').waitFor();
+          await untilChangesRead(page);
+          await page.mouse.move(0, 0);
         },
       },
     ],

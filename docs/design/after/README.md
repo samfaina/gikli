@@ -10,6 +10,7 @@ The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every 
   - `workspace`: a Project with three Repositories.
   - `acme-docs`: a checkout blocked by a local change, of a branch with a twin on the same commit, whose checkouts a hook holds while the steps ask it to.
   - `long-history`: a branch forked from the second of 36 commits, whose edge the log cuts short, and a remote to fetch it shallow from.
+  - `acme-shop`: a merged branch and its remote one, a stash that conflicts with the commit after it, and an untracked file that another branch tracks.
   - `acme-wsl`: a Repository inside the default WSL distribution, made with the git there, whose `post-checkout` hook waits on a file, so that a checkout of `feature/faq` runs until the steps let it go. gikli cannot cancel what git does inside WSL. It lives in `/tmp/gikli-screenshots` of the distribution and is removed at the end of the run.
 - **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
 
@@ -23,7 +24,7 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, and, with no folder given, the tabs a last close left open (one of them a folder that is gone). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), and `acme-shop`. Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
 - Pass `--only=<name>` (a launch's name: `acme-wsl`, `acme-docs`, …) to take only the screenshots of that launch, which is quicker still while you change its steps.
@@ -143,12 +144,14 @@ npm run screenshots -- docs/design/after
 | `04-move-to-changelist-form` | Moving to another Changelist |
 | `05-rollback-form` | Confirming a Rollback |
 | `06-unversioned-context-menu` | The menu of an unversioned file |
+| `06-add-failed-index-lock` | *New.* Add to git that failed on a lock a git left behind: why, and Remove the Lock… under it, a default button (#522) |
 | `07-new-changelist-form` | A new Changelist |
 | `07-new-changelist-form-shortcut` | The tooltip of a form's primary action, which names its shortcut (Ctrl+Enter) |
 | `07-rename-changelist-form` | *New.* Rename Changelist, open on Name with all its text selected (#347) |
 | `07-comment-changelist-form` | *New.* Comment on a Changelist that has a comment of more lines than the field shows: nothing selected, the text scrolled to its end, where the caret is (the screenshots hide it) (#347) |
 | `08-changes-ignored-files` | With the ignored files shown: Show ignored files, a toggle in the last capsule, pressed |
 | `08-changes-toggle-pressed-tooltip` | *New.* The pointer on that pressed toggle: its tooltip says its name and that it is on, "Show ignored files (on)" (#513) |
+| `62-commit-warning-detached` | *New.* The warning before a commit on a detached HEAD: Cancel, then Commit Anyway, in one row at the right, both default buttons (#522) |
 | `62-commit-panel-message` | The commit panel with a message |
 | `62-commit-panel-shortcut` | The tooltip of Commit, which names its shortcut (Ctrl+Enter) |
 | `63-commit-panel-amend` | Amending the last commit |
@@ -232,12 +235,14 @@ npm run screenshots -- docs/design/after
 | `42-delete-branches-dialog` | Deleting branches |
 | `43-branch-deleted-notification` | The notification after a delete, with Restore |
 | `43-branch-restore-failed` | *New.* Restore that failed as another branch took the name back: why, under the notification (#524) |
+| `43-branch-deleted-remote-offer` | *New.* The notification after deleting a branch that follows a remote one: Restore, and Delete origin/fix/typo Too in red (#522) |
 | `44-unmerged-commits-dialog` | The commits the deleted branch took with it |
 | `45-file-history`, `46-file-history-first-revision` | The history of a file |
 | `46-file-history-long-branch` | *New.* A branch with a long name chosen in the history of a file: the Branch select is capped and ends it in an ellipsis, so the header does not move (#513) |
 | `46-file-history-long-path-least-size` | *New.* The history of a file with a longer path at the least size: the title wraps beside the back arrow, then Refresh in its capsule, then Branch and Rows on a line of their own (#513) |
 | `47-file-history-narrow` | The history of a file in a window under about 900 px wide: the selected revision under the revisions |
 | `60-blocked-checkout-dialog` | A checkout blocked by local changes |
+| `60-blocked-checkout-untracked` | *New.* A checkout blocked by untracked files alone: the dialog has no action to offer, and its one button reads Close (#522) |
 | `61-local-commits-dialog` | A checkout of a remote branch that would lose local commits |
 | `68-blocked-merge-dialog` | A merge blocked by local changes |
 
@@ -251,6 +256,7 @@ npm run screenshots -- docs/design/after
 | `51-stashes-least-size` | *New.* The Stashes' header at the least size: its three capsules (Stash… and Refresh; Unstash… and Drop; Clear… alone), then Compare with on a line of its own, right-aligned (#513) |
 | `51-stashes-empty` | The stashes view of a Repository with no stashes |
 | `52-unstash-dialog` | Applying or popping a stash |
+| `52-stash-kept-notification` | *New.* A popped stash that stopped on a conflict: the notification says it was kept, with Drop Stash… in red (#522) |
 | `53-pull-dialog` | Pull |
 | `53-pull-suggestions` | *New.* The branches of the remote, as the chevron of Pull's Branch opens them all (#470) |
 | `54-push-dialog` | Push: the commits it will send, their files and a diff |

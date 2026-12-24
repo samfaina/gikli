@@ -153,6 +153,11 @@ label > input:is([type="checkbox"], [type="radio"]):disabled {
   background: var(--danger-hover);
 }
 
+/* Pressed, the red of a default button deepens: `status-conflicted` is under 4.5:1 on `field-press` in light. */
+.button-danger:not(.button-primary, .button-ghost, .button-icon):active:not(:disabled, [aria-disabled="true"]) {
+  color: var(--danger-hover);
+}
+
 /* Ghost: no fill, for the actions of a header or a row. */
 .button-ghost,
 .button-icon {
@@ -855,20 +860,32 @@ input[type="checkbox"]:indeterminate::before {
   color: var(--error-ink);
 }
 
-.notification .button-ghost:not(.button-danger),
-.notification .button-icon:not(.button-danger) {
+/* The dismiss of a notification, in the ink of the message. */
+.notification .button-icon {
   color: inherit;
 }
 
-.notification .button-ghost:hover:not(:disabled, [aria-disabled="true"]),
 .notification .button-icon:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--panel);
   color: inherit;
 }
 
-/* The danger action of a banner, as Abort is in the banner of an Operation in progress, keeps its colour on the banner, hovered too. */
-.notification .button-ghost.button-danger:hover:not(:disabled) {
-  color: var(--status-conflicted);
+/*
+ * An action in a notification, in the banner of an Operation in progress or in a message in place: a default button filled with
+ * `panel`, as the `field` of any other almost vanishes on a toned ground, with fills of its own for hover and press. The next step
+ * of the banner stays primary. Its text is the `ink` of any button, or the red of a danger one: no colour is set here, which
+ * would outweigh the `GrayText` of a disabled one in forced-colors mode.
+ */
+:is(.notification, .message-error) button:not(.button-primary, .button-icon) {
+  background: var(--panel);
+}
+
+:is(.notification, .message-error) button:not(.button-primary, .button-icon):hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--message-hover);
+}
+
+:is(.notification, .message-error) button:not(.button-primary, .button-icon):active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--message-press);
 }
 
 /* ------------------------------------------------------------------ Progress */
@@ -2629,10 +2646,6 @@ body {
   margin: 0;
 }
 
-.changelist-form button {
-  align-self: flex-start;
-}
-
 /*
  * The commit panel: what Commit takes, amend and the previous messages, the message, which takes the room left, then the
  * commit actions. The files it takes are ticked in the rows of the changes, not listed here.
@@ -2783,10 +2796,6 @@ body {
 
 .diff-message p {
   margin: 0 0 var(--space-3);
-}
-
-.diff-message > .message-error + button {
-  margin-top: var(--space-3);
 }
 
 /* What each side holds, over it: HEAD (or the index) at the left, the local file at the right. */
@@ -4027,7 +4036,7 @@ details[open] > .branch-directory-name::before {
   font: var(--type-mono);
 }
 
-/* A hash in a message, or a parent, that leads to its commit. */
+/* The Link variant: text that leads somewhere else, as a hash in a message to its commit. */
 .log-commit-link {
   display: inline;
   min-height: 0;
@@ -4050,6 +4059,7 @@ details[open] > .branch-directory-name::before {
 .log-branch-list {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
 }
 

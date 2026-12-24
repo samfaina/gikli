@@ -51,7 +51,6 @@ import { createChangeSelection } from "./change-selection";
 import {
   changeDetails,
   changeList,
-  changelistButton,
   changelistForm,
   focusChangeRow,
   focusTick,
@@ -68,7 +67,7 @@ import { createDiffView } from "./diff-view";
 import { copyTemplates, line, pathNodes } from "./dom";
 import { capsule, headerAction, toggleAction } from "./header-actions";
 import { icon, iconButton, type IconName } from "./icons";
-import { describeError, errorView, type FailureOffer } from "./failures";
+import { describeError, errorView, errorViewWithButton, type FailureOffer } from "./failures";
 import { createFileHistoryView } from "./file-history";
 import { createLocalCommitsDialog } from "./local-commits-dialog";
 import { SHORT_HASH_LENGTH } from "./log-details";
@@ -505,6 +504,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const diffView = createDiffView(element, {
     errorView,
+    errorViewWithButton,
     opened: () => cover(diffSection, "changes"),
     closed: (path) => {
       uncover(diffSection);
@@ -1348,7 +1348,11 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       branchesMoved: () => readStatus(repository.root),
       errorView,
     });
-    const newChangelist = changelistButton("new-changelist", t("newChangelist"), () =>
+    const newChangelist = document.createElement("button");
+    newChangelist.type = "button";
+    newChangelist.dataset.testid = "new-changelist";
+    headerAction(newChangelist, "plus", t("newChangelist"));
+    newChangelist.addEventListener("click", () =>
       form.open({
         title: t("changelistFormNewTitle"),
         submit: t("changelistFormCreate"),
@@ -1358,8 +1362,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         save: ({ name, description }) => createChangelist(repository, name, description),
       }),
     );
-    newChangelist.classList.remove("button-ghost");
-    headerAction(newChangelist, "plus", t("newChangelist"));
     // Remote, then local: the capsules of the Repository in view, before the view's own.
     const headerActions = document.createElement("div");
     headerActions.className = "repository-actions";
@@ -1545,7 +1547,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const buttons = notification.actions.map((action) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "button-ghost";
+      button.classList.toggle("button-danger", losesWork(action));
       button.dataset.testid = "notification-action";
       button.dataset.action = action.action;
       button.textContent = describeAction(action);
@@ -1681,13 +1683,18 @@ const CAPABILITY_LABELS: Record<Capability, StringKey> = {
   rebaseUpdateRefs: "capabilityRebaseUpdateRefs",
 };
 
-/** Whether the user confirms `action` of `notification`, for an action that loses work; any other goes on at once. */
+/** Whether `action` loses the user's work, or something on a remote: its button is a danger one. */
+function losesWork(action: NotificationAction): boolean {
+  return action.action === "dropStash" || action.action === "deleteRemoteBranch";
+}
+
+/** Whether the user confirms `action` of `notification`, for one gikli asks about first; any other goes on at once. */
 async function confirmAction(notification: Notification, action: NotificationAction): Promise<boolean> {
   if (action.action !== "dropStash" || notification.kind.kind !== "stashKept") {
     return true;
   }
   const { stash } = notification.kind;
-  return confirm(t("dropStashConfirm", { name: stash.name, message: stash.message }), { title: t("dropStash"), kind: "warning" });
+  return confirm(t("dropStashConfirm", { name: stash.name, message: stash.message }), { title: t("dropStashTitle"), kind: "warning" });
 }
 
 /** The label of the button that takes `action`. */

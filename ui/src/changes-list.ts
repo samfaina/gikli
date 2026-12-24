@@ -7,6 +7,7 @@ import type { CommitTicks } from "./commit-ticks";
 import type { Change, ChangeNode, ChangeSet, ChangeStatus, Changelist, ConflictKind, StagingSide } from "./core";
 import { hasShortcutKey, line, pathNodes } from "./dom";
 import { describeError } from "./failures";
+import { iconButton, labelWithIcon, type IconName } from "./icons";
 import { createModalDialog, modalActions, modalError, modalField } from "./modal-dialog";
 import { t, type StringKey } from "./strings";
 import type { ClosingTab } from "./tab-lifecycle";
@@ -33,7 +34,7 @@ export function changeList(changeSet: ChangeSet, actions: ChangelistActions): HT
   const { conflicts, unversionedFiles, ignoredFiles, staging } = changeSet;
   const ticks = staging === null ? actions.ticks : null;
   if (conflicts.nodes.length > 0) {
-    const resolve = changelistButton("resolve-conflicts", t("conflictsResolve"), actions.resolveConflicts);
+    const resolve = cardButton("resolve-conflicts", "git-merge", t("conflictsResolve"), actions.resolveConflicts);
     // In Staging mode a conflicted file opens its diff on the unstaged side, where the core compares it with HEAD.
     view.append(
       changeGroupView(actions, {
@@ -47,8 +48,8 @@ export function changeList(changeSet: ChangeSet, actions: ChangelistActions): HT
     );
   }
   if (staging !== null) {
-    const stageButton = (testId: string, text: StringKey, enabled: boolean, act: () => void): HTMLButtonElement => {
-      const button = changelistButton(testId, t(text), act);
+    const stageButton = (testId: string, symbol: IconName, text: StringKey, enabled: boolean, act: () => void): HTMLButtonElement => {
+      const button = cardButton(testId, symbol, t(text), act);
       button.disabled = !enabled;
       return button;
     };
@@ -68,8 +69,8 @@ export function changeList(changeSet: ChangeSet, actions: ChangelistActions): HT
         name: t("unstagedChanges"),
         line: { color: "ink-muted", bullet: "neutral-outlined" },
         buttons: [
-          stageButton("stage-all", "stageAll", canStageAtOnce && (hasTrackedChanges || unversionedFiles.changes.length > 0), actions.stageAll),
-          stageButton("stage-tracked", "stageTracked", canStageAtOnce && hasTrackedChanges, actions.stageTracked),
+          stageButton("stage-all", "list-plus", "stageAll", canStageAtOnce && (hasTrackedChanges || unversionedFiles.changes.length > 0), actions.stageAll),
+          stageButton("stage-tracked", "file-plus", "stageTracked", canStageAtOnce && hasTrackedChanges, actions.stageTracked),
         ],
         nodes: staging.unstaged.nodes,
         side: "unstaged",
@@ -130,14 +131,27 @@ export interface ChangelistActions {
   ticked: () => void;
 }
 
-/** A button of the changes view that manages Changelists or the index. */
-export function changelistButton(testId: string, text: string, act: () => void): HTMLButtonElement {
+/** A button on a card of Changes that runs `act`. */
+function actionButton(testId: string, act: () => void): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "button-ghost";
   button.dataset.testid = testId;
-  button.textContent = text;
   button.addEventListener("click", act);
+  return button;
+}
+
+/** An action of a group of changes: a ghost button, its icon before its word. */
+function cardButton(testId: string, symbol: IconName, text: string, act: () => void): HTMLButtonElement {
+  const button = actionButton(testId, act);
+  button.className = "button-ghost";
+  labelWithIcon(button, symbol, text);
+  return button;
+}
+
+/** An action that repeats on each Changelist: an icon button, `name` its accessible name and its tooltip. */
+function changelistIconButton(testId: string, symbol: IconName, name: string, act: () => void): HTMLButtonElement {
+  const button = actionButton(testId, act);
+  iconButton(button, symbol, name);
   return button;
 }
 
@@ -155,14 +169,13 @@ function changelistView(list: Changelist, lane: number, actions: ChangelistActio
   }
   const buttons: HTMLElement[] = [];
   if (!list.active) {
-    buttons.push(changelistButton("set-active-changelist", t("setActiveChangelist"), () => actions.setActive(list)));
+    buttons.push(changelistIconButton("set-active-changelist", "circle-check", t("setActiveChangelist"), () => actions.setActive(list)));
   }
-  buttons.push(changelistButton("rename-changelist", t("renameChangelist"), () => actions.rename(list)));
-  buttons.push(changelistButton("comment-changelist", t("commentChangelist"), () => actions.comment(list)));
+  buttons.push(changelistIconButton("rename-changelist", "pencil", t("renameChangelist"), () => actions.rename(list)));
+  buttons.push(changelistIconButton("comment-changelist", "message-square", t("commentChangelist"), () => actions.comment(list)));
   if (!list.active) {
-    const remove = changelistButton("delete-changelist", t("deleteChangelist"), () => actions.delete(list));
-    remove.classList.add("button-danger");
-    buttons.push(remove);
+    // Not danger: its changes go to the Active changelist, so nothing is lost.
+    buttons.push(changelistIconButton("delete-changelist", "trash-2", t("deleteChangelist"), () => actions.delete(list)));
   }
   const view = changeGroupView(actions, {
     testId: "changelist",

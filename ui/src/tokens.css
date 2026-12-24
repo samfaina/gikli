@@ -45,6 +45,10 @@
   --danger-hover: #ad1f27;
   --on-danger: #ffffff;
 
+  /* A button in a message is filled with `panel`; hovered and pressed it takes a fill that shows on every tone of a message. */
+  --message-hover: #e5e8eb;
+  --message-press: #e2e5e8;
+
   /* The lanes: one color for each line of the graph, ref and Changelist. */
   --lane-1: #2f6f5e;
   --lane-2: #a84d18;
@@ -278,6 +282,9 @@
     --danger: #ff7b72;
     --danger-hover: #ff958e;
     --on-danger: #2a0d0b;
+
+    --message-hover: #31373c;
+    --message-press: #343a3f;
 
     --lane-1: #5fb89f;
     --lane-2: #f08f52;

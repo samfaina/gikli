@@ -36,8 +36,6 @@ interface Wording {
   explanation: StringKey;
   keep: StringKey;
   close: StringKey;
-  /** Whether keeping is the primary action, as when closing cancels nothing; else it is a default button. */
-  keepIsPrimary: boolean;
   /** Whether closing is the filled danger, as when it cancels something. */
   closeIsDanger: boolean;
 }
@@ -46,13 +44,12 @@ interface Wording {
 function wordingOf(question: CloseQuestion, running: RunningOperation[]): Wording {
   const one = running.length === 1;
   if (question.about === "window") {
-    // Only what cannot be cancelled is asked about, so closing cancels nothing: keeping the window is the primary action.
+    // Only what cannot be cancelled is asked about, so closing cancels nothing.
     return {
       title: t("closeWindowTitle"),
       explanation: one ? "closeWindowRunningOne" : "closeWindowRunningMany",
       keep: "closeWindowKeep",
       close: "closeWindowClose",
-      keepIsPrimary: true,
       closeIsDanger: false,
     };
   }
@@ -63,7 +60,6 @@ function wordingOf(question: CloseQuestion, running: RunningOperation[]): Wordin
       explanation: one ? "closeTabRunningOne" : "closeTabRunningMany",
       keep: "closeTabKeep",
       close: one ? "closeTabCancelOne" : "closeTabCancelMany",
-      keepIsPrimary: false,
       closeIsDanger: true,
     };
   }
@@ -81,7 +77,7 @@ function wordingOf(question: CloseQuestion, running: RunningOperation[]): Wordin
         ? "closingWindowLeaveMany"
         : "closeTabLeaveMany";
   // Closing leaves what cannot be cancelled running, and cancels the rest: it is the danger only when there is a rest.
-  return { title, explanation, keep: "closeTabKeep", close: "closeTabClose", keepIsPrimary: !someCancellable, closeIsDanger: someCancellable };
+  return { title, explanation, keep: "closeTabKeep", close: "closeTabClose", closeIsDanger: someCancellable };
 }
 
 export function createCloseTabDialog(): CloseTabDialog {
@@ -138,7 +134,6 @@ export function createCloseTabDialog(): CloseTabDialog {
     );
     // No cancel that cannot happen is offered: closing cancels only what can be cancelled, and leaves the rest running.
     keepButton.textContent = t(wording.keep);
-    keepButton.className = wording.keepIsPrimary ? "button-primary" : "";
     closeButton.textContent = t(wording.close);
     closeButton.className = wording.closeIsDanger ? "button-primary button-danger" : "";
     return true;

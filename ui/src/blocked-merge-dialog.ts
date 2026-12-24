@@ -47,7 +47,6 @@ export function createBlockedMergeDialog(element: Elements, host: BlockedMergeDi
   let busy = false;
 
   saveButton.textContent = t("blockedMergeSave");
-  cancelButton.textContent = t("blockedMergeCancel");
   saveButton.addEventListener("click", () => void merge());
   // Escape does what Cancel does, nothing while the action runs.
   const modal = modalDialog(
@@ -79,6 +78,8 @@ export function createBlockedMergeDialog(element: Elements, host: BlockedMergeDi
     );
     // Saving local changes leaves the files git does not track in the way, so only moving them unblocks it.
     actions.hidden = blocked.localChanges.length === 0 || blocked.untrackedFiles.length > 0;
+    // Alone, the button that dismisses the dialog cancels nothing the user could go on with.
+    cancelButton.textContent = t(actions.hidden ? "blockedMergeClose" : "blockedMergeCancel");
     message.replaceChildren();
     saveButton.disabled = false;
     modal.open(actions.hidden ? cancelButton : saveButton);

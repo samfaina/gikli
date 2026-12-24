@@ -1,6 +1,6 @@
 // The banner of an Operation in progress: a merge, rebase, revert or cherry-pick half done in the Repository in view, in every view
 // of its Project tab, with its actions in the order the core gives them. The next step is the filled primary pill, Skip Commit a
-// plain ghost button, and Abort a ghost danger one, since it throws away the resolution so far. It is a state, not news: it has no
+// default button, and Abort a danger default one, since it throws away the resolution so far. It is a state, not news: it has no
 // dismiss button, and it goes when the operation is over, whoever ended it. The core says what is half done and what it offers;
 // what the banner says and which button is primary is decided in `operation-banner-text.ts`. This only draws them.
 
@@ -9,7 +9,7 @@ import { icon } from "./icons";
 import { bannerMessage, primaryAction } from "./operation-banner-text";
 import { describeOperationAction } from "./operation-in-progress";
 import { pathNodes } from "./dom";
-import { t } from "./strings";
+import { t, type StringKey } from "./strings";
 
 /** What the banner does when the user presses one of its buttons. */
 export interface OperationBannerActions {
@@ -20,6 +20,12 @@ export interface OperationBannerActions {
   /** Asks whether to abort the operation, and answers whether the user confirmed. Nothing waits while the question is open. */
   confirmAbort(): Promise<boolean>;
 }
+
+/** The buttons that open a dialog or ask first, which say so with an ellipsis, as the name of their action does not. */
+const ASKING_LABELS: Partial<Record<OperationAction, StringKey>> = {
+  resolve: "operationBannerButtonResolve",
+  abort: "operationBannerButtonAbort",
+};
 
 /** Gives each banner an id of its own: every open Project tab can hold one, and the ids of a page are one set. */
 let drawn = 0;
@@ -48,10 +54,11 @@ export function operationBannerView(operation: OperationInProgress, repository: 
   const buttons = operation.actions.map((action) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = action === primary ? "button-primary" : action === "abort" ? "button-ghost button-danger" : "button-ghost";
+    button.className = action === primary ? "button-primary" : action === "abort" ? "button-danger" : "";
     button.dataset.testid = "operation-banner-action";
     button.dataset.action = action;
-    button.textContent = describeOperationAction(action);
+    const asking = ASKING_LABELS[action];
+    button.textContent = asking === undefined ? describeOperationAction(action) : t(asking);
     button.addEventListener("click", async () => {
       if (action === "resolve") {
         actions.resolve();
