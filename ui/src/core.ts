@@ -1539,9 +1539,10 @@ export interface OperationStep {
  * the next step first, which is `resolve` while files are in conflict.
  *
  * `source` goes onto or into `target`: the branch a rebase takes and what it goes onto, what a merge brings in and the current
- * branch, or the commit a revert or a cherry-pick is on and the current branch. Each is the short name of a branch, or the short
- * hash of a commit with none. `step` is null for a merge, and for a revert or a cherry-pick of a single commit. Any of the three is
- * null too when git does not keep it and gikli does not know it.
+ * branch, or the commit a revert or a cherry-pick is on and the current branch. Each is the short name of a branch, or a short hash:
+ * of the commit of a revert or a cherry-pick, of a detached HEAD, or of a commit that no branch or several are on. `source` is null
+ * for a merge of several branches at once, and `step` for a merge and for a revert or a cherry-pick of a single commit. Any of the
+ * three is null too when git does not keep it and gikli does not know it.
  */
 export interface OperationInProgress {
   kind: OperationKind;

@@ -1184,15 +1184,7 @@ pub(crate) fn branches_containing(
     repository: &Repository,
     hash: &str,
 ) -> Result<Vec<RefLabel>, Failure> {
-    let args = [
-        "for-each-ref",
-        REF_FORMAT,
-        "--contains",
-        hash,
-        "refs/heads/",
-        "refs/remotes/",
-    ];
-    Ok(labels_of(&run_git(runner, repository, &args)?.stdout))
+    branches_kept_by(runner, repository, "--contains", hash)
 }
 
 /// The local and remote branches of `repository` whose last commit is `hash`, in the order of
@@ -1202,10 +1194,21 @@ pub(crate) fn branches_at(
     repository: &Repository,
     hash: &str,
 ) -> Result<Vec<RefLabel>, Failure> {
+    branches_kept_by(runner, repository, "--points-at", hash)
+}
+
+/// The local and remote branches of `repository` that `filter`, an option of `for-each-ref`, keeps
+/// for the commit `hash`, in the order of [`branches`].
+fn branches_kept_by(
+    runner: &GitRunner,
+    repository: &Repository,
+    filter: &str,
+    hash: &str,
+) -> Result<Vec<RefLabel>, Failure> {
     let args = [
         "for-each-ref",
         REF_FORMAT,
-        "--points-at",
+        filter,
         hash,
         "refs/heads/",
         "refs/remotes/",

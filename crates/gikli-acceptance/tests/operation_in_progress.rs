@@ -1,7 +1,7 @@
 //! Operation in progress: a merge, rebase, revert or cherry-pick that is half done is always in
 //! view, with a way to continue or abort it, even when it was started outside gikli.
 
-use gikli_acceptance::{Sandbox, TestRepository, opened, step};
+use gikli_acceptance::{Sandbox, TestRepository, as_git_writes_it, opened, step};
 use gikli_core::{Failure, OperationAction, OperationInProgress, OperationKind};
 
 /// A repository where `main` and `other` each changed the one line of `file.txt` differently since
@@ -822,12 +822,17 @@ fn the_step_of_a_rebase_counts_commits_and_not_the_other_commands_git_runs() {
     assert_eq!(operation.step, step(2, 3));
 }
 
+/// Rebases `main` onto `other` with `todo` as the list of commands git goes through.
+fn rebase_with_commands(work: &TestRepository, todo: &str) {
+    work.write(".git/planned-todo", todo);
+    let editor = "sequence.editor=cp .git/planned-todo";
+    work.git_succeeds(&["-c", editor, "rebase", "--interactive", "other"]);
+}
+
 #[test]
-fn a_rebase_that_could_not_start_a_commit_counts_it_once() {
+fn a_rebase_that_could_not_start_a_commit_counts_it_once_however_often_it_tries() {
     let sandbox = Sandbox::new();
     let work = three_to_rebase(&sandbox);
-    // The command after One leaves a file git does not track where Two brings one in, so git
-    // stops before Two and keeps it among what is left too.
     work.git(&["switch", "--quiet", "--detach", "main~2"]);
     work.write("two.txt", "two\n");
     work.commit_all("Two");
@@ -835,13 +840,70 @@ fn a_rebase_that_could_not_start_a_commit_counts_it_once() {
     work.commit_all("Three");
     work.git(&["branch", "--force", "main"]);
     work.git(&["switch", "--quiet", "main"]);
-    assert!(!work.git_succeeds(&[
+    let [one, two, three] = ["main~2", "main~1", "main"].map(|commit| work.commit_of(commit));
+    // The command after One leaves a file git does not track where Two brings one in, so git
+    // stops before Two and keeps it among what is left too.
+    rebase_with_commands(
+        &work,
+        &format!("pick {one}\nexec echo mine > two.txt\npick {two}\npick {three}\nbreak\n"),
+    );
+    let at_first = read_operation(&sandbox, &work).step;
+
+    work.git_succeeds(&["rebase", "--continue"]);
+    let still_there = read_operation(&sandbox, &work).step;
+    work.delete("two.txt");
+    work.git_succeeds(&["rebase", "--continue"]);
+    let after_three = read_operation(&sandbox, &work).step;
+
+    assert_eq!(at_first, step(2, 3));
+    assert_eq!(still_there, step(2, 3));
+    assert_eq!(after_three, step(3, 3));
+}
+
+#[test]
+fn a_rebase_stopped_before_its_first_commit_has_no_step() {
+    let sandbox = Sandbox::new();
+    let work = three_to_rebase(&sandbox);
+    rebase_with_commands(
+        &work,
+        &format!("break\npick {}\n", work.commit_of("main~2")),
+    );
+
+    let operation = read_operation(&sandbox, &work);
+
+    assert_eq!(operation.kind, OperationKind::Rebase);
+    assert_eq!(operation.step, None);
+}
+
+#[test]
+fn a_rebase_that_keeps_its_base_does_not_say_it_goes_onto_its_own_branch() {
+    let sandbox = Sandbox::new();
+    let work = three_to_rebase(&sandbox);
+    // git writes down `other...main`, which names both branches.
+    work.git(&[
         "-c",
-        "sequence.editor=sed -i -e '1a exec echo mine > two.txt'",
+        "sequence.editor=sed -i -e s/^pick/edit/",
         "rebase",
+        "--quiet",
         "--interactive",
+        "--keep-base",
         "other",
-    ]));
+    ]);
+
+    let operation = read_operation(&sandbox, &work);
+
+    assert_eq!(operation.source.as_deref(), Some("main"));
+    assert_eq!(operation.target, Some(work.short_hash_of("other~1")));
+}
+
+#[test]
+fn a_rebase_of_commits_whose_messages_are_not_utf_8_has_its_step() {
+    let sandbox = Sandbox::new();
+    let work = three_to_rebase(&sandbox);
+    work.git(&["config", "i18n.commitEncoding", "ISO-8859-1"]);
+    std::fs::write(work.root().join(".git/message"), b"Tres ca\xf1as\n").expect("write it");
+    work.git(&["commit", "--quiet", "--amend", "--file", ".git/message"]);
+    assert!(!work.git_succeeds(&["rebase", "other"]));
 
     let operation = read_operation(&sandbox, &work);
 
@@ -849,22 +911,24 @@ fn a_rebase_that_could_not_start_a_commit_counts_it_once() {
 }
 
 #[test]
-fn a_rebase_stopped_before_its_first_commit_has_no_step() {
+fn a_merge_of_a_branch_pulled_from_a_url_does_not_say_another_one_that_ends_like_it() {
     let sandbox = Sandbox::new();
-    let work = three_to_rebase(&sandbox);
-    work.git(&[
-        "-c",
-        "sequence.editor=sed -i -e '1i break'",
-        "rebase",
-        "--quiet",
-        "--interactive",
-        "other",
-    ]);
+    let work = diverged(&sandbox);
+    let elsewhere = sandbox.clone_of(&work, "elsewhere");
+    elsewhere.git(&["switch", "--quiet", "--create", "tls", "origin/other"]);
+    work.add_remote("origin", &elsewhere);
+    // Two remote branches are on the commit, and none of them is `tls` of the remote.
+    for branch in ["release/tls", "hotfix"] {
+        let reference = format!("refs/remotes/origin/{branch}");
+        work.git(&["update-ref", &reference, "other"]);
+    }
+    let url = as_git_writes_it(elsewhere.root());
+    assert!(!work.git_succeeds(&["pull", "--no-rebase", "--no-edit", &url, "tls"]));
 
     let operation = read_operation(&sandbox, &work);
 
-    assert_eq!(operation.kind, OperationKind::Rebase);
-    assert_eq!(operation.step, None);
+    assert_eq!(operation.kind, OperationKind::Merge);
+    assert_eq!(operation.source, Some(work.short_hash_of("other")));
 }
 
 /// The path in the git directory of `work` of the file `name` of its state of a rebase.

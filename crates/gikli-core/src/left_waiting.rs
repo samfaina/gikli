@@ -55,7 +55,7 @@ pub(crate) struct Sequence {
 /// Keeps `sequence` in the git directory of `repository`, for the operation of `kind` in progress
 /// there, which is the one it tells of, as git stopped it now, in place of what waited before.
 /// With nothing left waiting, the commits only say how far the operation got, and fail nothing when
-/// they cannot be written.
+/// they cannot be written. A single commit with nothing left waiting says nothing, and is not kept.
 pub(crate) fn keep(
     runner: &GitRunner,
     repository: &Repository,

@@ -93,7 +93,7 @@ fn said_onto(runner: &GitRunner, repository: &Repository, onto: &str) -> Option<
         "HEAD",
         "--",
     ];
-    let started = first_line(runner, repository, &args)?;
+    let started = only_line(runner, repository, &args)?;
     let (commit, message) = started.split_once('\0')?;
     let (_, revision) = message.split_once(": checkout ")?;
     (commit == onto).then(|| revision.to_owned())
@@ -104,11 +104,12 @@ fn said_onto(runner: &GitRunner, repository: &Repository, onto: &str) -> Option<
 /// before it reached a commit.
 fn merge_backend_step(git_dir: &Path) -> Option<OperationStep> {
     let state = git_dir.join("rebase-merge");
-    let done = fs::read_to_string(state.join("done")).ok()?;
-    let left = fs::read_to_string(state.join("git-rebase-todo")).ok()?;
-    let (done, left) = (commit_commands(&done), commit_commands(&left));
+    let done = read_lossy(&state.join("done"))?;
+    let left = read_lossy(&state.join("git-rebase-todo"))?;
+    let (mut done, left) = (commit_commands(&done), commit_commands(&left));
     // A command git could not start, as one that would overwrite a file it does not track, waits
-    // to be done again, so it is in both.
+    // to be done again, so it is in both, and in those done once for each time git tried.
+    done.dedup();
     let again = done.last().is_some() && done.last() == left.first();
     OperationStep::checked(done.len(), done.len() + left.len() - usize::from(again))
 }
@@ -145,7 +146,7 @@ fn merged(runner: &GitRunner, repository: &Repository, git_dir: &Path) -> Option
     }
     // Merging an annotated tag leaves the tag there, and not its commit.
     let commit = in_progress::commit_named(runner, repository, "MERGE_HEAD^{commit}").ok()??;
-    let message = fs::read_to_string(git_dir.join("MERGE_MSG")).unwrap_or_default();
+    let message = read_lossy(&git_dir.join("MERGE_MSG")).unwrap_or_default();
     let said = match said_merged(message.lines().next().unwrap_or_default()) {
         Some(SaidMerged::Here(branch)) => Some(branch.to_owned()),
         Some(SaidMerged::OnRemote(branch)) => remote_branch_at(runner, repository, &commit, branch),
@@ -193,8 +194,12 @@ fn remote_branch_at(
     branch: &str,
 ) -> Option<String> {
     let mut on_commit = log::branches_at(runner, repository, commit).ok()?;
-    let ending = format!("/{branch}");
-    on_commit.retain(|label| label.kind == RefKind::Remote && label.name.ends_with(&ending));
+    let names: Vec<String> = sync::remotes(runner, repository)
+        .ok()?
+        .iter()
+        .map(|remote| format!("{remote}/{branch}"))
+        .collect();
+    on_commit.retain(|label| label.kind == RefKind::Remote && names.contains(&label.name));
     match on_commit.as_slice() {
         [branch] => Some(branch.name.clone()),
         _ => None,
@@ -249,7 +254,8 @@ fn branch_or_hash(
 }
 
 /// The branch or remote branch of `repository` that git takes `revision` for, by its short name.
-/// None when it takes it for anything else, as a tag of the same name or a commit before a branch.
+/// None when it takes it for anything else, as a tag of the same name, a commit before a branch, or
+/// the merge base of two, `main...topic`, which `--keep-base` rebases onto.
 fn branch_named(runner: &GitRunner, repository: &Repository, revision: &str) -> Option<String> {
     // What a revision such as `@{-1}` leads to depends on when git is asked. No branch starts
     // with `-`.
@@ -257,18 +263,29 @@ fn branch_named(runner: &GitRunner, repository: &Repository, revision: &str) -> 
         return None;
     }
     let args = ["rev-parse", "--symbolic-full-name", revision];
-    RefLabel::of_ref(&first_line(runner, repository, &args)?)
+    RefLabel::of_ref(&only_line(runner, repository, &args)?)
         .filter(|label| label.kind.is_branch())
         .map(|label| label.name)
 }
 
-/// The first line that git run with `args` in `repository` writes. None when git fails.
-fn first_line(runner: &GitRunner, repository: &Repository, args: &[&str]) -> Option<String> {
+/// The one line that git run with `args` in `repository` writes. None when it writes none or
+/// several, or fails.
+fn only_line(runner: &GitRunner, repository: &Repository, args: &[&str]) -> Option<String> {
     let run = runner.run(&repository.root, args).ok()?;
     if !run.success {
         return None;
     }
-    run.stdout_text().lines().next().map(str::to_owned)
+    let written = run.stdout_text();
+    let mut lines = written.lines();
+    let line = lines.next()?;
+    lines.next().is_none().then(|| line.to_owned())
+}
+
+/// What the file at `path`, one of git's, holds. The messages of commits in it may be in any
+/// encoding.
+fn read_lossy(path: &Path) -> Option<String> {
+    let held = fs::read(path).ok()?;
+    Some(String::from_utf8_lossy(&held).into_owned())
 }
 
 /// The commit `hash` as gikli shortens it for the user. None when it is no whole hash.

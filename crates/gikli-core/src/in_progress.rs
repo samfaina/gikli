@@ -11,8 +11,8 @@ use crate::operation_route::{self, Route};
 use crate::{Failure, Repository, git_failed_to_start};
 
 /// A merge, rebase, revert or cherry-pick that is half done in a Repository, with what it is about,
-/// how far it got and what the user can do about it. What git does not keep, and gikli does not
-/// know, is None.
+/// how far it got and what the user can do about it. What cannot be told, as git does not keep it
+/// and gikli does not know it, is None.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationInProgress {
@@ -22,7 +22,9 @@ pub struct OperationInProgress {
     pub actions: Vec<OperationAction>,
     /// What goes onto or into `target`: the branch a rebase takes, what a merge brings in, or the
     /// commit a revert or a cherry-pick is on. A branch goes by its short name, as `main` or
-    /// `origin/main`, and a commit with none by its short hash.
+    /// `origin/main`. The commit of a revert or a cherry-pick, a detached HEAD, and a commit that
+    /// no branch or several are on go by their short hash. None for a merge of several branches at
+    /// once.
     pub source: Option<String>,
     /// Where it goes: what a rebase goes onto, or the current branch for the others, named as
     /// `source` is.
