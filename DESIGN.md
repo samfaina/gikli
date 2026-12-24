@@ -20,6 +20,7 @@ colors:
   accent-wash: "#e6f0ec"
   selection: "#e3efea"
   row-current: "#f3f6f5"
+  row-hover: "rgba(29, 35, 40, 0.04)"
   danger: "#c4262e"
   danger-hover: "#ad1f27"
   on-danger: "#ffffff"
@@ -70,6 +71,7 @@ colors:
   accent-wash-dark: "#1f3530"
   selection-dark: "#22332f"
   row-current-dark: "#202528"
+  row-hover-dark: "rgba(226, 230, 233, 0.04)"
   danger-dark: "#ff7b72"
   danger-hover-dark: "#ff958e"
   on-danger-dark: "#2a0d0b"
@@ -332,10 +334,16 @@ components:
     typography: "{typography.body}"
     height: "28px"
   list-row-hover:
-    backgroundColor: "{colors.panel-hover}"
+    backgroundColor: "{colors.row-hover}"
+    rounded: "{rounded.sm}"
   list-row-selected:
     backgroundColor: "{colors.selection}"
     textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+  list-row-lead:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.panel}"
+    rounded: "{rounded.sm}"
   list-row-current:
     backgroundColor: "{colors.row-current}"
   group-header:
@@ -347,7 +355,7 @@ components:
     padding: "4px"
   context-menu-item:
     textColor: "{colors.ink}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.sm}"
     padding: "0 8px"
     height: "28px"
   context-menu-item-hover:
@@ -492,7 +500,7 @@ components:
 
 <!-- impeccable:design-map -->
 Name: gikli
-Colors: ground #e9ebee, panel #ffffff, panel-hover #f4f5f7, field #eef0f2, field-hover #e4e7ea, field-press #d9dde1, rule #e3e6e9, row-rule #f2f3f5, ink #1d2328, ink-muted #58616a, ink-faint #5f6770, accent #2f6f5e, accent-hover #285f51 (+87 more in the frontmatter)
+Colors: ground #e9ebee, panel #ffffff, panel-hover #f4f5f7, field #eef0f2, field-hover #e4e7ea, field-press #d9dde1, rule #e3e6e9, row-rule #f2f3f5, ink #1d2328, ink-muted #58616a, ink-faint #5f6770, accent #2f6f5e, accent-hover #285f51 (+89 more in the frontmatter)
 Fonts: Inter (view-title, title, body, body-strong, small, label, bullet); ui-monospace (mono)
 Spacing: 1 2px, 2 4px, 3 6px, 4 8px, 5 12px, 6 16px, 7 20px, 8 24px, 9 32px, indent 16px
 Radius: xs 4px, sm 6px, md 8px, lg 10px, xl 12px, dialog 14px, pill 999px
@@ -506,9 +514,10 @@ Rules:
 - The Tabular Rule. Text uses Inter's proportional figures.
 - The Path Rule. A path the UI shows as a value breaks across lines only after a `\` or a `/`, with the separator staying at the end of the line, so that each line ends on a whole folder name (a drive such as `C:\`, a scheme such as `https://` and the `\\` of a network path st...
 - The Density Rule. Lists are 28 px per row with no extra padding.
+- List rows. Every list shows its selected row as one plate with 6 px corners, drawn behind the row's content and beside the map, never over a lane, a station or a Changelist's line. The lead (the row whose details show and where the arrows start) is a plate of `ink` with its text in `panel`; the other selected rows are `selection` blocks with a 1 px `ink-faint` outline; the hover is `row-hover` in the same shape; the keyboard's focus is one 2 px accent ring, on one row.
 - The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms.
 - Banners. Why an action of a banner or a notification failed shows under the banners of the view in view, whichever it is, one at a time, in a live region; the failures of actions taken inside a view show in that view.
-- Forced colors. A ticked or indeterminate checkbox is filled with `Highlight`, its check or dash in `HighlightText`; a disabled one, in any state, has no fill and shows its edge and mark in `GrayText`.
+- Forced colors. A selected row and the active item of a menu are filled with `Highlight`, their content in `HighlightText`; the lead has a line inside its plate. A ticked or indeterminate checkbox is filled with `Highlight`, its check or dash in `HighlightText`; a disabled one, in any state, has no fill and shows its edge and mark in `GrayText`.
 - (+2 more)
 Elevation:
 - Card: --shadow-card

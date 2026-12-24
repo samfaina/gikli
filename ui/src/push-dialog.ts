@@ -25,6 +25,7 @@ import { folderName, showPaths, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
 import { fillCommitRow } from "./listed-commit";
 import { note } from "./log-details";
+import { showPlates } from "./row-plate";
 import { makeSelect } from "./select";
 import { t } from "./strings";
 
@@ -237,7 +238,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     commitList.replaceChildren(
       ...commits.map((commit, index) => {
         const row = document.createElement("div");
-        row.className = "push-commit";
+        row.className = "push-commit list-row";
         row.dataset.testid = "push-commit";
         row.dataset.index = String(index);
         row.dataset.hash = commit.hash;
@@ -273,9 +274,11 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   function select(commit: ListedCommit | null): void {
     selected = commit;
     const thisSelection = ++latestSelection;
-    for (const row of commitList.children) {
-      const isSelected = (row as HTMLElement).dataset.hash === commit?.hash;
-      row.classList.toggle("selected", isSelected);
+    const rows = [...commitList.children] as HTMLElement[];
+    const isShown = (row: HTMLElement): boolean => row.dataset.hash === commit?.hash;
+    showPlates(rows, isShown);
+    for (const row of rows) {
+      const isSelected = isShown(row);
       row.setAttribute("aria-selected", String(isSelected));
       if (isSelected) {
         row.scrollIntoView({ block: "nearest" });
@@ -310,7 +313,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     const listed = document.createElement("ul");
     for (const path of paths) {
       const item = document.createElement("li");
-      item.className = "change push-file";
+      item.className = "change push-file list-row";
       item.dataset.testid = "push-file";
       item.dataset.path = path;
       showPaths(item, path);
@@ -327,9 +330,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     merge?.destroy();
     merge = null;
     preview.replaceChildren();
-    for (const item of files.querySelectorAll<HTMLElement>(".push-file")) {
-      item.classList.toggle("selected", item.dataset.path === path);
-    }
+    showPlates([...files.querySelectorAll<HTMLElement>(".push-file")], (item) => item.dataset.path === path);
     if (commit !== null && path !== null && repository !== null) {
       void readFile(repository, commit, path, thisFile);
     }

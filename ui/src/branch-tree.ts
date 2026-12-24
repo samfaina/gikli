@@ -4,6 +4,7 @@
 
 import type { ClosedDirectories } from "./closed-directories";
 import type { Branch, BranchNode, Branches, RefLabel, Upstream } from "./core";
+import { showPlates } from "./row-plate";
 import { t } from "./strings";
 
 /** The local and remote branches, as the branches pane of the log lists them. */
@@ -77,14 +78,14 @@ function branchNodeItem(node: BranchNode, actions: BranchActions, directory: str
 function branchButton(branch: Branch, shownName: string, actions: BranchActions): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "branch-item";
+  button.className = "branch-item list-row";
   button.dataset.testid = "branch";
   button.dataset.name = branch.label.name;
   button.dataset.kind = branch.label.kind;
   button.title = branch.label.name;
   const chosen = actions.chosen;
   const isChosen = chosen !== undefined && chosen !== null && sameLabel(chosen, branch.label);
-  button.classList.toggle("chosen", isChosen);
+  showPlates([button], () => isChosen);
   button.setAttribute("aria-pressed", String(isChosen));
   const name = document.createElement("span");
   name.className = "branch-name";
