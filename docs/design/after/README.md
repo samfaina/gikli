@@ -213,6 +213,7 @@ npm run screenshots -- docs/design/after
 | `35-log-long-edges` | The "Show long edges" option, a toggle in the last capsule of the Log's header: pressed, with the `accent-wash` fill |
 | `36-log-branch-directory-closed` | *New.* The local directory `feature` closed in the Branches pane, then `main` picked, which draws the pane again: `feature` stays closed (#487) |
 | `36-log-filtered-by-branch` | The log filtered by a branch |
+| `36-log-filtered-by-branch.forced-colors-light`, `.forced-colors-dark` | *New.* The same with Windows' forced-colors mode emulated and the pointer on New Branch in the Branches pane: it has an edge, and the icon buttons beside it none (#523) |
 | `36-log-fetch-branch-tooltip` | *New.* The same: Fetch names the local branch picked, and its tooltip says it fetches that branch alone, from its upstream, by name |
 | `36-log-fetch-no-upstream-tooltip` | *New.* A local branch with no upstream picked: the tooltip of Fetch says there is nothing to fetch for it alone |
 | `36-log-fetch-local-upstream-tooltip` | *New.* The same branch once it follows `main`, a local branch: the tooltip of Fetch says it has no upstream on a remote, as for one with no upstream (#421) |
@@ -245,12 +246,14 @@ npm run screenshots -- docs/design/after
 | `43-branch-deleted-notification` | The notification after a delete, with Restore |
 | `43-branch-restore-failed` | *New.* Restore that failed as another branch took the name back: why, under the notification (#524) |
 | `43-branch-deleted-remote-offer` | *New.* The notification after deleting a branch that follows a remote one: Restore, and Delete origin/fix/typo Too in red (#522) |
+| `43-branch-deleted-remote-offer.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: both actions have an edge, and the × none (#523) |
 | `44-unmerged-commits-dialog` | The commits the deleted branch took with it |
 | `45-file-history`, `46-file-history-first-revision` | The history of a file |
 | `46-file-history-long-branch` | *New.* A branch with a long name chosen in the history of a file: the Branch select is capped and ends it in an ellipsis, so the header does not move (#513) |
 | `46-file-history-long-path-least-size` | *New.* The history of a file with a longer path at the least size: the title wraps beside the back arrow, then Refresh in its capsule, then Branch and Rows on a line of their own (#513) |
 | `47-file-history-narrow` | The history of a file in a window under about 900 px wide: the selected revision under the revisions |
 | `60-blocked-checkout-dialog` | A checkout blocked by local changes |
+| `60-blocked-checkout-dialog.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: each button has an edge, and the filled one a fill in `Highlight` (#523) |
 | `60-blocked-checkout-untracked` | *New.* A checkout blocked by untracked files alone: the dialog has no action to offer, and its one button reads Close (#522) |
 | `61-local-commits-dialog` | A checkout of a remote branch that would lose local commits |
 | `68-blocked-merge-dialog` | A merge blocked by local changes |
@@ -283,6 +286,7 @@ npm run screenshots -- docs/design/after
 | `71-merge-conflicts-dialog` | The conflicts dialog (Accept Yours / Theirs / Mark Resolved) |
 | `72-merge-in-progress` | A merge left half done: its banner under the header, with Resolve as the primary pill and Abort as a danger action, the Conflicts group, and the Status area naming the merge with no button |
 | `72-abort-question` | *New.* The question Abort asks first for a merge: what is lost, Cancel with the focus, and the filled danger Abort (#392) |
+| `72-abort-question.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated and the keyboard's focus on Abort: its fill in `Highlight`, and the ring around it (#523) |
 | `72-conflict-context-menu` | *New.* The menu of a file in the Conflicts group: Show History alone, with nothing that adds it to git (#443) |
 | `74-merge-resolved` | *New.* The same merge once its file is resolved: the banner offers Commit Merge as its primary pill, and Abort (#392) |
 | `75-rebase-stopped` | A stopped rebase: one banner with Resolve, Skip Commit and Abort, and no other warning about it |

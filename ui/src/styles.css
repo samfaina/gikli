@@ -4730,12 +4730,12 @@ li.change:hover > .file-history-button {
  * Windows' contrast themes (forced-colors mode) drop every box-shadow and replace backgrounds and text with the system colors, so
  * what the redesign marks by a shadow or a fill alone would vanish. DESIGN.md (Forced colors) says what this keeps: each surface a
  * shadow draws gets a hairline outline in CanvasText, which the mode paints and which takes no room (so no third shadow is added and
- * nothing moves); the view in view of the Navigation bar is filled with Highlight and ringed in CanvasText; the Project tab in view
- * is outlined in Highlight, thicker than a surface's edge; a selected row of a list and the active item of a menu are filled with
- * Highlight; a ticked or indeterminate checkbox is filled with Highlight, and a disabled one shows its edge and its mark in
- * GrayText. System colors are the one place the UI names a color outside tokens.css:
- * the mode ignores the theme's tokens, and a system color is what it honors. `npm run test:design` checks that every selector with a
- * shadow is named here. It comes before the tabular figures, which stay last.
+ * nothing moves); a button gets an edge in ButtonText, and a primary one a fill in Highlight; the view in view of the Navigation
+ * bar is filled with Highlight and ringed in CanvasText; the Project tab in view is outlined in Highlight, thicker than a surface's
+ * edge; a selected row of a list and the active item of a menu are filled with Highlight; a ticked or indeterminate checkbox is
+ * filled with Highlight, and a disabled one shows its edge and its mark in GrayText. System colors are the one place the UI names a
+ * color outside tokens.css: the mode ignores the theme's tokens, and a system color is what it honors. `npm run test:design` checks
+ * that every selector with a shadow is named here. It comes before the tabular figures, which stay last.
  */
 @media (forced-colors: active) {
   .settings,
@@ -4772,9 +4772,10 @@ li.change:hover > .file-history-button {
     outline: none;
   }
 
-  /* A menu or the branch selector that takes the focus itself shows the global focus ring, not its edge. */
+  /* A menu or the branch selector that takes the focus itself, or a welcome card, shows the global focus ring, not its edge. */
   .context-menu:focus-visible,
-  .branch-selector:focus-visible {
+  .branch-selector:focus-visible,
+  .welcome-action:focus-visible {
     outline: var(--focus-ring) solid var(--accent);
     outline-offset: var(--focus-offset);
   }
@@ -4880,6 +4881,102 @@ li.change:hover > .file-history-button {
     outline-offset: calc(-1 * var(--line-hairline));
   }
 
+  /*
+   * A button has an edge in place of its fill, inside it, so that no scrolling area cuts it and nothing moves. The pointer adds a
+   * hairline to it and a press another. What is a button only to the keyboard (a row, a tab, an item of a menu, a link) has none, nor
+   * has the bullet of the Status area, whose border the mode keeps. `:where` weighs nothing, so the focus ring always wins.
+   */
+  button:where(:not(.list-row, .context-menu *, .project-tab-choose, .log-commit-link, .status-branch)) {
+    outline: var(--line-hairline) solid ButtonText;
+    outline-offset: calc(-1 * var(--line-hairline));
+  }
+
+  button:where(:hover:not(:disabled, [aria-disabled="true"], .select)) {
+    outline-width: var(--line-outline);
+    outline-offset: calc(-1 * var(--line-outline));
+  }
+
+  button:where(:active:not(:disabled, [aria-disabled="true"], .select)) {
+    outline-width: calc(var(--line-outline) + var(--line-hairline));
+    outline-offset: calc(-1 * (var(--line-outline) + var(--line-hairline)));
+  }
+
+  /* With no fill at rest in the other themes, no edge at rest here: one under the pointer, and a thicker one pressed. */
+  button:where(.button-ghost, .button-icon:not(.button-primary), .navigation-item, .recent-project-open) {
+    outline-style: none;
+  }
+
+  button:where(.button-ghost, .button-icon:not(.button-primary), .navigation-item, .recent-project-open):where(
+    :hover:not(:disabled, [aria-disabled="true"], .context-menu *)
+  ) {
+    outline: var(--line-hairline) solid ButtonText;
+    outline-offset: calc(-1 * var(--line-hairline));
+  }
+
+  button:where(.button-ghost, .button-icon:not(.button-primary), .navigation-item, .recent-project-open):where(
+    :active:not(:disabled, [aria-disabled="true"], .context-menu *)
+  ) {
+    outline-width: var(--line-outline);
+    outline-offset: calc(-1 * var(--line-outline));
+  }
+
+  /* Outside its border, which it thickens. */
+  button:where(.status-branch:hover) {
+    outline: var(--line-hairline) solid ButtonText;
+    outline-offset: 0;
+  }
+
+  button:where(.status-branch:active) {
+    outline-width: var(--line-outline);
+    outline-offset: 0;
+  }
+
+  .welcome-action:hover:not(:disabled, :focus-visible) {
+    outline-width: var(--line-outline);
+  }
+
+  .welcome-action:active:not(:disabled, :focus-visible) {
+    outline-width: calc(var(--line-outline) + var(--line-hairline));
+  }
+
+  .welcome-action:disabled {
+    outline-color: GrayText;
+  }
+
+  button:where(:disabled, [aria-disabled="true"]) {
+    outline-color: GrayText;
+  }
+
+  /*
+   * The one filled button of a place, also when it confirms a loss. `:is(button, .button-icon)` matches always: it only gives this the
+   * weight of the hover and press fills of the other themes, which a button that keeps its colors would show.
+   */
+  .button-primary:is(button, .button-icon):enabled:not([aria-disabled="true"]) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  button:where(.button-primary:not(:disabled, [aria-disabled="true"])) {
+    outline-color: Highlight;
+  }
+
+  /* On a fill, hover and press are a line inside it: at its rim, in the color of the card, it would only make the fill smaller. */
+  button:where(.button-primary, .button-icon[aria-pressed="true"]):where(:hover:not(:disabled, [aria-disabled="true"])) {
+    outline: var(--line-hairline) solid HighlightText;
+    outline-offset: calc(-1 * (var(--line-hairline) + var(--space-1)));
+  }
+
+  button:where(.button-primary, .button-icon[aria-pressed="true"]):where(:active:not(:disabled, [aria-disabled="true"])) {
+    outline-width: var(--line-outline);
+    outline-offset: calc(-1 * (var(--line-outline) + var(--space-1)));
+  }
+
+  /* It keeps its colors, so the accent in its focus ring too: give it one the mode has, and not that of the fill. */
+  .button-primary:focus-visible {
+    outline-color: CanvasText;
+  }
+
   /* GrayText already says disabled: no second fade on top of it. */
   .floating-list-option[aria-disabled="true"],
   button[aria-disabled="true"],
@@ -4904,6 +5001,7 @@ li.change:hover > .file-history-button {
   /* A ring around the disc as well, so the mark is more than a fill; not while the keyboard's focus ring is on the item. */
   .navigation-item[aria-current="page"]:not(:focus-visible, [data-keyboard-focus]) {
     outline: var(--line-outline) solid CanvasText;
+    outline-offset: 0;
   }
 
   .project-tab:has([aria-selected="true"]) {

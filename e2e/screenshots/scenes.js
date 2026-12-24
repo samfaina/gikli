@@ -1545,6 +1545,17 @@ export const LAUNCHES = [
         },
       },
       {
+        // The same with forced colors emulated and the pointer on New Branch: its edge, which the other icon buttons lack (#523).
+        shot: "36-log-filtered-by-branch",
+        forcedColors: true,
+        run: async ({ page }) => {
+          await testId(page, "log-new-branch").hover();
+          // Its tooltip would cover the pane, and show in one theme alone.
+          await page.locator("#tooltip").waitFor({ state: "visible" });
+          await dismissTooltip(page);
+        },
+      },
+      {
         // The keyboard on the branch above the one chosen: its tooltip, of ink as the plate under it, keeps an edge there (#520).
         shot: "36-log-tooltip-over-lead",
         run: async ({ page }) => {
@@ -1999,6 +2010,12 @@ export const LAUNCHES = [
           await selectorBranch(page, "local", "feature/dark-mode").click();
           await testId(page, "blocked-checkout-dialog").waitFor();
         },
+      },
+      {
+        // The same with forced colors emulated: each button has an edge, and the filled one a fill in Highlight (#523).
+        shot: "60-blocked-checkout-dialog",
+        forcedColors: true,
+        run: async () => {},
         after: async ({ page }) => {
           await testId(page, "blocked-checkout-cancel").click();
           await testId(page, "blocked-checkout-dialog").waitFor({ state: "hidden" });
@@ -2378,6 +2395,12 @@ export const LAUNCHES = [
           await page.locator('[data-testid="operation-banner-action"][data-action="abort"]').click();
           await testId(page, "abort-operation-dialog").waitFor();
         },
+      },
+      {
+        // The same with forced colors emulated and the keyboard's focus on Abort: its fill, and the ring around it (#523).
+        shot: "72-abort-question",
+        forcedColors: true,
+        run: ({ page }) => page.keyboard.press("Tab"),
         after: async ({ page }) => {
           await page.keyboard.press("Escape");
           await testId(page, "abort-operation-dialog").waitFor({ state: "hidden" });
@@ -3693,6 +3716,12 @@ export const LAUNCHES = [
           await untilLogRead(page);
           await page.mouse.move(0, 0);
         },
+      },
+      {
+        // The same with forced colors emulated: both actions have an edge, and the × none (#523).
+        shot: "43-branch-deleted-remote-offer",
+        forcedColors: true,
+        run: async () => {},
         after: async ({ page }) => {
           await testId(page, "dismiss-notification").click();
           await untilCount(page, byTestId("notification"), 0);
