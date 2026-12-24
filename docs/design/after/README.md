@@ -62,6 +62,7 @@ npm run screenshots -- docs/design/after
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
 | `11-settings`, `11-settings-git-tested` | Settings over the Project's views, and the result of testing the git path |
+| `11-settings-disabled-tick.forced-colors-light`, `.forced-colors-dark` | *New.* Settings with forced colors emulated and Show the push dialog off: the setting under it, ticked and disabled, shows its edge and its check in `GrayText`, and the box above it is empty (#519) |
 | `11-settings-tooltip-dismissed` | *New.* Settings still in view after Escape hid the tooltip of the back arrow of Settings, the focus on that button (#341) |
 | `11-settings-git-missing` | The result of testing a path where there is no git |
 | `11-settings-git-path-unsaved` | A path to git typed and not saved, kept when the user leaves Settings and comes back |
@@ -127,6 +128,7 @@ npm run screenshots -- docs/design/after
 | Screenshot | What it shows |
 |---|---|
 | `01-changes` | The main view: the active Changelist, Unversioned Files and the commit panel |
+| `01-changes-ticked.forced-colors-light`, `.forced-colors-dark` | *New.* Changes with forced colors emulated and one file of the active Changelist unticked: the ticked boxes are filled with `Highlight` with their check, the box of the Changelist shows a dash, the unticked ones are empty, and the keyboard's focus ring goes around the box of `cart.ts` (#519) |
 | `01-changes-fetch-tooltip` | *New.* Fetch all remotes in the header of Changes, an icon in the first capsule, focused by the keyboard: its tooltip says it fetches every remote of the Repository and prunes the remote branches gone from them |
 | `01-changes-push-tooltip` | *New.* The pointer on Push…, an icon in the first capsule of Changes: its tooltip is its name, with the ellipsis, as no action in a view header shows a word (#513) |
 | `01-changes-least-size` | *New.* The header of Changes at the window's least size (480 × 320): the title, then its three capsules on one line, pinned at the right end (#513) |

@@ -266,6 +266,17 @@ test("in forced-colors mode, every surface a shadow draws keeps an edge, since t
   assert.deepEqual(bare, [], "selectors with a shadow and no outline in the forced-colors block");
 });
 
+test("in forced-colors mode, a ticked or indeterminate checkbox and its mark take a background in a system color", () => {
+  const systemColored = forcedColorsDeclarations().filter(({ value }) => /^Highlight(Text)?$/.test(value));
+  const filled = selectorsSetting(systemColored, "background");
+  for (const state of [":checked", ":indeterminate"]) {
+    for (const part of ["", "::before"]) {
+      const selector = `input[type="checkbox"]${state}${part}`;
+      assert.ok(filled.has(selector), `${selector} takes a system color as its background`);
+    }
+  }
+});
+
 test("in forced-colors mode, the view in view of the Navigation bar and the Project tab in view are marked by a system color, not by the accent", () => {
   const declarations = forcedColorsDeclarations();
   const marked = (selector, property) =>

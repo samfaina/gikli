@@ -476,6 +476,7 @@ Rules:
 - The Density Rule. Lists are 28 px per row with no extra padding.
 - The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms.
 - Banners. Why an action of a banner or a notification failed shows under the banners of the view in view, whichever it is, one at a time, in a live region; the failures of actions taken inside a view show in that view.
+- Forced colors. A ticked or indeterminate checkbox is filled with `Highlight`, its check or dash in `HighlightText`; a disabled one, in any state, has no fill and shows its edge and mark in `GrayText`.
 - (+2 more)
 Elevation:
 - Card: --shadow-card
