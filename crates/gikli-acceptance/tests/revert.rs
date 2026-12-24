@@ -1,7 +1,7 @@
 //! Revert: the user undoes commits of the current branch with inverse commits, one per commit,
 //! each reviewed in the commit panel with an automatic message, where files can be unticked.
 
-use gikli_acceptance::{Sandbox, TestRepository, conflicts_left, opened};
+use gikli_acceptance::{Sandbox, TestRepository, conflicts_left, opened, step};
 
 use gikli_core::{
     ConflictSide, Failure, Gikli, OperationAction, OperationInProgress, OperationKind,
@@ -197,6 +197,9 @@ fn a_revert_that_stops_on_a_conflict_leads_to_the_conflict_list_and_is_in_progre
                 OperationAction::Skip,
                 OperationAction::Abort
             ],
+            source: Some(work.short_hash_of("HEAD~2")),
+            target: Some("main".to_owned()),
+            step: None,
         }),
         "the status area offers to abort it"
     );
@@ -644,4 +647,52 @@ fn in_staging_mode_a_revert_commits_what_is_staged_and_the_next_one_follows() {
             .map(|prepared| prepared.commit),
         Some(one)
     );
+}
+
+#[test]
+fn the_step_of_a_revert_of_several_commits_moves_on_with_each_one() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_two_commits(&sandbox, &gikli);
+    let (two, one) = (work.commit_of("HEAD"), work.commit_of("HEAD~1"));
+    let read = || {
+        gikli
+            .operation_in_progress(work.root(), &root)
+            .expect("read the operation in progress")
+            .expect("a revert is in progress")
+    };
+
+    let prepared = gikli
+        .revert_commits(&root, &[two.clone(), one.clone()])
+        .expect("revert Two and One");
+    let at_two = read();
+    gikli
+        .commit_files(&root.root, &root, &prepared.paths, &prepared.message)
+        .expect("commit the revert of Two");
+    let at_one = read();
+
+    assert_eq!(at_two.source.as_deref(), Some(&two[..8]));
+    assert_eq!(at_two.target.as_deref(), Some("main"));
+    assert_eq!(at_two.step, step(1, 2));
+    assert_eq!(at_one.source.as_deref(), Some(&one[..8]));
+    assert_eq!(at_one.step, step(2, 2));
+}
+
+#[test]
+fn the_step_of_a_revert_moves_on_after_skip_commit() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_one_in_conflict(&sandbox, &gikli);
+    let (two, one) = (work.commit_of("HEAD~1"), work.commit_of("HEAD~2"));
+    gikli
+        .revert_commits(&root, &[one, two])
+        .expect("the revert of One stops on a conflict");
+
+    let in_progress = gikli
+        .take_operation_action(work.root(), &root, OperationAction::Skip)
+        .expect("skip the revert of One")
+        .expect("the revert of Two is in progress");
+
+    assert_eq!(in_progress.source, Some(work.short_hash_of("HEAD~1")));
+    assert_eq!(in_progress.step, step(2, 2));
 }

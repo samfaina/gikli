@@ -29,6 +29,7 @@ mod merge;
 mod new_branch;
 mod notifications;
 mod operation_log;
+mod operation_route;
 mod operations;
 mod process_tree;
 mod processes;
@@ -63,7 +64,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
-use left_waiting::{Left, LeftWaiting};
+use left_waiting::{Left, LeftWaiting, Sequence};
 
 pub use backups::{Backup, Rewrite};
 pub use branches::{Branch, BranchNode, Branches};
@@ -83,7 +84,7 @@ pub use events::Event;
 pub use explainer::{ExplainedMessage, Explanation, FailureAction, NextStep};
 pub use file_history::{FileHistory, FileRevision};
 pub use host::HostEnvironment;
-pub use in_progress::{OperationAction, OperationInProgress, OperationKind};
+pub use in_progress::{OperationAction, OperationInProgress, OperationKind, OperationStep};
 pub use listed_commit::ListedCommit;
 pub use log::{
     CollapsedMerges, GraphArrow, GraphLine, GraphRow, LOG_SEARCH_BATCH, LONG_EDGE, LogCursor,
@@ -2177,12 +2178,12 @@ impl Gikli {
         repository: &Repository,
         commit: commit::Commit<'_>,
     ) -> Result<ChangeSet, Failure> {
-        let (made, left) = Self::with_left_taken(runner, repository, |_| {
+        let (made, sequence) = Self::with_left_taken(runner, repository, |_| {
             self.make_commit(runner, project, repository, commit)
         })?;
         made?;
-        if let Some(Left::ToRevert(waiting)) = left {
-            self.revert_next(runner, repository, waiting)?;
+        if let Some(Left::ToRevert(waiting)) = sequence.left {
+            self.revert_next(runner, repository, waiting, sequence.commits)?;
         }
         // The commit may have concluded a merge local changes wait for. They come back before the
         // action lets the Repository go, so that no restore is left to refuse what follows it, as
@@ -3218,18 +3219,18 @@ impl Gikli {
             .settings()
             .add_cherry_picked_from_for_protected_branches;
         let runs = cherry_pick::runs(&runner, repository, &commits, adds_picked_from)?;
-        if let Some(done) = self.pick(&runner, repository, runs)? {
+        if let Some(done) = self.pick(&runner, repository, runs, commits)? {
             self.tell_of_unfinished_hook(project, repository, &done);
         }
         self.read_operation_in_progress(project, repository, Some(&claim))
     }
 
-    /// Cherry-picks `runs` onto the current branch of `repository` through `runner`, which takes
-    /// the messages git prepared as they are, one after the other. When git stops half done, on a
-    /// conflict, on a commit left empty, or because a commit's signing or hook failed, the runs
-    /// after it wait in the git directory, for [`Self::take_operation_action`] to pick once the
-    /// user continues. A failed signing or hook, and any other failure of git's, is the one
-    /// explained, or [`Failure::CherryPickFailed`].
+    /// Cherry-picks `runs`, the last ones of a cherry-pick of `commits`, onto the current branch of
+    /// `repository` through `runner`, which takes the messages git prepared as they are, one after
+    /// the other. When git stops half done, on a conflict, on a commit left empty, or because a
+    /// commit's signing or hook failed, the runs after it wait in the git directory, for
+    /// [`Self::take_operation_action`] to pick once the user continues. A failed signing or hook,
+    /// and any other failure of git's, is the one explained, or [`Failure::CherryPickFailed`].
     ///
     /// A run the user cancels once git made its last commit, as while that commit's `post-commit`
     /// runs, with no run left after it, is done, as [`end_cherry_pick_once_made`] tells, and this
@@ -3241,6 +3242,7 @@ impl Gikli {
         runner: &GitRunner,
         repository: &Repository,
         runs: Vec<cherry_pick::Run>,
+        commits: Vec<String>,
     ) -> Result<Option<Invocation>, Failure> {
         let root = &repository.root;
         let mut runs = runs.into_iter();
@@ -3265,10 +3267,14 @@ impl Gikli {
             // Half done, as when git stopped or was cancelled in the middle, the cherry-pick goes
             // on from gikli, and the runs after it wait for that.
             let half_done = in_progress::kind(runner, repository)?.is_some();
-            if made {
-                left_waiting::keep(runner, repository, Left::AfterMadeCommit(left))?;
-            } else if half_done && !left.is_empty() {
-                left_waiting::keep(runner, repository, Left::ToPick(left))?;
+            if half_done {
+                let left = if made {
+                    Some(Left::AfterMadeCommit(left))
+                } else {
+                    (!left.is_empty()).then_some(Left::ToPick(left))
+                };
+                let sequence = Sequence { left, commits };
+                left_waiting::keep(runner, repository, OperationKind::CherryPick, sequence)?;
             }
             // git stops on a conflict, or on a commit whose changes the branch has already, which
             // is left empty, for the user to skip. A commit whose signing or hook failed is left
@@ -3331,30 +3337,34 @@ impl Gikli {
                 paths: staged,
             });
         }
-        self.revert_in_turn(&runner, repository, commits)?;
+        self.revert_in_turn(&runner, repository, commits.clone(), commits)?;
         self.prepared_revert(repository)?
             .ok_or_else(|| Failure::RevertFailed {
                 folder: repository.root.clone(),
             })
     }
 
-    /// Brings the inverse of the first of `commits` into `repository` through `runner`, as
-    /// [`Self::prepare_revert`] does, and once that revert is in progress, keeps the others in the
-    /// git directory, for gikli to revert one after the other as each one before is over.
+    /// Brings the inverse of the first of `waiting`, the last ones of a revert of `commits`, into
+    /// `repository` through `runner`, as [`Self::prepare_revert`] does, and once that revert is in
+    /// progress, keeps the others in the git directory, for gikli to revert one after the other as
+    /// each one before is over.
     fn revert_in_turn(
         &self,
         runner: &GitRunner,
         repository: &Repository,
+        waiting: Vec<String>,
         commits: Vec<String>,
     ) -> Result<(), Failure> {
-        let Some((first, rest)) = commits.split_first() else {
+        let Some((first, rest)) = waiting.split_first() else {
             return Ok(());
         };
         let reverted = self.prepare_revert(runner, repository, first);
         // Kept once the revert is in progress, so a read of the operation in progress meanwhile,
         // which gives them up when there is none, keeps them.
-        if !rest.is_empty() && in_progress::kind(runner, repository)?.is_some() {
-            left_waiting::keep(runner, repository, Left::ToRevert(rest.to_vec()))?;
+        if in_progress::kind(runner, repository)?.is_some() {
+            let left = (!rest.is_empty()).then(|| Left::ToRevert(rest.to_vec()));
+            let sequence = Sequence { left, commits };
+            left_waiting::keep(runner, repository, OperationKind::Revert, sequence)?;
         }
         reverted
     }
@@ -3364,46 +3374,49 @@ impl Gikli {
     /// the operation in progress while git goes on keeps it, and given to the step, which may
     /// change it. While the operation is still half done after the step, as when it failed or git
     /// stopped again, what was left keeps waiting, for it as git stopped it now. Once it is over,
-    /// this returns what was left, for the caller to go on with, next to what the step returned.
-    /// What another operation left, as when the user aborted gikli's outside gikli and started
-    /// another one, is given up, and the step goes on as for an operation gikli did not start.
+    /// this returns what was left, with all the commits of the operation, for the caller to go on
+    /// with, next to what the step returned. What another operation left, as when the user aborted
+    /// gikli's outside gikli and started another one, is given up, and the step goes on as for an
+    /// operation gikli did not start.
     fn with_left_taken<T>(
         runner: &GitRunner,
         repository: &Repository,
         step: impl FnOnce(&mut Option<Left>) -> Result<T, Failure>,
-    ) -> Result<(Result<T, Failure>, Option<Left>), Failure> {
-        let mut left = match in_progress::kind(runner, repository)? {
+    ) -> Result<(Result<T, Failure>, Sequence), Failure> {
+        let kept = match in_progress::kind(runner, repository)? {
             Some(kind) => left_waiting::take(runner, repository, kind)?,
             None => None,
         };
-        let taken = step(&mut left);
-        let Some(left) = left else {
-            return Ok((taken, None));
-        };
-        if in_progress::kind(runner, repository)?.is_some() {
-            left_waiting::keep(runner, repository, left)?;
-            return Ok((taken, None));
+        let mut sequence = kept.unwrap_or_default();
+        let taken = step(&mut sequence.left);
+        if sequence == Sequence::default() {
+            return Ok((taken, sequence));
         }
-        Ok((taken, Some(left)))
+        if let Some(kind) = in_progress::kind(runner, repository)? {
+            left_waiting::keep(runner, repository, kind, sequence)?;
+            return Ok((taken, Sequence::default()));
+        }
+        Ok((taken, sequence))
     }
 
-    /// Reverts the first of `waiting`, the commits left once the revert before them is over, and
-    /// keeps the others, as [`Self::revert_in_turn`] does. What the user left out of the inverse
-    /// commit before stays staged, and aborting this revert would take it back to HEAD, so it is
-    /// unstaged first, and stays on disk. When the revert cannot start, the failure says so, with
-    /// the commits that were left, as nothing reverts them any longer.
+    /// Reverts the first of `waiting`, the commits of a revert of `commits` left once the one before
+    /// them is over, and keeps the others, as [`Self::revert_in_turn`] does. What the user left out
+    /// of the inverse commit before stays staged, and aborting this revert would take it back to
+    /// HEAD, so it is unstaged first, and stays on disk. When the revert cannot start, the failure
+    /// says so, with the commits that were left, as nothing reverts them any longer.
     fn revert_next(
         &self,
         runner: &GitRunner,
         repository: &Repository,
         waiting: Vec<String>,
+        commits: Vec<String>,
     ) -> Result<(), Failure> {
         let Some((next, after)) = waiting.split_first() else {
             return Ok(());
         };
         let (next, after) = (next.clone(), after.to_vec());
         let reverted = revert::unstage_all(runner, repository)
-            .and_then(|()| self.revert_in_turn(runner, repository, waiting));
+            .and_then(|()| self.revert_in_turn(runner, repository, waiting, commits));
         match reverted {
             Err(failure) if in_progress::kind(runner, repository)?.is_none() => {
                 Err(Failure::NextRevertFailed {
@@ -4156,7 +4169,7 @@ impl Gikli {
                 self.restore_saved_for_merge_if_free(project, &runner, repository)?;
             }
         }
-        Ok(operation.map(|kind| OperationInProgress::new(kind, in_conflict)))
+        Ok(operation.map(|kind| OperationInProgress::read(&runner, repository, kind, in_conflict)))
     }
 
     /// Restores as [`Self::restore_saved_for_merge`] does, when some wait and no action holds
@@ -4405,19 +4418,22 @@ impl Gikli {
         action: OperationAction,
     ) -> Result<(), Failure> {
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
-        let (taken, left) = Self::with_left_taken(&runner, repository, |left| {
+        let (taken, sequence) = Self::with_left_taken(&runner, repository, |left| {
             self.run_operation_action(repository, action, left)
         })?;
         let cancelled_once_over = taken?;
+        let Sequence { left, commits } = sequence;
         match left {
             _ if action == OperationAction::Abort => Ok(()),
             Some(_) if cancelled_once_over => {
                 Err(Failure::OperationCancelled { left_behind: None })
             }
             Some(Left::ToPick(runs) | Left::AfterMadeCommit(runs)) => {
-                self.pick(&runner, repository, runs).map(|_| ())
+                self.pick(&runner, repository, runs, commits).map(|_| ())
             }
-            Some(Left::ToRevert(commits)) => self.revert_next(&runner, repository, commits),
+            Some(Left::ToRevert(waiting)) => {
+                self.revert_next(&runner, repository, waiting, commits)
+            }
             None => Ok(()),
         }
     }

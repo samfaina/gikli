@@ -1195,6 +1195,24 @@ pub(crate) fn branches_containing(
     Ok(labels_of(&run_git(runner, repository, &args)?.stdout))
 }
 
+/// The local and remote branches of `repository` whose last commit is `hash`, in the order of
+/// [`branches`].
+pub(crate) fn branches_at(
+    runner: &GitRunner,
+    repository: &Repository,
+    hash: &str,
+) -> Result<Vec<RefLabel>, Failure> {
+    let args = [
+        "for-each-ref",
+        REF_FORMAT,
+        "--points-at",
+        hash,
+        "refs/heads/",
+        "refs/remotes/",
+    ];
+    Ok(labels_of(&run_git(runner, repository, &args)?.stdout))
+}
+
 /// Whether the log of `repository` filtered by `filter` can show the commit `hash`: its search, if
 /// any, matches the commit, and the branches it keeps to reach it. Without a branch filter, the log
 /// can show every commit. It reads the one commit and asks git of each branch, and reads no page of

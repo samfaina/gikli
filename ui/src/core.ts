@@ -1528,13 +1528,27 @@ export type OperationKind = "merge" | "rebase" | "revert" | "cherryPick";
  */
 export type OperationAction = "resolve" | "continue" | "skip" | "commitMerge" | "abort";
 
+/** How far an operation that goes through several commits got: the commit it is on, counted from 1, and how many there are. */
+export interface OperationStep {
+  number: number;
+  total: number;
+}
+
 /**
  * A merge, rebase, revert or cherry-pick half done in a Repository, with what the user can do about it, in the order to offer it:
  * the next step first, which is `resolve` while files are in conflict.
+ *
+ * `source` goes onto or into `target`: the branch a rebase takes and what it goes onto, what a merge brings in and the current
+ * branch, or the commit a revert or a cherry-pick is on and the current branch. Each is the short name of a branch, or the short
+ * hash of a commit with none. `step` is null for a merge, and for a revert or a cherry-pick of a single commit. Any of the three is
+ * null too when git does not keep it and gikli does not know it.
  */
 export interface OperationInProgress {
   kind: OperationKind;
   actions: OperationAction[];
+  source: string | null;
+  target: string | null;
+  step: OperationStep | null;
 }
 
 /**
