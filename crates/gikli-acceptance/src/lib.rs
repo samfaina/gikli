@@ -27,7 +27,8 @@ mod http_remote;
 
 pub use driving::{
     changelist, conflicts_left, local_upstream, log_subjects, opened, opened_project, path_bufs,
-    paths, paths_in, push_target, read_changes, the_notification, unversioned_paths, upstream,
+    paths, paths_in, push_target, read_changes, step, the_notification, unversioned_paths,
+    upstream,
 };
 pub use http_remote::HttpRemote;
 
@@ -959,6 +960,12 @@ impl TestRepository {
         self.git(&["rev-parse", "--verify", &format!("{revision}^{{commit}}")])
             .trim_end()
             .to_owned()
+    }
+
+    /// The hash of the commit `revision` names, as gikli shortens it for the user. Panics if
+    /// `revision` names no commit.
+    pub fn short_hash_of(&self, revision: &str) -> String {
+        self.commit_of(revision)[..8].to_owned()
     }
 
     /// How many commits HEAD holds, as plain git counts them, with the newline git ends it with.

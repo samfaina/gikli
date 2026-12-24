@@ -3,24 +3,28 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { OperationInProgress, OperationKind } from "./core.ts";
+import type { OperationAction, OperationInProgress, OperationKind } from "./core.ts";
 import { bannerMessage, isResolving, operationNoun, primaryAction } from "./operation-banner-text.ts";
 import { en } from "./strings/en.ts";
 
 const KINDS: OperationKind[] = ["merge", "rebase", "revert", "cherryPick"];
 
+function half(kind: OperationKind, actions: OperationAction[]): OperationInProgress {
+  return { kind, actions, source: "other", target: "main", step: null };
+}
+
 const inConflict: OperationInProgress[] = [
-  { kind: "merge", actions: ["resolve", "abort"] },
-  { kind: "rebase", actions: ["resolve", "skip", "abort"] },
-  { kind: "revert", actions: ["resolve", "skip", "abort"] },
-  { kind: "cherryPick", actions: ["resolve", "skip", "abort"] },
+  half("merge", ["resolve", "abort"]),
+  half("rebase", ["resolve", "skip", "abort"]),
+  half("revert", ["resolve", "skip", "abort"]),
+  half("cherryPick", ["resolve", "skip", "abort"]),
 ];
 
 const resolved: OperationInProgress[] = [
-  { kind: "merge", actions: ["commitMerge", "abort"] },
-  { kind: "rebase", actions: ["continue", "skip", "abort"] },
-  { kind: "revert", actions: ["continue", "skip", "abort"] },
-  { kind: "cherryPick", actions: ["continue", "skip", "abort"] },
+  half("merge", ["commitMerge", "abort"]),
+  half("rebase", ["continue", "skip", "abort"]),
+  half("revert", ["continue", "skip", "abort"]),
+  half("cherryPick", ["continue", "skip", "abort"]),
 ];
 
 describe("the primary action of the banner", () => {
@@ -54,7 +58,7 @@ describe("the message of the banner", () => {
 
   it("names the operation", () => {
     for (const kind of KINDS) {
-      const { noun } = bannerMessage({ kind, actions: ["abort"] }, null);
+      const { noun } = bannerMessage(half(kind, ["abort"]), null);
       assert.equal(noun, operationNoun(kind));
     }
   });

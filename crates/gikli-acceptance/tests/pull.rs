@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use gikli_acceptance::{Sandbox, TestRepository, conflicts_left, opened};
+use gikli_acceptance::{Sandbox, TestRepository, conflicts_left, opened, step};
 use gikli_core::{
     ExplainedMessage, Explanation, Failure, NextStep, OperationAction, OperationInProgress,
     OperationKind, PullOptions, PullPlan, PullRemote, PullSource,
@@ -278,6 +278,9 @@ fn pulling_without_a_commit_leaves_the_merge_in_progress() {
         Some(OperationInProgress {
             kind: OperationKind::Merge,
             actions: vec![OperationAction::CommitMerge, OperationAction::Abort],
+            source: Some("origin/main".to_owned()),
+            target: Some("main".to_owned()),
+            step: None,
         })
     );
     assert_eq!(mine.commit_of("main"), mine_before);
@@ -452,6 +455,9 @@ fn a_rebase_that_stops_on_a_conflict_is_an_operation_in_progress() {
                 OperationAction::Skip,
                 OperationAction::Abort,
             ],
+            source: Some("main".to_owned()),
+            target: Some("origin/main".to_owned()),
+            step: step(1, 1),
         })
     );
     assert_eq!(conflicts_left(&events), std::slice::from_ref(&root));
@@ -839,4 +845,28 @@ fn publish_branch_commit(theirs: &TestRepository, branch: &str, path: &str, cont
     theirs.write(path, contents);
     theirs.commit_all(&format!("On {branch}"));
     theirs.git(&["push", "--quiet", "origin", branch]);
+}
+
+#[test]
+fn a_merge_that_a_pull_leaves_says_the_remote_branch_it_pulled() {
+    let sandbox = Sandbox::new();
+    let Shared { mine, .. } = in_conflict(&sandbox);
+    // A local branch is on the commit pulled too.
+    mine.git(&["fetch", "--quiet", "origin"]);
+    mine.git(&["branch", "--quiet", "--no-track", "theirs", "origin/main"]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &mine);
+
+    let operation = gikli
+        .pull(
+            mine.root(),
+            &root,
+            &source("origin", "main"),
+            PullOptions::default(),
+        )
+        .expect("a conflict is no failure")
+        .expect("the merge is in progress");
+
+    assert_eq!(operation.source.as_deref(), Some("origin/main"));
+    assert_eq!(operation.target.as_deref(), Some("main"));
 }

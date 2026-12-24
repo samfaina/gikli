@@ -3,14 +3,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { OperationInProgress, OperationKind } from "./core.ts";
+import type { OperationAction, OperationInProgress, OperationKind } from "./core.ts";
 import { abortQuestionHolds, abortQuestionTitle, lostByAborting } from "./abort-question.ts";
 import { en } from "./strings/en.ts";
 
 const KINDS: OperationKind[] = ["merge", "rebase", "revert", "cherryPick"];
 
-function half(kind: OperationKind): OperationInProgress {
-  return { kind, actions: ["resolve", "abort"] };
+function half(kind: OperationKind, actions: OperationAction[] = ["resolve", "abort"]): OperationInProgress {
+  return { kind, actions, source: "other", target: "main", step: null };
 }
 
 describe("what aborting throws away", () => {
@@ -49,7 +49,7 @@ describe("the question while it is open", () => {
   it("holds while the same kind of operation is still half done, in conflict or not", () => {
     for (const kind of KINDS) {
       assert.equal(abortQuestionHolds(kind, half(kind)), true);
-      assert.equal(abortQuestionHolds(kind, { kind, actions: ["continue", "skip", "abort"] }), true);
+      assert.equal(abortQuestionHolds(kind, half(kind, ["continue", "skip", "abort"])), true);
     }
   });
 

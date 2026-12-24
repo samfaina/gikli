@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
 use gikli_core::{
-    ChangeSet, Changelist, Event, Gikli, IncomingOutgoing, LogRow, Notification, Project,
-    PushTarget, Repository, Upstream,
+    ChangeSet, Changelist, Event, Gikli, IncomingOutgoing, LogRow, Notification, OperationStep,
+    Project, PushTarget, Repository, Upstream,
 };
 
 use crate::TestRepository;
@@ -94,6 +94,11 @@ pub fn the_notification(gikli: &Gikli) -> Notification {
         "one notification: {notifications:?}"
     );
     notifications[0].clone()
+}
+
+/// The step of an operation in progress on the commit `number` of `total`.
+pub fn step(number: usize, total: usize) -> Option<OperationStep> {
+    Some(OperationStep { number, total })
 }
 
 /// The branch `branch` of the remote `remote`, as a push targets it.

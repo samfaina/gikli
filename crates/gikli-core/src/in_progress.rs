@@ -7,10 +7,12 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::git::GitRunner;
+use crate::operation_route::{self, Route};
 use crate::{Failure, Repository, git_failed_to_start};
 
-/// A merge, rebase, revert or cherry-pick that is half done in a Repository, with what the user can
-/// do about it.
+/// A merge, rebase, revert or cherry-pick that is half done in a Repository, with what it is about,
+/// how far it got and what the user can do about it. What cannot be told, as git does not keep it
+/// and gikli does not know it, is None.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationInProgress {
@@ -18,14 +20,61 @@ pub struct OperationInProgress {
     /// What the user can do about it, in the order to offer it: the next step first, which is
     /// resolving while files are in conflict, and going on once none is.
     pub actions: Vec<OperationAction>,
+    /// What goes onto or into `target`: the branch a rebase takes, what a merge brings in, or the
+    /// commit a revert or a cherry-pick is on. A branch goes by its short name, as `main` or
+    /// `origin/main`. The commit of a revert or a cherry-pick, a detached HEAD, and a commit that
+    /// no branch or several are on go by their short hash. None for a merge of several branches at
+    /// once.
+    pub source: Option<String>,
+    /// Where it goes: what a rebase goes onto, or the current branch for the others, named as
+    /// `source` is.
+    pub target: Option<String>,
+    /// The commit it is on among those it goes through. None for a merge, and for a revert or a
+    /// cherry-pick of a single commit.
+    pub step: Option<OperationStep>,
+}
+
+/// How far an operation that goes through several commits got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationStep {
+    /// The commit it is on, counted from 1.
+    pub number: usize,
+    /// How many commits it goes through.
+    pub total: usize,
+}
+
+impl OperationStep {
+    /// The step on the commit `number` of `total`. None when there is no such commit, as before
+    /// the first one or after the last.
+    pub(crate) fn checked(number: usize, total: usize) -> Option<Self> {
+        (1..=total)
+            .contains(&number)
+            .then_some(Self { number, total })
+    }
 }
 
 impl OperationInProgress {
-    /// The operation of `kind`, half done in a Repository where files are in conflict or not.
-    pub(crate) fn new(kind: OperationKind, in_conflict: bool) -> Self {
+    /// The operation of `kind`, half done in `repository`, where files are in conflict or not.
+    /// Only its kind and its actions are sure to be there: whatever [`operation_route::read`]
+    /// cannot read is None.
+    pub(crate) fn read(
+        runner: &GitRunner,
+        repository: &Repository,
+        kind: OperationKind,
+        in_conflict: bool,
+    ) -> Self {
+        let Route {
+            source,
+            target,
+            step,
+        } = operation_route::read(runner, repository, kind);
         Self {
             kind,
             actions: kind.actions(in_conflict),
+            source,
+            target,
+            step,
         }
     }
 }
@@ -215,7 +264,7 @@ pub(crate) fn head(runner: &GitRunner, repository: &Repository) -> Result<Option
 }
 
 /// The commit `name` names in `repository`, by its full hash, if it names one.
-fn commit_named(
+pub(crate) fn commit_named(
     runner: &GitRunner,
     repository: &Repository,
     name: &str,
@@ -304,11 +353,16 @@ pub(crate) fn is_rebasing(git_dir: &Path) -> bool {
 /// as git keeps it in `head-name`. None when it keeps none, as for a rebase of a detached HEAD,
 /// which git names `detached HEAD`.
 pub(crate) fn rebase_head_name(git_dir: &Path) -> Option<String> {
+    rebase_state(git_dir, "head-name").filter(|name| name.starts_with("refs/"))
+}
+
+/// What the file `name` holds in the state git keeps of the rebase in progress in the git directory
+/// `git_dir`, with either of its backends. None when there is no such file.
+pub(crate) fn rebase_state(git_dir: &Path, name: &str) -> Option<String> {
     ["rebase-merge", "rebase-apply"]
         .into_iter()
-        .find_map(|state| fs::read_to_string(git_dir.join(state).join("head-name")).ok())
-        .map(|name| name.trim().to_owned())
-        .filter(|name| name.starts_with("refs/"))
+        .find_map(|state| fs::read_to_string(git_dir.join(state).join(name)).ok())
+        .map(|held| held.trim().to_owned())
 }
 
 /// Whether the rebase in progress in the git directory `git_dir` has other branches left to move

@@ -1,6 +1,6 @@
 //! Cherry-pick: the user brings commits they select in the log onto the current branch, in order.
 
-use gikli_acceptance::{Sandbox, TestRepository, conflicts_left, opened};
+use gikli_acceptance::{Sandbox, TestRepository, conflicts_left, opened, step};
 
 use gikli_core::{
     ExplainedMessage, Explanation, Failure, Gikli, NextStep, OperationAction, OperationInProgress,
@@ -221,6 +221,9 @@ fn a_cherry_pick_that_stops_on_a_conflict_shows_it_in_the_changes_view_and_is_in
                 OperationAction::Skip,
                 OperationAction::Abort
             ],
+            source: Some(work.short_hash_of("other~1")),
+            target: Some("main".to_owned()),
+            step: step(2, 3),
         }),
         "the status area offers to continue and abort it"
     );
@@ -630,4 +633,125 @@ fn a_cherry_pick_that_stops_on_a_commit_left_empty_after_a_failed_post_commit_ho
         Some(OperationKind::CherryPick)
     );
     assert_eq!(work.subjects(), vec!["Two", "One on main", "Base"]);
+}
+
+#[test]
+fn a_cherry_pick_of_a_single_commit_says_it_and_has_no_step() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_two_in_conflict(&sandbox, &gikli);
+
+    let in_progress = gikli
+        .cherry_pick(work.root(), &root, &[work.commit_of("other~1")])
+        .expect("the cherry-pick stops on a conflict")
+        .expect("the cherry-pick is in progress");
+
+    assert_eq!(in_progress.source, Some(work.short_hash_of("other~1")));
+    assert_eq!(in_progress.target.as_deref(), Some("main"));
+    assert_eq!(in_progress.step, None);
+}
+
+#[test]
+fn the_step_of_a_cherry_pick_counts_every_commit_selected_in_whichever_run_git_picks_it() {
+    let sandbox = Sandbox::new();
+    let work = release_before_fix_and_more(&sandbox);
+    work.write("more.txt", "ours\n");
+    work.write("feature.txt", "ours\n");
+    work.commit_all("Ours");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+
+    let at_more = gikli
+        .cherry_pick(work.root(), &root, &fix_more_and_feature(&work))
+        .expect("the cherry-pick stops on a conflict")
+        .expect("the cherry-pick is in progress at More");
+    let at_feature = gikli
+        .take_operation_action(work.root(), &root, OperationAction::Skip)
+        .expect("skip More")
+        .expect("the cherry-pick is in progress at Feature");
+
+    assert_eq!(at_more.source, Some(work.short_hash_of("main")));
+    assert_eq!(at_more.step, step(2, 3));
+    // Feature is the only commit of the last run, and nothing is left to pick after it.
+    assert_eq!(at_feature.source, Some(work.short_hash_of("feature")));
+    assert_eq!(at_feature.step, step(3, 3));
+}
+
+#[test]
+fn the_step_of_a_cherry_pick_moves_on_when_git_stops_again_in_the_same_run() {
+    let sandbox = Sandbox::new();
+    let work = release_before_fix_and_more(&sandbox);
+    work.write("fix.txt", "ours\n");
+    work.write("more.txt", "ours\n");
+    work.commit_all("Ours");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+    let selected = [work.commit_of("main~1"), work.commit_of("main")];
+    gikli
+        .cherry_pick(work.root(), &root, &selected)
+        .expect("the cherry-pick stops on a conflict at Fix");
+    work.write("fix.txt", "both\n");
+    gikli
+        .mark_resolved(work.root(), &root, &["fix.txt".to_owned()])
+        .expect("mark fix.txt resolved");
+
+    let in_progress = gikli
+        .take_operation_action(work.root(), &root, OperationAction::Continue)
+        .expect("continue the cherry-pick")
+        .expect("the cherry-pick stops on a conflict at More");
+
+    assert_eq!(in_progress.source, Some(work.short_hash_of("main")));
+    assert_eq!(in_progress.step, step(2, 2));
+}
+
+#[test]
+fn a_cherry_pick_still_says_its_commit_and_its_step_once_the_user_committed_it() {
+    let sandbox = Sandbox::new();
+    let work = release_before_fix_and_more(&sandbox);
+    work.write("fix.txt", "ours\n");
+    work.commit_all("Ours");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+    gikli
+        .cherry_pick(work.root(), &root, &fix_more_and_feature(&work))
+        .expect("the cherry-pick stops on a conflict at Fix");
+    work.write("fix.txt", "both\n");
+    gikli
+        .mark_resolved(work.root(), &root, &["fix.txt".to_owned()])
+        .expect("mark fix.txt resolved");
+    gikli
+        .commit_files(&root.root, &root, &["fix.txt".to_owned()], "Fix")
+        .expect("commit Fix from the commit panel");
+
+    let in_progress = gikli
+        .operation_in_progress(work.root(), &root)
+        .expect("read the operation in progress")
+        .expect("More and Feature are left to pick");
+
+    assert_eq!(in_progress.source, Some(work.short_hash_of("main~1")));
+    assert_eq!(in_progress.step, step(1, 3));
+}
+
+#[test]
+fn a_cherry_pick_started_outside_gikli_after_its_own_was_aborted_has_no_step() {
+    let sandbox = Sandbox::new();
+    let work = release_in_conflict_with_fix(&sandbox);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+    let selected = [work.commit_of("main"), work.commit_of("feature")];
+    gikli
+        .cherry_pick(work.root(), &root, &selected)
+        .expect("the cherry-pick stops on a conflict at Fix, with Feature left to pick");
+    work.git(&["cherry-pick", "--abort"]);
+    work.write("other.txt", "other\n");
+    work.commit_all("Other");
+    assert!(!work.git_succeeds(&["cherry-pick", "main"]));
+
+    let in_progress = gikli
+        .operation_in_progress(work.root(), &root)
+        .expect("read the operation in progress")
+        .expect("the cherry-pick is in progress");
+
+    assert_eq!(in_progress.source, Some(work.short_hash_of("main")));
+    assert_eq!(in_progress.step, None);
 }
