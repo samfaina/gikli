@@ -77,8 +77,9 @@ pub enum NotificationKind {
 pub enum NotificationAction {
     /// Creates the deleted branches again, each on the commit it was on.
     RestoreBranches,
-    /// Shows the commits of the deleted branch `branch` that HEAD did not have when it went.
-    ShowUnmergedCommits { branch: String },
+    /// Shows the commits of the deleted branches that HEAD did not have when they went, all of them
+    /// at once.
+    ShowUnmergedCommits,
     /// Deletes `upstream`, which a deleted branch followed, on its remote too.
     DeleteRemoteBranch { upstream: RemoteBranch },
     /// Opens the conflicts dialog again, to resolve the files still in conflict.
@@ -95,8 +96,8 @@ pub enum NotificationAction {
 pub enum NotificationOutcome {
     /// The branches of the Repository changed.
     BranchesChanged(Repository),
-    /// The commits a deleted branch took away, newest first.
-    UnmergedCommits(Vec<ListedCommit>),
+    /// The commits the deleted branches took away, by branch.
+    UnmergedCommits(Vec<UnmergedBranch>),
     /// HEAD of the Repository moved, as restoring a Backup moves it, and the operation in progress
     /// there may have changed or ended.
     HeadMoved(Repository),
@@ -104,6 +105,15 @@ pub enum NotificationOutcome {
     ResolveConflicts(Repository),
     /// The stashes of the Repository changed.
     StashesChanged(Repository),
+}
+
+/// A deleted branch with the commits that HEAD did not have when it went, newest first. A commit of
+/// several branches is among those of each.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnmergedBranch {
+    pub branch: String,
+    pub commits: Vec<ListedCommit>,
 }
 
 /// The deletion of branches a notification tells of.

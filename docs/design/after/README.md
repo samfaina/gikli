@@ -27,6 +27,7 @@ npm run screenshots -- docs/design/after
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
 - It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
+- The app takes the window as not in front, whatever it is, so that no news folds between two screenshots. The steps that show it folded bring the window to the front.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
 - Pass `--only=<name>` (a launch's name: `acme-wsl`, `acme-docs`, …) to take only the screenshots of that launch, which is quicker still while you change its steps.
 - It needs WSL with git in its default distribution, for `acme-wsl`: without them it stops there, before that launch, and says so.
@@ -40,7 +41,7 @@ npm run screenshots -- docs/design/after
 | Screenshot | What it shows |
 |---|---|
 | `00-no-project` | The window with no Project open: the welcome screen alone, with no strip of Project tabs and no + |
-| `00-no-project-git-missing` | *New.* The same with a git that cannot be used: the warning banner at the top of the window, 8 px from its edge, where the strip would be (#467) |
+| `00-no-project-git-missing` | *New.* The same with a git that cannot be used: the warning at the top of the window, 8 px from its edge, where the strip would be (#467), a card with its tone in its icon (#529) |
 | `92-project-tabs` | *New.* Three Project tabs, two of them clones: the one in view, and `workspace` marked for its uncommitted changes (a ring). The spinner of a running operation shows in `85-clone-running` and `86-dialog-checkout-held` |
 | `92-project-tabs.forced-colors-light`, `.forced-colors-dark` | *New.* The same tabs with Windows' forced-colors mode emulated (`forced-colors: active`, in each theme): the cards, the capsule of the Navigation bar and the tab in view keep an edge although the mode drops every shadow, the Changes item is filled with `Highlight` and the tab in view outlined in it (#424) |
 | `92-project-log.forced-colors-light`, `.forced-colors-dark` | *New.* The Log of that Project in the same mode: its three cards keep their edge and the Log item is the one filled (#424) |
@@ -124,6 +125,7 @@ npm run screenshots -- docs/design/after
 | `88-kept-tab-checkout-cancelled` | The tab kept: its checkout, cancelled in its post-checkout hook once HEAD moved, is done, and a notification says the hook did not finish |
 | `89-hook-failed-notification` | A checkout whose post-checkout hook failed once HEAD moved: done, with a notification that shows what git and the hook wrote |
 | `89-hook-failed-notification-focused` | *New.* The block of what git and the hook wrote, reached with Tab, with the focus ring |
+| `89-notices-least-size` | *New.* Two warnings with the window at its least size: the stack scrolls, the newest in view, and leaves a strip of the view (#529) |
 | `89-blocked-checkout-refused` | *New.* The blocked checkout dialog's action refused while a checkout from the branch selector waits on its hook in the same Repository: the message says which operation runs, and the Operation strip has its Cancel (#312) |
 | `89-commit-push-refused` | *New.* Commit and Push refused at its push, as a checkout took the Repository between the two and waits on its hook: the commit panel says the commit is made and why the push was not started (#312) |
 | `89-closing-tab-commit-held` | *New.* A tab closing, its commit from the commit panel cancelled in its `pre-commit` hook and already ended: the panel shows no error yet, its Commit still disabled, until the tab goes or stays (#307) |
@@ -257,12 +259,21 @@ npm run screenshots -- docs/design/after
 | `41-rename-branch-dialog` | Renaming a branch |
 | `42-delete-branches-dialog` | Deleting branches |
 | `42-delete-branches-none` | *New.* Deleting branches where the current one is the only one: it says why there is none to delete (#526) |
-| `43-branch-deleted-notification` | The notification after a delete, with Restore |
-| `43-branch-restore-failed` | *New.* Restore that failed as another branch took the name back: why, under the notification (#524) |
+| `43-branch-deleted-notification` | The notification after a delete, with Restore: a notice over the bottom left of the Log (#529) |
+| `43-branch-restore-failed` | *New.* Restore that failed as another branch took the name back: why, in an error notice under that of the notification (#524, #529) |
 | `43-branch-deleted-remote-offer` | *New.* The notification after deleting a branch that follows a remote one: Restore, and Delete origin/fix/typo Too… in red (#522) |
 | `43-branch-deleted-remote-offer.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: both actions have an edge, and the × none (#523) |
 | `43-delete-remote-branch-question` | *New.* The question before the remote branch is deleted: it names the branch and says that it goes for everyone (#371) |
+| `43-branches-deleted-together` | *New.* Three unmerged branches deleted at once: one notice, with Restore and one View Commits…, the cards where they were (#529) |
+| `43-branches-deleted-together-narrow` | *New.* The same in Changes at 960 px wide: the notice is clear of the commit panel (#529) |
+| `43-notifications-folded` | *New.* The news folded: "2 notifications" in the foot, after what the Status area says of HEAD (#529) |
+| `43-notifications-list` | *New.* The list the count opens, in the place of the notices: each with its actions and its dismiss (#529) |
+| `43-notifications-list.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the list has an edge (#529) |
+| `43-notifications-list-least-size` | *New.* The same with the window at its least size: the list scrolls, under a strip of the view (#529) |
+| `43-notifications-list-restore-failed` | *New.* Restore that failed, taken from that list: why, over the list and in view (#529) |
+| `43-notifications-folded-operation-least-size` | *New.* The count beside a running operation at the least size: its number alone, and Cancel in the window (#529) |
 | `44-unmerged-commits-dialog` | The commits the deleted branch took with it |
+| `44-unmerged-commits-several-dialog` | *New.* The commits of three branches deleted at once, each branch's under its name (#529) |
 | `45-file-history`, `46-file-history-first-revision` | The history of a file |
 | `45-get-version-question` | *New.* The question Get… asks first: the file and the revision, and what is lost (#371) |
 | `45-file-history-no-commits` | *New.* The history of a file that no commit of the current branch holds: the card of the revision goes, and the list takes the width and says so (#526) |
@@ -315,8 +326,8 @@ npm run screenshots -- docs/design/after
 | `74-merge-resolved` | *New.* The same merge once its file is resolved: the banner offers Commit Merge as its primary pill, and Abort (#392) |
 | `75-rebase-stopped` | A stopped rebase: one banner with Resolve, Skip Commit and Abort, and no other warning about it |
 | `75-rebase-abort-question` | *New.* The question Abort asks first for a rebase, which also says that the commits already applied are lost (#392) |
-| `76-log-abort-failed` | *New.* An Abort that failed on a lock another git left behind, in the Log: under the banner, why and what to do next (#524) |
-| `76-log-abort-failed-least-size` | *New.* The same with the window at its least size: the failure takes the room the Log has under the banner and scrolls in it (#524) |
+| `76-log-abort-failed` | *New.* An Abort that failed on a lock another git left behind, in the Log: why and what to do next, in an error notice (#524, #529) |
+| `76-log-abort-failed-least-size` | *New.* The same with the window at its least size: the notice scrolls, with nothing of it cut off (#524, #529) |
 
 ## Review against the UI before
 

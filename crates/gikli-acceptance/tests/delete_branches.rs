@@ -95,9 +95,7 @@ fn a_branch_with_commits_head_does_not_have_links_to_them() {
         panic!("not a deletion: {notification:?}");
     };
     assert!(branches[0].unmerged);
-    let show = NotificationAction::ShowUnmergedCommits {
-        branch: "feature".to_owned(),
-    };
+    let show = NotificationAction::ShowUnmergedCommits;
     assert_eq!(
         notification.actions,
         vec![NotificationAction::RestoreBranches, show.clone()]
@@ -109,9 +107,12 @@ fn a_branch_with_commits_head_does_not_have_links_to_them() {
         .act_on_notification(notification.id, &show)
         .expect("show the unmerged commits");
 
-    let NotificationOutcome::UnmergedCommits(commits) = outcome else {
+    let NotificationOutcome::UnmergedCommits(branches_with) = outcome else {
         panic!("not the unmerged commits: {outcome:?}");
     };
+    assert_eq!(branches_with.len(), 1);
+    assert_eq!(branches_with[0].branch, "feature");
+    let commits = &branches_with[0].commits;
     let subjects: Vec<&str> = commits
         .iter()
         .map(|commit| commit.subject.as_str())
@@ -128,6 +129,59 @@ fn a_branch_with_commits_head_does_not_have_links_to_them() {
         gikli.notifications(),
         vec![notification],
         "the notification stays"
+    );
+}
+
+#[test]
+fn several_unmerged_branches_deleted_at_once_offer_their_commits_in_one_action() {
+    let sandbox = Sandbox::new();
+    let work = sandbox.repository("work");
+    work.commit_at(1, "First");
+    work.git(&["branch", "merged"]);
+    work.git(&["checkout", "--quiet", "-b", "login"]);
+    work.commit_at(2, "Login form");
+    work.git(&["checkout", "--quiet", "-b", "login-button"]);
+    work.commit_at(3, "Login button");
+    work.git(&["checkout", "--quiet", "-b", "search", "main"]);
+    work.commit_at(4, "Search field");
+    work.git(&["checkout", "--quiet", "main"]);
+    let gikli = sandbox.gikli();
+    let (project, root) = opened_project(&gikli, &work);
+    let names = ["login", "merged", "login-button", "search"].map(str::to_owned);
+    gikli
+        .delete_branches(&project.folder, &root, &names)
+        .expect("delete the branches");
+    let notification = the_notification(&gikli);
+    assert_eq!(
+        notification.actions,
+        vec![
+            NotificationAction::RestoreBranches,
+            NotificationAction::ShowUnmergedCommits
+        ]
+    );
+
+    let outcome = gikli
+        .act_on_notification(notification.id, &NotificationAction::ShowUnmergedCommits)
+        .expect("show the unmerged commits");
+
+    let NotificationOutcome::UnmergedCommits(branches) = outcome else {
+        panic!("not the unmerged commits: {outcome:?}");
+    };
+    let told: Vec<(&str, Vec<&str>)> = branches
+        .iter()
+        .map(|branch| {
+            let subjects = branch.commits.iter().map(|commit| commit.subject.as_str());
+            (branch.branch.as_str(), subjects.collect())
+        })
+        .collect();
+    assert_eq!(
+        told,
+        vec![
+            ("login", vec!["Login form"]),
+            ("login-button", vec!["Login button", "Login form"]),
+            ("search", vec!["Search field"]),
+        ],
+        "each with its commits, one of two branches under both, and not the merged one"
     );
 }
 
@@ -163,9 +217,7 @@ fn the_remote_branch_a_deleted_branch_followed_can_be_deleted_too() {
         branch: "feature".to_owned(),
     };
     assert_eq!(branches[0].upstream, Some(upstream.clone()));
-    let show = NotificationAction::ShowUnmergedCommits {
-        branch: "feature".to_owned(),
-    };
+    let show = NotificationAction::ShowUnmergedCommits;
     let delete_remote = NotificationAction::DeleteRemoteBranch { upstream };
     assert_eq!(
         notification.actions,

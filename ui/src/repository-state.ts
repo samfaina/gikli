@@ -1,7 +1,7 @@
 // What the Repository selector marks about each Repository of a Project: the states the tab of the Project marks, told for one
 // Repository instead of for the whole Project (#294). Free of the DOM, so that its rules are tested alone.
 
-/** What happens in one Repository, as far as its last reads tell. Notifications are no state of a Repository: they show as banners. */
+/** What happens in one Repository, as far as its last reads tell. Notifications are no state of a Repository: they show as notices. */
 export interface RepositoryState {
   /** Whether a long operation runs in it. */
   running: boolean;

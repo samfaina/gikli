@@ -414,6 +414,32 @@ components:
     backgroundColor: "{colors.error-bg}"
     textColor: "{colors.error-ink}"
     rounded: "{rounded.lg}"
+  notice:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "8px 8px 12px 12px"
+    width: "456px"
+  notice-output:
+    backgroundColor: "{colors.field}"
+    textColor: "{colors.ink}"
+    typography: "{typography.mono}"
+    rounded: "{rounded.md}"
+    padding: "8px"
+  notice-list:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.lg}"
+    width: "456px"
+  notifications-count:
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.small}"
+    rounded: "{rounded.pill}"
+    padding: "0 8px"
+    height: "28px"
+  notifications-count-open:
+    backgroundColor: "{colors.field-press}"
+    textColor: "{colors.ink}"
   progress:
     backgroundColor: "{colors.field}"
     textColor: "{colors.accent}"
@@ -521,7 +547,7 @@ North Star: "Line Map"
 Rules:
 - The Lane Rule. A lane colour means a line: a branch, a ref or a Changelist.
 - The One Filled Pill Rule. In any card, at most one control is filled with the accent: the action the place exists for.
-- The Red Means Loss Rule. Red marks only an action that loses the user's work or something on a remote; outside the view headers each role takes one button variant (the table in Buttons), and an action in a message is a default button filled with `panel`.
+- The Red Means Loss Rule. Red marks only an action that loses the user's work or something on a remote; outside the view headers each role takes one button variant (the table in Buttons), and an action in a message is a default button, filled with `panel` on a toned ground and with `field` in a notice.
 - The Word-Beside-Colour Rule. File status, notifications and conflicts always say what they are in text or a letter.
 - The Four Sizes Rule. Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets).
 - The Tabular Rule. Text uses Inter's proportional figures.
@@ -529,8 +555,9 @@ Rules:
 - The Density Rule. Lists are 28 px per row with no extra padding.
 - List rows. Every list shows its selected row as one plate with 6 px corners, drawn behind the row's content and beside the map, never over a lane, a station or a Changelist's line. The lead (the row whose details show and where the arrows start) is a plate of `ink` with its text in `panel`; the other selected rows are `selection` blocks with a 1 px `ink-faint` outline; the hover is `row-hover` in the same shape; the keyboard's focus is one 2 px accent ring, on one row.
 - Empty states. A list or a card with nothing to show says why it is empty, in a fact and, where it helps, a hint under it with the cause or what to do, in one of two sizes: full, in the middle of a card, and compact, at the start of a pane, a dialog's message or the Branch selector. A new list uses that component (`ui/src/empty-state.ts`), never a line of its own; it has no icon of its kind, no colour and no button.
-- The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms.
-- Banners. Why an action of a banner or a notification failed shows under the banners of the view in view, whichever it is, one at a time, in a live region; the failures of actions taken inside a view show in that view.
+- The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms, but for a notice, which shows at once.
+- Banners. Only the banner of an Operation in progress goes under the view header: a state, with no dismiss. A failure that has a place, in a dialog or a view of its own, shows there on `error-bg`.
+- Notices. A notification, or why an action with no place of its own failed, is a card on `panel` over the bottom left of the view in view, up to 456 px wide, which moves nothing; its tone is in its icon alone. News folds after 6 s in sight into a count in the foot, which opens their list; warnings and errors stay. A list under a notice can scroll its last row clear of it.
 - Forced colors. A button has an edge in `ButtonText`, a primary one a fill in `Highlight`, and a ghost or icon one its edge only on hover and press. A selected row and the active item of a menu are filled with `Highlight`, their content in `HighlightText`; the lead has a line inside its plate. A ticked or indeterminate checkbox is filled with `Highlight`, its check or dash in `HighlightText`; a disabled one, in any state, has no fill and shows its edge and mark in `GrayText`.
 - (+2 more)
 Elevation:

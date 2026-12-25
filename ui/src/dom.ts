@@ -87,6 +87,13 @@ export function line(testId: string, text: string): HTMLParagraphElement {
   return paragraph;
 }
 
+/** The elements in `root` the Tab key stops at, in the order it does: shown, enabled, and not taken out of the order. */
+export function tabStops(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>('a[href], button, input, textarea, [tabindex], [contenteditable="true"]')].filter(
+    (found) => found.tabIndex >= 0 && !(found as HTMLButtonElement).disabled && found.getClientRects().length > 0,
+  );
+}
+
 /** The element of index.html with this id. */
 export function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);

@@ -1046,8 +1046,12 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     const bottom = top + ROWS_PADDING + ROW_HEIGHT + ROWS_PADDING;
     if (top < list.scrollTop) {
       list.scrollTop = top;
-    } else if (bottom > list.scrollTop + list.clientHeight) {
-      list.scrollTop = bottom - list.clientHeight;
+    } else {
+      // What the notices cover at the bottom does not show the row either.
+      const inView = list.clientHeight - (parseFloat(getComputedStyle(list).scrollPaddingBottom) || 0);
+      if (bottom > list.scrollTop + inView) {
+        list.scrollTop = bottom - inView;
+      }
     }
     draw();
     return true;

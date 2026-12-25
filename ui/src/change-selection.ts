@@ -53,8 +53,8 @@ export interface ChangeSelectionHost extends ClosingTab {
   repository: Repository;
   /** Where the rows of the changes are drawn, again on every read. */
   changes: HTMLElement;
-  /** Runs what acts on changes, then reads them again, and shows why when it fails. */
-  run(action: () => Promise<unknown>): void;
+  /** Runs `action`, which acts on changes, then reads them again, and shows why when it fails, until the next one of the same `name`. */
+  run(name: string, action: () => Promise<unknown>): void;
   /** A form acted on changes, so they need reading again. */
   changed(): void;
   /** What to say about an error from the core. */
@@ -180,17 +180,17 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
       historyItem(),
     ],
     staged: [
-      menuItem("unstage-files", t("unstageFiles"), (paths) => host.run(() => unstageFiles(repository, paths))),
+      menuItem("unstage-files", t("unstageFiles"), (paths) => host.run("unstage", () => unstageFiles(repository, paths))),
       menuItem("rollback-changes", t("rollbackMenu"), (paths, backToRow) => rollback.open(paths, "staged", backToRow)),
       historyItem(),
     ],
     unstaged: [
-      menuItem("stage-files", t("stageFiles"), (paths) => host.run(() => addFiles(repository, paths))),
+      menuItem("stage-files", t("stageFiles"), (paths) => host.run("add", () => addFiles(repository, paths))),
       menuItem("rollback-changes", t("rollbackMenu"), (paths, backToRow) => rollback.open(paths, "unstaged", backToRow)),
       historyItem(),
     ],
-    unversioned: [menuItem("add-to-git", t("addToGit"), (paths) => host.run(() => addFiles(repository, paths)))],
-    ignored: [menuItem("force-add-to-git", t("forceAddToGit"), (paths) => host.run(() => forceAddFiles(repository, paths)))],
+    unversioned: [menuItem("add-to-git", t("addToGit"), (paths) => host.run("add", () => addFiles(repository, paths)))],
+    ignored: [menuItem("force-add-to-git", t("forceAddToGit"), (paths) => host.run("force-add", () => forceAddFiles(repository, paths)))],
   };
   changes.addEventListener("contextmenu", (event) => {
     const row = rowAt(event.target);
@@ -254,7 +254,7 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
     // From a window of another Project, as draggedFrom only knows about this window.
     if (dragged.root === repository.root) {
       const target: MoveTarget = { kind: "changelist", id: list.dataset.id as string };
-      host.run(() => moveChanges(repository, dragged.paths, target, false));
+      host.run("move", () => moveChanges(repository, dragged.paths, target, false));
     }
   });
 

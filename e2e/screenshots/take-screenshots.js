@@ -107,6 +107,15 @@ async function launch(application, samples, index, project, extraEnv = {}) {
     await page.waitForLoadState("domcontentloaded");
     page.setDefaultTimeout(STEP_TIMEOUT);
     await page.setViewportSize(VIEWPORT);
+    // News folds after a while in a window in front, which would hang on how long the steps take: the steps that show it say so.
+    // The page can still be on its way: the script says it to the one that comes, and the function, tried again if a page goes
+    // meanwhile, to the one there.
+    await page.addInitScript(() => (document.hasFocus = () => false));
+    await page.waitForFunction(() => {
+      document.hasFocus = () => false;
+      window.dispatchEvent(new Event("blur"));
+      return true;
+    });
     return { app, browser, page };
   } catch (error) {
     await browser?.close().catch(() => {});

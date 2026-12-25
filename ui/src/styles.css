@@ -1027,52 +1027,34 @@ input[type="checkbox"]:indeterminate::before {
 
 /* ------------------------------------------------------------------ Banner */
 
-/* A notification or an inline message: compact, rounded, with an icon in its ink. */
+/* The banner of an Operation in progress, or an inline message: compact, rounded, with an icon in its ink. */
 .banner,
-.notification,
 .git-status.warning {
   border-radius: var(--radius-lg);
-  background: var(--info-bg);
-  color: var(--info-ink);
-}
-
-.notification[data-tone="warning"],
-.git-status.warning {
   background: var(--warning-bg);
   color: var(--warning-ink);
 }
 
-.notification[data-tone="error"],
 .message-error {
   background: var(--error-bg);
   color: var(--error-ink);
 }
 
-/* The dismiss of a notification, in the ink of the message. */
-.notification .button-icon {
-  color: inherit;
-}
-
-.notification .button-icon:hover:not(:disabled, [aria-disabled="true"]) {
-  background: var(--panel);
-  color: inherit;
-}
-
 /*
- * An action in a notification, in the banner of an Operation in progress or in a message in place: a default button filled with
+ * An action in the banner of an Operation in progress or in a message in place, but for one in a notice: a default button filled with
  * `panel`, as the `field` of any other almost vanishes on a toned ground, with fills of its own for hover and press. The next step
  * of the banner stays primary. Its text is the `ink` of any button, or the red of a danger one: no colour is set here, which
  * would outweigh the `GrayText` of a disabled one in forced-colors mode.
  */
-:is(.notification, .message-error) button:not(.button-primary, .button-icon) {
+:is(.banner, .message-error:not(.notice *)) button:not(.button-primary, .button-icon) {
   background: var(--panel);
 }
 
-:is(.notification, .message-error) button:not(.button-primary, .button-icon):hover:not(:disabled, [aria-disabled="true"]) {
+:is(.banner, .message-error:not(.notice *)) button:not(.button-primary, .button-icon):hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--message-hover);
 }
 
-:is(.notification, .message-error) button:not(.button-primary, .button-icon):active:not(:disabled, [aria-disabled="true"]) {
+:is(.banner, .message-error:not(.notice *)) button:not(.button-primary, .button-icon):active:not(:disabled, [aria-disabled="true"]) {
   background: var(--message-press);
 }
 
@@ -1173,6 +1155,7 @@ body {
  * Operation Log and the welcome screen the row stays, with only its right part.
  */
 .window-foot {
+  position: relative;
   display: grid;
   grid-row: 3;
   grid-column: 2;
@@ -1184,7 +1167,7 @@ body {
   grid-column: 1 / -1;
 }
 
-.window-foot .status-area {
+.window-foot .status-line {
   grid-row: 2;
   grid-column: 1;
 }
@@ -2134,13 +2117,28 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* When git is missing or too old, the line is a warning banner, in Settings and over every view. */
+/* When git is missing or too old, the line is a warning banner in Settings. */
 .git-status.warning {
   padding: var(--space-2) var(--space-5);
 }
 
+/* Over every view it is a message on the ground of the window: a card, with its tone in its icon. */
 #git-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
   margin: 0 var(--space-4) var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+}
+
+/* In the middle of the first line of the text. */
+#git-warning > .icon {
+  margin-top: var(--space-1);
+  color: var(--warning-ink);
 }
 
 /* With the strip hidden, the warning is the first thing in the window, and keeps the same distance from its top edge. */
@@ -2335,9 +2333,9 @@ body {
   margin: 0 0 var(--space-2);
 }
 
-/* What git wrote, in a failure explained in place, or under a notification of a failed hook. */
+/* What git wrote, in a failure explained in place, or in the notice of a failed hook. */
 .failure-explanation pre,
-.notification pre {
+.notice pre {
   max-height: 200px;
   margin: 0 0 var(--space-2);
   padding: var(--space-4);
@@ -2350,29 +2348,21 @@ body {
 
 /* The block takes the focus so the keyboard can scroll it: its ring goes inside, as in lists, clear of the message above. */
 .failure-explanation pre:focus-visible,
-.notification pre:focus-visible {
+.notice pre:focus-visible {
   outline-offset: calc(-1 * var(--focus-ring));
 }
 
-/* Long-lived notifications about the Project, each a banner with its actions, under the header of the view in view. */
-.notifications {
-  display: flex;
+/* The banner of an Operation in progress, under the header of the view in view. */
+.banner-place {
   flex: none;
-  flex-direction: column;
-  gap: var(--space-4);
   margin: 0 var(--space-4) var(--space-4);
 }
 
-/*
- * An error of a choice in the Repository selector, under the notifications of the view in view; an error of a view of gikli, as
- * Settings, under its header.
- */
-.selector-errors,
+/* An error of a view of gikli, as Settings, under its header. */
 .view-messages {
   margin: 0 var(--space-4) var(--space-4);
 }
 
-.selector-errors:empty,
 .view-messages:empty {
   display: none;
 }
@@ -2382,46 +2372,23 @@ body {
   margin: 0;
 }
 
-/* Why an action of a banner or a notification failed. It breaks a path of its message anywhere rather than cut it. */
-.action-messages {
-  flex: none;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-
-/*
- * An explained failure says much and can offer actions: a view that does not scroll as a whole, as the Log, gives it the room there
- * is, and it scrolls in it, so that none of it is cut off.
- */
-.action-messages:has(.failure-explanation) {
-  flex: 0 1 auto;
-  min-height: calc(2 * var(--size-row));
-}
-
-/* What it says once what a failure offered is done: a plain note, in line with the text of the error it takes the place of. */
-.action-messages > p:not(.message-error) {
-  margin: 0;
-  padding: 0 var(--space-5);
-  color: var(--ink-muted);
-}
-
 /*
  * The icon and the buttons line up with the first line of the message, not with the middle of the banner, which a message of
- * several lines, or what a hook wrote under it, makes taller: the icon and the first line are centred in the height of a button.
+ * several lines makes taller: the icon and the first line are centred in the height of a button.
  */
-.notification {
+.banner {
   display: flex;
   align-items: flex-start;
   gap: var(--space-4);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
 }
 
-.notification > .icon {
+.banner > .icon {
   flex: none;
   margin-top: var(--space-3);
 }
 
-.notification-message {
+.banner-message {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -2430,8 +2397,7 @@ body {
   padding-top: var(--space-2);
 }
 
-.notification p,
-.notification pre {
+.banner p {
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -2440,6 +2406,203 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* ------------------------------------------------------------------ Notices */
+
+/*
+ * The notices: the notifications about the Project, and why an action with no place of its own failed, over the bottom left of the
+ * view in view, 8 px inside its cards. They hang from the top of the foot and take no room in the layout. Never so high that they hide the
+ * header of the view and a row under it, they scroll past that. Their padding is that distance, and the room their shadows need.
+ * The gaps between them let the pointer through to the view, unless they scroll. `ui/src/notices.ts` draws them.
+ */
+.notices {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(var(--size-notice) + 2 * var(--space-6), 100%);
+  max-height: calc(var(--notices-view) - var(--size-view-header) - var(--size-row));
+  padding: var(--space-6);
+  overflow: hidden auto;
+  scroll-padding-block: var(--space-6);
+  pointer-events: none;
+}
+
+.notices[data-scrolls],
+.notice,
+.notice-list {
+  pointer-events: auto;
+}
+
+.notice-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* What scrolls under the notices scrolls further while they show, by what they cover. It takes no room from what it holds. */
+.under-notices {
+  scroll-padding-bottom: var(--notice-room);
+}
+
+.under-notices::after {
+  content: "";
+  display: block;
+  flex: none;
+  height: var(--notice-room);
+  margin-bottom: calc(-1 * var(--notice-room));
+}
+
+/* The icon, which alone carries the tone, and the dismiss line up with the first line of the message: each is centred in a button's height. */
+.notice {
+  display: grid;
+  flex: none;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: start;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-4) var(--space-5) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow-overlay);
+  animation: overlay-enter var(--duration-enter) var(--ease-enter);
+}
+
+.notice > .icon {
+  margin-top: var(--space-3);
+  color: var(--accent);
+}
+
+.notice[data-tone="warning"] > .icon {
+  color: var(--warning-ink);
+}
+
+.notice[data-tone="error"] > .icon {
+  color: var(--status-conflicted);
+}
+
+.notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding-top: var(--space-2);
+}
+
+.notice :is(p, pre) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.notice pre {
+  background: var(--field);
+}
+
+/* Why an action failed, as any other message of a notice: what went wrong weighs more than what to do next. */
+.notice .message-error {
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+.notice :is(div.message-error, .failure-explanation) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.notice .failure-explanation > p:first-child {
+  font-weight: var(--weight-strong);
+}
+
+/* News on its way to the count in the foot. */
+.notice[data-folding] {
+  pointer-events: none;
+  animation: notice-fold var(--duration-enter) var(--ease-out) forwards;
+}
+
+@keyframes notice-fold {
+  to {
+    opacity: 0;
+    translate: 0 var(--space-4);
+  }
+}
+
+/* The notifications the count holds: one surface, with a hairline between them. */
+.notice-list {
+  flex: none;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-overlay);
+  animation: overlay-enter var(--duration-enter) var(--ease-enter);
+}
+
+.notice-list > .notice {
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+
+.notice-list > .notice + .notice {
+  border-top: var(--line-hairline) solid var(--rule);
+  border-radius: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notice,
+  .notice[data-folding],
+  .notice-list {
+    animation: none;
+  }
+}
+
+/* The row of the Status area: what HEAD is on, then how many notifications folded. */
+.status-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.notifications-count {
+  flex: none;
+  font: var(--type-small);
+}
+
+.notifications-count > .icon {
+  color: var(--accent);
+}
+
+/*
+ * Where a long branch, the count and a running operation do not fit in the row, the count says its number alone and the operation
+ * its percent without the bar, so Cancel stays in the window.
+ */
+@media (max-width: 640px) {
+  .notifications-count > span {
+    display: none;
+  }
+
+  .notifications-count::after {
+    content: attr(data-count);
+  }
+
+  .window-foot:has(.notifications-count:not([hidden])) > .progress-slot .progress-line progress {
+    display: none;
+  }
+}
+
+/* The foot leaves the room of the ring alone under it, not that of its offset too. */
+.notifications-count:focus-visible {
+  outline-offset: 0;
+}
+
+.notifications-count[aria-expanded="true"],
+.notifications-count[aria-expanded="true"]:hover:not(:disabled) {
+  background: var(--field-press);
+  color: var(--ink);
 }
 
 /* ------------------------------------------------------------------ Changes */
@@ -3559,6 +3722,25 @@ progress[data-held]:indeterminate::-webkit-progress-bar {
   align-items: center;
   gap: var(--space-3);
   min-height: var(--size-row);
+}
+
+.unmerged-commits-list > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Which deleted branch the commits under it were of, where several went at once. */
+.unmerged-commits-branch {
+  margin: 0;
+  padding: var(--space-2) 0;
+  font: var(--type-body);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+ul + .unmerged-commits-branch {
+  margin-top: var(--space-5);
 }
 
 /* Commits to read, not to choose, so they have no plate. */
@@ -4889,8 +5071,22 @@ li.change:hover > .file-history-button {
   .commit-panel,
   .progress-list,
   .branch-selector,
+  .notice,
+  .notice-list,
+  #git-warning,
   .file-history-preview {
     outline: var(--line-hairline) solid CanvasText;
+  }
+
+  /* Those in the list are parted by its hairlines. */
+  .notice-list > .notice {
+    outline: none;
+  }
+
+  /* The fill that says its list is open goes with the mode. The focus ring takes the place of the line. */
+  .notifications-count[aria-expanded="true"]:not(:focus-visible) {
+    outline: var(--line-outline) solid ButtonText;
+    outline-offset: 0;
   }
 
   /* Two of them lose the shadow inside a card for a border of their own, which the mode keeps: no second line beside it. */
@@ -4902,6 +5098,7 @@ li.change:hover > .file-history-button {
   /* A menu or the branch selector that takes the focus itself, or a welcome card, shows the global focus ring, not its edge. */
   .context-menu:focus-visible,
   .branch-selector:focus-visible,
+  .notice-list:focus-visible,
   .welcome-action:focus-visible {
     outline: var(--focus-ring) solid var(--accent);
     outline-offset: var(--focus-offset);
