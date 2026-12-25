@@ -3,7 +3,6 @@
 // brings a stash back through the unstash dialog, and drops one stash or clears them all, after
 // confirming. The core reads and changes all of it; this draws it.
 
-import { confirm } from "@tauri-apps/plugin-dialog";
 import type { MergeView } from "@codemirror/merge";
 
 import {
@@ -30,6 +29,7 @@ import { cell } from "./listed-commit";
 import { stepSelection } from "./list-step";
 import { note } from "./log-details";
 import { showPlates } from "./row-plate";
+import { ask, type Question } from "./question-dialog";
 import { STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
 import { makeSelect } from "./select";
 import { t } from "./strings";
@@ -64,6 +64,21 @@ const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle
 /** Whether `a` and `b` are the same stashes, by the same names, in the same order. */
 function sameStashes(a: Stash[], b: Stash[]): boolean {
   return a.length === b.length && a.every((stash, index) => stash.hash === b[index]?.hash && stash.name === b[index]?.name);
+}
+
+/**
+ * What gikli asks before it drops `stash`, in the Stashes and in the notification of a stash that was kept, which names its
+ * Repository, `repository`, where the Project holds several: it may not be the one in view.
+ */
+export function dropStashQuestion(stash: Pick<Stash, "name" | "message">, repository: string | null = null): Question {
+  return {
+    about: "dropStash",
+    title: repository === null ? t("dropStashTitle", { name: stash.name }) : t("dropStashTitleIn", { name: stash.name, repository }),
+    paths: repository === null ? [] : [repository],
+    explanation: t("dropStashExplanation", { message: stash.message }),
+    action: t("dropStashConfirm"),
+    loses: true,
+  };
 }
 
 export function createStashesView(element: Elements, host: StashesViewHost): StashesView {
@@ -118,7 +133,8 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   againstSelect.addEventListener("change", () => void changeAgainst());
   list.addEventListener("keydown", onKey);
   view.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && (event.target === list || files.contains(event.target as Node))) {
+    // Held down after a question it cancelled, Escape leaves the view open.
+    if (event.key === "Escape" && !event.repeat && (event.target === list || files.contains(event.target as Node))) {
       event.preventDefault();
       close();
     }
@@ -472,10 +488,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     if (stash === null || shown === null || dropButton.disabled) {
       return;
     }
-    const sure = await confirm(t("stashesDropConfirm", { name: stash.name, message: stash.message }), {
-      title: t("stashesDrop"),
-      kind: "warning",
-    });
+    const sure = await ask(view, dropStashQuestion(stash), () => list);
     if (!sure || repository !== shown) {
       return;
     }
@@ -489,10 +502,19 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     if (shown === null || seen.length === 0 || clearButton.disabled) {
       return;
     }
-    const sure = await confirm(t("stashesClearConfirm", { count: String(seen.length) }), {
-      title: t("stashesClear"),
-      kind: "warning",
-    });
+    const one = seen.length === 1;
+    const sure = await ask(
+      view,
+      {
+        about: "clearStashes",
+        title: one ? t("stashesClearTitleOne") : t("stashesClearTitle", { count: String(seen.length) }),
+        explanation: t(one ? "stashesClearExplanationOne" : "stashesClearExplanation"),
+        items: seen.map(({ name, message }) => ({ text: t("stashesClearItem", { name, message }), paths: [] })),
+        action: t("stashesClear"),
+        loses: true,
+      },
+      () => list,
+    );
     if (!sure || repository !== shown) {
       return;
     }

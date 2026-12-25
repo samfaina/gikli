@@ -2,7 +2,6 @@
 // file comes next; this shows it in CodeMirror (ADR-0002), which keeps the two sides aligned and
 // scrolling together and follows the user's edits until they save.
 
-import { confirm } from "@tauri-apps/plugin-dialog";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@codemirror/commands";
 import { Change, MergeView, diff as diffOfEdit } from "@codemirror/merge";
 import { EditorState, Prec, RangeSetBuilder, StateEffect, StateField, Text, type Extension } from "@codemirror/state";
@@ -26,6 +25,7 @@ import { backButton } from "./back";
 import { hasShortcutKey, isMac, pathNodes, type Elements } from "./dom";
 import { headerAction } from "./header-actions";
 import { type IconName, icon } from "./icons";
+import { ask } from "./question-dialog";
 import { t, type StringKey } from "./strings";
 
 /** What the diff view needs from the window around it. */
@@ -760,7 +760,16 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
     reload.className = "button-danger";
     reload.textContent = t("diffDiscardEdits");
     reload.addEventListener("click", async () => {
-      if (!(await confirm(t("confirmDiffDiscardEdits", { path: file.diff.path }), { kind: "warning" }))) {
+      const { path } = file.diff;
+      const sure = await ask(reload, {
+        about: "discardEdits",
+        title: t("diffDiscardEditsTitle"),
+        explanation: t("diffDiscardEditsExplanation", { path }),
+        paths: [path],
+        action: t("diffDiscardEditsConfirm"),
+        loses: true,
+      });
+      if (!sure) {
         return;
       }
       try {

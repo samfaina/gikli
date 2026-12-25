@@ -763,6 +763,17 @@ input[type="checkbox"]:indeterminate::before {
   color: var(--ink-muted);
 }
 
+/* What a question or Rollback would take, which scrolls when it is much, so the actions stay in sight. */
+.modal-list-scroll {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+/* One that scrolls takes the focus so the keyboard can: its ring goes inside, as in lists. */
+.modal-list-scroll:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
 /* A form in a modal dialog: its fields further apart than the parts of a question, so each name stays with its field. */
 .modal-form {
   gap: var(--space-5);
@@ -2785,12 +2796,6 @@ body {
 
 .commit-actions button {
   min-height: var(--size-control-large);
-}
-
-/* The files a rollback would discard, which scroll when they are many, so the actions stay in sight. */
-.rollback-files {
-  max-height: 40vh;
-  overflow-y: auto;
 }
 
 /* ------------------------------------------------------------------ Diff */

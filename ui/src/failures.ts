@@ -1,7 +1,5 @@
 // What the UI shows for an error from the core: its message, and for an explained failure what gikli can do about it.
 
-import { confirm } from "@tauri-apps/plugin-dialog";
-
 import {
   formatVersion,
   isFailure,
@@ -17,6 +15,7 @@ import { line } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
 import { describeOperationAction, describeOperationKind } from "./operation-in-progress";
 import { describeOperation } from "./operations-view";
+import { ask, type Question } from "./question-dialog";
 import { STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
 import { t, type StringKey } from "./strings";
 
@@ -128,7 +127,7 @@ function explanationView(explanation: Explanation, retry?: () => void): HTMLElem
     button.dataset.action = action.action;
     button.textContent = t(FAILURE_ACTION_LABELS[action.action]);
     button.addEventListener("click", async () => {
-      if (!(await confirm(describeConfirmation(action), { kind: "warning" }))) {
+      if (!(await ask(button, questionBefore(action)))) {
         return;
       }
       buttons.forEach((other) => (other.disabled = true));
@@ -237,14 +236,30 @@ const FAILURE_ACTION_LABELS: Record<FailureAction["action"], StringKey> = {
   removeShallowLock: "removeLock",
 };
 
-function describeConfirmation(action: FailureAction): string {
+/** What gikli asks before `action`: what it changes, as it loses nothing of the user's. */
+function questionBefore(action: FailureAction): Question {
   switch (action.action) {
     case "trustFolder":
-      return t("confirmTrustFolder", { folder: action.folder });
+      return {
+        about: action.action,
+        title: t("trustFolderTitle"),
+        explanation: t("trustFolderExplanation", { folder: action.folder }),
+        paths: [action.folder],
+        action: t("trustFolderConfirm"),
+        loses: false,
+      };
     case "removeIndexLock":
-      return t("confirmRemoveIndexLock", { repository: action.repository.root });
-    case "removeShallowLock":
-      return t("confirmRemoveShallowLock", { repository: action.repository.root });
+    case "removeShallowLock": {
+      const { root } = action.repository;
+      return {
+        about: action.action,
+        title: t("removeLockTitle"),
+        explanation: t(action.action === "removeIndexLock" ? "removeIndexLockExplanation" : "removeShallowLockExplanation", { repository: root }),
+        paths: [root],
+        action: t("removeLockConfirm"),
+        loses: false,
+      };
+    }
   }
 }
 

@@ -4,8 +4,6 @@
 // selector left of the view title chose. Each Project tab has state and markup of its own, so the window holds several side by side
 // and shows one at a time; the window gives each the events from the core that are about it.
 
-import { confirm } from "@tauri-apps/plugin-dialog";
-
 import {
   actOnNotification,
   capabilities,
@@ -82,12 +80,13 @@ import type { PathText } from "./path-wrap";
 import { describeOperation, pathInProject, repositoryInProject, type RunningOperations } from "./operations-view";
 import { createPullDialog } from "./pull-dialog";
 import { createPushDialog } from "./push-dialog";
+import { ask, type Question } from "./question-dialog";
 import { createRejectedPushDialog } from "./rejected-push-dialog";
 import { createRenameBranchDialog } from "./rename-branch-dialog";
 import { createRepositorySelector } from "./repository-selector";
 import type { RepositoryState } from "./repository-state";
 import { createStashDialog } from "./stash-dialog";
-import { createStashesView } from "./stashes-view";
+import { createStashesView, dropStashQuestion } from "./stashes-view";
 import { createStatusArea } from "./status-area";
 import { stripHolder, type TabLifecycle } from "./tab-lifecycle";
 import { createUnmergedCommitsView } from "./unmerged-commits";
@@ -1508,10 +1507,24 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     }
   }
 
-  /** Puts the focus where Tab would go from the notifications, in the view in view, or what it would go back to when nothing comes after them. */
-  function focusPastNotifications(): void {
+  /** Where Tab would go from the notifications, in the view in view, or what it would go back to when nothing comes after them. */
+  function stopPastNotifications(): HTMLElement | null {
     const stops = tabStops(views[view]);
-    (stops.find((stop) => notificationsView.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING) ?? stops.at(-1))?.focus();
+    return stops.find((stop) => notificationsView.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING) ?? stops.at(-1) ?? null;
+  }
+
+  /** Puts the focus on {@link stopPastNotifications}. */
+  function focusPastNotifications(): void {
+    stopPastNotifications()?.focus();
+  }
+
+  /** The buttons of the actions of the notification `id`, as it is drawn now. */
+  function drawnButtons(id: number): HTMLButtonElement[] {
+    return [
+      ...notificationsView.querySelectorAll<HTMLButtonElement>(
+        `[data-testid="notification"][data-id="${id}"] [data-testid="notification-action"]`,
+      ),
+    ];
   }
 
   function notificationView(notification: Notification): HTMLElement {
@@ -1552,10 +1565,18 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       button.dataset.action = action.action;
       button.textContent = describeAction(action);
       button.addEventListener("click", async () => {
-        if (!(await confirmAction(notification, action))) {
+        const question = questionBefore(notification, action, repositoryInProject(folder, shownRepositories.size, notification.kind.repository.root));
+        // The notifications can be drawn again while it is open: the focus then goes to the same button, drawn again, or, once the
+        // notification is gone, to another one or where Tab goes after them.
+        const returnTo = (): HTMLElement | null =>
+          drawnButtons(notification.id).find((drawn) => drawn.textContent === button.textContent) ??
+          tabStops(notificationsView)[0] ??
+          stopPastNotifications();
+        if (question !== null && !(await ask(button, question, returnTo))) {
           return;
         }
-        buttons.forEach((other) => (other.disabled = true));
+        // Those in the page now, which wait whichever drawing the user pressed.
+        drawnButtons(notification.id).forEach((drawn) => (drawn.disabled = true));
         clearActionFailure();
         let ended: { outcome: Awaited<ReturnType<typeof actOnNotification>> } | { error: unknown };
         try {
@@ -1565,7 +1586,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         }
         whenOpen(() => {
           // A notification that stays, as after showing the commits, can be acted on again.
-          buttons.forEach((other) => (other.disabled = false));
+          drawnButtons(notification.id).forEach((drawn) => (drawn.disabled = false));
           if ("error" in ended) {
             showActionFailure(ended.error);
             return;
@@ -1688,13 +1709,26 @@ function losesWork(action: NotificationAction): boolean {
   return action.action === "dropStash" || action.action === "deleteRemoteBranch";
 }
 
-/** Whether the user confirms `action` of `notification`, for one gikli asks about first; any other goes on at once. */
-async function confirmAction(notification: Notification, action: NotificationAction): Promise<boolean> {
-  if (action.action !== "dropStash" || notification.kind.kind !== "stashKept") {
-    return true;
+/**
+ * What gikli asks before `action` of `notification`, or null for one it takes at once. It names the Repository as `repository`
+ * where the Project holds several (null where it holds one), as the notification may be about one out of view.
+ */
+function questionBefore(notification: Notification, action: NotificationAction, repository: string | null): Question | null {
+  if (action.action === "dropStash" && notification.kind.kind === "stashKept") {
+    return dropStashQuestion(notification.kind.stash, repository);
   }
-  const { stash } = notification.kind;
-  return confirm(t("dropStashConfirm", { name: stash.name, message: stash.message }), { title: t("dropStashTitle"), kind: "warning" });
+  if (action.action === "deleteRemoteBranch") {
+    const { remote, branch } = action.upstream;
+    return {
+      about: action.action,
+      title: repository === null ? t("deleteRemoteBranchTitle", { remote, branch }) : t("deleteRemoteBranchTitleIn", { remote, branch, repository }),
+      explanation: t("deleteRemoteBranchExplanation", { remote, branch }),
+      paths: [`${remote}/${branch}`, branch, ...(repository === null ? [] : [repository])],
+      action: t("deleteRemoteBranchConfirm"),
+      loses: true,
+    };
+  }
+  return null;
 }
 
 /** The label of the button that takes `action`. */

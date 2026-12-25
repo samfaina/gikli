@@ -2,12 +2,11 @@
 // overwrite can be discarded, once the user confirmed the list, or saved, checked out over and restored in their Changelists;
 // files git does not track are for the user to move or commit. The core does all of it; this only draws the dialog.
 
-import { confirm } from "@tauri-apps/plugin-dialog";
-
 import { checkOutOverLocalChanges, checkoutBlocked, type CheckoutTarget, type OverLocalChanges, type Repository } from "./core";
 import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, pathNodes, setWaiting, type Elements } from "./dom";
 import { modalDialog } from "./modal-dialog";
+import { ask } from "./question-dialog";
 import { t } from "./strings";
 
 /** The files that block a checkout, as the core tells them. */
@@ -108,9 +107,14 @@ export function createBlockedCheckoutDialog(element: Elements, host: BlockedChec
       return;
     }
     const files = current.blocked.localChanges;
-    const sure = await confirm(t("blockedCheckoutDiscardConfirm", { target: label(current.target), files: files.join("\n") }), {
-      title: t("blockedCheckoutDiscardTitle"),
-      kind: "warning",
+    const sure = await ask(view, {
+      about: "discardAndCheckOut",
+      title: t("blockedCheckoutDiscardTitle", { target: label(current.target) }),
+      explanation: t("blockedCheckoutDiscardExplanation", { name: folderName(current.repository.root) }),
+      paths: [label(current.target)],
+      items: files.map((path) => ({ text: path, paths: [path] })),
+      action: t("blockedCheckoutDiscardConfirm"),
+      loses: true,
     });
     if (sure && shown === current) {
       await checkOut({ kind: "discard", files });
