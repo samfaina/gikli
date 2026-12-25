@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 
 import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT, installHoldingPreCommit } from "../post-checkout.js";
 import { heldMarker, installHoldingPreMergeCommit } from "../pre-merge-commit.js";
-import { ASK_FOR_PASSWORD, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, stashOnceMore, switchToDeepFilesBranch } from "./sample-repositories.js";
+import { ASK_FOR_PASSWORD, commitFirstOfNewApp, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, stashOnceMore, switchToDeepFilesBranch } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];
@@ -436,6 +436,9 @@ async function openLog(page) {
   await page.locator(`${byTestId("log-branches-list")} ${byTestId("branch")}`).first().waitFor();
 }
 
+/** Waits until the view with the message `message` says that it has nothing to list, in the words `fact`. */
+const untilEmpty = (page, message, fact) => page.locator(`${byTestId(message)} .empty-state-fact`, { hasText: fact }).waitFor();
+
 /** Leaves the log for the Changes view. The log stays as it is, for when a step comes back to it. */
 async function leaveLog(page) {
   await showChanges(page);
@@ -526,9 +529,14 @@ async function openRepositorySelector(page) {
 
 /** Adds the Repository `name`, found in the Project's folder and not added yet, from the Repository selector: it comes into view. */
 async function addRepository(page, name) {
+  await addFoundRepository(page, name);
+  await repositoryView(page, name).waitFor();
+}
+
+/** Adds the found Repository `name` from the Repository selector, in whichever view is in view. */
+async function addFoundRepository(page, name) {
   await openRepositorySelector(page);
   await testId(page, "found-repository").filter({ hasText: name }).locator('[data-testid="add-repository"]').click();
-  await repositoryView(page, name).waitFor();
 }
 
 /** Makes the Repository `name` the one in view, from the Repository selector. */
@@ -1231,6 +1239,19 @@ export const LAUNCHES = [
           await closeBranchSelector(page);
         },
       },
+      {
+        // A search that finds no branch and no tag: it says which, and how to see them all (#526).
+        shot: "15-branch-selector-no-match",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await testId(page, "branch-selector-search").fill("payments");
+          await untilEmpty(page, "branch-selector-groups", "No branches or tags match");
+        },
+        after: async ({ page }) => {
+          await testId(page, "branch-selector-search").fill("");
+          await closeBranchSelector(page);
+        },
+      },
       { shot: "20-diff-modified-file", run: ({ page }) => openDiff(page, CART) },
       // The keyboard going through the diff, which opened with the focus in the local side: each editor takes the focus ring.
       { shot: "20-diff-keyboard-head", run: ({ page }) => page.keyboard.press("Shift+Tab") },
@@ -1672,6 +1693,31 @@ export const LAUNCHES = [
           await untilLogRead(page);
         },
         after: async ({ page }) => {
+          await testId(page, "log-search").fill("");
+          await untilCount(page, byTestId("log-row"), 15);
+          await untilLogRead(page);
+        },
+      },
+      {
+        // A search that finds no commit: the Log says which, and how to see them all, and keeps its three cards (#526).
+        shot: "37-log-no-match",
+        run: async ({ page }) => {
+          await testId(page, "log-search").fill("payments");
+          await testId(page, "log-search").press("Enter");
+          await untilEmpty(page, "log-message", "No commits match");
+        },
+      },
+      {
+        // The same search in a branch picked: the branch may be what leaves the commits out, so it names it (#526).
+        shot: "37-log-no-match-in-branch",
+        run: async ({ page }) => {
+          await page.locator(`${byTestId("log-branches-list")} ${byTestId("branch")}[data-name="feature/checkout"]`).first().click();
+          await untilEmpty(page, "log-message", "No commits of feature/checkout match");
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "log-all-branches").click();
+          await untilEmpty(page, "log-message", "No commits match");
           await testId(page, "log-search").fill("");
           await untilCount(page, byTestId("log-row"), 15);
           await untilLogRead(page);
@@ -2428,7 +2474,7 @@ export const LAUNCHES = [
         shot: "51-stashes-empty",
         run: async ({ page }) => {
           await testId(page, "open-stashes").click();
-          await page.locator(`${byTestId("stashes")}[data-empty] .stashes-empty`).waitFor();
+          await page.locator(`${byTestId("stashes")}[data-empty] .empty-state`).waitFor();
         },
         after: async ({ page }) => {
           await showChanges(page);
@@ -2600,11 +2646,37 @@ export const LAUNCHES = [
         },
       },
       {
-        shot: "81-project-one-added",
+        // The Log of a Project with no Repository added: its header, with the Repository selector that adds one, over a card that
+        // says so (#526).
+        shot: "80-log-no-repository",
         run: async ({ page }) => {
-          await addRepository(page, "mobile-app");
-          await untilChangesRead(page);
+          await testId(page, "open-log").click();
+          await page.locator(byTestId("no-repository")).filter({ visible: true }).waitFor();
+          await page.mouse.move(0, 0);
         },
+      },
+      {
+        // The Stashes of the same Project (#526).
+        shot: "80-stashes-no-repository",
+        run: async ({ page }) => {
+          await testId(page, "open-stashes").click();
+          await page.locator(byTestId("no-repository")).filter({ visible: true }).waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The first Repository added from there: the Stashes open on it, in the place of the card (#526).
+        shot: "81-stashes-one-added",
+        run: async ({ page }) => {
+          await addFoundRepository(page, "mobile-app");
+          await untilEmpty(page, "stashes-message", "No stashes.");
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => testId(page, "nav-changes").click(),
+      },
+      {
+        shot: "81-project-one-added",
+        run: ({ page }) => untilChangesRead(page),
       },
       {
         shot: "82-project-several-repositories",
@@ -3577,14 +3649,28 @@ export const LAUNCHES = [
         },
       },
       {
-        // Push with nothing to send: the room of one row where the commits would be.
+        // Push with nothing to send: what says so takes the box of the commits, the files and the diff, and the dialog is as high
+        // as it needs (#526).
         shot: "58-push-dialog-nothing-to-push",
         run: async ({ page }) => {
           await testId(page, "open-push").first().click();
-          await page.locator('[data-testid="push-message"]', { hasText: "already has every commit" }).waitFor();
+          await untilEmpty(page, "push-nothing", "Nothing to push.");
         },
-        after: async ({ page }) => {
+        after: ({ page }) => closePushDialog(page),
+      },
+      {
+        // Push of a branch the remote does not have, with no commits of its own: the push creates it all the same (#526).
+        shot: "58-push-dialog-new-branch-nothing-to-push",
+        run: async ({ page, samples, git }) => {
+          await git(samples.longHistory, "switch", "--quiet", "--create", "feature/index");
+          await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "feature/index");
+          await testId(page, "open-push").first().click();
+          await untilEmpty(page, "push-nothing", "No new commits to push.");
+        },
+        after: async ({ page, samples, git }) => {
           await closePushDialog(page);
+          await git(samples.longHistory, "switch", "--quiet", "main");
+          await git(samples.longHistory, "branch", "--quiet", "--delete", "feature/index");
           await openLog(page);
         },
       },
@@ -3615,6 +3701,16 @@ export const LAUNCHES = [
           await testId(page, "log-history-cut").waitFor();
           await testId(page, "log-history-cut-mark").first().waitFor();
           await untilLogRead(page);
+        },
+      },
+      {
+        // A search that nothing matches in that part of the history: the offer to fetch the rest stays over what the log says (#526).
+        shot: "91-log-history-cut-no-match",
+        run: async ({ page }) => {
+          await testId(page, "log-search").fill("payments");
+          await testId(page, "log-search").press("Enter");
+          await untilEmpty(page, "log-message", "No commits match");
+          await testId(page, "log-history-cut").waitFor();
         },
       },
     ],
@@ -3838,6 +3934,78 @@ export const LAUNCHES = [
           await untilAsked(page, "dropStash");
         },
         after: ({ page }) => cancelQuestion(page),
+      },
+    ],
+  },
+  {
+    // A Repository just made, with no commits (#526).
+    name: "new-app",
+    project: (samples) => samples.newApp,
+    steps: [
+      {
+        shot: "13-branch-selector-no-branches",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="repository-root"]').waitFor();
+          await untilChangesRead(page);
+          await testId(page, "status-branch").first().click();
+          await untilEmpty(page, "branch-selector-groups", "No branches yet.");
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => closeBranchSelector(page),
+      },
+      {
+        shot: "53-pull-dialog-no-remote",
+        run: async ({ page }) => {
+          await testId(page, "open-pull").first().click();
+          await untilEmpty(page, "pull-message", "No remote to pull from.");
+        },
+        after: async ({ page }) => {
+          await testId(page, "pull-cancel").click();
+          await testId(page, "pull-dialog").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        shot: "30-log-no-commits",
+        run: async ({ page }) => {
+          await testId(page, "open-log").click();
+          await untilEmpty(page, "log-message", "No commits yet.");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        shot: "51-stashes-no-commits",
+        run: async ({ page }) => {
+          await testId(page, "open-stashes").click();
+          await untilEmpty(page, "stashes-message", "This Repository cannot stash yet.");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Delete Branches with the current branch alone, once it has its first commit.
+        shot: "42-delete-branches-none",
+        run: async ({ page, samples }) => {
+          commitFirstOfNewApp(samples);
+          await openLog(page);
+          await testId(page, "log-delete-branches").click();
+          await untilEmpty(page, "delete-branches-message", "No other local branch to delete.");
+        },
+        after: async ({ page }) => {
+          await testId(page, "delete-branches-cancel").click();
+          await testId(page, "delete-branches").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // The history of a file no commit of the current branch holds: the card of the revision goes, and the list takes the width.
+        shot: "45-file-history-no-commits",
+        run: async ({ page, samples, git }) => {
+          fs.writeFileSync(path.join(samples.newApp, "new.ts"), "export {};\n");
+          await git(samples.newApp, "add", "new.ts");
+          await showChanges(page);
+          await openContextMenu(page, changeRow(page, "new.ts"), "change-menu");
+          await testId(page, "show-file-history").filter({ visible: true }).first().click();
+          await untilEmpty(page, "file-history-message", "No commit of the current branch changed this file.");
+          await page.mouse.move(0, 0);
+        },
       },
     ],
   },

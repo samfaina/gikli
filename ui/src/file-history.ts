@@ -22,6 +22,8 @@ import {
 import { createDiffPreview } from "./diff-view";
 import { backButton, isBackEscape } from "./back";
 import { folderName, showPaths, type Elements } from "./dom";
+import { emptyState, plainFact } from "./empty-state";
+import { fileHistoryEmpty } from "./empty-states";
 import { headerAction } from "./header-actions";
 import { cell, fillCommitRow } from "./listed-commit";
 import { note, SHORT_HASH_LENGTH, statusLetter } from "./log-details";
@@ -93,6 +95,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     repository = toShow;
     path = file;
     history = null;
+    markEmpty(false);
     branches = [];
     branchSelect.offer([{ value: "", label: t("fileHistoryCurrentBranch") }]);
     showPaths(title, t("fileHistoryTitle", { path: file }), [file]);
@@ -177,12 +180,15 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
         return;
       }
       history = read;
-      message.textContent =
-        read.revisions.length === 0
-          ? t("fileHistoryEmpty")
+      const empty = read.revisions.length === 0;
+      message.replaceChildren(
+        empty
+          ? emptyState(fileHistoryEmpty(chosen[0]?.name ?? null), "full")
           : read.more
             ? t("fileHistoryMore", { count: String(read.revisions.length) })
-            : "";
+            : "",
+      );
+      markEmpty(empty);
       drawRows(read);
       const still = read.revisions.find((revision) => revision.hash === selected?.hash) ?? read.revisions[0] ?? null;
       select(still);
@@ -190,9 +196,15 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
       if (thisRead === latestRead) {
         message.replaceChildren(host.errorView(error));
         list.replaceChildren();
+        markEmpty(false);
         select(null);
       }
     }
+  }
+
+  /** Marks the history as holding no revision: the list then takes the width, and the card of the revision, which there is none of, goes. */
+  function markEmpty(empty: boolean): void {
+    view.toggleAttribute("data-empty", empty);
   }
 
   async function changeLimit(): Promise<void> {
@@ -321,7 +333,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
 /** Every file the commit changed against its first parent, `path` marked as the file of the history. */
 function filesView(changes: CommitChanges | undefined, path: string): HTMLElement {
   if (changes === undefined || changes.group.nodes.length === 0) {
-    return note(t("logNoChangedFiles"));
+    return plainFact("logNoChangedFiles");
   }
   const listed = document.createElement("ul");
   const add = (nodes: ChangeNode[]): void => {

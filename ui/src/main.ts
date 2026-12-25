@@ -67,7 +67,9 @@ import {
 import { createCloneTab, type CloneTab } from "./clone-tab";
 import { createCloseTabDialog, type CloseQuestion } from "./close-tab-dialog";
 import { backButton, isBackEscape } from "./back";
-import { element, folderName, hasShortcutKey, isMac, line, showPaths } from "./dom";
+import { element, folderName, hasShortcutKey, isMac } from "./dom";
+import { emptyState } from "./empty-state";
+import { operationLogEmpty } from "./empty-states";
 import type { PathText } from "./path-wrap";
 import { displayNames, displayText, type DisplayName } from "./tab-names";
 import { gitPathOnOpen } from "./git-path-draft";
@@ -128,7 +130,10 @@ const saveGitPathButton = element<HTMLButtonElement>("save-git-path");
 const gitTestResult = element<HTMLElement>("git-test-result");
 const operationLogPanel = element<HTMLElement>("operation-log");
 const operationLogMessages = element<HTMLElement>("operation-log-messages");
+/** The card of the Operation Log, which scrolls: what it says while it lists no entry, then the entries. */
 const operationLogEntries = element<HTMLElement>("operation-log-entries");
+const operationLogStatus = element<HTMLElement>("operation-log-status");
+const operationLogList = element<HTMLElement>("operation-log-list");
 const softWrapButton = element<HTMLButtonElement>("operation-log-soft-wrap");
 const clearOperationLogButton = element<HTMLButtonElement>("clear-operation-log");
 const logFilterField = element<HTMLElement>("operation-log-filter-field");
@@ -2000,7 +2005,7 @@ let appliedLogFilter = "";
 
 /** Whether the list shows entries, and not the text that says there is none. */
 function showsLogEntries(): boolean {
-  return operationLogEntries.firstElementChild?.classList.contains("log-entry") === true;
+  return operationLogList.firstElementChild !== null;
 }
 
 /** Whether the list is scrolled to its end, or near it. */
@@ -2016,7 +2021,8 @@ function showLog(scroll: "end" | "keep"): void {
     showLogEmpty();
     return;
   }
-  operationLogEntries.replaceChildren(...shown.map(logEntryView));
+  operationLogStatus.replaceChildren();
+  operationLogList.replaceChildren(...shown.map(logEntryView));
   operationLogEntries.scrollTop = scroll === "end" ? operationLogEntries.scrollHeight : top;
 }
 
@@ -2029,13 +2035,11 @@ function appendLogEntry(entry: OperationLogEntry): void {
   }
   // The limit is of the whole log: the oldest entry went, and if the list showed it, it goes from there too.
   if (appended.droppedShown) {
-    operationLogEntries.firstElementChild?.remove();
+    operationLogList.firstElementChild?.remove();
   }
   if (appended.shown) {
-    if (!showsLogEntries()) {
-      operationLogEntries.replaceChildren();
-    }
-    operationLogEntries.append(logEntryView(entry));
+    operationLogStatus.replaceChildren();
+    operationLogList.append(logEntryView(entry));
     // Follows new commands, unless the user scrolled up to read older ones.
     if (atEnd) {
       operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
@@ -2113,19 +2117,11 @@ function showClearLabel(all: boolean): void {
   renameAction(clearOperationLogButton, t(all ? "clearAllOperationLog" : "clearOperationLog"));
 }
 
-/**
- * Says in the list that there is no entry: of the whole log, or of the Project chosen, naming it. The name is a path when another
- * open Project shares it, so it is drawn as a path is.
- */
+/** Says in the list that there is no entry: of the whole log, or of the Project chosen, naming it. */
 function showLogEmpty(): void {
   const chosen = logFilterOptions.find(({ folder }) => folder === logFilterFolder);
-  const empty = line("operation-log-empty", "");
-  if (chosen === undefined) {
-    empty.textContent = t("operationLogEmpty");
-  } else {
-    showPaths(empty, t("operationLogEmptyFor", { project: chosen.label }), [chosen.label]);
-  }
-  operationLogEntries.replaceChildren(empty);
+  operationLogList.replaceChildren();
+  operationLogStatus.replaceChildren(emptyState(operationLogEmpty(chosen ?? null), "full", "operation-log-empty"));
 }
 
 function logEntryView(entry: OperationLogEntry): HTMLElement {

@@ -5,7 +5,9 @@
 import { changelistLanes, stationRows } from "./changelist-line";
 import type { CommitTicks } from "./commit-ticks";
 import type { Change, ChangeNode, ChangeSet, ChangeStatus, Changelist, ConflictKind, StagingSide } from "./core";
-import { hasShortcutKey, line, pathNodes } from "./dom";
+import { hasShortcutKey, pathNodes } from "./dom";
+import { emptyState } from "./empty-state";
+import { NO_CHANGES } from "./empty-states";
 import { describeError } from "./failures";
 import { iconButton, labelWithIcon, type IconName } from "./icons";
 import { createModalDialog, modalActions, modalError, modalField } from "./modal-dialog";
@@ -83,9 +85,7 @@ export function changeList(changeSet: ChangeSet, actions: ChangelistActions): HT
     }
   }
   if (changeSet.changes.length === 0) {
-    const none = line("message", t("noChanges"));
-    none.classList.add("changes-empty");
-    view.append(none);
+    view.append(emptyState(NO_CHANGES, "full", "message"));
   }
   if (unversionedFiles.nodes.length > 0) {
     // Against the index, which does not have them, in Staging mode, like the Unstaged changes above.

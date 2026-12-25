@@ -23,6 +23,7 @@ import { isInView, isShowBesideKey, regionsBesideLine, type FoldedRegion } from 
 import { diffTheme } from "./diff-theme";
 import { backButton } from "./back";
 import { hasShortcutKey, isMac, pathNodes, type Elements } from "./dom";
+import { plainFact } from "./empty-state";
 import { headerAction } from "./header-actions";
 import { type IconName, icon } from "./icons";
 import { ask } from "./question-dialog";
@@ -456,8 +457,8 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
     return shown?.merge != null && !shown.merge.b.state.doc.eq(shown.savedLocal);
   }
 
-  function say(text: string): void {
-    message.replaceChildren(document.createTextNode(text));
+  function say(said: string | HTMLElement): void {
+    message.replaceChildren(said);
   }
 
   /** Shows `diff`, read for `side`. With `keepPlace`, stays where the user was in the same file. */
@@ -478,7 +479,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
     } else if (diff.content.kind === "folder") {
       say(t("diffFolder"));
     } else if (diff.content.differences.length === 0) {
-      say(t("diffNoDifferences"));
+      say(plainFact("diffNoDifferences"));
     }
     updateControls();
     if (merge !== null) {
@@ -740,7 +741,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
       }
       message.replaceChildren();
       if (saved.content.kind === "text" && saved.content.differences.length === 0) {
-        say(t("diffNoDifferences"));
+        say(plainFact("diffNoDifferences"));
       }
       return true;
     } catch (error) {

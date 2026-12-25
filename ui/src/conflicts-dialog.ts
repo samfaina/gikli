@@ -14,6 +14,7 @@ import {
 } from "./core";
 import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, pathNodes, type Elements } from "./dom";
+import { plainFact } from "./empty-state";
 import { modalDialog } from "./modal-dialog";
 import type { StringKey } from "./strings";
 import { t } from "./strings";
@@ -116,7 +117,7 @@ export function createConflictsDialog(element: Elements, host: ConflictsDialogHo
       return;
     }
     list.replaceChildren(...files.map((file) => row(current, file)));
-    message.textContent = files.length === 0 ? t("conflictsAllResolved") : "";
+    message.replaceChildren(...(files.length === 0 ? [plainFact("conflictsAllResolved")] : []));
   }
 
   function row(current: Shown, file: ConflictedFile): HTMLLIElement {

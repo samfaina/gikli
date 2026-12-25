@@ -46,6 +46,8 @@ import {
   type Upstream,
 } from "./core";
 import { type Elements } from "./dom";
+import { emptyState } from "./empty-state";
+import { logEmpty } from "./empty-states";
 import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
 import { headerAction, renameAction, toggleAction } from "./header-actions";
 import { icon, iconButton } from "./icons";
@@ -978,10 +980,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       next = page.next;
       historyCut.hidden = !page.historyCut;
       columns = page.rows.reduce((widest, row) => Math.max(widest, columnsOf(row)), columns);
-      const filtered = shownFilter.text !== null || shownFilter.branches.length > 0;
       // A page of a search can find nothing while the search goes on through the history.
-      const emptyMessage = next !== null ? t("logSearching") : t(filtered ? "logNoMatches" : "logEmpty");
-      message.replaceChildren(rows.length === 0 ? emptyMessage : "");
+      message.replaceChildren(rows.length > 0 ? "" : next !== null ? t("logSearching") : emptyState(logEmpty(shownFilter), "full"));
+      panes.showUnselected(rows.length > 0);
       draw();
       return true;
     } catch (error) {
@@ -993,6 +994,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
         return startOver();
       }
       message.replaceChildren(host.errorView(error));
+      panes.showUnselected(rows.length > 0);
       return false;
     }
   }

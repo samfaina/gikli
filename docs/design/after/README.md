@@ -11,6 +11,7 @@ The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every 
   - `acme-docs`: a checkout blocked by a local change, of a branch with a twin on the same commit, whose checkouts a hook holds while the steps ask it to.
   - `long-history`: a branch forked from the second of 36 commits, whose edge the log cuts short, and a remote to fetch it shallow from.
   - `acme-shop`: a merged branch and its remote one, a stash that conflicts with the commit after it, and an untracked file that another branch tracks.
+  - `new-app`: a Repository with no commit, no remote and no change, to which the steps add a first commit and then a file still in no commit.
   - `acme-wsl`: a Repository inside the default WSL distribution, made with the git there, whose `post-checkout` hook waits on a file, so that a checkout of `feature/faq` runs until the steps let it go. gikli cannot cancel what git does inside WSL. It lives in `/tmp/gikli-screenshots` of the distribution and is removed at the end of the run.
 - **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
 
@@ -24,7 +25,7 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
 - Pass `--only=<name>` (a launch's name: `acme-wsl`, `acme-docs`, …) to take only the screenshots of that launch, which is quicker still while you change its steps.
@@ -74,11 +75,14 @@ npm run screenshots -- docs/design/after
 | `12-operation-log-least-size` | *New.* The Operation Log's header at the least size: Clear and Soft wrap as capsules, the Project filter on a line of its own after them, right-aligned (#513) |
 | `12-operation-log-filtered` | *New.* The operation log over three open Projects, narrowed to `conflict-demo` with the filter after the capsules of its header: only its commands show, the select has the `accent-wash` fill and the accent funnel, and Clear, an eraser, says Clear All in its tooltip (#303, #513) |
 | `12-operation-log-filtered-same-name` | *New.* The same narrowed to the `acme-web` that shares its name with another open Project: its option says its whole path, ending in an ellipsis in the select (#303) |
-| `12-operation-log-filtered-empty` | *New.* Clear All with that Project still chosen: the whole log is empty and the list says there is no git command of the Project yet, naming it (#303) |
+| `12-operation-log-filtered-empty` | *New.* Clear All with that Project still chosen: the whole log is empty, and the middle of the card says there are no git commands of the Project, naming it, and to choose All Projects to see every command (#303, #526) |
 | `12-operation-log-filter-list` | *New.* The list of that filter, open under it, drawn by gikli as its menus are: the Project chosen with Lucide's check and in strong type, a path longer than the list ending in an ellipsis (#469) |
 | `12-operation-log-filter-list.forced-colors-light`, `.forced-colors-dark` | *New.* The same list with forced colors emulated: it keeps an edge, and the option in focus is filled with `Highlight` (#469) |
 | `80-project-repositories-not-added` | A Project with Repositories found but not added, in the open Repository selector |
 | `80-repository-selector-least-size` | *New.* The list of the Repository selector with the window at its least size: under its button, whole inside the window (#471) |
+| `80-log-no-repository` | *New.* The Log of a Project with no Repository added: the header keeps the Repository selector and the title, and one card as high as the view says to add one from the selector (#526) |
+| `80-stashes-no-repository` | *New.* The Stashes of that Project, the same (#526) |
+| `81-stashes-one-added` | *New.* The first Repository added from the Stashes: they open on it, in the place of that card (#526) |
 | `81-project-one-added` | One added and two still waiting |
 | `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories added: the one the Repository selector chose in view, and the Status area of that one alone. Before the redesign they were stacked in one page that scrolled, which `-full` showed whole; now the page does not scroll, so `-full` is the same as the window |
 | `82-project-other-repository` | Another Repository of the Project in view: the view header stays where it was |
@@ -171,7 +175,7 @@ npm run screenshots -- docs/design/after
 | `69-select-list-least-size` | *New.* The previous messages open with the window at its least size: the list stays inside the window, and scrolls when it is taller (#469) |
 | `69-navigation-first-item-least-size` | *New.* The same window with the first item of the Navigation bar, Changes, reached by the keyboard: its focus ring and tooltip show whole, and its capsule sits 8 px from the window edge and from the cards (#465) |
 | `69-navigation-last-item-least-size` | *New.* The same with the last item, Settings, at the foot |
-| `70-clean-repository` | A Repository with no changes |
+| `70-clean-repository` | A Repository with no changes: the header of its Changelist stays, and the middle of the card says there are no uncommitted changes and what shows there (#526) |
 
 ## Diff
 
@@ -203,6 +207,7 @@ npm run screenshots -- docs/design/after
 | `30-log` | The log with its graph, the branches pane, the changed files and the details |
 | `30-log-fetch-tooltip` | *New.* Fetch all remotes in the header of the Log, with no branch picked, and its tooltip |
 | `30-log-least-size` | *New.* The Log's header at the least size: Fetch, Refresh and what the graph shows (Show long edges and the pair of Expand and Collapse all merges, the first pressed) on one line (#513) |
+| `30-log-no-commits` | *New.* The Log of a Repository with no commit: it says so in the middle of its card and that the first one is made in Changes; the card of the selected commit says only that none is selected (#526) |
 | `31-log-merge-commit-selected` | A merge commit selected (the changes against each parent) |
 | `32-log-several-selected` | *New.* Several commits selected, next to each other and apart: one block, with the lead, whose details show, as a plate of its own in it (#520) |
 | `32-log-several-selected.forced-colors-light`, `.forced-colors-dark` | *New.* The same with Windows' forced-colors mode emulated: the selected rows filled with `Highlight`, and a line inside the lead (#520) |
@@ -224,6 +229,8 @@ npm run screenshots -- docs/design/after
 | `36-log-fetch-long-remote-branch` | *New.* A remote branch with a long name picked: Fetch, an icon, keeps its size, and its tooltip names the branch whole and says it fetches it alone, from its remote (#513) |
 | `36-log-tooltip-over-lead` | *New.* The keyboard's focus on the branch above the one chosen: the ring on its plate, and its tooltip over the ink plate of the chosen one, with an edge of its own (#520) |
 | `37-log-text-search` | A text search |
+| `37-log-no-match` | *New.* A text search that nothing matches: the card names the search and says to clear it (#526) |
+| `37-log-no-match-in-branch` | *New.* The same with a branch picked: it names the branch too, and offers All branches (#526) |
 | `38-log-go-to` | The "Go to hash, branch or tag" field, with the list of the names that hold what was typed and one in focus by the keyboard (#470) |
 | `39-log-narrow` | The log in a window under about 900 px wide: the graph on top, the branches and the selected merge commit under it |
 | `39-log-long-subject` | *New.* Commits whose subjects are longer than their column: the bullets of `main`, `origin/main` and `v1` whole beside the cut subject, and a commit with more refs than fit, HEAD's bullet whole, the others cut to their least width and those that do not fit left out (#473) |
@@ -234,18 +241,22 @@ npm run screenshots -- docs/design/after
 | `90-log-long-edge-cut-end` | The other end of that edge, at the bottom of the log: the arrow into the commit it forked from |
 | `90-log-last-row-selected` | *New.* The last commit of a scrolled log, selected by the arrow key: its plate whole, clear of the edge of the card (#520) |
 | `91-log-history-cut` | A shallow Repository: where its history is cut, and Fetch the rest |
+| `91-log-history-cut-no-match` | *New.* A search that nothing matches in that Repository: the offer to fetch the rest stays over what the log says (#526) |
 
 ## Branches
 
 | Screenshot | What it shows |
 |---|---|
 | `13-branch-selector` | The branch selector (from the status bar) |
+| `13-branch-selector-no-branches` | *New.* The branch selector of a Repository with no commit: no branches yet, and that `main` becomes one with its first commit (#526) |
 | `14-branch-selector-menu` | The menu of a branch: Check Out / Merge into Current |
 | `15-branch-selector-search` | A search in the selector |
+| `15-branch-selector-no-match` | *New.* A search in the selector that no branch or tag matches: it names the search and says to clear it (#526) |
 | `40-new-branch-dialog` | A new branch |
 | `40-new-branch-suggestions` | *New.* The prefixes its name suggests, listed inside the dialog (#470) |
 | `41-rename-branch-dialog` | Renaming a branch |
 | `42-delete-branches-dialog` | Deleting branches |
+| `42-delete-branches-none` | *New.* Deleting branches where the current one is the only one: it says why there is none to delete (#526) |
 | `43-branch-deleted-notification` | The notification after a delete, with Restore |
 | `43-branch-restore-failed` | *New.* Restore that failed as another branch took the name back: why, under the notification (#524) |
 | `43-branch-deleted-remote-offer` | *New.* The notification after deleting a branch that follows a remote one: Restore, and Delete origin/fix/typo Too… in red (#522) |
@@ -254,6 +265,7 @@ npm run screenshots -- docs/design/after
 | `44-unmerged-commits-dialog` | The commits the deleted branch took with it |
 | `45-file-history`, `46-file-history-first-revision` | The history of a file |
 | `45-get-version-question` | *New.* The question Get… asks first: the file and the revision, and what is lost (#371) |
+| `45-file-history-no-commits` | *New.* The history of a file that no commit of the current branch holds: the card of the revision goes, and the list takes the width and says so (#526) |
 | `46-file-history-long-branch` | *New.* A branch with a long name chosen in the history of a file: the Branch select is capped and ends it in an ellipsis, so the header does not move (#513) |
 | `46-file-history-long-path-least-size` | *New.* The history of a file with a longer path at the least size: the title wraps beside the back arrow, then Refresh in its capsule, then Branch and Rows on a line of their own (#513) |
 | `47-file-history-narrow` | The history of a file in a window under about 900 px wide: the selected revision under the revisions |
@@ -274,18 +286,21 @@ npm run screenshots -- docs/design/after
 | `51-clear-stashes-question` | *New.* The question Clear… asks first, with every stash that goes (#371) |
 | `51-stashes-narrow` | The stashes view in a window 860 px wide: the files above the diff |
 | `51-stashes-least-size` | *New.* The Stashes' header at the least size: its three capsules (Stash… and Refresh; Unstash… and Drop; Clear… alone), then Compare with on a line of its own, right-aligned (#513) |
-| `51-stashes-empty` | The stashes view of a Repository with no stashes |
+| `51-stashes-empty` | The stashes view of a Repository with no stashes: the middle of its card says so and names Stash…, with its icon (#526) |
+| `51-stashes-no-commits` | *New.* The stashes view of a Repository with no commit, which cannot stash yet, and why (#526) |
 | `52-unstash-dialog` | Applying or popping a stash |
 | `52-stash-kept-notification` | *New.* A popped stash that stopped on a conflict: the notification says it was kept, with Drop Stash… in red (#522) |
 | `52-drop-kept-stash-question` | *New.* The question Drop Stash… asks first, the same as Drop in the Stashes (#371) |
 | `53-pull-dialog` | Pull |
 | `53-pull-suggestions` | *New.* The branches of the remote, as the chevron of Pull's Branch opens them all (#470) |
+| `53-pull-dialog-no-remote` | *New.* Pull in a Repository with no remote: under the fields it says so, and that Push… lets the user define one (#526) |
 | `54-push-dialog` | Push: the commits it will send, their files and a diff |
 | `55-rejected-push-dialog` | A rejected push: Merge / Rebase |
 | `56-rejected-push-merge-not-undone` | *New.* The same merge cancelled while its hook holds it, after the file it brought in was edited: git would not undo it, so the failure under the dialog says that the incoming changes are still staged (#447) |
 | `56-rejected-push-dialog-merging` | *New.* The same while its merge runs, held by a `pre-merge-commit` hook: Merge, Rebase and Cancel disabled, and the Cancel of the pull in the Operation strip (#353) |
 | `57-push-dialog-many-commits` | *New.* Push with twenty commits: they take a third of the box and scroll, over the files and the diff of the one selected (#393) |
-| `58-push-dialog-nothing-to-push` | *New.* Push with nothing to send: the room of one row where the commits would be, and the message says so (#393) |
+| `58-push-dialog-nothing-to-push` | *New.* Push with nothing to send: the box says the target already has every commit, in place of the commits, the files and the diff, and the dialog is as high as that needs (#393, #526) |
+| `58-push-dialog-new-branch-nothing-to-push` | *New.* Push of a branch the remote does not have, whose commits it has on others: no new commits, and that Push creates the branch (#526) |
 | `59-push-dialog-long-paths` | *New.* Push of files deep in the tree: their paths, longer than their column is wide, wrap after a separator, each file's name in view (#393) |
 
 ## Conflicts and operations left half done

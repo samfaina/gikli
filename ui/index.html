@@ -72,7 +72,10 @@
           </div>
         </header>
         <div id="operation-log-messages" class="view-messages" data-testid="operation-log-messages" role="alert"></div>
-        <div id="operation-log-entries" class="operation-log operation-log-entries" data-testid="operation-log-entries" tabindex="0"></div>
+        <div id="operation-log-entries" class="operation-log operation-log-entries" data-testid="operation-log-entries" tabindex="0">
+          <div id="operation-log-status" class="operation-log-status" role="status"></div>
+          <div id="operation-log-list"></div>
+        </div>
       </section>
       <section id="settings" class="window-view" data-testid="settings" aria-labelledby="settings-title" hidden>
         <header class="view-header">
@@ -251,6 +254,12 @@
         </div>
         <!-- The Log view, and a file history when one opens over it. -->
         <div id="log-view" class="tab-view" data-view="log">
+          <!-- In place of the Log while the Project has no Repository. -->
+          <section id="log-no-repository" class="no-repository-view" aria-labelledby="log-no-repository-title" hidden>
+            <header class="view-header">
+              <h2 id="log-no-repository-title" class="view-title"></h2>
+            </header>
+          </section>
           <section id="log" class="log" data-testid="log" aria-labelledby="log-title" hidden>
             <header class="view-header">
               <h2 id="log-title" class="view-title" data-testid="log-title"></h2>
@@ -294,7 +303,7 @@
                 </div>
               </div>
               <aside class="log-side" data-testid="log-side">
-                <p id="log-side-empty" class="log-side-empty" data-testid="log-side-empty"></p>
+                <div id="log-side-empty" class="log-side-empty" data-testid="log-side-empty"></div>
                 <section id="log-details" class="log-details" data-testid="log-details" hidden></section>
                 <section id="log-changes" class="log-changes" data-testid="log-changes" aria-labelledby="log-changes-title" hidden>
                   <div class="log-pane-header">
@@ -309,6 +318,12 @@
         </div>
         <!-- The Stashes view. -->
         <div id="stashes-view" class="tab-view" data-view="stashes">
+          <!-- In place of the Stashes while the Project has no Repository. -->
+          <section id="stashes-no-repository" class="no-repository-view" aria-labelledby="stashes-no-repository-title" hidden>
+            <header class="view-header">
+              <h2 id="stashes-no-repository-title" class="view-title"></h2>
+            </header>
+          </section>
           <section id="stashes" class="stashes" data-testid="stashes" aria-labelledby="stashes-title" hidden>
             <header class="view-header">
               <h2 id="stashes-title" class="view-title" data-testid="stashes-title"></h2>
@@ -562,6 +577,8 @@
             </li>
           </ul>
           <div class="push-body">
+            <!-- With nothing to send, what it says takes the place of the commits and of what the one selected changed. -->
+            <div id="push-nothing" data-testid="push-nothing" role="status"></div>
             <div id="push-commits" class="file-history-list push-commits" data-testid="push-commits" role="listbox" tabindex="0"></div>
             <div class="push-selected">
               <div class="push-files-pane">
@@ -601,7 +618,10 @@
             <label><input id="branch-selector-show-tags" type="checkbox" data-testid="branch-selector-show-tags" /><span id="branch-selector-show-tags-label"></span></label>
             <label><input id="branch-selector-group-by-directory" type="checkbox" data-testid="branch-selector-group-by-directory" /><span id="branch-selector-group-by-directory-label"></span></label>
           </div>
-          <div id="branch-selector-groups" class="branch-selector-groups" data-testid="branch-selector-groups"></div>
+          <div id="branch-selector-groups" class="branch-selector-groups" data-testid="branch-selector-groups">
+            <div id="branch-selector-status" class="branch-selector-status" role="status"></div>
+            <div id="branch-selector-list"></div>
+          </div>
         </section>
         <!-- The line above the actions of each modal dialog of the tab, for the long operations running in its Repositories; it waits here while no dialog is open. -->
         <div id="operations-announcer" class="visually-hidden" role="status"></div>
