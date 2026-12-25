@@ -42,6 +42,7 @@ const PASSWORD_PROMPT = "Password for 'https://laura@git.example.com': ";
  *   shallow;
  * - `projects/acme-shop`: what makes gikli answer with a button: a merged branch with its remote one,
  *   a stash that conflicts with the commit after it, and an untracked file another branch holds;
+ * - `projects/new-app`: a Repository just made, with no commits, no remote and no files;
  * - `remote.git`: the remote of acme-web, which is also the one to clone;
  * - `sandbox`: what the app needs around them, as its global git configuration.
  *
@@ -70,6 +71,7 @@ export function createSampleRepositories(demo) {
     acmeDocs: createAcmeDocs(path.join(root, "projects", "acme-docs"), gitconfig, sandbox),
     longHistory: createLongHistory(path.join(root, "projects", "long-history"), path.join(root, "long-history.git"), gitconfig),
     acmeShop: createAcmeShop(path.join(root, "projects", "acme-shop"), path.join(root, "acme-shop.git"), gitconfig),
+    newApp: repository(path.join(root, "projects", "new-app"), gitconfig).folder,
     clones: path.join(root, "clones"),
   };
   installPasswordPrompt(sandbox, path.join(samples.workspace, "api"), gitconfig);
@@ -126,6 +128,13 @@ function repository(folder, gitconfig) {
       git(folder, gitconfig, ["merge", "--quiet", "--no-ff", "--message", `Merge branch '${branch}'`, branch], signedBy(who, date));
     },
   };
+}
+
+/** Makes the first commit of the sample with none, `samples.newApp`, dated as the others so that its hash is the same on every run. */
+export function commitFirstOfNewApp({ newApp, gitconfig }) {
+  write(newApp, { "README.md": "# new-app\n" });
+  git(newApp, gitconfig, ["add", "README.md"]);
+  git(newApp, gitconfig, ["commit", "--quiet", "--message", "Start the app"], signedBy(ANNA, "2026-01-09T10:30"));
 }
 
 function createAcmeWeb(folder, remote, gitconfig, sandbox) {

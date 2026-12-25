@@ -1,6 +1,7 @@
 // The form that lists what a rollback would discard, and discards it once the user confirms.
 
 import { isFailure, rollbackFiles, rollbackPlan, stagingRollbackPlan, type Change, type RollbackPlan, type Repository, type StagingSide } from "./core";
+import { plainFact } from "./empty-state";
 import { createModalDialog, modalActions, modalCheck } from "./modal-dialog";
 import { t } from "./strings";
 import type { ClosingTab } from "./tab-lifecycle";
@@ -40,7 +41,8 @@ export function createRollbackForm(host: RollbackFormHost): {
   deleteAdded.dataset.testid = "rollback-delete-added";
   const deleteAddedLabel = modalCheck(deleteAdded, t("rollbackDeleteAdded"));
 
-  const message = document.createElement("p");
+  const message = document.createElement("div");
+  message.className = "modal-message";
   message.dataset.testid = "rollback-message";
   // Notes and errors alike are read out when they show.
   message.setAttribute("role", "alert");
@@ -64,13 +66,13 @@ export function createRollbackForm(host: RollbackFormHost): {
   /** Counts the times the list was asked for, so a late answer about an earlier selection is dropped. */
   let requests = 0;
 
-  /** Says `text`, which is an error message when `failed`. */
-  const say = (text: string, failed: boolean): void => {
-    message.classList.toggle("message-error", failed);
-    message.textContent = text;
+  /** Says `said`, which is an error message when `failed`. */
+  const say = (said: string | HTMLElement, failed: boolean): void => {
+    message.className = failed ? "message-error" : "modal-message";
+    message.replaceChildren(said);
   };
 
-  const show = (shown: RollbackPlan | null, text: string, failed = false): void => {
+  const show = (shown: RollbackPlan | null, said: string | HTMLElement, failed = false): void => {
     plan = shown;
     files.replaceChildren(
       ...(shown?.files ?? []).map((change) => {
@@ -83,7 +85,7 @@ export function createRollbackForm(host: RollbackFormHost): {
     );
     deleteAddedLabel.hidden = !(shown?.hasAddedFiles ?? false);
     deleteAdded.checked = false;
-    say(text, failed);
+    say(said, failed);
     confirm.hidden = shown === null || shown.files.length === 0;
   };
 
@@ -94,7 +96,7 @@ export function createRollbackForm(host: RollbackFormHost): {
     try {
       const found = await (selectionSide === null ? rollbackPlan(repository, selection) : stagingRollbackPlan(repository, selection, selectionSide));
       if (thisRequest === requests) {
-        show(found, found.files.length === 0 ? t("rollbackNothing") : note);
+        show(found, found.files.length === 0 ? plainFact("rollbackNothing") : note);
       }
     } catch (error) {
       if (thisRequest === requests) {

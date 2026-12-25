@@ -6,6 +6,8 @@
 import { pull, pullPlan, type PullOptions, type PullPlan, type Repository } from "./core";
 import { dialogOpenings, type ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
+import { emptyState } from "./empty-state";
+import { NO_REMOTE_TO_PULL } from "./empty-states";
 import { modalDialog } from "./modal-dialog";
 import { makeSelect } from "./select";
 import { suggestValues } from "./suggestion-field";
@@ -150,7 +152,7 @@ export function createPullDialog(element: Elements, host: PullDialogHost): PullD
       remoteSelect.offer(read.remotes.map((remote) => ({ value: remote.name, label: remote.name })));
       remoteSelect.value = read.remote ?? "";
       branchInput.value = read.sourceBranch ?? "";
-      message.textContent = read.remotes.length === 0 ? t("pullNoRemote") : "";
+      message.replaceChildren(...(read.remotes.length === 0 ? [emptyState(NO_REMOTE_TO_PULL, "compact")] : []));
       branches.checkForAny();
       allowPull();
       branchInput.focus();

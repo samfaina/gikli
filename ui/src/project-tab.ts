@@ -63,6 +63,8 @@ import { createConflictsDialog } from "./conflicts-dialog";
 import { createDeleteBranchesDialog } from "./delete-branches-dialog";
 import { createDiffView } from "./diff-view";
 import { copyTemplates, line, pathNodes } from "./dom";
+import { emptyState } from "./empty-state";
+import { NO_REPOSITORY } from "./empty-states";
 import { capsule, headerAction, toggleAction } from "./header-actions";
 import { icon, iconButton, type IconName } from "./icons";
 import { describeError, errorView, errorViewWithButton, type FailureOffer } from "./failures";
@@ -216,19 +218,28 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     stashes: element<HTMLElement>("stashes-view"),
   };
 
-  /** What the views say while the Project has no Repository for them to show: Changes says it in its own place. */
-  const noRepository = {
-    changes: line("no-repository", t("noRepositoryInChanges")),
-    log: line("no-repository", t("noRepositoryInView")),
-    stashes: line("no-repository", t("noRepositoryInView")),
+  /** The card that says that the Project has no Repository for a view to show. */
+  const noRepositoryCard = (): HTMLElement => {
+    const card = document.createElement("div");
+    card.className = "no-repository";
+    card.append(emptyState(NO_REPOSITORY, "full", "no-repository"));
+    return card;
   };
-  for (const [name, message] of Object.entries(noRepository)) {
-    message.className = "view-empty";
-    message.hidden = true;
-    if (name !== "changes") {
-      views[name as "log" | "stashes"].append(message);
-    }
-  }
+
+  /**
+   * What shows while the Project has no Repository: a card in Changes, and in place of the Log and of the Stashes, which are of a
+   * Repository, a header of theirs with no action, where the Repository selector goes, over the same card.
+   */
+  const noRepository = {
+    changes: noRepositoryCard(),
+    log: element<HTMLElement>("log-no-repository"),
+    stashes: element<HTMLElement>("stashes-no-repository"),
+  };
+  noRepository.changes.hidden = true;
+  noRepository.log.append(noRepositoryCard());
+  noRepository.stashes.append(noRepositoryCard());
+  element<HTMLElement>("log-no-repository-title").textContent = t("logTitle");
+  element<HTMLElement>("stashes-no-repository-title").textContent = t("stashesTitle");
 
   /** The view in view, or the one that comes back when the window gives its views their place again. */
   let view: ProjectView = "changes";
@@ -394,12 +405,14 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       pushDialog.close();
     }
     for (const name of ["log", "stashes"] as const) {
-      if (openOn[name] === null || openOn[name] === inView?.root) {
+      if (openOn[name] === (inView?.root ?? null)) {
         continue;
       }
-      // The view in view opens on the Repository now in view; another opens on it once it comes back into view.
+      // The view in view opens on the Repository now in view, the first one added too; another opens on it once it comes back into view.
       if (inView !== null && view === name) {
         openView(name, inView);
+      } else if (openOn[name] === null) {
+        continue;
       } else if (name === "log") {
         logView.close();
       } else {

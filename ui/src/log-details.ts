@@ -15,6 +15,8 @@ import {
   type Repository,
 } from "./core";
 import { type Elements } from "./dom";
+import { emptyState, plainFact } from "./empty-state";
+import { logUnselected } from "./empty-states";
 import { toggleAction } from "./header-actions";
 import { iconButton, labelWithIcon } from "./icons";
 import { t, type StringKey } from "./strings";
@@ -33,6 +35,8 @@ export interface CommitPanesHost {
 export interface CommitPanes {
   /** Shows what the commit `hash` of `repository` changed and its details, or nothing when null. */
   show(repository: Repository | null, hash: string | null): void;
+  /** Sets what the card says with no commit selected: to select one, only when the log lists any, as its last read found. */
+  showUnselected(anyListed: boolean): void;
 }
 
 /** The branches containing a commit that show before "Show all". */
@@ -57,7 +61,6 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
   let latestRead = 0;
 
   changesTitle.textContent = t("logChangedFiles");
-  empty.textContent = t("logSelectCommit");
   groupingButton.addEventListener("click", () => void changeGrouping());
   // Pressed while the files are grouped by folder, as the toggle of the header of Changes.
   const showGrouping = toggleAction(groupingButton, "folder-tree", t("groupByFolder"), grouping === "folder");
@@ -67,7 +70,7 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
   });
   clear();
 
-  /** With no commit selected, the card says to select one, and nothing else. */
+  /** With no commit selected, the card says so once the log is read, and nothing else. */
   function clear(): void {
     empty.hidden = false;
     changesSection.hidden = true;
@@ -75,6 +78,10 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
     changesView.replaceChildren();
     detailsView.replaceChildren();
     groupingButton.disabled = true;
+  }
+
+  function showUnselected(anyListed: boolean): void {
+    empty.replaceChildren(emptyState(logUnselected(anyListed), "compact"));
   }
 
   function show(repository: Repository | null, hash: string | null): void {
@@ -143,7 +150,7 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
         content.append(title);
       }
       content.append(
-        against.group.nodes.length === 0 ? note(t("logNoChangedFiles")) : nodesView(against.group.nodes, showHistory),
+        against.group.nodes.length === 0 ? plainFact("logNoChangedFiles") : nodesView(against.group.nodes, showHistory),
       );
     }
     return content;
@@ -219,7 +226,7 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
     return link;
   }
 
-  return { show };
+  return { show, showUnselected };
 }
 
 /** A button that shows the history of the file at `path`: an icon button, named after the file. */

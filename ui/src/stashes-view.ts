@@ -23,6 +23,8 @@ import {
 import { STATUS_LABELS } from "./changes-list";
 import { createDiffPreview } from "./diff-view";
 import { type Elements } from "./dom";
+import { emptyState, plainFact } from "./empty-state";
+import { stashesEmpty } from "./empty-states";
 import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
 import { headerAction, renameAction } from "./header-actions";
 import { cell } from "./listed-commit";
@@ -202,14 +204,9 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
       return;
     }
     const same = listed !== null && listed.unavailable === read.unavailable && sameStashes(listed.entries, read.entries);
-    if (read.unavailable !== null) {
-      message.replaceChildren(emptyNote(t(STASH_UNAVAILABLE_LABELS[read.unavailable])));
-    } else if (read.entries.length === 0) {
-      message.replaceChildren(emptyNote(t("stashesEmpty"), t("stashesEmptyHint")));
-    } else {
-      message.replaceChildren();
-    }
-    markEmpty(read.entries.length === 0);
+    const empty = read.unavailable !== null || read.entries.length === 0;
+    message.replaceChildren(...(empty ? [emptyState(stashesEmpty(read.unavailable), "full")] : []));
+    markEmpty(empty);
     if (same && selected !== null) {
       // The stashes are as they were: the rows stay, and only the diff, which may compare with a
       // local file that changed, is read again.
@@ -228,23 +225,6 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
    */
   function markEmpty(empty: boolean): void {
     view.toggleAttribute("data-empty", empty);
-  }
-
-  /** What the list says in place of stashes: `text`, and under it `hint`, if given, on what to do. */
-  function emptyNote(text: string, hint?: string): HTMLElement {
-    const content = document.createElement("div");
-    content.className = "stashes-empty";
-    const said = document.createElement("p");
-    said.className = "stashes-empty-text";
-    said.textContent = text;
-    content.append(said);
-    if (hint !== undefined) {
-      const more = document.createElement("p");
-      more.className = "hint";
-      more.textContent = hint;
-      content.append(more);
-    }
-    return content;
   }
 
   /** The stash actions are there only when the Repository can stash and has something to act on. */
@@ -375,7 +355,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
    */
   function filesView(group: ChangeGroup): { view: HTMLElement; paths: string[] } {
     if (group.changes.length === 0) {
-      return { view: note(t("stashesNoFiles")), paths: [] };
+      return { view: plainFact("stashesNoFiles"), paths: [] };
     }
     const listedFiles = document.createElement("ul");
     listedFiles.className = "stashes-files-list";

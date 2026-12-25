@@ -461,7 +461,8 @@ input[type="checkbox"]:indeterminate::before {
 .stashes-details,
 .file-history-main,
 .file-history-detail,
-.operation-log {
+.operation-log,
+.no-repository {
   margin: 0 var(--space-4) var(--space-4);
   border-radius: var(--radius-xl);
   background: var(--panel);
@@ -546,6 +547,130 @@ input[type="checkbox"]:indeterminate::before {
 /* The ring of the list itself goes while its lead shows it, and is back once the lead is scrolled out of view (row-plate.ts). */
 :is(.log-list, .file-history-list).shows-lead:focus-visible {
   outline: none;
+}
+
+/* ------------------------------------------------------------------ Empty states */
+
+/*
+ * What a list or a card with nothing to show says: a fact, and under it a hint, if any, with the cause or what to do. In a card, the
+ * full size, in the middle of the room the list would take; in a pane, a message of a dialog or the Branch selector, the compact one,
+ * at the start of the list. `ui/src/empty-state.ts` draws both.
+ */
+.empty-state {
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.empty-state-full {
+  margin: auto;
+  padding: var(--space-8);
+  text-align: center;
+}
+
+.empty-state > .empty-state-fact {
+  margin: 0;
+  color: var(--ink);
+}
+
+.empty-state-full > .empty-state-fact {
+  font: var(--type-title);
+}
+
+.empty-state-compact > .empty-state-fact {
+  font: var(--type-body-strong);
+}
+
+/* With no hint under it, it is one quiet line. */
+.empty-state-compact > .empty-state-fact:only-child {
+  color: var(--ink-muted);
+  font: var(--type-body);
+}
+
+.empty-state > .empty-state-hint {
+  margin: var(--space-2) 0 0;
+  font: var(--type-small);
+}
+
+/* A name it carries: a branch, a search, a Project. */
+.empty-state-fact > .empty-state-name {
+  font-weight: var(--weight-strong);
+}
+
+.empty-state-hint > :is(.empty-state-name, .empty-state-action) {
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
+/* An action of the view, its icon as the header draws it, which stays with its name. */
+.empty-state-action {
+  white-space: nowrap;
+}
+
+.empty-state-action > .icon {
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+  margin-right: var(--space-2);
+  vertical-align: text-bottom;
+}
+
+/* Where a full one goes takes the room of the list, and the list, with no rows, takes none and keeps the focus. */
+:is(.log-message, .stashes-message, .operation-log-status):has(> .empty-state-full) {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0;
+  overflow: auto;
+}
+
+:is(.log-message, .stashes-message):has(> .empty-state-full) ~ :is(.log-list, .file-history-list, .stashes-list) {
+  flex: none;
+  padding: 0;
+}
+
+/* In a window so short that the Log has room for a row or two, it gives up the room around it and not its first words. */
+.log-main > .log-message:has(> .empty-state-full) {
+  container: log-empty / size;
+}
+
+@container log-empty (max-height: 90px) {
+  .empty-state-full {
+    padding-block: var(--space-2);
+  }
+}
+
+/* The offer to fetch the rest of a cut history stays over it, as it does over the commits. */
+.log-main > .log-message:has(> .empty-state-full),
+.log-main > .log-message:has(> .empty-state-full) ~ .log-list {
+  order: 1;
+}
+
+/* The list has no height for the ring of the focus to go around, so it shows on what stands in for it. */
+:is(.log-message, .stashes-message):has(> .empty-state-full) ~ :is(.log-list, .file-history-list, .stashes-list):focus-visible {
+  outline: none;
+}
+
+:is(.log-message, .stashes-message):has(> .empty-state-full):has(~ :is(.log-list, .file-history-list, .stashes-list):focus-visible) {
+  outline: var(--focus-ring) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+/* A view with no Repository to show: its header, and a card that says so, as high as the view. */
+.no-repository-view {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: var(--size-pane-min);
+}
+
+.no-repository {
+  display: flex;
+  flex: 1 1 0;
+}
+
+.no-repository-view[hidden],
+.no-repository[hidden] {
+  display: none;
 }
 
 /* A group heading inside a card. */
@@ -1340,13 +1465,6 @@ body {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-4);
-}
-
-/* What a view says when it has nothing to show, as the Log of a Project with no Repository. */
-.view-empty {
-  margin: 0 var(--space-4);
-  padding: var(--space-6);
-  color: var(--ink-muted);
 }
 
 /* ------------------------------------------------------------------ Navigation bar */
@@ -2351,11 +2469,9 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* What Changes says with no Repository, on a card of its own. */
-.project .view-empty {
-  border-radius: var(--radius-xl);
-  background: var(--panel);
-  box-shadow: var(--shadow-card);
+/* The view already spaces its cards. */
+.project > .no-repository {
+  margin: 0;
 }
 
 .repository {
@@ -2397,9 +2513,22 @@ body {
   white-space: nowrap;
 }
 
-.changes-column [data-testid="message"] {
+.changes-column p[data-testid="message"] {
   padding: 0 var(--space-5);
   color: var(--ink-muted);
+}
+
+/* With no changes, what says so sits in the middle of the room left under the headers of the groups. */
+.changes-column:has(.change-list > .empty-state) {
+  display: flex;
+  flex-direction: column;
+}
+
+.changes-column:has(.change-list > .empty-state) > [data-testid="changes"],
+.change-list:has(> .empty-state) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
 }
 
 .changes-column > .message-error {
@@ -2426,9 +2555,7 @@ body {
 }
 
 /* A group of changes: a header that names it with a line bullet, then its files as the stations along its line. */
-.change-group + .change-group,
-.change-group + .changes-empty,
-.changes-empty + .change-group {
+.change-group + .change-group {
   margin-top: var(--space-5);
 }
 
@@ -2962,15 +3089,13 @@ body {
   overflow-wrap: anywhere;
 }
 
-.operation-log-entries p {
+.log-entry p {
   margin: 0;
   color: var(--ink-muted);
 }
 
-/* While the log is empty, a note says so; it may name a Project by its path. */
-.operation-log-entries > p {
-  padding: var(--space-4) 0;
-  overflow-wrap: anywhere;
+.operation-log-entries:has(.empty-state) {
+  display: flex;
 }
 
 /* An entry: the folder git ran in, the command, what git wrote, and how it ended when it did not end well. */
@@ -3446,9 +3571,10 @@ progress[data-held]:indeterminate::-webkit-progress-bar {
   background: var(--panel-hover);
 }
 
-.branch-selector-empty {
-  margin: 0;
+/* What it says in place of the branches: that there are none, or what runs. A long search it names wraps, and does not widen the foot. */
+.branch-selector-status {
   color: var(--ink-muted);
+  contain: inline-size;
 }
 
 /* A group of branches: its directories open, each branch a row to pick. */
@@ -3691,7 +3817,7 @@ details[open] > .branch-directory-name::before {
 }
 
 /* What the log has to say in place of commits, or of a search: that it reads, finds nothing, or failed. */
-.log-message:not(:empty) {
+.log-message:not(:empty, :has(> .empty-state-full)) {
   padding: var(--space-4) var(--space-6);
   color: var(--ink-muted);
 }
@@ -3972,10 +4098,9 @@ details[open] > .branch-directory-name::before {
   overflow: auto;
 }
 
-/* With no commit selected, the card says to select one, in its middle. */
+/* With no commit selected, the card says so in its middle. */
 .log-side-empty {
   margin: auto;
-  color: var(--ink-muted);
   text-align: center;
 }
 
@@ -4245,6 +4370,16 @@ li.change:hover > .file-history-button {
   }
 }
 
+/* With no revision to show, the card of the one selected goes, and the list takes its room. */
+.file-history-screen[data-empty] .file-history-layout {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.file-history-screen[data-empty] .file-history-detail {
+  display: none;
+}
+
 .file-history-main {
   display: flex;
   flex-direction: column;
@@ -4305,12 +4440,6 @@ li.change:hover > .file-history-button {
   overflow: auto;
 }
 
-/* With no rows it takes no room, and keeps the focus, so the keys of the view still reach it. */
-.stashes-list:empty {
-  flex: 0 0 auto;
-  padding: 0;
-}
-
 /* A stash: its name, what git says of it, and when it was made. */
 .stashes-row {
   display: grid;
@@ -4350,32 +4479,8 @@ li.change:hover > .file-history-button {
   max-height: none;
 }
 
-.stashes-message:has(> .stashes-empty) {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: center;
-}
-
 .stashes[data-empty] .stashes-details {
   display: none;
-}
-
-.stashes-empty {
-  padding: var(--space-8);
-  text-align: center;
-}
-
-.stashes-empty p {
-  margin: 0;
-}
-
-.stashes-empty-text {
-  font: var(--type-body-strong);
-}
-
-.stashes-empty .hint {
-  margin-top: var(--space-2);
 }
 
 /* The files of the stash selected, and beside them the diff of the one selected. */
@@ -4490,6 +4595,23 @@ li.change:hover > .file-history-button {
   border: var(--line-hairline) solid var(--rule);
   border-radius: var(--radius-lg);
   overflow: hidden;
+}
+
+/*
+ * With nothing to send, what says so takes the box, which is as high as it needs, and the dialog with it. A target with commits to
+ * send brings back the commits, the files and the diff.
+ */
+.modal[data-empty] > .push-dialog {
+  height: auto;
+}
+
+.modal[data-empty] .push-body {
+  flex: none;
+  min-height: 0;
+}
+
+.modal[data-empty] :is(.push-commits, .push-selected) {
+  display: none;
 }
 
 /* The commits take the room their rows need, at least one and up to a third of the box, and scroll past that. */
@@ -4762,7 +4884,7 @@ li.change:hover > .file-history-button {
   .tab-notice-card,
   .navigation-group,
   .capsule,
-  .project .view-empty,
+  .no-repository,
   .changes-column,
   .commit-panel,
   .progress-list,

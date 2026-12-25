@@ -34,6 +34,8 @@ import {
 } from "./core";
 import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
+import { emptyState } from "./empty-state";
+import { branchesEmpty } from "./empty-states";
 import { createFloatingMenu } from "./floating-list";
 import { iconButton } from "./icons";
 import { SHORT_HASH_LENGTH } from "./log-details";
@@ -76,6 +78,9 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
   const current = element<HTMLElement>("branch-selector-current");
   const searchInput = element<HTMLInputElement>("branch-selector-search");
   const groups = element<HTMLElement>("branch-selector-groups");
+  const status = element<HTMLElement>("branch-selector-status");
+  const list = element<HTMLElement>("branch-selector-list");
+  const showTags = element<HTMLInputElement>("branch-selector-show-tags");
   const closeButton = element<HTMLButtonElement>("branch-selector-close");
   const newBranchButton = element<HTMLButtonElement>("branch-selector-new-branch");
   const options: { input: HTMLInputElement; save: (on: boolean) => Promise<Settings>; read: (saved: Settings) => boolean }[] = [
@@ -85,7 +90,7 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
       read: (saved) => saved.showRecentBranches,
     },
     {
-      input: element<HTMLInputElement>("branch-selector-show-tags"),
+      input: showTags,
       save: setShowTagsInBranchSelector,
       read: (saved) => saved.showTagsInBranchSelector,
     },
@@ -137,6 +142,18 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
     option.input.addEventListener("change", () => void saveOption(option));
   }
 
+  /** Shows `drawn`, the groups of branches or why they could not be read, in place of what it said. */
+  function show(...drawn: HTMLElement[]): void {
+    status.replaceChildren();
+    list.replaceChildren(...drawn);
+  }
+
+  /** Says `said` in place of the branches, as that there are none: it is read out. */
+  function say(said: string | HTMLElement): void {
+    list.replaceChildren();
+    status.replaceChildren(said);
+  }
+
   function toggle(toShow: Repository): void {
     if (repository?.root === toShow.root && !view.hidden) {
       close();
@@ -147,7 +164,7 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
     title.title = toShow.root;
     searchInput.value = "";
     current.replaceChildren();
-    groups.replaceChildren();
+    show();
     view.hidden = false;
     void settings().then((saved) => {
       for (const option of options) {
@@ -173,7 +190,7 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
       await listBranches();
     } catch (error) {
       option.input.checked = !option.input.checked;
-      groups.replaceChildren(host.errorView(error));
+      show(host.errorView(error));
     } finally {
       option.input.disabled = false;
     }
@@ -194,7 +211,7 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
       }
     } catch (error) {
       if (reading === latestRead) {
-        groups.replaceChildren(host.errorView(error));
+        show(host.errorView(error));
       }
     }
   }
@@ -239,13 +256,10 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
       group("tags", t("branchesTags"), nodesList(listed.tags, actions)),
     ].filter((section): section is HTMLElement => section !== null);
     if (drawn.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "branch-selector-empty";
-      empty.textContent = search.trim() === "" ? t("branchesNone") : t("branchesNoMatches");
-      groups.replaceChildren(empty);
+      say(emptyState(branchesEmpty(search, showTags.checked, listed.current), "compact"));
       return;
     }
-    groups.replaceChildren(...drawn);
+    show(...drawn);
   }
 
   /**
@@ -267,10 +281,7 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
     window.clearTimeout(searchTimer);
     latestRead += 1;
     busy = true;
-    const progress = document.createElement("p");
-    progress.className = "branch-selector-empty";
-    progress.textContent = t("branchSelectorCheckingOut", { target: name });
-    groups.replaceChildren(progress);
+    say(t("branchSelectorCheckingOut", { target: name }));
     let failure: { error: unknown } | null = null;
     try {
       await run();
@@ -297,7 +308,7 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
           close();
           host.localCommitsWouldBeLost(shown, lost);
         } else {
-          groups.replaceChildren(host.errorView(failure.error));
+          show(host.errorView(failure.error));
         }
       },
       () => {
@@ -319,10 +330,7 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
     window.clearTimeout(searchTimer);
     latestRead += 1;
     busy = true;
-    const progress = document.createElement("p");
-    progress.className = "branch-selector-empty";
-    progress.textContent = t("branchSelectorMerging", { branch: branch.name });
-    groups.replaceChildren(progress);
+    say(t("branchSelectorMerging", { branch: branch.name }));
     let failure: { error: unknown } | null = null;
     try {
       await mergeIntoCurrent(project, shown, branch);
@@ -344,7 +352,7 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
           close();
           host.mergeBlocked(shown, branch, blocked);
         } else {
-          groups.replaceChildren(host.errorView(failure.error));
+          show(host.errorView(failure.error));
         }
       },
       () => {

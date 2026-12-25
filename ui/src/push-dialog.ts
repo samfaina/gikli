@@ -22,6 +22,8 @@ import {
 import { createDiffPreview } from "./diff-view";
 import { dialogOpenings, type ClosingTab } from "./tab-lifecycle";
 import { folderName, showPaths, type Elements } from "./dom";
+import { emptyState, plainFact } from "./empty-state";
+import { pushEmpty } from "./empty-states";
 import { modalDialog } from "./modal-dialog";
 import { fillCommitRow } from "./listed-commit";
 import { note } from "./log-details";
@@ -68,6 +70,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   const defineUrl = element<HTMLInputElement>("push-define-url");
   const defineButton = element<HTMLButtonElement>("push-define");
   const message = element<HTMLElement>("push-message");
+  const nothing = element<HTMLElement>("push-nothing");
   const commitList = element<HTMLElement>("push-commits");
   const filesTitle = element<HTMLElement>("push-files-title");
   const files = element<HTMLElement>("push-files");
@@ -173,6 +176,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     latestRead += 1;
     select(null);
     commitList.replaceChildren();
+    sayNothing(null);
     host.closed();
   }
 
@@ -203,6 +207,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
         plan = null;
         message.replaceChildren(host.errorView(error));
         commitList.replaceChildren();
+        sayNothing(null);
         newBadge.hidden = true;
         select(null);
       }
@@ -223,15 +228,28 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     newBadge.hidden = !read.newBranch;
     pushButton.disabled = target === null;
     message.textContent =
-      target === null
+      target === null || read.commits.length === 0
         ? ""
-        : read.commits.length === 0
-          ? t("pushNothingToPush")
-          : read.commits.length === 1
-            ? t("pushOneCommit", { target: `${target.remote}/${target.branch}` })
-            : t("pushCommitCount", { count: String(read.commits.length), target: `${target.remote}/${target.branch}` });
+        : read.commits.length === 1
+          ? t("pushOneCommit", { target: `${target.remote}/${target.branch}` })
+          : t("pushCommitCount", { count: String(read.commits.length), target: `${target.remote}/${target.branch}` });
     drawCommits(read.commits);
+    sayNothing(target === null || read.commits.length > 0 ? null : emptyState(pushEmpty(read.branch, target, read.newBranch), "full"));
     select(read.commits.find((commit) => commit.hash === selected?.hash) ?? read.commits[0] ?? null);
+  }
+
+  /**
+   * Shows `said`, that there is nothing to send, in place of the commits, the files and the diff, or brings them back for null. The
+   * dialog is as high as its content meanwhile.
+   */
+  function sayNothing(said: HTMLElement | null): void {
+    // The commits go with the focus the dialog starts with: the first field takes it, as in a form with no commits to go through.
+    const focused = said !== null && document.activeElement === commitList;
+    nothing.replaceChildren(...(said === null ? [] : [said]));
+    view.toggleAttribute("data-empty", said !== null);
+    if (focused) {
+      remoteSelect.focus();
+    }
   }
 
   function drawCommits(commits: ListedCommit[]): void {
@@ -307,7 +325,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
       return;
     }
     if (paths.length === 0) {
-      files.replaceChildren(note(t("logNoChangedFiles")));
+      files.replaceChildren(plainFact("logNoChangedFiles"));
       return;
     }
     const listed = document.createElement("ul");

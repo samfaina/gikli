@@ -217,6 +217,15 @@ describe("acme-docs", () => {
   });
 });
 
+describe("new-app", () => {
+  it("has no commits, no remote and no files", () => {
+    const { newApp } = samples;
+    assert.throws(() => git(newApp, "rev-parse", "--verify", "HEAD"));
+    assert.equal(git(newApp, "remote"), "");
+    assert.equal(git(newApp, "status", "--porcelain"), "");
+  });
+});
+
 describe("the remote", () => {
   it("is a bare repository acme-web pushes to, to clone from", () => {
     const { acmeWeb, remote } = samples;

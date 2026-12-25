@@ -2,9 +2,11 @@
 // is not on offer, as git keeps it. The core deletes them and raises the notification that can bring
 // them back; this only draws the dialog.
 
-import { currentBranch, deleteBranches, localBranches, type Repository } from "./core";
+import { currentBranch, deleteBranches, localBranches, type CurrentBranch, type Repository } from "./core";
 import type { ClosingTab } from "./tab-lifecycle";
 import { folderName, type Elements } from "./dom";
+import { emptyState } from "./empty-state";
+import { deleteBranchesEmpty } from "./empty-states";
 import { modalDialog } from "./modal-dialog";
 import { t } from "./strings";
 
@@ -60,8 +62,10 @@ export function createDeleteBranchesDialog(element: Elements, host: DeleteBranch
   /** Lists the local branches other than the current one, each with a box to tick. */
   async function listBranches(current: { repository: Repository }, ticked: string | null): Promise<void> {
     let names: string[];
+    let head: CurrentBranch;
     try {
-      const [branches, head] = await Promise.all([localBranches(current.repository), currentBranch(current.repository)]);
+      const [branches, read] = await Promise.all([localBranches(current.repository), currentBranch(current.repository)]);
+      head = read;
       const onBranch = head.kind === "branch" ? head.name : null;
       names = branches.map((branch) => branch.name).filter((name) => name !== onBranch);
     } catch (error) {
@@ -74,7 +78,7 @@ export function createDeleteBranchesDialog(element: Elements, host: DeleteBranch
       return;
     }
     if (names.length === 0) {
-      message.textContent = t("deleteBranchesNone");
+      message.replaceChildren(emptyState(deleteBranchesEmpty(head), "compact"));
     }
     list.replaceChildren(
       ...names.map((name) => {

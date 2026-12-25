@@ -329,6 +329,19 @@ components:
     backgroundColor: "{colors.panel}"
     rounded: "{rounded.xl}"
     padding: "12px 16px"
+  empty-state-full:
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.small}"
+    padding: "24px"
+  empty-state-full-fact:
+    textColor: "{colors.ink}"
+    typography: "{typography.title}"
+  empty-state-compact:
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.small}"
+  empty-state-compact-fact:
+    textColor: "{colors.ink}"
+    typography: "{typography.body-strong}"
   list-row:
     textColor: "{colors.ink}"
     typography: "{typography.body}"
@@ -515,6 +528,7 @@ Rules:
 - The Path Rule. A path the UI shows as a value breaks across lines only after a `\` or a `/`, with the separator staying at the end of the line, so that each line ends on a whole folder name (a drive such as `C:\`, a scheme such as `https://` and the `\\` of a network path st...
 - The Density Rule. Lists are 28 px per row with no extra padding.
 - List rows. Every list shows its selected row as one plate with 6 px corners, drawn behind the row's content and beside the map, never over a lane, a station or a Changelist's line. The lead (the row whose details show and where the arrows start) is a plate of `ink` with its text in `panel`; the other selected rows are `selection` blocks with a 1 px `ink-faint` outline; the hover is `row-hover` in the same shape; the keyboard's focus is one 2 px accent ring, on one row.
+- Empty states. A list or a card with nothing to show says why it is empty, in a fact and, where it helps, a hint under it with the cause or what to do, in one of two sizes: full, in the middle of a card, and compact, at the start of a pane, a dialog's message or the Branch selector. A new list uses that component (`ui/src/empty-state.ts`), never a line of its own; it has no icon of its kind, no colour and no button.
 - The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms.
 - Banners. Why an action of a banner or a notification failed shows under the banners of the view in view, whichever it is, one at a time, in a live region; the failures of actions taken inside a view show in that view.
 - Forced colors. A button has an edge in `ButtonText`, a primary one a fill in `Highlight`, and a ghost or icon one its edge only on hover and press. A selected row and the active item of a menu are filled with `Highlight`, their content in `HighlightText`; the lead has a line inside its plate. A ticked or indeterminate checkbox is filled with `Highlight`, its check or dash in `HighlightText`; a disabled one, in any state, has no fill and shows its edge and mark in `GrayText`.
