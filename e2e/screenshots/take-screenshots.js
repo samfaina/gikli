@@ -78,9 +78,9 @@ async function launchAgain(application, samples, config, args) {
 
 /**
  * Launches gikli on `project` (none if undefined), in a settings folder and a WebView2 profile of
- * its own, and connects Playwright to its window. Resolves with the app, the connection and the page.
+ * its own, with `extraEnv` added to its environment, and connects Playwright to its window. Resolves with the app, the connection and the page.
  */
-async function launch(application, samples, index, project) {
+async function launch(application, samples, index, project, extraEnv = {}) {
   const port = await freePort();
   const env = {
     // The git configuration of the samples alone, so that the developer's does not show.
@@ -91,6 +91,7 @@ async function launch(application, samples, index, project) {
     // A profile of its own, so that the port is opened even with the developer's gikli running.
     WEBVIEW2_USER_DATA_FOLDER: path.join(samples.sandbox, `webview-${index}`),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+    ...extraEnv,
   };
   delete env.GIKLI_PROJECT_FOLDER;
   if (project !== undefined) {
@@ -245,7 +246,7 @@ async function main() {
       }
       console.log(`gikli on ${launched.name}:`);
       launched.prepare?.({ samples, config: configFolder(samples, index) });
-      const { app, browser, page } = await launch(application, samples, index, launched.project(samples));
+      const { app, browser, page } = await launch(application, samples, index, launched.project(samples), launched.env);
       try {
         await runSteps(application, launched, index, page, samples, output);
       } finally {

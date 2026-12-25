@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 
 import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT, installHoldingPreCommit } from "../post-checkout.js";
 import { heldMarker, installHoldingPreMergeCommit } from "../pre-merge-commit.js";
-import { ASK_FOR_PASSWORD, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, switchToDeepFilesBranch } from "./sample-repositories.js";
+import { ASK_FOR_PASSWORD, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, stashOnceMore, switchToDeepFilesBranch } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];
@@ -77,6 +77,18 @@ const byTestId = (id) => `[data-testid="${id}"]`;
 
 /** The element with this data-testid. */
 const testId = (page, id) => page.locator(byTestId(id));
+
+/** Waits until gikli asks about `about` before it acts, with the pointer away from the question. */
+async function untilAsked(page, about) {
+  await page.locator(`${byTestId("question-dialog")}[data-about="${about}"]`).waitFor();
+  await page.mouse.move(0, 0);
+}
+
+/** Cancels the question open, which changes nothing. */
+async function cancelQuestion(page) {
+  await testId(page, "question-cancel").click();
+  await testId(page, "question-dialog").waitFor({ state: "detached" });
+}
 
 /** Presses the toggle with this data-testid, and waits for it to say `on` in aria-pressed: it is disabled while its setting is saved. */
 async function pressToggle(page, id, on) {
@@ -710,7 +722,7 @@ let refsBefore;
 
 /**
  * The launches of the app, each with the Project it opens (from the sample repositories) and its
- * steps, and what `prepare`, if given, writes in its settings folder before it starts. A step with
+ * steps, what `prepare`, if given, writes in its settings folder before it starts, and `env`, if given, what it adds to the environment of gikli. A step with
  * `shot` writes that screenshot once its `run` has ended, before its `after`.
  */
 export const LAUNCHES = [
@@ -1348,8 +1360,17 @@ export const LAUNCHES = [
           await page.keyboard.press("Control+S");
           await testId(page, "diff-discard-edits").waitFor();
         },
+      },
+      {
+        // The question Discard My Edits… asks first.
+        shot: "26-discard-edits-question",
+        run: async ({ page }) => {
+          await testId(page, "diff-discard-edits").click();
+          await untilAsked(page, "discardEdits");
+        },
         // The edits undone and the file put back, so that the diff closes with nothing to save and the sample stays as it was.
         after: async ({ page, samples }) => {
+          await cancelQuestion(page);
           await page.locator(".cm-merge-b .cm-content").focus();
           const diff = testId(page, "diff");
           for (let undo = 0; undo < 20 && (await diff.getAttribute("data-edited")) === "true"; undo++) {
@@ -1803,6 +1824,15 @@ export const LAUNCHES = [
         },
       },
       {
+        // The question Get… asks first.
+        shot: "45-get-version-question",
+        run: async ({ page }) => {
+          await testId(page, "file-history-get").click();
+          await untilAsked(page, "getVersion");
+        },
+        after: ({ page }) => cancelQuestion(page),
+      },
+      {
         shot: "46-file-history-first-revision",
         run: async ({ page }) => {
           await testId(page, "file-history-row").nth(1).click();
@@ -1866,6 +1896,36 @@ export const LAUNCHES = [
         shot: "51-stashes",
         run: async ({ page }) => {
           await testId(page, "open-stashes").click();
+          await testId(page, "stashes-row").first().click();
+          await page.locator(`[data-testid="stashes-file"][data-path="${STYLES}"]`).click();
+          await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
+        },
+      },
+      {
+        // The question Drop asks first, about the stash selected.
+        shot: "51-drop-stash-question",
+        run: async ({ page }) => {
+          await testId(page, "stashes-drop").click();
+          await untilAsked(page, "dropStash");
+        },
+        after: ({ page }) => cancelQuestion(page),
+      },
+      {
+        // The question Clear… asks first lists every stash that goes: here two.
+        shot: "51-clear-stashes-question",
+        run: async ({ page, samples }) => {
+          stashOnceMore(samples.acmeWeb, samples.gitconfig);
+          await testId(page, "stashes-refresh").click();
+          await untilCount(page, byTestId("stashes-row"), 2);
+          await testId(page, "stashes-file").first().waitFor();
+          await testId(page, "stashes-clear").click();
+          await untilAsked(page, "clearStashes");
+        },
+        after: async ({ page, samples, git }) => {
+          await cancelQuestion(page);
+          await git(samples.acmeWeb, "stash", "drop", "--quiet", "stash@{0}");
+          await testId(page, "stashes-refresh").click();
+          await untilCount(page, byTestId("stashes-row"), 1);
           await testId(page, "stashes-row").first().click();
           await page.locator(`[data-testid="stashes-file"][data-path="${STYLES}"]`).click();
           await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
@@ -2016,7 +2076,16 @@ export const LAUNCHES = [
         shot: "60-blocked-checkout-dialog",
         forcedColors: true,
         run: async () => {},
+      },
+      {
+        // The question Discard and Check Out… asks first, over the dialog it is in.
+        shot: "60-discard-and-check-out-question",
+        run: async ({ page }) => {
+          await testId(page, "blocked-checkout-discard").click();
+          await untilAsked(page, "discardAndCheckOut");
+        },
         after: async ({ page }) => {
+          await cancelQuestion(page);
           await testId(page, "blocked-checkout-cancel").click();
           await testId(page, "blocked-checkout-dialog").waitFor({ state: "hidden" });
           await closeBranchSelector(page);
@@ -3696,7 +3765,16 @@ export const LAUNCHES = [
           await page.locator('[data-testid="failure-action"][data-action="removeIndexLock"]').waitFor();
           await page.mouse.move(0, 0);
         },
+      },
+      {
+        // The question Remove the Lock… asks first: it loses nothing, so its action is no danger.
+        shot: "06-remove-lock-question",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="failure-action"][data-action="removeIndexLock"]').click();
+          await untilAsked(page, "removeIndexLock");
+        },
         after: async ({ page, samples }) => {
+          await cancelQuestion(page);
           await page.evaluate(() => window.__screenshotsSendHeld());
           fs.rmSync(path.join(samples.acmeShop, ".git", "index.lock"));
           await testId(page, "refresh-changes").click();
@@ -3722,7 +3800,16 @@ export const LAUNCHES = [
         shot: "43-branch-deleted-remote-offer",
         forcedColors: true,
         run: async () => {},
+      },
+      {
+        // The question the notification asks before it deletes the remote branch.
+        shot: "43-delete-remote-branch-question",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="notification-action"][data-action="deleteRemoteBranch"]').click();
+          await untilAsked(page, "deleteRemoteBranch");
+        },
         after: async ({ page }) => {
+          await cancelQuestion(page);
           await testId(page, "dismiss-notification").click();
           await untilCount(page, byTestId("notification"), 0);
           await leaveLog(page);
@@ -3742,6 +3829,32 @@ export const LAUNCHES = [
           await untilChangesRead(page);
           await page.mouse.move(0, 0);
         },
+      },
+      {
+        // The question Drop Stash… asks first, as Drop in the Stashes.
+        shot: "52-drop-kept-stash-question",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="notification-action"][data-action="dropStash"]').click();
+          await untilAsked(page, "dropStash");
+        },
+        after: ({ page }) => cancelQuestion(page),
+      },
+    ],
+  },
+  {
+    // A Project whose folder belongs to someone else, as git is told it does: git refuses it until the user trusts it.
+    name: "untrusted folder",
+    project: (samples) => samples.acmeShop,
+    env: { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" },
+    steps: [
+      {
+        // The question Trust This Folder… asks first: it loses nothing, so its action is no danger.
+        shot: "08-trust-folder-question",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="failure-action"][data-action="trustFolder"]').first().click();
+          await untilAsked(page, "trustFolder");
+        },
+        after: ({ page }) => cancelQuestion(page),
       },
     ],
   },

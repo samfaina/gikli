@@ -149,23 +149,30 @@ async function answerFolderDialog(folder) {
 }
 
 /**
- * Holds the commands the page sends from now on until the returned function sends them: only those in `only`, or every one but
- * those in `but`, as to keep its reads of a Repository, and their git, away from the command under test. A command in `answers` is
- * answered with its value at once, as a confirmation the user accepts. Like {@link answerFolderDialog}, it leans on how Tauri 2
- * sends a command.
+ * Answers the question gikli asks about `about` before it acts: with `confirm`, its action, and else with its Cancel, which has
+ * the focus as it opens.
  */
-async function holdCommands({ only, but, answers = {} }) {
+async function answerQuestion(about, { confirm }) {
+  const question = await $(`[data-testid="question-dialog"][data-about="${about}"]`);
+  await question.waitForDisplayed({ timeout: 30000 });
+  assert.equal(await browser.execute(() => document.activeElement?.getAttribute("data-testid")), "question-cancel", "the question starts on Cancel");
+  await question.$(`[data-testid="${confirm ? "question-confirm" : "question-cancel"}"]`).click();
+  await question.waitForExist({ timeout: 30000, reverse: true });
+}
+
+/**
+ * Holds the commands the page sends from now on until the returned function sends them: only those in `only`, or every one but
+ * those in `but`, as to keep its reads of a Repository, and their git, away from the command under test. Like
+ * {@link answerFolderDialog}, it leans on how Tauri 2 sends a command.
+ */
+async function holdCommands({ only, but }) {
   await browser.execute(
-    (held, passed, answered) => {
+    (held, passed) => {
       const realFetch = window.__e2eRealFetch ?? window.fetch;
       window.__e2eRealFetch = realFetch;
       window.__e2eHeldCommands = [];
       window.fetch = (input, init) => {
         const command = decodeURIComponent(String(input).split("/").pop());
-        if (command in answered) {
-          const headers = { "Content-Type": "application/json", "Tauri-Response": "ok" };
-          return Promise.resolve(new Response(JSON.stringify(answered[command]), { headers }));
-        }
         if (held === null ? passed.includes(command) : !held.includes(command)) {
           return realFetch(input, init);
         }
@@ -174,7 +181,6 @@ async function holdCommands({ only, but, answers = {} }) {
     },
     only ?? null,
     but ?? [],
-    answers,
   );
   return () =>
     browser.execute(() => {
@@ -3133,10 +3139,19 @@ describe("gikli", () => {
       await expectSaveRefused();
       assert.equal(await $('[data-testid="diff-title"]').getText(), FIRST_FILE);
 
-      // The button to discard asks through a native dialog WebDriver cannot answer. With the file
-      // back as the user saw it, the save goes through, and the view closes for the next case.
-      fs.writeFileSync(file, contentBefore);
+      // Cancel keeps the edits, and confirming drops them and shows the file as it is on disk.
+      await $('[data-testid="diff-discard-edits"]').click();
+      await answerQuestion("discardEdits", { confirm: false });
+      assert.equal(await $('[data-testid="diff"]').getAttribute("data-edited"), "true", "Cancel keeps the edits");
+      await $('[data-testid="diff-discard-edits"]').click();
+      await answerQuestion("discardEdits", { confirm: true });
+      await browser.waitUntil(async () => (await $('[data-testid="diff"]').getAttribute("data-edited")) !== "true", {
+        timeout: 30000,
+        timeoutMsg: "the edits were not discarded",
+      });
+      assert.equal(fs.readFileSync(file, "utf8"), "changed elsewhere\n", "the file on disk stays as it was changed");
       await closeDiff();
+      fs.writeFileSync(file, contentBefore);
     });
 
     it("shows the next file when a file changes on disk during its read", async () => {
@@ -5306,14 +5321,12 @@ exit 1
         // gikli offers Remove Lock only while no git runs in the Repository, and the reads the end of an Abort starts run while
         // the core looks for one: they wait until the lock is gone.
         const removeLock = `${shown} [data-testid="failure-action"][data-action="removeIndexLock"]`;
-        const sendHeld = await holdCommands({
-          but: ["take_operation_action", "take_failure_action"],
-          answers: { "plugin:dialog|message": "Ok" },
-        });
+        const sendHeld = await holdCommands({ but: ["take_operation_action", "take_failure_action"] });
         try {
           await abort();
           await $(removeLock).waitForDisplayed({ timeout: 30000 });
           await $(removeLock).click();
+          await answerQuestion("removeIndexLock", { confirm: true });
           await browser.waitUntil(() => !fs.existsSync(lock), { timeout: 30000, timeoutMsg: "Remove Lock left the lock" });
         } finally {
           await sendHeld();

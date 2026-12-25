@@ -89,7 +89,10 @@ document.addEventListener("keydown", (event) => {
   const top = onTop();
   if (top !== null) {
     event.preventDefault();
-    top.dismiss();
+    // Held down, it dismisses one dialog, not the one under it too, as the blocked checkout under the question it asks.
+    if (!event.repeat) {
+      top.dismiss();
+    }
   }
 });
 

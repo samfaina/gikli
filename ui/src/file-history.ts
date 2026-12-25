@@ -2,7 +2,6 @@
 // preview of what the selected one changed in the file and every file its commit changed. From
 // there the user gets the file back as it was in a revision. The core reads all of it; this draws it.
 
-import { confirm } from "@tauri-apps/plugin-dialog";
 import type { MergeView } from "@codemirror/merge";
 
 import {
@@ -22,10 +21,11 @@ import {
 } from "./core";
 import { createDiffPreview } from "./diff-view";
 import { backButton, isBackEscape } from "./back";
-import { showPaths, type Elements } from "./dom";
+import { folderName, showPaths, type Elements } from "./dom";
 import { headerAction } from "./header-actions";
 import { cell, fillCommitRow } from "./listed-commit";
 import { note, SHORT_HASH_LENGTH, statusLetter } from "./log-details";
+import { ask } from "./question-dialog";
 import { showPlates, watchLead } from "./row-plate";
 import { makeSelect } from "./select";
 import { t } from "./strings";
@@ -296,7 +296,14 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
       return;
     }
     const hash = revision.hash.slice(0, SHORT_HASH_LENGTH);
-    const sure = await confirm(t("fileHistoryGetConfirm", { path, hash }), { title: t("fileHistoryGetTitle"), kind: "warning" });
+    const sure = await ask(view, {
+      about: "getVersion",
+      title: t("fileHistoryGetTitle", { name: folderName(path), hash }),
+      explanation: t("fileHistoryGetExplanation", { path, hash }),
+      paths: [path],
+      action: t("fileHistoryGetConfirm"),
+      loses: true,
+    });
     if (!sure) {
       return;
     }

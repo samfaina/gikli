@@ -266,6 +266,16 @@ function createAcmeDocs(folder, gitconfig, sandbox) {
   return folder;
 }
 
+/**
+ * Adds a second stash to the Repository at `folder`, of its local changes, which stay as they are. The stashes it had go one place
+ * down, until `git stash drop` takes this one away.
+ */
+export function stashOnceMore(folder, gitconfig) {
+  const message = "On main: Cart heading and new brand colour";
+  const stash = git(folder, gitconfig, ["stash", "create", message], signedBy(LAURA, "2026-01-10T09:12")).trim();
+  git(folder, gitconfig, ["stash", "store", "--message", message, stash], signedBy(LAURA, "2026-01-10T09:12"));
+}
+
 /** The branch {@link switchToDeepFilesBranch} creates. */
 export const DEEP_FILES_BRANCH = "feature/payments";
 

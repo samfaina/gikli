@@ -24,7 +24,7 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), and `acme-shop`. Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
 - Pass `--only=<name>` (a launch's name: `acme-wsl`, `acme-docs`, …) to take only the screenshots of that launch, which is quicker still while you change its steps.
@@ -147,6 +147,8 @@ npm run screenshots -- docs/design/after
 | `05-rollback-form` | Confirming a Rollback |
 | `06-unversioned-context-menu` | The menu of an unversioned file |
 | `06-add-failed-index-lock` | *New.* Add to git that failed on a lock a git left behind: why, and Remove the Lock… under it, a default button (#522) |
+| `06-remove-lock-question` | *New.* The question Remove the Lock… asks first: it loses nothing, so its action is a plain primary (#371) |
+| `08-trust-folder-question` | *New.* The question Trust This Folder… asks first, in a Project whose folder belongs to someone else: a plain primary too (#371) |
 | `07-new-changelist-form` | A new Changelist |
 | `07-new-changelist-form-shortcut` | The tooltip of a form's primary action, which names its shortcut (Ctrl+Enter) |
 | `07-rename-changelist-form` | *New.* Rename Changelist, open on Name with all its text selected (#347) |
@@ -190,6 +192,7 @@ npm run screenshots -- docs/design/after
 | `25-diff-moved-file` | A moved file, whose title says where it came from, in a Project of several Repositories |
 | `25-diff-moved-file-least-size` | *New.* The same at the least size of the window: the back arrow comes first, before the Repository selector (#468) |
 | `26-diff-save-failed` | Edits that could not be saved, as the file changed on disk: the error and Discard My Edits… |
+| `26-discard-edits-question` | *New.* The question Discard My Edits… asks first: what is lost, Cancel with the focus, and the filled danger (#371) |
 | `73-diff-conflicted-file` | A file in conflict, with its conflict blocks outlined |
 | `73-diff-conflict-tag-focused` | *New.* The keyboard on the Conflict tag: its focus ring and its tooltip (#360) |
 
@@ -245,15 +248,18 @@ npm run screenshots -- docs/design/after
 | `42-delete-branches-dialog` | Deleting branches |
 | `43-branch-deleted-notification` | The notification after a delete, with Restore |
 | `43-branch-restore-failed` | *New.* Restore that failed as another branch took the name back: why, under the notification (#524) |
-| `43-branch-deleted-remote-offer` | *New.* The notification after deleting a branch that follows a remote one: Restore, and Delete origin/fix/typo Too in red (#522) |
+| `43-branch-deleted-remote-offer` | *New.* The notification after deleting a branch that follows a remote one: Restore, and Delete origin/fix/typo Too… in red (#522) |
 | `43-branch-deleted-remote-offer.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: both actions have an edge, and the × none (#523) |
+| `43-delete-remote-branch-question` | *New.* The question before the remote branch is deleted: it names the branch and says that it goes for everyone (#371) |
 | `44-unmerged-commits-dialog` | The commits the deleted branch took with it |
 | `45-file-history`, `46-file-history-first-revision` | The history of a file |
+| `45-get-version-question` | *New.* The question Get… asks first: the file and the revision, and what is lost (#371) |
 | `46-file-history-long-branch` | *New.* A branch with a long name chosen in the history of a file: the Branch select is capped and ends it in an ellipsis, so the header does not move (#513) |
 | `46-file-history-long-path-least-size` | *New.* The history of a file with a longer path at the least size: the title wraps beside the back arrow, then Refresh in its capsule, then Branch and Rows on a line of their own (#513) |
 | `47-file-history-narrow` | The history of a file in a window under about 900 px wide: the selected revision under the revisions |
 | `60-blocked-checkout-dialog` | A checkout blocked by local changes |
 | `60-blocked-checkout-dialog.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: each button has an edge, and the filled one a fill in `Highlight` (#523) |
+| `60-discard-and-check-out-question` | *New.* The question Discard and Check Out… asks first, over the dialog it is in, with the files whose changes are lost (#371) |
 | `60-blocked-checkout-untracked` | *New.* A checkout blocked by untracked files alone: the dialog has no action to offer, and its one button reads Close (#522) |
 | `61-local-commits-dialog` | A checkout of a remote branch that would lose local commits |
 | `68-blocked-merge-dialog` | A merge blocked by local changes |
@@ -264,11 +270,14 @@ npm run screenshots -- docs/design/after
 |---|---|
 | `50-stash-dialog` | Making a stash |
 | `51-stashes` | The stashes view, with files and a diff |
+| `51-drop-stash-question` | *New.* The question Drop asks first, about the stash selected (#371) |
+| `51-clear-stashes-question` | *New.* The question Clear… asks first, with every stash that goes (#371) |
 | `51-stashes-narrow` | The stashes view in a window 860 px wide: the files above the diff |
 | `51-stashes-least-size` | *New.* The Stashes' header at the least size: its three capsules (Stash… and Refresh; Unstash… and Drop; Clear… alone), then Compare with on a line of its own, right-aligned (#513) |
 | `51-stashes-empty` | The stashes view of a Repository with no stashes |
 | `52-unstash-dialog` | Applying or popping a stash |
 | `52-stash-kept-notification` | *New.* A popped stash that stopped on a conflict: the notification says it was kept, with Drop Stash… in red (#522) |
+| `52-drop-kept-stash-question` | *New.* The question Drop Stash… asks first, the same as Drop in the Stashes (#371) |
 | `53-pull-dialog` | Pull |
 | `53-pull-suggestions` | *New.* The branches of the remote, as the chevron of Pull's Branch opens them all (#470) |
 | `54-push-dialog` | Push: the commits it will send, their files and a diff |

@@ -34,7 +34,7 @@ export function announcePrimaryActionShortcut(button: HTMLButtonElement): void {
   button.title = t(onMac ? "shortcutPrimaryActionMac" : "shortcutPrimaryAction");
 }
 
-/** The last folder of the path `root`, as a Repository is named where its whole path does not fit. */
+/** The last name of the path `root`: its folder, as a Repository is named where its whole path does not fit, or its file. */
 export function folderName(root: string): string {
   return root.split(/[\\/]/).filter((piece) => piece !== "").pop() ?? root;
 }

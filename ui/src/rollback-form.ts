@@ -33,7 +33,7 @@ export function createRollbackForm(host: RollbackFormHost): {
   const explanation = document.createElement("p");
   explanation.textContent = t("rollbackExplanation");
   const files = document.createElement("ul");
-  files.className = "modal-list rollback-files";
+  files.className = "modal-list modal-list-scroll";
 
   const deleteAdded = document.createElement("input");
   deleteAdded.type = "checkbox";
