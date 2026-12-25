@@ -346,6 +346,31 @@ test("in forced-colors mode, a disabled button in a message stays in GrayText", 
   assert.deepEqual(coloring, []);
 });
 
+test("in forced-colors mode, a button has an edge in a system color and an enabled primary one a system fill", () => {
+  const declarations = forcedColorsDeclarations();
+  const valuesOf = (start, property) =>
+    declarations.filter((declaration) => declaration.property === property && declaration.selector.startsWith(start)).map(({ value }) => value);
+  assert.ok(valuesOf("button:where(", "outline").includes("var(--line-hairline) solid ButtonText"), "a button at rest has an edge");
+  assert.ok(valuesOf("button:where(:disabled", "outline-color").includes("GrayText"), "the edge of a disabled button");
+  assert.deepEqual(valuesOf(".button-primary", "background"), ["Highlight"], "the fill of a primary button");
+  assert.deepEqual(valuesOf(".button-primary", "color"), ["HighlightText"], "the text of a primary button");
+  for (const { selector } of declarations.filter(({ selector, property }) => selector.startsWith(".button-primary") && property === "background")) {
+    assert.match(selector, /:enabled:not\(\[aria-disabled="true"\]\)$/, "a disabled primary button is not filled");
+  }
+});
+
+// `:where` weighs nothing, so `:focus-visible` wins over these edges, under the pointer too.
+test("in forced-colors mode, no edge of a button weighs more than the focus ring", () => {
+  const edges = forcedColorsDeclarations().filter(({ selector, property }) => property.startsWith("outline") && /^button\b/.test(selector));
+  assert.ok(edges.length > 0, "the block sets the edges of the buttons");
+  // What is left of a selector without its `:where(...)`, from the innermost parentheses out.
+  const weighed = (selector) => {
+    const without = selector.replace(/:where\(\)|(?<!:where)\([^()]*\)|(?<=:where\()[^()]+(?=\))/g, "");
+    return without === selector ? selector : weighed(without);
+  };
+  assert.deepEqual(edges.map(({ selector }) => selector).filter((selector) => weighed(selector) !== "button"), []);
+});
+
 test("in forced-colors mode, a ticked or indeterminate checkbox and its mark take a background in a system color", () => {
   const systemColored = forcedColorsDeclarations().filter(({ value }) => /^Highlight(Text)?$/.test(value));
   const filled = selectorsSetting(systemColored, "background");
