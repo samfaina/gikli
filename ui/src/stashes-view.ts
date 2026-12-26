@@ -20,12 +20,12 @@ import {
   type StashDiffBase,
   type Stashes,
 } from "./core";
-import { STATUS_LABELS } from "./changes-list";
 import { createDiffPreview } from "./diff-view";
 import { type Elements } from "./dom";
 import { emptyState, plainFact } from "./empty-state";
 import { stashesEmpty } from "./empty-states";
 import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
+import { changedFile, fillFileRow } from "./file-row";
 import { headerAction, renameAction } from "./header-actions";
 import { cell } from "./listed-commit";
 import { stepSelection } from "./list-step";
@@ -350,8 +350,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   }
 
   /**
-   * The files of the stash, each with its status in words, as a list to choose from: a click or the arrow keys show a file's
-   * diff.
+   * The files of the stash, each with its status, as a list to choose from: a click or the arrow keys show a file's diff.
    */
   function filesView(group: ChangeGroup): { view: HTMLElement; paths: string[] } {
     if (group.changes.length === 0) {
@@ -371,16 +370,10 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
         }
         paths.push(node.path);
         const item = document.createElement("li");
-        item.className = "change stash-file list-row";
-        item.dataset.status = node.status;
+        item.className = "stash-file list-row";
         item.dataset.testid = "stashes-file";
-        item.dataset.path = node.path;
         item.setAttribute("role", "option");
-        const status = document.createElement("span");
-        status.className = "change-status";
-        status.textContent = t(STATUS_LABELS[node.status]);
-        const shown = node.originalPath === null ? node.path : t("logRenamedFrom", { path: node.path, from: node.originalPath });
-        item.append(cell("change-path", shown), status);
+        fillFileRow(item, changedFile(node));
         item.addEventListener("click", () => {
           showFile(node.path, true);
           listedFiles.focus();

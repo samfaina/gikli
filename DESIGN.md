@@ -359,6 +359,9 @@ components:
     rounded: "{rounded.sm}"
   list-row-current:
     backgroundColor: "{colors.row-current}"
+  file-sign:
+    textColor: "{colors.status-modified}"
+    size: "16px"
   group-header:
     textColor: "{colors.ink-muted}"
     typography: "{typography.label}"
@@ -548,7 +551,8 @@ Rules:
 - The Lane Rule. A lane colour means a line: a branch, a ref or a Changelist.
 - The One Filled Pill Rule. In any card, at most one control is filled with the accent: the action the place exists for.
 - The Red Means Loss Rule. Red marks only an action that loses the user's work or something on a remote; outside the view headers each role takes one button variant (the table in Buttons), and an action in a message is a default button, filled with `panel` on a toned ground and with `field` in a notice.
-- The Word-Beside-Colour Rule. File status, notifications and conflicts always say what they are in text or a letter.
+- The Word-Beside-Colour Rule. File status, notifications and conflicts always say what they are in text, a letter or a sign with a shape of its own, whose word is in its tooltip and for a screen reader.
+- File rows. Every list of files with a status draws them with `ui/src/file-row.ts`: the sign of the status right before the path, the name in `ink`, its folders in `ink-muted`, then the details in Small `ink-faint`. On one line the details are cut first, then the folders from their start, and the name last; in a dialog the path wraps whole.
 - The Four Sizes Rule. Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets).
 - The Tabular Rule. Text uses Inter's proportional figures.
 - The Path Rule. A path the UI shows as a value breaks across lines only after a `\` or a `/`, with the separator staying at the end of the line, so that each line ends on a whole folder name (a drive such as `C:\`, a scheme such as `https://` and the `\\` of a network path st...
@@ -568,7 +572,7 @@ Elevation:
 Don't:
 - Don't add a theme setting; the system decides.
 - Don't change the accent (`#2f6f5e` light, `#5fb89f` dark).
-- Don't use icons outside Lucide, icon fonts, or the whole Lucide set.
+- Don't use icons outside Lucide, except the `dot` of a modified file, icon fonts, or the whole Lucide set.
 - Don't put a card inside a card; outline the section instead.
 - Don't lift on hover, add decorative gradients (the indeterminate progress band is a solid accent fill), or add a third shadow.
 - Don't let colour alone carry status (The Word-Beside-Colour Rule).

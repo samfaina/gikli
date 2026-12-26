@@ -42,6 +42,8 @@ const PASSWORD_PROMPT = "Password for 'https://laura@git.example.com': ";
  *   shallow;
  * - `projects/acme-shop`: what makes gikli answer with a button: a merged branch with its remote one,
  *   a stash that conflicts with the commit after it, and an untracked file another branch holds;
+ * - `projects/acme-catalog`: files with every status at once, among them moved ones and long paths, in the local changes, in a
+ *   commit, in a stash and in a push;
  * - `projects/new-app`: a Repository just made, with no commits, no remote and no files;
  * - `remote.git`: the remote of acme-web, which is also the one to clone;
  * - `sandbox`: what the app needs around them, as its global git configuration.
@@ -71,6 +73,7 @@ export function createSampleRepositories(demo) {
     acmeDocs: createAcmeDocs(path.join(root, "projects", "acme-docs"), gitconfig, sandbox),
     longHistory: createLongHistory(path.join(root, "projects", "long-history"), path.join(root, "long-history.git"), gitconfig),
     acmeShop: createAcmeShop(path.join(root, "projects", "acme-shop"), path.join(root, "acme-shop.git"), gitconfig),
+    acmeCatalog: createAcmeCatalog(path.join(root, "projects", "acme-catalog"), path.join(root, "acme-catalog.git"), gitconfig),
     newApp: repository(path.join(root, "projects", "new-app"), gitconfig).folder,
     clones: path.join(root, "clones"),
   };
@@ -368,6 +371,85 @@ function createAcmeShop(folder, remote, gitconfig) {
   write(folder, {
     "src/cart.ts": "export const items: string[] = [];\nexport const total = 0;\n",
     "docs/receipts.md": "# Receipts\n\nTo be written.\n",
+  });
+  return folder;
+}
+
+/** The file of acme-catalog whose path is longer than any narrow list, and whose name is longer than some. */
+export const CATALOG_LONG_FILE = "src/components/recommendations/product-recommendations-carousel-with-lazy-images.ts";
+
+/**
+ * acme-catalog: main, one commit ahead of `remote`, which moves a file, adds one, deletes one and changes two; a stash that moves,
+ * adds, deletes and changes one; a merge of feature/tls stopped on two conflicts; and local changes of every other status, a copy
+ * among them, as its configuration has git look for them.
+ */
+function createAcmeCatalog(folder, remote, gitconfig) {
+  const catalog = repository(folder, gitconfig);
+  const { git: run } = catalog;
+  const lines = (name, count = 12) => Array.from({ length: count }, (_, at) => `export const ${name}${at + 1} = ${at + 1};\n`).join("");
+  const config = (port) => `server:\n  port: ${port}\n  host: localhost\n`;
+  const LONG_CONFLICT = "src/components/recommendations/recommended-products-request.ts";
+  run("config", "user.name", LAURA.name);
+  run("config", "user.email", LAURA.email);
+  run("config", "status.renames", "copies");
+  catalog.commit("Start the catalog", LAURA, "2026-01-16T09:00", {
+    "README.md": "# acme-catalog\n\nThe catalog of Acme.\n",
+    "config.yml": config(8080),
+    "docs/CONTRIBUTING.md": CONTRIBUTING_MD,
+    "src/components/card.ts": lines("card"),
+    "src/components/cart.ts": lines("cart"),
+    "src/legacy/checkout-form.ts": lines("field"),
+    "src/legacy/coupon.ts": lines("coupon"),
+    "src/ui/badge.ts": lines("badge"),
+    "src/ui/price.ts": lines("price"),
+    [CATALOG_LONG_FILE]: lines("slide"),
+    [LONG_CONFLICT]: lines("request"),
+  });
+  run("switch", "--quiet", "--create", "feature/tls");
+  run("rm", "--quiet", "--", LONG_CONFLICT);
+  catalog.commit("Serve over TLS", MARC, "2026-01-16T10:30", { "config.yml": config(8443) });
+  run("switch", "--quiet", "main");
+  catalog.commit("Move the server to 9090", LAURA, "2026-01-16T11:15", { "config.yml": config(9090), [LONG_CONFLICT]: lines("request", 13) });
+  fs.mkdirSync(remote);
+  git(remote, gitconfig, ["init", "--quiet", "--bare"]);
+  run("remote", "add", "origin", remote);
+  run("push", "--quiet", "--set-upstream", "origin", "main");
+  run("config", "remote.origin.followRemoteHEAD", "never");
+  run("fetch", "--quiet", "origin");
+
+  run("mv", "src/ui/price.ts", "src/components/price-tag.ts");
+  run("rm", "--quiet", "--", "src/legacy/checkout-form.ts");
+  catalog.commit("Move the price tag beside the cart", LAURA, "2026-01-16T12:40", {
+    "src/components/cart.ts": lines("cart", 13),
+    "src/components/header.ts": lines("header"),
+    [CATALOG_LONG_FILE]: lines("slide", 13),
+  });
+
+  run("mv", "src/ui/badge.ts", "src/components/discount-badge.ts");
+  run("rm", "--quiet", "--", "src/legacy/coupon.ts");
+  write(folder, { [CATALOG_LONG_FILE]: lines("slide", 14), "docs/NOTES.md": NOTES_MD });
+  run("add", "--all");
+  git(folder, gitconfig, ["stash", "push", "--quiet", "--message", "Try the discount badge"], signedBy(LAURA, "2026-01-16T15:20"));
+
+  const merge = spawnSync("git", ["merge", "--quiet", "feature/tls"], { cwd: folder, env: sandboxGitEnvironment(gitconfig) });
+  if (merge.status === 0) {
+    throw new Error("the merge of feature/tls in acme-catalog was expected to stop on its conflicts");
+  }
+  run("mv", "docs/CONTRIBUTING.md", "docs/contributing-guide.md");
+  run("mv", "src/ui/badge.ts", "src/components/recommendations/recommended-product-discount-badge.ts");
+  run("rm", "--quiet", "--", "src/legacy/coupon.ts");
+  write(folder, {
+    ".gitignore": "dist/\nnode_modules/\n",
+    "src/components/card.ts": lines("card", 13),
+    "src/components/product-card.ts": lines("card", 13),
+  });
+  run("add", "--", ".gitignore", "src/components/card.ts", "src/components/product-card.ts");
+  write(folder, {
+    [CATALOG_LONG_FILE]: lines("slide", 15),
+    "src/pages/product.ts": PRODUCT_TS,
+    "ui/theme.ts": lines("colour"),
+    "node_modules/.package-lock.json": "{}\n",
+    "packages/web/dist/main.js": "// Built by the bundler.\n",
   });
   return folder;
 }

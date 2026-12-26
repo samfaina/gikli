@@ -4,11 +4,12 @@
 
 import { changelistLanes, stationRows } from "./changelist-line";
 import type { CommitTicks } from "./commit-ticks";
-import type { Change, ChangeNode, ChangeSet, ChangeStatus, Changelist, ConflictKind, StagingSide } from "./core";
-import { hasShortcutKey, pathNodes } from "./dom";
+import type { Change, ChangeNode, ChangeSet, Changelist, StagingSide } from "./core";
+import { hasShortcutKey } from "./dom";
 import { emptyState } from "./empty-state";
 import { NO_CHANGES } from "./empty-states";
 import { describeError } from "./failures";
+import { changedFile, fillFileRow } from "./file-row";
 import { iconButton, labelWithIcon, type IconName } from "./icons";
 import { createModalDialog, modalActions, modalError, modalField } from "./modal-dialog";
 import { t, type StringKey } from "./strings";
@@ -510,10 +511,8 @@ function changeItem(
   ticks: CommitTicks | null,
 ): HTMLLIElement {
   const item = document.createElement("li");
-  item.className = "change list-row";
+  item.className = "list-row";
   item.dataset.testid = "change";
-  item.dataset.status = change.status;
-  item.dataset.path = change.path;
   item.style.setProperty("--depth", String(depth));
   if (side !== null) {
     item.dataset.side = side;
@@ -555,71 +554,12 @@ function changeItem(
       }
     });
   }
-  const path = document.createElement("span");
-  path.className = "change-path";
-  path.dataset.testid = "change-path";
-  path.title = change.path;
-  path.textContent = folder === "" ? change.path : change.path.slice(folder.length + 1);
-  item.append(path);
-  const details = changeDetails(change);
-  if (details.length > 0) {
-    const detail = document.createElement("span");
-    detail.className = "change-detail";
-    // Where it was moved from is a path, which breaks only after a separator.
-    detail.append(...pathNodes(details.join(" · "), change.originalPath === null ? [] : [change.originalPath]));
-    detail.title = detail.textContent!;
-    item.append(detail);
+  fillFileRow(item, changedFile(change), { folder }).dataset.testid = "change-path";
+  if (side === "staged") {
+    // Marked on the row itself, as a file can be on both sides.
+    const staged = document.createElement("span");
+    staged.className = "change-staged";
+    item.append(staged);
   }
-  // The status at the right, in its colour, as a word: the colour only confirms it.
-  const status = document.createElement("span");
-  status.className = "change-status";
-  status.textContent = t(STATUS_LABELS[change.status]);
-  item.append(status);
   return item;
 }
-
-/** What else the view says about a change: where it came from, the conflict, the submodule. */
-export function changeDetails(change: Change): string[] {
-  const details: string[] = [];
-  if (change.originalPath !== null) {
-    details.push(t(change.status === "copied" ? "copiedFrom" : "renamedFrom", { path: change.originalPath }));
-  }
-  if (change.conflict !== null) {
-    details.push(t(CONFLICT_LABELS[change.conflict]));
-  }
-  if (change.submodule !== null) {
-    const state: string[] = [];
-    if (change.submodule.commitChanged) {
-      state.push(t("submoduleCommitChanged"));
-    }
-    if (change.submodule.hasTrackedChanges) {
-      state.push(t("submoduleTrackedChanges"));
-    }
-    if (change.submodule.hasUntrackedFiles) {
-      state.push(t("submoduleUntrackedFiles"));
-    }
-    details.push(state.length === 0 ? t("submodule") : t("submoduleWithState", { state: state.join(", ") }));
-  }
-  return details;
-}
-
-export const STATUS_LABELS: Record<ChangeStatus, StringKey> = {
-  modified: "statusModified",
-  added: "statusAdded",
-  deleted: "statusDeleted",
-  renamed: "statusRenamed",
-  copied: "statusCopied",
-  untracked: "statusUntracked",
-  ignored: "statusIgnored",
-  conflicted: "statusConflicted",
-};
-
-const CONFLICT_LABELS: Record<ConflictKind, StringKey> = {
-  bothModified: "conflictBothModified",
-  bothAdded: "conflictBothAdded",
-  bothDeleted: "conflictBothDeleted",
-  addedByUs: "conflictAddedByUs",
-  addedByThem: "conflictAddedByThem",
-  deletedByUs: "conflictDeletedByUs",
-  deletedByThem: "conflictDeletedByThem",
-};

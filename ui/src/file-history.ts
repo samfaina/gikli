@@ -24,9 +24,10 @@ import { backButton, isBackEscape } from "./back";
 import { folderName, showPaths, type Elements } from "./dom";
 import { emptyState, plainFact } from "./empty-state";
 import { fileHistoryEmpty } from "./empty-states";
+import { changedFile, fillFileRow } from "./file-row";
 import { headerAction } from "./header-actions";
 import { cell, fillCommitRow } from "./listed-commit";
-import { note, SHORT_HASH_LENGTH, statusLetter } from "./log-details";
+import { note, SHORT_HASH_LENGTH } from "./log-details";
 import { ask } from "./question-dialog";
 import { showPlates, watchLead } from "./row-plate";
 import { makeSelect } from "./select";
@@ -343,15 +344,9 @@ function filesView(changes: CommitChanges | undefined, path: string): HTMLElemen
         continue;
       }
       const item = document.createElement("li");
-      item.className = "change";
-      item.dataset.status = node.status;
       item.dataset.testid = "file-history-affected-file";
       item.classList.toggle("file-history-this-file", node.path === path);
-      const shown = document.createElement("span");
-      shown.className = "change-path";
-      shown.textContent = node.originalPath === null ? node.path : t("logRenamedFrom", { path: node.path, from: node.originalPath });
-      shown.title = node.path;
-      item.append(statusLetter(node.status), shown);
+      fillFileRow(item, changedFile(node));
       listed.append(item);
     }
   };

@@ -1,7 +1,8 @@
 // The form that lists what a rollback would discard, and discards it once the user confirms.
 
-import { isFailure, rollbackFiles, rollbackPlan, stagingRollbackPlan, type Change, type RollbackPlan, type Repository, type StagingSide } from "./core";
+import { isFailure, rollbackFiles, rollbackPlan, stagingRollbackPlan, type RollbackPlan, type Repository, type StagingSide } from "./core";
 import { plainFact } from "./empty-state";
+import { changedFile, fillFileRow } from "./file-row";
 import { createModalDialog, modalActions, modalCheck } from "./modal-dialog";
 import { t } from "./strings";
 import type { ClosingTab } from "./tab-lifecycle";
@@ -9,8 +10,6 @@ import type { ClosingTab } from "./tab-lifecycle";
 /** What the form needs from the view of the Repository around it. */
 export interface RollbackFormHost extends ClosingTab {
   repository: Repository;
-  /** What to say about a change besides its path. */
-  describeChange(change: Change): string;
   /** The rollback ran, so the changes need reading again. */
   rolledBack(): void;
   /** What to say about an error from the core. */
@@ -34,7 +33,7 @@ export function createRollbackForm(host: RollbackFormHost): {
   const explanation = document.createElement("p");
   explanation.textContent = t("rollbackExplanation");
   const files = document.createElement("ul");
-  files.className = "modal-list modal-list-scroll";
+  files.className = "file-list modal-list-scroll";
 
   const deleteAdded = document.createElement("input");
   deleteAdded.type = "checkbox";
@@ -78,8 +77,7 @@ export function createRollbackForm(host: RollbackFormHost): {
       ...(shown?.files ?? []).map((change) => {
         const item = document.createElement("li");
         item.dataset.testid = "rollback-file";
-        item.dataset.path = change.path;
-        item.textContent = t("rollbackFile", { path: change.path, description: host.describeChange(change) });
+        fillFileRow(item, changedFile(change), { wraps: true });
         return item;
       }),
     );

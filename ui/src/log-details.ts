@@ -1,7 +1,6 @@
 // The card beside the log's graph: the details of the selected commit, then the files it changed, as a tree or a list and
 // against each parent of a merge. The core reads both; this draws them.
 
-import { STATUS_LABELS } from "./changes-list";
 import {
   commitChanges,
   commitDetails,
@@ -9,7 +8,6 @@ import {
   settings,
   type ChangeGrouping,
   type ChangeNode,
-  type ChangeStatus,
   type CommitChanges,
   type CommitDetails,
   type Repository,
@@ -17,9 +15,10 @@ import {
 import { type Elements } from "./dom";
 import { emptyState, plainFact } from "./empty-state";
 import { logUnselected } from "./empty-states";
+import { changedFile, fillFileRow } from "./file-row";
 import { toggleAction } from "./header-actions";
 import { iconButton, labelWithIcon } from "./icons";
-import { t, type StringKey } from "./strings";
+import { t } from "./strings";
 
 /** What the panes need from the log around them. */
 export interface CommitPanesHost {
@@ -272,27 +271,6 @@ function field(list: HTMLElement, name: string, value: string | Node): void {
   list.append(term, description);
 }
 
-/** The letters of the statuses of a changed file, where a list has no room for the word. */
-const STATUS_LETTERS: Record<ChangeStatus, StringKey> = {
-  modified: "statusLetterModified",
-  added: "statusLetterAdded",
-  deleted: "statusLetterDeleted",
-  renamed: "statusLetterRenamed",
-  copied: "statusLetterCopied",
-  untracked: "statusLetterUntracked",
-  ignored: "statusLetterIgnored",
-  conflicted: "statusLetterConflicted",
-};
-
-/** The status of a changed file as a letter in its status color, the word in its tooltip. */
-export function statusLetter(status: ChangeStatus): HTMLElement {
-  const letter = document.createElement("span");
-  letter.className = "change-letter";
-  letter.textContent = t(STATUS_LETTERS[status]);
-  letter.title = t(STATUS_LABELS[status]);
-  return letter;
-}
-
 /** A line of `text` that stands in a pane for what it has nothing of. */
 export function note(text: string): HTMLElement {
   const view = document.createElement("p");
@@ -302,10 +280,10 @@ export function note(text: string): HTMLElement {
 }
 
 /**
- * The changed files as a tree of folders, or a list when there are no folders among `nodes`. A file
- * `inFolder` shows by its name, under its folder, and each one offers `showHistory` of its path.
+ * The changed files as a tree of folders, or a list when there are no folders among `nodes`. Those under
+ * `folder` show by their paths from there, and each one offers `showHistory` of its path.
  */
-function nodesView(nodes: ChangeNode[], showHistory: (path: string) => void, inFolder = false): HTMLElement {
+function nodesView(nodes: ChangeNode[], showHistory: (path: string) => void, folder = ""): HTMLElement {
   const list = document.createElement("ul");
   for (const node of nodes) {
     const item = document.createElement("li");
@@ -314,17 +292,10 @@ function nodesView(nodes: ChangeNode[], showHistory: (path: string) => void, inF
       name.className = "folder-name";
       name.textContent = node.path.slice(node.path.lastIndexOf("/") + 1);
       name.title = node.path;
-      item.append(name, nodesView(node.children, showHistory, true));
+      item.append(name, nodesView(node.children, showHistory, node.path));
     } else {
-      item.className = "change";
-      item.dataset.status = node.status;
-      const path = document.createElement("span");
-      path.className = "change-path";
-      const shownPath = inFolder ? node.path.slice(node.path.lastIndexOf("/") + 1) : node.path;
-      path.textContent =
-        node.originalPath === null ? shownPath : t("logRenamedFrom", { path: shownPath, from: node.originalPath });
-      path.title = node.path;
-      item.append(statusLetter(node.status), path, historyButton(node.path, showHistory));
+      fillFileRow(item, changedFile(node), { folder });
+      item.append(historyButton(node.path, showHistory));
     }
     list.append(item);
   }

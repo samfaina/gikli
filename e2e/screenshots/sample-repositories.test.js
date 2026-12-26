@@ -217,6 +217,23 @@ describe("acme-docs", () => {
   });
 });
 
+describe("acme-catalog", () => {
+  it("has a file of every status in its local changes, with the merge stopped on two conflicts", () => {
+    const { acmeCatalog } = samples;
+    const status = git(acmeCatalog, "status", "--porcelain", "--untracked-files=all", "--ignored=matching");
+    const codes = new Set(status.split("\n").filter(Boolean).map((line) => line.slice(0, 2)));
+    assert.deepEqual([...codes].sort(), ["!!", " M", "??", "A ", "C ", "D ", "M ", "R ", "UD", "UU"].sort());
+  });
+
+  it("moves a file in its stash, and in the one commit its remote lacks", () => {
+    const { acmeCatalog } = samples;
+    const moved = (...range) => git(acmeCatalog, "diff-tree", "-r", "-M", "--diff-filter=R", "--name-only", ...range);
+    assert.equal(moved("stash@{0}^1", "stash@{0}"), "src/components/discount-badge.ts\n");
+    assert.equal(moved("origin/main", "main"), "src/components/price-tag.ts\n");
+    assert.equal(git(acmeCatalog, "rev-list", "--count", "origin/main..main"), "1\n");
+  });
+});
+
 describe("new-app", () => {
   it("has no commits, no remote and no files", () => {
     const { newApp } = samples;

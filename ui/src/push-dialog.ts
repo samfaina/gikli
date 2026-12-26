@@ -12,6 +12,7 @@ import {
   push,
   pushPlan,
   revisionFileDiff,
+  type Change,
   type ChangeNode,
   type ListedCommit,
   type PushPlan,
@@ -21,9 +22,10 @@ import {
 } from "./core";
 import { createDiffPreview } from "./diff-view";
 import { dialogOpenings, type ClosingTab } from "./tab-lifecycle";
-import { folderName, showPaths, type Elements } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { emptyState, plainFact } from "./empty-state";
 import { pushEmpty } from "./empty-states";
+import { changedFile, fillFileRow } from "./file-row";
 import { modalDialog } from "./modal-dialog";
 import { fillCommitRow } from "./listed-commit";
 import { note } from "./log-details";
@@ -310,11 +312,11 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   }
 
   async function listFiles(shown: Repository, commit: ListedCommit, thisSelection: number): Promise<void> {
-    let paths: string[];
+    let changed: Change[];
     try {
       // The core lists the changes against the first parent first.
       const changes = (await commitChanges(shown, commit.hash))[0];
-      paths = changes === undefined ? [] : filePaths(changes.group.nodes);
+      changed = changes === undefined ? [] : changedFiles(changes.group.nodes);
     } catch (error) {
       if (thisSelection === latestSelection) {
         files.replaceChildren(host.errorView(error));
@@ -324,22 +326,21 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     if (thisSelection !== latestSelection) {
       return;
     }
-    if (paths.length === 0) {
+    if (changed.length === 0) {
       files.replaceChildren(plainFact("logNoChangedFiles"));
       return;
     }
     const listed = document.createElement("ul");
-    for (const path of paths) {
+    for (const change of changed) {
       const item = document.createElement("li");
-      item.className = "change push-file list-row";
+      item.className = "push-file list-row";
       item.dataset.testid = "push-file";
-      item.dataset.path = path;
-      showPaths(item, path);
-      item.addEventListener("click", () => showFile(commit, path));
+      fillFileRow(item, changedFile(change), { wraps: true });
+      item.addEventListener("click", () => showFile(commit, change.path));
       listed.append(item);
     }
     files.replaceChildren(listed);
-    showFile(commit, paths[0] ?? null);
+    showFile(commit, changed[0]?.path ?? null);
   }
 
   /** Shows what `commit` changed in the file at `path`, or nothing when either is null. */
@@ -453,7 +454,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
   return { open, close };
 }
 
-/** The paths of the files among `nodes`, folders opened, in their order. */
-function filePaths(nodes: ChangeNode[]): string[] {
-  return nodes.flatMap((node) => (node.kind === "folder" ? filePaths(node.children) : [node.path]));
+/** The files among `nodes`, folders opened, in their order. */
+function changedFiles(nodes: ChangeNode[]): Change[] {
+  return nodes.flatMap((node) => (node.kind === "folder" ? changedFiles(node.children) : [node]));
 }

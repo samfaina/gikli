@@ -26,6 +26,7 @@ import {
 } from "./core";
 import type { CommitTicks } from "./commit-ticks";
 import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
+import { changedFile, fillFileRow } from "./file-row";
 import { createModalDialog, modalActions, modalCheck, modalField } from "./modal-dialog";
 import { makeSelect } from "./select";
 import { t } from "./strings";
@@ -40,8 +41,6 @@ export interface CommitPanelHost extends ClosingTab {
   ticksChanged(): void;
   /** The folder of the Project shown, whose tab shows the notifications of a commit, as of an amend. */
   project(): string | null;
-  /** What to say about a change besides its path. */
-  describeChange(change: Change): string;
   /** A commit went through, so the changes need reading again. */
   committed(): void;
   /** Commit and push went through its commit, and the push dialog is to open for the Repository. */
@@ -118,7 +117,7 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
 
   const identity = identityForm(host, () => void commit());
   const warning = warningForm(() => void commitUnlessMergeLeavesOut());
-  const mergeCheck = mergeCheckForm(host.describeChange, () => void commit());
+  const mergeCheck = mergeCheckForm(() => void commit());
   const options = document.createElement("div");
   options.className = "commit-options";
   options.append(amendLabel, previousMessages);
@@ -603,13 +602,11 @@ function warningForm(proceed: () => void): { view: HTMLElement; ask: (found: Com
 }
 
 /** Lists the changes a merge commit would leave out and lets the user commit anyway or leave it. */
-function mergeCheckForm(
-  describeChange: CommitPanelHost["describeChange"],
-  proceed: () => void,
-): { view: HTMLElement; ask: (leftOut: Change[]) => void; close: () => void } {
+function mergeCheckForm(proceed: () => void): { view: HTMLElement; ask: (leftOut: Change[]) => void; close: () => void } {
   const text = document.createElement("p");
   text.textContent = t("commitMergeLeavesOut");
   const list = document.createElement("ul");
+  list.className = "file-list";
   list.dataset.testid = "commit-merge-check-files";
   const form = askingForm("commit-merge-check", [text, list], proceed);
 
@@ -621,8 +618,7 @@ function mergeCheckForm(
         ...leftOut.map((change) => {
           const item = document.createElement("li");
           item.dataset.testid = "commit-merge-check-file";
-          item.dataset.path = change.path;
-          item.textContent = t("commitFile", { path: change.path, description: describeChange(change) });
+          fillFileRow(item, changedFile(change), { wraps: true });
           return item;
         }),
       );

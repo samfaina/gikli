@@ -2895,65 +2895,171 @@ body {
   font-weight: var(--weight-medium);
 }
 
-/* A changed file: its path, what else there is to say about it, then its status at the right, both in its status colour. */
+/* ------------------------------------------------------------------ File row */
+
+/*
+ * A file with a status, in every list of files (ui/src/file-row.ts): a sign of the status, the path, then the details, --space-3 from
+ * each other. Only the sign has the colour of the status, and the path of a file in conflict; the word is in the tooltips and, before
+ * the path, for a screen reader. The row is where that word, which takes no room, is placed.
+ */
+.change {
+  position: relative;
+}
+
+.change-sign {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-icon);
+  height: var(--size-icon);
+}
+
+.change-sign > .icon {
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+}
+
+.change[data-status="modified"] .change-sign {
+  color: var(--status-modified);
+}
+
+/* The dot of a modified file, the most common and so the quietest: a fill, where the others are strokes. */
+.change[data-status="modified"] > .change-sign > .icon {
+  fill: currentColor;
+  stroke: none;
+}
+
+.change[data-status="added"] .change-sign {
+  color: var(--status-added);
+}
+
+.change[data-status="deleted"] .change-sign {
+  color: var(--status-deleted);
+}
+
+.change[data-status="renamed"] .change-sign {
+  color: var(--status-renamed);
+}
+
+.change:is([data-status="added"], [data-status="deleted"], [data-status="renamed"]) > .change-sign > .icon {
+  stroke-width: 2.5;
+}
+
+.change[data-status="copied"] .change-sign {
+  color: var(--status-copied);
+}
+
+.change[data-status="untracked"] .change-sign {
+  color: var(--status-untracked);
+}
+
+.change[data-status="ignored"] .change-sign {
+  color: var(--status-ignored);
+}
+
+/* What the user copies from a list is the paths. */
+.change-word {
+  user-select: none;
+}
+
+/*
+ * On one line: what does not fit goes from the details first, then from the folders, and from the name last. The line of the path runs
+ * from right to left, so that the folders are cut at their start, and the name, a box of its own, at its end. The colour of the path
+ * is that of its folders, which its ellipsis takes.
+ */
 .change-path {
   flex: 0 1 auto;
   min-width: 0;
   overflow: clip;
+  color: var(--ink-muted);
+  direction: rtl;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: pre;
 }
 
-.change-list .change-detail {
-  flex: 0 1 auto;
+.change-name {
+  display: inline-block;
+  max-width: 100%;
+  overflow: clip;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.change-folders {
+  color: var(--ink-muted);
+}
+
+.change-folders + .change-name {
+  max-width: calc(100% - var(--size-path-cut));
+}
+
+.change-detail {
+  flex: 0 999999 auto;
   min-width: 0;
   overflow: clip;
+  color: var(--ink-faint);
+  font: var(--type-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.change-status {
-  flex: none;
-  margin-left: auto;
-  padding-left: var(--space-4);
-  font: var(--type-small);
-  font-weight: var(--weight-medium);
+/* In a dialog nothing is cut: the path wraps after a separator, its details after it, and each line starts where the path does. */
+.change-wraps {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--size-row);
+  padding: var(--space-2) 0;
 }
 
-.change[data-status="modified"] :is(.change-path, .change-status, .change-letter) {
-  color: var(--status-modified);
+/* In the middle of the first line. */
+.change-wraps > .change-sign {
+  margin-top: var(--space-1);
 }
 
-.change[data-status="added"] :is(.change-path, .change-status, .change-letter) {
-  color: var(--status-added);
+.change-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
-.change[data-status="deleted"] :is(.change-path, .change-status, .change-letter) {
-  color: var(--status-deleted);
+.change-wraps .change-path {
+  direction: ltr;
+  white-space: normal;
 }
 
-.change[data-status="deleted"] .change-path {
+.change-wraps .change-name {
+  display: inline;
+}
+
+.change-wraps .change-detail {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* The space between the path and its details, which the end of a line takes away, brought to --space-3. */
+.change-gap {
+  padding-right: var(--space-1);
+}
+
+/* On its parts, as a box in a line does not take the line of the text around it. */
+.change[data-status="deleted"] :is(.change-folders, .change-name) {
   text-decoration: line-through;
 }
 
-.change[data-status="renamed"] :is(.change-path, .change-status, .change-letter) {
-  color: var(--status-renamed);
+.change[data-status="deleted"] .change-name {
+  color: var(--ink-muted);
 }
 
-.change[data-status="copied"] :is(.change-path, .change-status, .change-letter) {
-  color: var(--status-copied);
-}
-
-.change[data-status="untracked"] :is(.change-path, .change-status, .change-letter) {
-  color: var(--status-untracked);
-}
-
-.change[data-status="ignored"] :is(.change-path, .change-status, .change-letter) {
-  color: var(--status-ignored);
-}
-
-.change[data-status="conflicted"] :is(.change-path, .change-status, .change-letter) {
+.change[data-status="conflicted"] :is(.change-sign, .change-path, .change-folders, .change-name) {
   color: var(--status-conflicted);
+}
+
+.change[data-status="conflicted"] .change-path {
   font-weight: var(--weight-strong);
 }
 
@@ -2965,29 +3071,25 @@ body {
   user-select: none;
 }
 
-/* A staged change is marked on the row itself, as a file can be on both sides: Lucide's check before its status. */
-.change[data-side="staged"] .change-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.change[data-side="staged"] .change-status::before {
-  width: var(--size-icon-small);
-  height: var(--size-icon-small);
-  background: currentColor;
-  content: "";
-  mask: var(--check-mark) center / 100% no-repeat;
-}
-
+/* A staged change is marked on the row itself, as a file can be on both sides: Lucide's check at its right end. */
 .change[data-side="staged"] .change-path {
   font-weight: var(--weight-strong);
 }
 
-.change-detail {
-  color: var(--ink-faint);
-  font: var(--type-small);
-  overflow-wrap: anywhere;
+.change-staged {
+  flex: none;
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+  margin-left: auto;
+  background: var(--ink-muted);
+  mask: var(--check-mark) center / 100% no-repeat;
+}
+
+/* The files a dialog or a form lists. */
+.file-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 /* A form inside a card: what the commit panel asks before a commit. Outlined, as a card never sits in a card. */
@@ -4325,7 +4427,7 @@ details[open] > .branch-directory-name::before {
   color: var(--ink-muted);
 }
 
-/* A file the commit changed: its status as a letter, its name, and a button to its history, in a row. */
+/* A file the commit changed, and a button to its history at the right end of the row. */
 .log-side .log-changes-content li.change,
 .file-history-detail .log-changes-content li.change {
   display: flex;
@@ -4338,23 +4440,6 @@ details[open] > .branch-directory-name::before {
   display: flex;
   align-items: center;
   min-height: var(--size-row);
-}
-
-.log-side .change-path,
-.file-history-detail .change-path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.change-letter {
-  flex: none;
-  width: var(--size-icon);
-  font: var(--type-mono);
-  font-weight: var(--weight-strong);
-  text-align: center;
 }
 
 .log-parent-title:first-child {
@@ -4505,6 +4590,7 @@ details[open] > .branch-directory-name::before {
 /* Shows the history of a file, from its row: a quiet icon button, which the row's hover or its focus brings out. */
 .file-history-button.button-icon {
   flex: none;
+  margin-left: auto;
   width: var(--size-tab-close);
   height: var(--size-tab-close);
   min-height: var(--size-tab-close);
@@ -4709,20 +4795,13 @@ li.change:hover > .file-history-button {
   list-style: none;
 }
 
-/* A file of the stash: its status in words, then its path, in its status colour. */
 .stash-file {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   padding: 0 var(--space-3);
   white-space: nowrap;
   cursor: default;
-}
-
-.stash-file .change-path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .stashes-list:focus-visible,
@@ -4831,9 +4910,9 @@ li.change:hover > .file-history-button {
   padding: var(--space-4) var(--space-5);
 }
 
-/* A quarter of the box, and the padding of its rows on top, so that the plate takes no room from the paths. */
+/* A quarter of the box, and the padding and the sign of its rows on top, so that neither takes room from the paths. */
 .push-files-pane {
-  flex: 0 0 calc(max(25%, var(--size-push-files-min)) + 2 * var(--space-3));
+  flex: 0 0 calc(max(25%, var(--size-push-files-min)) + 2 * var(--space-3) + var(--size-icon) + var(--space-3));
   border-right: var(--line-hairline) solid var(--rule);
 }
 
@@ -4934,14 +5013,9 @@ li.change:hover > .file-history-button {
   cursor: default;
 }
 
-/*
- * A long path wraps, after a separator, rather than lose the name of its file to an ellipsis in the narrow column, and its plate
- * grows with it. The lines it goes on in are indented, so that one path does not run into the next.
- */
+/* A long path wraps rather than lose any of it to an ellipsis in the narrow column, and its plate grows with it. */
 .push-files .push-file {
-  padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--space-3) + var(--space-5));
-  text-indent: calc(-1 * var(--space-5));
-  white-space: normal;
+  padding: var(--space-2) var(--space-3);
 }
 
 /* Push tags and what it sends go first among the actions, at the left. */
@@ -4951,31 +5025,24 @@ li.change:hover > .file-history-button {
 
 /* ------------------------------------------------------------------ Conflicts and blocked operations */
 
-/* A file in conflict: its path, what each side did, and the ways to resolve it. */
+/* A file in conflict: its row, with what each side did as its details, and the ways to resolve it, under it in a narrow window. */
 .conflict {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-5);
-  padding: var(--space-2) 0;
+  gap: var(--space-4) var(--space-3);
+  padding: var(--space-4) 0;
   border-bottom: var(--line-hairline) solid var(--row-rule);
 }
 
-.conflict-path {
-  color: var(--status-conflicted);
-  font-weight: var(--weight-strong);
-  overflow-wrap: anywhere;
+.conflict > .change-text {
+  flex-basis: var(--size-conflict-min);
 }
 
-.conflict-sides {
-  flex: 1;
-  color: var(--ink-muted);
-}
-
+/* Taller than the first line of the path, which they are in the middle of. */
 .conflict-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  margin: calc(-1 * var(--space-2)) 0;
 }
 
 .blocked-checkout-group {
@@ -5003,16 +5070,21 @@ li.change:hover > .file-history-button {
 /* ------------------------------------------------------------------ The lead of a list */
 
 /*
- * What the ink plate of the lead asks of the row on it: all its text in the card's colour, the muted text and the status of a file
- * too, which keeps its word and its strike-through. After the rules that give those texts their colours, which it weighs as much as.
+ * What the ink plate of the lead asks of the row on it: all its text in the card's colour, the muted text and the sign of a file
+ * too, a conflict included. The sign keeps its shape, and the path its strike-through and its weight. After the rules that give those
+ * texts their colours, which it weighs as much as.
  */
 .list-row.lead {
   color: var(--panel);
 }
 
 .list-row.lead :is(.log-author, .log-date, .log-hash, .file-history-path, .stash-name, .stash-date, .branch-marks),
-.list-row.lead :is(.change-path, .change-detail, .change-status) {
+.list-row.lead :is(.change-sign, .change-path, .change-folders, .change-name, .change-detail) {
   color: inherit;
+}
+
+.list-row.lead .change-staged {
+  background: var(--panel);
 }
 
 /* The filled bullets keep their lane; the outlined ones, and a detached HEAD's, which is in ink itself, take the card as ground. */
@@ -5177,8 +5249,18 @@ li.change:hover > .file-history-button {
   }
 
   .list-row.selected :is(.log-author, .log-date, .log-hash, .file-history-path, .stash-name, .stash-date, .branch-marks),
-  .list-row.selected :is(.change-path, .change-detail, .change-status) {
+  .list-row.selected :is(.change-sign, .change-path, .change-folders, .change-name, .change-detail) {
     color: inherit;
+  }
+
+  /* The check of a staged file is a background, which the mode would take. */
+  .change-staged {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .list-row.selected .change-staged {
+    background: HighlightText;
   }
 
   .list-row.selected .log-label:is(.log-label-head, .log-label-local, .log-label-remote, .log-label-tag) {

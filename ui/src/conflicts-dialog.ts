@@ -13,8 +13,9 @@ import {
   type SideChange,
 } from "./core";
 import type { ClosingTab } from "./tab-lifecycle";
-import { folderName, pathNodes, type Elements } from "./dom";
+import { folderName, type Elements } from "./dom";
 import { plainFact } from "./empty-state";
+import { fillFileRow } from "./file-row";
 import { modalDialog } from "./modal-dialog";
 import type { StringKey } from "./strings";
 import { t } from "./strings";
@@ -124,13 +125,8 @@ export function createConflictsDialog(element: Elements, host: ConflictsDialogHo
     const item = document.createElement("li");
     item.className = "conflict";
     item.dataset.testid = "conflict";
-    item.dataset.path = file.path;
-    const path = document.createElement("span");
-    path.className = "conflict-path";
-    path.append(...pathNodes(file.path));
-    const sides = document.createElement("span");
-    sides.className = "conflict-sides";
-    sides.textContent = t("conflictSides", { yours: t(SIDE_CHANGES[file.yours]), theirs: t(SIDE_CHANGES[file.theirs]) });
+    const sides = t("conflictSides", { yours: t(SIDE_CHANGES[file.yours]), theirs: t(SIDE_CHANGES[file.theirs]) });
+    fillFileRow(item, { path: file.path, status: "conflicted", details: { text: sides, paths: [] } }, { wraps: true });
     const buttons = [
       button("accept-yours", acceptLabel("yours", file.yours), () => acceptSide(current.project, current.repository, [file.path], "yours")),
       button("accept-theirs", acceptLabel("theirs", file.theirs), () => acceptSide(current.project, current.repository, [file.path], "theirs")),
@@ -166,7 +162,7 @@ export function createConflictsDialog(element: Elements, host: ConflictsDialogHo
     const actions = document.createElement("span");
     actions.className = "conflict-actions";
     actions.append(...buttons);
-    item.append(path, sides, actions);
+    item.append(actions);
     return item;
   }
 
