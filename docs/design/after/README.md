@@ -12,6 +12,7 @@ The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every 
   - `long-history`: a branch forked from the second of 36 commits, whose edge the log cuts short, and a remote to fetch it shallow from.
   - `acme-shop`: a merged branch and its remote one, a stash that conflicts with the commit after it, and an untracked file that another branch tracks.
   - `acme-catalog`: files of every status, among them moved ones and long paths, in a merge stopped on two conflicts, in a commit to push and in a stash.
+  - `acme-platform`: a branch of 240 commits whose rebase stops at the 87th on two conflicts, with branch names of 80 characters and a file at a long path.
   - `new-app`: a Repository with no commit, no remote and no change, to which the steps add a first commit and then a file still in no commit.
   - `acme-wsl`: a Repository inside the default WSL distribution, made with the git there, whose `post-checkout` hook waits on a file, so that a checkout of `feature/faq` runs until the steps let it go. gikli cannot cancel what git does inside WSL. It lives in `/tmp/gikli-screenshots` of the distribution and is removed at the end of the run.
 - **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
@@ -26,7 +27,7 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `acme-catalog`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `acme-platform`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `acme-catalog`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - The app takes the window as not in front, whatever it is, so that no news folds between two screenshots. The steps that show it folded bring the window to the front.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
@@ -251,7 +252,7 @@ npm run screenshots -- docs/design/after
 | `39-log-long-subject` | *New.* Commits whose subjects are longer than their column: the bullets of `main`, `origin/main` and `v1` whole beside the cut subject, and a commit with more refs than fit, HEAD's bullet whole, the others cut to their least width and those that do not fit left out (#473) |
 | `39-log-long-subject-narrow` | *New.* The same commits in a window 860 px wide (#473) |
 | `39-log-long-subject-least-width` | *New.* The same commits in a window 480 px wide, the least (#473) |
-| `74-log-during-merge` | The log with a merge under way |
+| `74-log-during-merge` | The log with a merge under way, its capsule in the header (#528) |
 | `90-log-long-edge-cut` | An edge longer than the log draws whole, cut short: the arrow where it leaves its commit |
 | `90-log-long-edge-cut-end` | The other end of that edge, at the bottom of the log: the arrow into the commit it forked from |
 | `90-log-last-row-selected` | *New.* The last commit of a scrolled log, selected by the arrow key: its plate whole, clear of the edge of the card (#520) |
@@ -337,15 +338,22 @@ npm run screenshots -- docs/design/after
 | `71-merge-conflicts-dialog` | The conflicts dialog (Accept Yours / Theirs / Mark Resolved) |
 | `71-conflicts-dialog-long-path` | *New.* The conflicts dialog with a long path, whose details go on under it, its buttons on its first line (#521) |
 | `71-conflicts-dialog-narrow` | *New.* The same 480 px wide: the path wraps after a separator, and the buttons go under it (#521) |
-| `72-merge-in-progress` | A merge left half done: its banner under the header, with Resolve as the primary pill and Abort as a danger action, the Conflicts group, and the Status area naming the merge with no button |
+| `72-merge-in-progress` | A merge left half done: its capsule in the header, with two lines that join, what goes into what, the files in conflict, Resolve as the primary pill and Abort as a danger action (#528), and the Conflicts group |
 | `72-abort-question` | *New.* The question Abort asks first for a merge: what is lost, Cancel with the focus, and the filled danger Abort (#392) |
 | `72-abort-question.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated and the keyboard's focus on Abort: its fill in `Highlight`, and the ring around it (#523) |
 | `72-conflict-context-menu` | *New.* The menu of a file in the Conflicts group: Show History alone, with nothing that adds it to git (#443) |
-| `74-merge-resolved` | *New.* The same merge once its file is resolved: the banner offers Commit Merge as its primary pill, and Abort (#392) |
-| `75-rebase-stopped` | A stopped rebase: one banner with Resolve, Skip Commit and Abort, and no other warning about it |
+| `74-merge-resolved` | *New.* The same merge once its file is resolved: the capsule turns to the accent, and offers Commit Merge as its primary pill, and Abort (#392, #528) |
+| `75-rebase-stopped` | A stopped rebase: one capsule with its step, its route, its branches, Resolve, Skip Commit and Abort, and no other warning about it (#528) |
 | `75-rebase-abort-question` | *New.* The question Abort asks first for a rebase, which also says that the commits already applied are lost (#392) |
 | `76-log-abort-failed` | *New.* An Abort that failed on a lock another git left behind, in the Log: why and what to do next, in an error notice (#524, #529) |
 | `76-log-abort-failed-least-size` | *New.* The same with the window at its least size: the notice scrolls, with nothing of it cut off (#524, #529) |
+| `77-long-rebase` | *New.* A rebase stopped at the 87th of 240 commits, between branches of 80 characters: the names cut short, and the route in the room of 12 stations, with what it leaves out dashed (#528) |
+| `77-long-rebase.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the bullet keeps its edge, and the station it stopped at is larger, in `Highlight` (#528) |
+| `77-long-rebase-960` | *New.* The same at 960 px, the width gikli opens at: the words in short, beside the title (#528) |
+| `77-long-rebase-log-960` | *New.* The same in the Log (#528) |
+| `77-long-rebase-480` | *New.* The same 480 px wide: a line of its own, with the actions under the words (#528) |
+| `77-long-rebase-diff` | *New.* The same over the diff of a file with a long path, which leaves the capsule a line of its own (#528) |
+| `77-long-rebase-several-repositories` | *New.* The same in a Project of several, after the Repository selector (#528) |
 
 ## Review against the UI before
 

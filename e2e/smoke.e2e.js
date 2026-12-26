@@ -4975,7 +4975,8 @@ exit 1
         // What the merge brought and the edit come into the Active changelist, and so are ticked.
         const tick = (path) => $(`[data-testid="change"][data-path="${path}"] [data-testid="commit-tick"]`);
         await readChangesAgain();
-        // The banner of the merge comes once its operation is read, and moves the list down: a click before it lands on another row.
+        // The banner of the merge comes once its operation is read. In a narrow window it takes a line, which moves the list down: a
+        // click before it lands on another row.
         await $('[data-testid="operation-banner"][data-kind="merge"]').waitForDisplayed({ timeout: 30000 });
         for (const path of [file, unticked]) {
           await browser.waitUntil(async () => (await tick(path).isExisting()) && tick(path).isSelected(), {
@@ -5049,7 +5050,8 @@ exit 1
 
         const tick = (path) => $(`[data-testid="change"][data-path="${path}"] [data-testid="commit-tick"]`);
         await readChangesAgain();
-        // The banner of the merge comes once its operation is read, and moves the list down: a click before it lands on another row.
+        // The banner of the merge comes once its operation is read. In a narrow window it takes a line, which moves the list down: a
+        // click before it lands on another row.
         await $('[data-testid="operation-banner"][data-kind="merge"]').waitForDisplayed({ timeout: 30000 });
         await browser.waitUntil(async () => (await tick(file).isExisting()) && (await tick(unversioned).isExisting()), {
           timeout: 30000,
@@ -5138,7 +5140,8 @@ exit 1
         assert.throws(() => git(...FIXTURE_IDENTITY, "merge", "--quiet", "--no-edit", "smoke/conflict-from"), /failed/, "git stops on a conflict");
 
         await readChangesAgain();
-        // The banner of the merge comes once its operation is read, and moves the list down: a click before it lands on another row.
+        // The banner of the merge comes once its operation is read. In a narrow window it takes a line, which moves the list down: a
+        // click before it lands on another row.
         await $('[data-testid="operation-banner"][data-kind="merge"]').waitForDisplayed({ timeout: 30000 });
         await $(row(files[0])).waitForDisplayed({ timeout: 30000 });
         assert.deepEqual(await menuItems(), ["show-file-history"], "in Changelist mode");
@@ -5205,8 +5208,8 @@ exit 1
 
         const tick = $(`[data-testid="change"][data-path="${file}"] [data-testid="commit-tick"]`);
         await readChangesAgain();
-        // The status area reads again once the watcher tells of the rebase, and that draws the banner of the rebase, above
-        // the Project. Shown during a click on the panel, it moves the panel down under the pointer, so the click lands
+        // The status area reads again once the watcher tells of the rebase, and that draws the banner of the rebase in the
+        // header, on a line of its own in a narrow window. Shown during a click on the panel, it moves the panel down under the pointer, so the click lands
         // on the row above: Unversioned File ticked in place of Amend (issue #244).
         await stopped.waitForDisplayed({ timeout: 30000 });
         await tick.waitForExist({ timeout: 30000 });
@@ -5242,7 +5245,7 @@ exit 1
         await endOperationAndReturnToMain("smoke/rebase-main", "smoke/rebase-side", "smoke/rebase-onto");
         await stageAgain(staged);
         // The banner goes once the status area reads again after the watcher sees the abort, which can be during
-        // the next case. Above the Project and the log, it moves them up as it goes, under the pointer of a click there:
+        // the next case. On a line of its own above the Project and the log, it moves them up as it goes, under the pointer of a click there:
         // on Linux, where the case after this one is skipped, a click on a branch in the log's branches pane landed on the
         // branch below it, or was pressed on one branch and released on the other, and chose none (issue #242).
         await stopped
@@ -5264,6 +5267,12 @@ exit 1
         }
         return actions;
       };
+      // Its name says all of it, whatever shows for the room there is. The changes, which have the files in conflict, are read apart.
+      const untilNamed = async (name) => {
+        await browser
+          .waitUntil(async () => (await banner.getAttribute("aria-label")) === name, { timeout: 30000 })
+          .catch(async () => assert.equal(await banner.getAttribute("aria-label"), name));
+      };
       const question = $('[data-testid="abort-operation-dialog"]');
       const staged = await unstageAll();
       try {
@@ -5283,7 +5292,9 @@ exit 1
         assert.match(await action("resolve").getAttribute("class"), /\bbutton-primary\b/, "Resolve is the primary pill");
         assert.match(await action("abort").getAttribute("class"), /\bbutton-danger\b/, "Abort is a danger action");
         assert.equal(await banner.$('[data-testid="dismiss-notification"]').isExisting(), false, "the banner cannot be dismissed");
-        assert.equal(await $$('[data-testid="operation-in-progress"] button').length, 0, "the status area holds no button");
+        assert.equal(await $('.view-header [data-testid="operation-banner"]').isExisting(), true, "the banner is in the header of the view");
+        assert.equal(await $$('[data-testid="status-area"] [data-testid="operation-in-progress"]').length, 0, "the Status area does not repeat it");
+        await untilNamed("Merging, smoke/banner-from into smoke/banner-into, 1 file in conflict");
 
         // Abort changes nothing until the question is confirmed: Cancel and Escape leave the merge as it was.
         await action("abort").click();
@@ -5301,15 +5312,25 @@ exit 1
         await question.waitForDisplayed({ timeout: 30000, reverse: true });
         assert.ok(hasRef("MERGE_HEAD"), "the merge is still half done");
 
-        // Once the file is resolved the banner follows, with no refresh by the user.
+        // Once the file is resolved the banner follows, with no refresh by the user, under the dialog its Resolve opened too.
+        const conflicts = $('[data-testid="conflicts"]');
+        await action("resolve").click();
+        await conflicts.waitForDisplayed({ timeout: 30000 });
         fs.writeFileSync(inRepository(file), "both");
         git("add", "--", file);
-        await readChangesAgain();
         await browser.waitUntil(async () => (await offered()).join() === "commitMerge,abort", {
           timeout: 30000,
           timeoutMsg: "the banner did not offer Commit Merge once the file was resolved",
         });
         assert.match(await action("commitMerge").getAttribute("class"), /\bbutton-primary\b/, "Commit Merge is the primary pill");
+        await untilNamed("Merging, smoke/banner-from into smoke/banner-into, no file in conflict");
+        await $('[data-testid="conflicts-close"]').click();
+        await conflicts.waitForDisplayed({ timeout: 30000, reverse: true });
+        assert.equal(
+          await browser.execute(() => document.activeElement?.getAttribute("data-action")),
+          "commitMerge",
+          "the focus goes back to the next step of the banner",
+        );
 
         await action("abort").click();
         await question.waitForDisplayed({ timeout: 30000 });
@@ -5400,6 +5421,7 @@ exit 1
         await $(shown).waitForDisplayed({ timeout: 30000 });
         await openDiff(file);
         await $(shown).waitForDisplayed({ timeout: 30000 });
+        assert.equal(await $('[data-testid="diff"] .view-header [data-testid="operation-banner"]').isDisplayed(), true, "the banner is in the header of the diff");
         await closeDiff();
 
         // Resolve is an action of the banner too: one that works takes the failure away.

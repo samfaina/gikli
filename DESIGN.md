@@ -266,6 +266,23 @@ components:
     rounded: "{rounded.pill}"
     padding: "4px"
     height: "36px"
+  operation-capsule:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    typography: "{typography.small}"
+    rounded: "{rounded.pill}"
+    padding: "4px 4px 4px 8px"
+    height: "36px"
+  operation-bullet:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
+    typography: "{typography.bullet}"
+    rounded: "{rounded.pill}"
+    padding: "0 6px"
+    height: "20px"
+  operation-bullet-conflict:
+    backgroundColor: "{colors.warning-ink}"
+    textColor: "{colors.panel}"
   view-header:
     padding: "4px 8px 4px 24px"
     height: "44px"
@@ -550,7 +567,7 @@ North Star: "Line Map"
 Rules:
 - The Lane Rule. A lane colour means a line: a branch, a ref or a Changelist.
 - The One Filled Pill Rule. In any card, at most one control is filled with the accent: the action the place exists for.
-- The Red Means Loss Rule. Red marks only an action that loses the user's work or something on a remote; outside the view headers each role takes one button variant (the table in Buttons), and an action in a message is a default button, filled with `panel` on a toned ground and with `field` in a notice.
+- The Red Means Loss Rule. Red marks only an action that loses the user's work or something on a remote; outside the view headers each role takes one button variant (the table in Buttons), and an action in a message is a default button, filled with `panel` on a toned ground and with `field` in a notice or in the capsule of an Operation in progress.
 - The Word-Beside-Colour Rule. File status, notifications and conflicts always say what they are in text, a letter or a sign with a shape of its own, whose word is in its tooltip and for a screen reader.
 - File rows. Every list of files with a status draws them with `ui/src/file-row.ts`: the sign of the status right before the path, the name in `ink`, its folders in `ink-muted`, then the details in Small `ink-faint`. On one line the details are cut first, then the folders from their start, and the name last; in a dialog the path wraps whole.
 - The Four Sizes Rule. Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets).
@@ -559,8 +576,8 @@ Rules:
 - The Density Rule. Lists are 28 px per row with no extra padding.
 - List rows. Every list shows its selected row as one plate with 6 px corners, drawn behind the row's content and beside the map, never over a lane, a station or a Changelist's line. The lead (the row whose details show and where the arrows start) is a plate of `ink` with its text in `panel`; the other selected rows are `selection` blocks with a 1 px `ink-faint` outline; the hover is `row-hover` in the same shape; the keyboard's focus is one 2 px accent ring, on one row.
 - Empty states. A list or a card with nothing to show says why it is empty, in a fact and, where it helps, a hint under it with the cause or what to do, in one of two sizes: full, in the middle of a card, and compact, at the start of a pane, a dialog's message or the Branch selector. A new list uses that component (`ui/src/empty-state.ts`), never a line of its own; it has no icon of its kind, no colour and no button.
-- The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms, but for a notice, which shows at once.
-- Banners. Only the banner of an Operation in progress goes under the view header: a state, with no dismiss. A failure that has a place, in a dialog or a view of its own, shows there on `error-bg`.
+- The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms, but for a notice and an Operation in progress, which show at once. The capsule of an Operation in progress takes the room the title leaves in the view header, and a line of its own only where it does not fit.
+- Banners. The banner of an Operation in progress is a capsule in the view header, between the title and the view's actions: a state, with no dismiss. It holds a bullet with the operation and its step (`warning-ink` while files are in conflict, the accent once none is), the route of its commits, what goes where, the files in conflict and its actions, which never give way; the rest does, by what fits. A failure that has a place, in a dialog or a view of its own, shows there on `error-bg`.
 - Notices. A notification, or why an action with no place of its own failed, is a card on `panel` over the bottom left of the view in view, up to 456 px wide, which moves nothing; its tone is in its icon alone. News folds after 6 s in sight into a count in the foot, which opens their list; warnings and errors stay. A list under a notice can scroll its last row clear of it.
 - Forced colors. A button has an edge in `ButtonText`, a primary one a fill in `Highlight`, and a ghost or icon one its edge only on hover and press. A selected row and the active item of a menu are filled with `Highlight`, their content in `HighlightText`; the lead has a line inside its plate. A ticked or indeterminate checkbox is filled with `Highlight`, its check or dash in `HighlightText`; a disabled one, in any state, has no fill and shows its edge and mark in `GrayText`.
 - (+2 more)

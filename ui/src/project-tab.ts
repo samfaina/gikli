@@ -1,5 +1,5 @@
 // The views of one open Project, with everything they hold: its changes, its log, its diff and their edits, its stashes, its
-// dialogs, its status area, its notices over the view in view, the banner of an Operation in progress under its header, and the long
+// dialogs, its status area, its notices over the view in view, the banner of an Operation in progress in its header, and the long
 // operations running in its Repositories above its status area. In a Project of several Repositories they show one at a time, the one the Repository
 // selector left of the view title chose. Each Project tab has state and markup of its own, so the window holds several side by side
 // and shows one at a time; the window gives each the events from the core that are about it.
@@ -73,10 +73,13 @@ import { type ProjectView } from "./navigation-bar";
 import { createNewBranchDialog } from "./new-branch-dialog";
 import { actionsOf, createNotices, NOTIFICATION_ACTIONS } from "./notices";
 import { operationBannerView, setBannerBusy } from "./operation-banner";
+import { bannerWords, countShows } from "./operation-banner-text";
+import { createCapsulePlace } from "./operation-capsule";
 import { type OperationsHost } from "./operation-in-progress";
+import { createOperationTaking } from "./operation-taking";
 import { notificationMessage } from "./notification-text";
 import type { PathText } from "./path-wrap";
-import { describeOperation, pathInProject, repositoryInProject, type RunningOperations } from "./operations-view";
+import { describeOperation, pathInProject, repositoryInProject, SAID_FOR_MS, type RunningOperations } from "./operations-view";
 import { createPullDialog } from "./pull-dialog";
 import { createPushDialog } from "./push-dialog";
 import { ask, type Question } from "./question-dialog";
@@ -213,8 +216,11 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   const diffSection = element<HTMLElement>("diff");
   const changesActions = element<HTMLElement>("changes-actions");
   element<HTMLElement>("changes-title").textContent = t("changesTitle");
-  /** Holds the banner of the Operation in progress, under the header of the view in view. */
+  /** Holds the banner of the Operation in progress, in the header of the view in view. */
   const bannerPlace = element<HTMLElement>("banner-place");
+  const capsulePlace = createCapsulePlace(bannerPlace);
+  /** Says the banner to screen readers as it comes and changes, which the capsule, moved from a header to another, does not. */
+  const bannerAnnouncer = element<HTMLElement>("operation-announcer");
   const operationsLine = element<HTMLElement>("operations");
   const operationsAnnouncer = element<HTMLElement>("operations-announcer");
 
@@ -294,14 +300,13 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       over.append(screen);
     }
     const hidden = [...over.children].filter(
-      (shown): shown is HTMLElement =>
-        shown instanceof HTMLElement && shown !== screen && shown !== bannerPlace && !shown.hidden,
+      (shown): shown is HTMLElement => shown instanceof HTMLElement && shown !== screen && !shown.hidden,
     );
     for (const shown of hidden) {
       shown.hidden = true;
     }
     covered.set(screen, hidden);
-    placeUnderHeader();
+    fillHeader();
   }
 
   /** Shows again what `screen` hid when it opened. */
@@ -310,21 +315,17 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       hidden.hidden = false;
     }
     covered.delete(screen);
-    placeUnderHeader();
+    fillHeader();
   }
 
   /**
-   * Puts the banner under the header of the view in view, or of the screen opened over it, as the diff, or at its top when that
-   * screen hides the header and has none of its own, as a file history; and the Repository selector left of the title in that
-   * header.
+   * Puts the banner in the header of the view in view, or of the screen opened over it, as the diff, and the Repository selector left
+   * of the title there.
    */
-  function placeUnderHeader(): void {
+  function fillHeader(): void {
     const container = views[view];
     const header = [...container.querySelectorAll<HTMLElement>(".view-header")].find((found) => shownWithin(found, container));
     if (header !== undefined) {
-      if (header.nextElementSibling !== bannerPlace) {
-        header.after(bannerPlace);
-      }
       // First in the header, but for the back arrow of a screen opened over a view, which comes before it.
       const back = header.querySelector(":scope > .view-back");
       if ((back === null ? header.firstElementChild : back.nextElementSibling) !== selector.view) {
@@ -335,8 +336,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           back.after(selector.view);
         }
       }
-    } else if (container.firstElementChild !== bannerPlace) {
-      container.prepend(bannerPlace);
+      capsulePlace.enter(header);
     }
   }
 
@@ -348,7 +348,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const none = repositoryInView() === null;
     noRepository.log.hidden = !none;
     noRepository.stashes.hidden = !none;
-    placeUnderHeader();
+    fillHeader();
   }
 
   /** Whether `section` is open: on screen, or under a screen opened over it. */
@@ -390,7 +390,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     }
     noRepository.changes.hidden = inView !== null;
     statusArea.showOnly(inView?.root ?? null);
-    showBanner();
+    showBanner(taking.operationRead());
     selector.show(current, inView, repositoryStates());
     // A screen opened over a view shows the Repository it was opened on: it closes once another is in view. The diff saves its
     // edits first, and stays with the reason when it cannot.
@@ -476,17 +476,20 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   /** The Operation in progress of each Repository of the Project that has one, by root, as its last read found it. */
   const operationsFound = new Map<string, OperationInProgress>();
 
+  /** How many files each Repository of the Project has in conflict, by root, as its last read of its changes found. */
+  const conflictsFound = new Map<string, number>();
+
   /**
    * The banner of the Operation in progress of the Repository in view, if it has one, and what it was drawn from: it is drawn
    * again only when that changes, so the focus a button holds, and the state of its buttons, stay while the reads find the same.
    */
   let banner: { drawnFrom: string; view: HTMLElement } | null = null;
 
-  /** How many actions on an operation are being taken: while any is, every button of the banner waits, in the banner drawn again too. */
-  let taking = 0;
+  /** What empties the live region of the banner once what it says is read. */
+  let bannerSaid: number | undefined;
 
-  /** Whether the focus was in the banner when the action being taken started: it goes past the banner if the banner goes. */
-  let focusWasInBanner = false;
+  /** The actions on an operation being taken from the banner: while any is, every button of it waits, in the banner drawn again too. */
+  const taking = createOperationTaking();
 
   /** What happens in each Repository of the Project, by root, as its last reads and the long operations running tell. */
   function repositoryStates(): Map<string, RepositoryState> {
@@ -521,7 +524,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     },
   });
 
-  /** What shows the operations half done in the Repositories of this Project: the status area and the branch selector name them. */
+  /** What shows the operations half done in the Repositories of this Project, as the status area and the branch selector read them. */
   const operationsHost: OperationsHost = {
     read: async (repository) => {
       const operation = await operationInProgress(folder, repository);
@@ -535,7 +538,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         }
         // A question about an operation that ended closes, and aborts nothing.
         abortDialog.follow(repository, operation);
-        showBanner();
+        showBanner(taking.operationRead());
       }
       return operation;
     },
@@ -543,8 +546,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   /** Takes `action`, any but Resolve, on the operation half done in `repository`, and reports its failure. */
   async function takeOperation(repository: Repository, action: OperationAction): Promise<void> {
-    focusWasInBanner = banner?.view.contains(document.activeElement) === true;
-    taking++;
+    taking.start(banner?.view.contains(document.activeElement) === true);
     notices.clear(OPERATION);
     if (banner !== null) {
       setBannerBusy(banner.view, true);
@@ -571,9 +573,9 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         }, done),
       );
     } finally {
-      taking--;
+      taking.end();
       if (banner !== null) {
-        setBannerBusy(banner.view, taking > 0);
+        setBannerBusy(banner.view, taking.any());
       }
     }
   }
@@ -581,23 +583,29 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   /** The question Abort asks first, for every kind of operation. */
   const abortDialog = createAbortOperationDialog(element);
 
+  /** Says `text` to screen readers, for a while, or takes away what was said. */
+  function sayBanner(text: string | null): void {
+    window.clearTimeout(bannerSaid);
+    bannerAnnouncer.textContent = text;
+    if (text !== null) {
+      bannerSaid = window.setTimeout(() => sayBanner(null), SAID_FOR_MS);
+    }
+  }
+
   /**
    * Draws the banner of the Operation in progress of the Repository in view, or takes it away when it has none: it is a state, not
-   * news, and goes when the operation is over, whoever ended it. It shows in every view, under its header.
+   * news, and goes when the operation is over, whoever ended it. It shows in every view, in its header. With `startedInBanner`, the
+   * focus counts as in it, as the button of the action just taken had it.
    */
-  function showBanner(): void {
+  function showBanner(startedInBanner = false): void {
     const inView = repositoryInView();
     const operation = inView === null ? null : (operationsFound.get(inView.root) ?? null);
-    // The focus an action started in the banner counts until the read after it, once no action is being taken.
-    const startedInBanner = focusWasInBanner;
-    if (taking === 0) {
-      focusWasInBanner = false;
-    }
     if (inView === null || operation === null) {
       if (banner !== null) {
         const held = banner.view.contains(document.activeElement) || startedInBanner;
         banner = null;
-        placeBanner();
+        capsulePlace.show(null);
+        sayBanner(null);
         // The banner went with the focus in it: it goes where Tab would go after it.
         if (held) {
           pastBanner()?.focus();
@@ -606,7 +614,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       return;
     }
     const named = repositoryInProject(folder, shownRepositories.size, inView.root);
-    const drawnFrom = JSON.stringify([inView.root, operation, named]);
+    const words = bannerWords(operation, conflictsFound.get(inView.root) ?? null);
+    const drawnFrom = JSON.stringify([inView.root, operation, named, words]);
     if (banner?.drawnFrom === drawnFrom) {
       return;
     }
@@ -620,34 +629,41 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       }
       return confirmed;
     };
-    banner = {
-      drawnFrom,
-      view: operationBannerView(operation, named, {
-        resolve: () => {
-          notices.clear(OPERATION);
-          conflictsDialog.open(inView);
-        },
-        take: (action) => takeOperation(inView, action),
-        confirmAbort,
-      }),
-    };
-    if (taking > 0) {
+    const drawn = operationBannerView(operation, words, named, {
+      resolve: () => {
+        notices.clear(OPERATION);
+        // Each file resolved there draws the banner again: the focus goes back to its next step, which the last one makes another.
+        conflictsDialog.open(inView, () => banner?.view.querySelector<HTMLElement>('[data-testid="operation-banner-action"]') ?? null);
+      },
+      take: (action) => takeOperation(inView, action),
+      confirmAbort,
+    });
+    banner = { drawnFrom, view: drawn.view };
+    if (taking.any()) {
       setBannerBusy(banner.view, true);
     }
-    placeBanner();
+    capsulePlace.show(drawn);
+    sayBanner(drawn.name);
     if (held !== null) {
       const buttons = [...banner.view.querySelectorAll<HTMLElement>('[data-testid="operation-banner-action"]')];
       (buttons.find((button) => button.dataset.action === held.dataset.action) ?? buttons[0])?.focus();
     }
   }
 
-  const statusArea = createStatusArea(element, describeError, (repository) => branchSelector.toggle(repository), operationsHost);
-
-  /** Shows the banner in its place, or nothing. */
-  function placeBanner(): void {
-    bannerPlace.replaceChildren(...(banner === null ? [] : [banner.view]));
-    bannerPlace.hidden = banner === null;
+  /** Notes how many files in conflict a read of the changes of the Repository at `root` found, null when it failed. */
+  function countConflicts(root: string, count: number | null): void {
+    if (count === null) {
+      conflictsFound.delete(root);
+    } else {
+      conflictsFound.set(root, count);
+    }
+    const operation = operationsFound.get(root);
+    if (operation !== undefined && countShows(operation, count)) {
+      showBanner();
+    }
   }
+
+  const statusArea = createStatusArea(element, describeError, (repository) => branchSelector.toggle(repository), operationsHost);
 
   /** Where Tab would go from the banner, in the view in view, or what it would go back to when nothing comes after it. */
   function pastBanner(): HTMLElement | null {
@@ -933,8 +949,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
    * Keeps the line of the long operations where the user can reach it: in the modal dialog of the tab opened last while one shows,
    * above its actions, whether or not an operation runs, as everything behind a modal dialog is out of reach, so that the operation
    * a dialog's action runs shows its progress and its Cancel there; and parked, with nothing in it, once none shows, as the foot of
-   * the window shows the tab's operations then. What says its changes to screen readers goes with it. Returns what stops it, as
-   * when the tab closes.
+   * the window shows the tab's operations then. What says its changes to screen readers goes with it, and what says those of the
+   * banner, as when the last conflict is resolved. Returns what stops it, as when the tab closes.
    */
   function followModals(): () => void {
     const home = operationsLine.nextElementSibling;
@@ -954,7 +970,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         }
       }
       if (operationsLine.previousElementSibling !== operationsAnnouncer) {
-        operationsLine.before(operationsAnnouncer);
+        operationsLine.before(bannerAnnouncer, operationsAnnouncer);
       }
       if (inDialog !== lineInDialog) {
         lineInDialog = inDialog;
@@ -1077,6 +1093,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     logView.close();
     stashesView.close();
     notices.close();
+    capsulePlace.stop();
+    sayBanner(null);
     operationsSlot.stop();
     stopFollowingOperations();
     stopFollowingModals();
@@ -1160,9 +1178,11 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         }
       }
     }
-    for (const root of operationsFound.keys()) {
-      if (!roots.has(root)) {
-        operationsFound.delete(root);
+    for (const found of [operationsFound, conflictsFound]) {
+      for (const root of found.keys()) {
+        if (!roots.has(root)) {
+          found.delete(root);
+        }
       }
     }
     // The Repositories that stay keep their changes as the user left them, what they were typing included.
@@ -1418,6 +1438,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           try {
             const changeSet = await readChanges(repository);
             note(uncommitted, repository.root, hasUncommittedChanges(changeSet));
+            // A Repository that left the Project meanwhile holds nothing here.
+            if (roots.has(repository.root)) {
+              countConflicts(repository.root, changeSet.conflicts.changes.length);
+            }
             const found = JSON.stringify(changeSet);
             if (found !== drawnChanges) {
               // The row, or the box of a folder or a group, the user was on stays theirs when the rows are drawn again.
@@ -1440,6 +1464,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           } catch (error) {
             changes.replaceChildren(errorView(error, () => void refreshChanges()));
             drawnChanges = null;
+            countConflicts(repository.root, null);
           }
         } while (readAgain);
       } finally {

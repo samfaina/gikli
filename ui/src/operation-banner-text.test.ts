@@ -1,10 +1,10 @@
-// Tests of the banner of an Operation in progress: which message it reads, which action is primary, and how it names its Repository.
+// Tests of the banner of an Operation in progress: what its words say, which action is primary, and how it names its Repository.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { OperationAction, OperationInProgress, OperationKind } from "./core.ts";
-import { bannerMessage, isResolving, operationNoun, primaryAction } from "./operation-banner-text.ts";
+import { bannerName, bannerWords, countShows, isResolving, primaryAction, type Words } from "./operation-banner-text.ts";
 import { en } from "./strings/en.ts";
 
 const KINDS: OperationKind[] = ["merge", "rebase", "revert", "cherryPick"];
@@ -26,6 +26,22 @@ const resolved: OperationInProgress[] = [
   half("revert", ["continue", "skip", "abort"]),
   half("cherryPick", ["continue", "skip", "abort"]),
 ];
+
+describe("a read of the changes", () => {
+  it("shows its count while files are in conflict, or that it is not known any more", () => {
+    assert.equal(countShows(inConflict[0]!, 2), true);
+    assert.equal(countShows(inConflict[0]!, null), true);
+  });
+
+  it("shows nothing when it finds none before the operation is read again, which may be over", () => {
+    assert.equal(countShows(inConflict[0]!, 0), false);
+  });
+
+  it("shows nothing once no file is in conflict, which the operation says", () => {
+    assert.equal(countShows(resolved[0]!, 0), false);
+    assert.equal(countShows(resolved[0]!, 1), false);
+  });
+});
 
 describe("the primary action of the banner", () => {
   it("is Resolve while files are in conflict, whatever the operation", () => {
@@ -50,34 +66,88 @@ describe("the primary action of the banner", () => {
   });
 });
 
-describe("the message of the banner", () => {
-  it("says to resolve while files are in conflict, and to go on once none is", () => {
-    assert.equal(bannerMessage(inConflict[1]!, null).key, "operationBannerResolve");
-    assert.equal(bannerMessage(resolved[1]!, null).key, "operationBannerGoOn");
+/** The text of `words`, as the UI fills it in. */
+function read({ key, values }: Words): string {
+  return en[key].replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? assert.fail(`${key} has no ${name}`));
+}
+
+const rebase: OperationInProgress = {
+  kind: "rebase",
+  actions: ["resolve", "skip", "abort"],
+  source: "feature/tls",
+  target: "main",
+  step: { number: 4, total: 12 },
+};
+
+describe("the bullet of the banner", () => {
+  it("says the operation and its step, whole and in short", () => {
+    const { bullet, shortBullet } = bannerWords(rebase, 2);
+    assert.equal(read(bullet), "Rebasing 4 of 12");
+    assert.equal(read(shortBullet), "Rebasing 4/12");
   });
 
-  it("names the operation", () => {
-    for (const kind of KINDS) {
-      const { noun } = bannerMessage(half(kind, ["abort"]), null);
-      assert.equal(noun, operationNoun(kind));
-    }
+  it("says the operation alone where it has no step", () => {
+    const said = KINDS.map((kind) => bannerWords(half(kind, ["abort"]), 0));
+    assert.deepEqual(said.map(({ bullet }) => read(bullet)), ["Merging", "Rebasing", "Reverting", "Cherry-picking"]);
+    assert.deepEqual(said.map(({ shortBullet }) => read(shortBullet)), ["Merging", "Rebasing", "Reverting", "Cherry-picking"]);
+  });
+});
+
+describe("the names in the banner", () => {
+  const names = (kind: OperationKind, source: string | null, target: string | null): string | null => {
+    const { names: said } = bannerWords({ ...rebase, kind, source, target }, 2);
+    return said === null ? null : read(said);
+  };
+
+  it("say what goes onto what, or into it for a merge", () => {
+    assert.equal(names("rebase", "feature/tls", "main"), "feature/tls onto main");
+    assert.equal(names("cherryPick", "0440144", "main"), "0440144 onto main");
+    assert.equal(names("merge", "feature/tls", "main"), "feature/tls into main");
   });
 
-  it("names no Repository where the Project holds only one", () => {
-    for (const operation of [...inConflict, ...resolved]) {
-      const { key, values } = bannerMessage(operation, null);
-      assert.ok(!key.endsWith("In"), `${operation.kind} takes the string without a Repository`);
-      assert.deepEqual(values, {});
-      assert.doesNotMatch(en[key], /\{repository\}/);
+  it("say the one there is where git does not keep the other, and nothing with neither", () => {
+    assert.equal(names("merge", null, "main"), "into main");
+    assert.equal(names("rebase", null, "main"), "onto main");
+    assert.equal(names("rebase", "feature/tls", null), "feature/tls");
+    assert.equal(names("rebase", null, null), null);
+  });
+});
+
+describe("the files in conflict in the banner", () => {
+  const files = (operation: OperationInProgress, count: number | null): string[] => {
+    const { files: whole, shortFiles } = bannerWords(operation, count);
+    return [read(whole), read(shortFiles)];
+  };
+
+  it("are counted, whole and in short", () => {
+    assert.deepEqual(files(rebase, 1), ["1 file in conflict", "1 conflict"]);
+    assert.deepEqual(files(rebase, 2), ["2 files in conflict", "2 conflicts"]);
+  });
+
+  it("are said without a number while the changes, read apart, do not have them", () => {
+    assert.deepEqual(files(rebase, null), ["files in conflict", "conflicts"]);
+    assert.deepEqual(files(rebase, 0), ["files in conflict", "conflicts"]);
+  });
+
+  it("are none once resolving them is no longer the next step, whatever the last read of the changes had", () => {
+    for (const operation of resolved) {
+      assert.deepEqual(files(operation, 2), ["no file in conflict", "no conflicts"]);
     }
+  });
+});
+
+describe("the name of the banner", () => {
+  const name = (operation: OperationInProgress, repository: string | null): string => {
+    const words = bannerWords(operation, 2);
+    return bannerName(words, repository).map(read).join(", ");
+  };
+
+  it("says all of it whole, whatever shows", () => {
+    assert.equal(name(rebase, null), "Rebasing 4 of 12, feature/tls onto main, 2 files in conflict");
+    assert.equal(name({ ...rebase, source: null, target: null, step: null }, null), "Rebasing, 2 files in conflict");
   });
 
   it("names the Repository by its path in the Project where it holds several", () => {
-    for (const operation of [...inConflict, ...resolved]) {
-      const { key, values } = bannerMessage(operation, "api");
-      assert.ok(key.endsWith("In"), `${operation.kind} takes the string with a Repository`);
-      assert.deepEqual(values, { repository: "api" });
-      assert.match(en[key], /\{repository\}/);
-    }
+    assert.equal(name(rebase, "api"), "Repository api, Rebasing 4 of 12, feature/tls onto main, 2 files in conflict");
   });
 });

@@ -44,6 +44,7 @@ const PASSWORD_PROMPT = "Password for 'https://laura@git.example.com': ";
  *   a stash that conflicts with the commit after it, and an untracked file another branch holds;
  * - `projects/acme-catalog`: files with every status at once, among them moved ones and long paths, in the local changes, in a
  *   commit, in a stash and in a push;
+ * - `projects/acme-platform`: a branch of 240 commits whose rebase stops half way, with long names and a long path;
  * - `projects/new-app`: a Repository just made, with no commits, no remote and no files;
  * - `remote.git`: the remote of acme-web, which is also the one to clone;
  * - `sandbox`: what the app needs around them, as its global git configuration.
@@ -74,6 +75,7 @@ export function createSampleRepositories(demo) {
     longHistory: createLongHistory(path.join(root, "projects", "long-history"), path.join(root, "long-history.git"), gitconfig),
     acmeShop: createAcmeShop(path.join(root, "projects", "acme-shop"), path.join(root, "acme-shop.git"), gitconfig),
     acmeCatalog: createAcmeCatalog(path.join(root, "projects", "acme-catalog"), path.join(root, "acme-catalog.git"), gitconfig),
+    acmePlatform: createAcmePlatform(path.join(root, "projects", "acme-platform"), gitconfig),
     newApp: repository(path.join(root, "projects", "new-app"), gitconfig).folder,
     clones: path.join(root, "clones"),
   };
@@ -237,6 +239,62 @@ function createConflictDemo(folder, gitconfig) {
   });
   return folder;
 }
+
+/** The branches of acme-platform, with names of 80 characters: the one with the commits, and the one a rebase takes them onto. */
+export const PLATFORM_BRANCH = "feature/PLAT-4821-move-the-session-store-out-of-the-gateway-and-into-its-service";
+export const PLATFORM_ONTO = "release/2026-01-platform-hardening-with-the-new-gateway-and-the-session-services";
+
+/** The file of acme-platform whose changes conflict, at a long path. */
+export const PLATFORM_FILE = "services/gateway/src/main/configuration/environments/production/session-store.yml";
+
+/**
+ * acme-platform: on {@link PLATFORM_BRANCH}, 240 commits after main. Rebased onto {@link PLATFORM_ONTO} it stops at the 87th, with
+ * {@link PLATFORM_FILE} and the README in conflict.
+ */
+function createAcmePlatform(folder, gitconfig) {
+  const platform = repository(folder, gitconfig);
+  platform.git("config", "user.name", LAURA.name);
+  platform.git("config", "user.email", LAURA.email);
+  const readme = (store) => `# acme-platform\n\nThe sessions are in ${store}.\n`;
+  const settings = (store) => `sessions:\n  store: ${store}\n`;
+  platform.commit("Start the platform", LAURA, "2026-01-16T09:00", { "README.md": readme("memory"), [PLATFORM_FILE]: settings("memory") });
+  platform.git("switch", "--quiet", "--create", PLATFORM_ONTO);
+  platform.commit("Keep the sessions in the database", MARC, "2026-01-16T10:00", {
+    "README.md": readme("the database"),
+    [PLATFORM_FILE]: settings("database"),
+  });
+  // All at once: a git for each commit would take most of a minute.
+  const commits = [];
+  const start = Date.parse("2026-01-17T08:00:00Z") / 1000;
+  for (let n = 1; n <= PLATFORM_COMMITS; n += 1) {
+    const files = n === PLATFORM_STOP ? { "README.md": readme("their service"), [PLATFORM_FILE]: settings("service") } : { [`docs/steps/${n}.md`]: `# Step ${n}\n` };
+    const message = n === PLATFORM_STOP ? "Keep the sessions in their service" : `Write step ${n} of the move`;
+    commits.push(`commit refs/heads/${PLATFORM_BRANCH}`, `committer ${ANNA.name} <${ANNA.email}> ${start + n * 600} +0000`, data(message));
+    if (n === 1) {
+      commits.push("from refs/heads/main");
+    }
+    for (const [file, text] of Object.entries(files)) {
+      commits.push(`M 100644 inline ${file}`, data(text));
+    }
+  }
+  const imported = spawnSync("git", ["fast-import", "--quiet"], {
+    cwd: folder,
+    env: sandboxGitEnvironment(gitconfig),
+    input: `${commits.join("\n")}\n`,
+  });
+  if (imported.status !== 0) {
+    throw new Error(`git fast-import failed in ${folder}: ${imported.stderr}`);
+  }
+  platform.git("switch", "--quiet", PLATFORM_BRANCH);
+  return folder;
+}
+
+/** How many commits {@link PLATFORM_BRANCH} has, and the one its rebase stops at. */
+const PLATFORM_COMMITS = 240;
+const PLATFORM_STOP = 87;
+
+/** `text` as git fast-import takes a message or a file, by its length in bytes. */
+const data = (text) => `data ${Buffer.byteLength(text)}\n${text}`;
 
 function createWorkspace(folder, gitconfig) {
   const readme = (name, what) => `# ${name}\n\n${what}\n`;
