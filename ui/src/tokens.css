@@ -199,6 +199,10 @@
   --size-settings: 720px;
   /* The column of the files of a stash, beside its diff. */
   --size-stash-files: 280px;
+  /* The room the folders of a path keep on a line too narrow for it: an ellipsis and a letter or so. */
+  --size-path-cut: 1.8em;
+  /* The least width the path of a file in conflict has beside its buttons, before they go under it. */
+  --size-conflict-min: 240px;
   /* The least width of the column of a commit's files in Push, beside the diff. */
   --size-push-files-min: 160px;
   /* The mark in a diff's gutter beside each changed line. */

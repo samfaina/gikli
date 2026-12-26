@@ -11,6 +11,7 @@ The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every 
   - `acme-docs`: a checkout blocked by a local change, of a branch with a twin on the same commit, whose checkouts a hook holds while the steps ask it to.
   - `long-history`: a branch forked from the second of 36 commits, whose edge the log cuts short, and a remote to fetch it shallow from.
   - `acme-shop`: a merged branch and its remote one, a stash that conflicts with the commit after it, and an untracked file that another branch tracks.
+  - `acme-catalog`: files of every status, among them moved ones and long paths, in a merge stopped on two conflicts, in a commit to push and in a stash.
   - `new-app`: a Repository with no commit, no remote and no change, to which the steps add a first commit and then a file still in no commit.
   - `acme-wsl`: a Repository inside the default WSL distribution, made with the git there, whose `post-checkout` hook waits on a file, so that a checkout of `feature/faq` runs until the steps let it go. gikli cannot cancel what git does inside WSL. It lives in `/tmp/gikli-screenshots` of the distribution and is removed at the end of the run.
 - **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
@@ -25,7 +26,7 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `acme-catalog`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - The app takes the window as not in front, whatever it is, so that no news folds between two screenshots. The steps that show it folded bring the window to the front.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
@@ -135,6 +136,12 @@ npm run screenshots -- docs/design/after
 | Screenshot | What it shows |
 |---|---|
 | `01-changes` | The main view: the active Changelist, Unversioned Files and the commit panel |
+| `01-changes-every-status` | *New.* A file of every status at once, each with its sign before its path, and a moved and a copied one with where they came from (#521) |
+| `01-changes-every-status.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the signs in the colour of the text, told apart by their shapes (#521) |
+| `01-changes-lead-moved` | *New.* A moved file as the lead, its sign, path and details in the colour of the card, and a deleted one selected with it (#521) |
+| `01-changes-lead-moved.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: what both rows hold in `HighlightText` (#521) |
+| `01-changes-lead-deleted` | *New.* A deleted file as the lead, still struck through (#521) |
+| `01-changes-conflict-selected` | *New.* A file in conflict as the lead: its path at 600, in the colour of the card (#521) |
 | `01-changes-ticked.forced-colors-light`, `.forced-colors-dark` | *New.* Changes with forced colors emulated and one file of the active Changelist unticked: the ticked boxes are filled with `Highlight` with their check, the box of the Changelist shows a dash, the unticked ones are empty, and the keyboard's focus ring goes around the box of `cart.ts` (#519) |
 | `01-changes-fetch-tooltip` | *New.* Fetch all remotes in the header of Changes, an icon in the first capsule, focused by the keyboard: its tooltip says it fetches every remote of the Repository and prunes the remote branches gone from them |
 | `01-changes-push-tooltip` | *New.* The pointer on Push…, an icon in the first capsule of Changes: its tooltip is its name, with the ellipsis, as no action in a view header shows a word (#513) |
@@ -144,6 +151,8 @@ npm run screenshots -- docs/design/after
 | `01-changes-status-hover` | *New.* The bullet of that branch hovered: its fill steps from `ink-muted` to `ink`, and its tooltip names the whole branch (#462) |
 | `01-changes-status-focus` | *New.* The same bullet focused by the keyboard: the 2 px accent ring around it, and its tooltip (#462) |
 | `02-changes-flat` | The same list, not grouped by folder |
+| `02-changes-every-status-flat` | *New.* The files of every status not grouped by folder: the folders of each path in the muted ink, its name in ink, and both in the colour of the card on the lead, a deleted file (#521) |
+| `02-changes-every-status-least-size` | *New.* The same at the least size: the details are cut first, then the folders from their start, and the name last (#521) |
 | `02-changes-multiple-selection` | *New.* Several changes selected at once, with one left out between them: the lead, the last one clicked, on a plate of ink (#520) |
 | `02-changes-multiple-selection.forced-colors-light`, `.forced-colors-dark` | *New.* The same with Windows' forced-colors mode emulated: the selected rows filled with `Highlight`, their boxes and text in `HighlightText`, and a line inside the lead (#520) |
 | `02-changes-block-across-folders` | *New.* Two files next to each other in different folders, selected: one block, the lead in it (#520) |
@@ -151,6 +160,7 @@ npm run screenshots -- docs/design/after
 | `03-change-context-menu-least-size` | *New.* The same menu with the window at its least size: whole inside the window (#471) |
 | `04-move-to-changelist-form` | Moving to another Changelist |
 | `05-rollback-form` | Confirming a Rollback |
+| `05-rollback-form-every-status` | *New.* Rollback of files of several statuses, moved ones and long paths among them: each path whole, wrapping after a separator, its details after it (#521) |
 | `06-unversioned-context-menu` | The menu of an unversioned file |
 | `06-add-failed-index-lock` | *New.* Add to git that failed on a lock a git left behind: why, and Remove the Lock… under it, a default button (#522) |
 | `06-remove-lock-question` | *New.* The question Remove the Lock… asks first: it loses nothing, so its action is a plain primary (#371) |
@@ -162,6 +172,7 @@ npm run screenshots -- docs/design/after
 | `08-changes-ignored-files` | With the ignored files shown: Show ignored files, a toggle in the last capsule, pressed |
 | `08-changes-toggle-pressed-tooltip` | *New.* The pointer on that pressed toggle: its tooltip says its name and that it is on, "Show ignored files (on)" (#513) |
 | `62-commit-warning-detached` | *New.* The warning before a commit on a detached HEAD: Cancel, then Commit Anyway, in one row at the right, both default buttons (#522) |
+| `62-commit-merge-leaves-out` | *New.* The files a merge commit would leave out, with their signs, a moved one among them (#521) |
 | `62-commit-panel-message` | The commit panel with a message |
 | `62-commit-panel-shortcut` | The tooltip of Commit, which names its shortcut (Ctrl+Enter) |
 | `63-commit-panel-amend` | Amending the last commit |
@@ -217,6 +228,8 @@ npm run screenshots -- docs/design/after
 | `32-log-row-hover` | *New.* The pointer on a commit HEAD reaches: the hover shows over its tint (#520) |
 | `32-log-commit-selected` | An ordinary commit selected |
 | `33-log-commit-changes-flat` | The changed files as a flat list |
+| `33-log-commit-moved-file` | *New.* The files of a commit that moves one, as a tree: its sign, its name and where it came from (#521) |
+| `33-log-commit-moved-file-flat` | *New.* The same as a list: a path too long for the card loses the start of its folders and keeps its name (#521) |
 | `34-log-commit-menu` | The context menu of a commit |
 | `34-log-commit-menu.forced-colors-light`, `.forced-colors-dark` | *New.* The same menu with Windows' forced-colors mode emulated: its active item filled with `Highlight` (#520) |
 | `34-log-commit-menu-least-size` | *New.* The same menu with the window at its least size: moved in from the pointer to show whole (#471) |
@@ -277,6 +290,7 @@ npm run screenshots -- docs/design/after
 | `45-file-history`, `46-file-history-first-revision` | The history of a file |
 | `45-get-version-question` | *New.* The question Get… asks first: the file and the revision, and what is lost (#371) |
 | `45-file-history-no-commits` | *New.* The history of a file that no commit of the current branch holds: the card of the revision goes, and the list takes the width and says so (#526) |
+| `46-file-history-moved-file` | *New.* The history of a moved file: it at 600 among the files of the commit that moved it, with where it came from (#521) |
 | `46-file-history-long-branch` | *New.* A branch with a long name chosen in the history of a file: the Branch select is capped and ends it in an ellipsis, so the header does not move (#513) |
 | `46-file-history-long-path-least-size` | *New.* The history of a file with a longer path at the least size: the title wraps beside the back arrow, then Refresh in its capsule, then Branch and Rows on a line of their own (#513) |
 | `47-file-history-narrow` | The history of a file in a window under about 900 px wide: the selected revision under the revisions |
@@ -297,6 +311,7 @@ npm run screenshots -- docs/design/after
 | `51-clear-stashes-question` | *New.* The question Clear… asks first, with every stash that goes (#371) |
 | `51-stashes-narrow` | The stashes view in a window 860 px wide: the files above the diff |
 | `51-stashes-least-size` | *New.* The Stashes' header at the least size: its three capsules (Stash… and Refresh; Unstash… and Drop; Clear… alone), then Compare with on a line of its own, right-aligned (#513) |
+| `51-stashes-moved-file` | *New.* The files of a stash that moves one, which is the lead, in their narrow column (#521) |
 | `51-stashes-empty` | The stashes view of a Repository with no stashes: the middle of its card says so and names Stash…, with its icon (#526) |
 | `51-stashes-no-commits` | *New.* The stashes view of a Repository with no commit, which cannot stash yet, and why (#526) |
 | `52-unstash-dialog` | Applying or popping a stash |
@@ -306,19 +321,22 @@ npm run screenshots -- docs/design/after
 | `53-pull-suggestions` | *New.* The branches of the remote, as the chevron of Pull's Branch opens them all (#470) |
 | `53-pull-dialog-no-remote` | *New.* Pull in a Repository with no remote: under the fields it says so, and that Push… lets the user define one (#526) |
 | `54-push-dialog` | Push: the commits it will send, their files and a diff |
+| `54-push-dialog-moved-file` | *New.* Push of a commit that moves a file: each path whole, its lines lined up after its sign (#521) |
 | `55-rejected-push-dialog` | A rejected push: Merge / Rebase |
 | `56-rejected-push-merge-not-undone` | *New.* The same merge cancelled while its hook holds it, after the file it brought in was edited: git would not undo it, so the failure under the dialog says that the incoming changes are still staged (#447) |
 | `56-rejected-push-dialog-merging` | *New.* The same while its merge runs, held by a `pre-merge-commit` hook: Merge, Rebase and Cancel disabled, and the Cancel of the pull in the Operation strip (#353) |
 | `57-push-dialog-many-commits` | *New.* Push with twenty commits: they take a third of the box and scroll, over the files and the diff of the one selected (#393) |
 | `58-push-dialog-nothing-to-push` | *New.* Push with nothing to send: the box says the target already has every commit, in place of the commits, the files and the diff, and the dialog is as high as that needs (#393, #526) |
 | `58-push-dialog-new-branch-nothing-to-push` | *New.* Push of a branch the remote does not have, whose commits it has on others: no new commits, and that Push creates the branch (#526) |
-| `59-push-dialog-long-paths` | *New.* Push of files deep in the tree: their paths, longer than their column is wide, wrap after a separator, each file's name in view (#393) |
+| `59-push-dialog-long-paths` | *New.* Push of files deep in the tree: their paths, longer than their column is wide, wrap after a separator, each file's name in view, its lines lined up after its sign (#393, #521) |
 
 ## Conflicts and operations left half done
 
 | Screenshot | What it shows |
 |---|---|
 | `71-merge-conflicts-dialog` | The conflicts dialog (Accept Yours / Theirs / Mark Resolved) |
+| `71-conflicts-dialog-long-path` | *New.* The conflicts dialog with a long path, whose details go on under it, its buttons on its first line (#521) |
+| `71-conflicts-dialog-narrow` | *New.* The same 480 px wide: the path wraps after a separator, and the buttons go under it (#521) |
 | `72-merge-in-progress` | A merge left half done: its banner under the header, with Resolve as the primary pill and Abort as a danger action, the Conflicts group, and the Status area naming the merge with no button |
 | `72-abort-question` | *New.* The question Abort asks first for a merge: what is lost, Cancel with the focus, and the filled danger Abort (#392) |
 | `72-abort-question.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated and the keyboard's focus on Abort: its fill in `Highlight`, and the ring around it (#523) |

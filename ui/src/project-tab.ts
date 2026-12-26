@@ -29,7 +29,6 @@ import {
   unwatchChanges,
   watchChanges,
   type Capability,
-  type Change,
   type ChangeSet,
   type CoreEvent,
   type LongOperation,
@@ -47,14 +46,12 @@ import { createBlockedMergeDialog } from "./blocked-merge-dialog";
 import { createBranchSelector } from "./branch-selector";
 import { createChangeSelection } from "./change-selection";
 import {
-  changeDetails,
   changeList,
   changelistForm,
   focusChangeRow,
   focusTick,
   showTicks,
   tickFocus,
-  STATUS_LABELS,
   type ChangelistActions,
 } from "./changes-list";
 import { createCommitPanel } from "./commit-panel";
@@ -1318,7 +1315,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         }
       });
     };
-    const describeChange = (change: Change): string => [t(STATUS_LABELS[change.status]), ...changeDetails(change)].join(" · ");
     const selection = createChangeSelection({
       repository,
       changes,
@@ -1326,7 +1322,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       changed: () => readChangesOf(repository.root),
       whenOpen,
       describeError,
-      describeChange,
       showFileHistory: (path) => {
         fileHistoryOwner = "changes";
         openFileHistory(repository, path);
@@ -1340,7 +1335,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       ticksChanged: () => showTicks(changes, ticks),
       project: () => folder,
       whenOpen,
-      describeChange,
       committed: () => readChangesOf(repository.root),
       openPushDialog: () => openPushDialog(repository),
       pushRejected: (target, pushed) => rejectedPushDialog.open(repository, target, "none", pushed),

@@ -5736,7 +5736,7 @@ exit 1
         await logRow.waitForDisplayed({ timeout: 30000 });
         await untilLogDrawn();
         await logRow.click();
-        const showHistory = $(`[data-testid="log-changes-content"] .change:has(> .change-path[title="${file}"]) [data-testid="show-file-history"]`);
+        const showHistory = $(`[data-testid="log-changes-content"] .change[data-path="${file}"] [data-testid="show-file-history"]`);
         await showHistory.waitForDisplayed({ timeout: 30000 });
         await showHistory.click();
         const view = $('[data-testid="file-history"]');
@@ -5761,7 +5761,7 @@ exit 1
         await logRow.waitForDisplayed({ timeout: 30000 });
         await untilLogDrawn();
         await logRow.click();
-        const showHistory = $(`[data-testid="log-changes-content"] .change:has(> .change-path[title="${FIRST_FILE}"]) [data-testid="show-file-history"]`);
+        const showHistory = $(`[data-testid="log-changes-content"] .change[data-path="${FIRST_FILE}"] [data-testid="show-file-history"]`);
         await showHistory.waitForDisplayed({ timeout: 30000 });
         await showHistory.click();
         const view = $('[data-testid="file-history"]');

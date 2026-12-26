@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 
 import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT, installHoldingPreCommit } from "../post-checkout.js";
 import { heldMarker, installHoldingPreMergeCommit } from "../pre-merge-commit.js";
-import { ASK_FOR_PASSWORD, commitFirstOfNewApp, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, stashOnceMore, switchToDeepFilesBranch } from "./sample-repositories.js";
+import { ASK_FOR_PASSWORD, CATALOG_LONG_FILE, commitFirstOfNewApp, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, stashOnceMore, switchToDeepFilesBranch } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];
@@ -1988,7 +1988,7 @@ export const LAUNCHES = [
         shot: "45-file-history",
         run: async ({ page }) => {
           await selectCommit(page, "Show the search box under the header");
-          await page.locator('[data-testid="log-changes-content"] .change:has(> .change-path[title="src/main.ts"]) [data-testid="show-file-history"]').click();
+          await page.locator('[data-testid="log-changes-content"] .change[data-path="src/main.ts"] [data-testid="show-file-history"]').click();
           await untilCount(page, byTestId("file-history-row"), 2);
           await testId(page, "file-history-row").first().click();
           await page.locator('[data-testid="file-history-preview"] .cm-mergeView').waitFor();
@@ -2031,7 +2031,7 @@ export const LAUNCHES = [
           await testId(page, "file-history-close").click();
           await testId(page, "file-history").waitFor({ state: "hidden" });
           await selectCommit(page, "Add the header and the cart");
-          await page.locator('[data-testid="log-changes-content"] .change:has(> .change-path[title="src/components/cart.ts"]) [data-testid="show-file-history"]').click();
+          await page.locator('[data-testid="log-changes-content"] .change[data-path="src/components/cart.ts"] [data-testid="show-file-history"]').click();
           await testId(page, "file-history-row").first().waitFor();
           await page.setViewportSize(LEAST_VIEWPORT);
         },
@@ -4070,6 +4070,217 @@ export const LAUNCHES = [
           await untilAsked(page, "dropStash");
         },
         after: ({ page }) => cancelQuestion(page),
+      },
+    ],
+  },
+  {
+    // Files with every status, in every list that shows them with its sign (#521).
+    name: "acme-catalog",
+    project: (samples) => samples.acmeCatalog,
+    steps: [
+      {
+        // Every status at once, a moved and a copied file with where they came from.
+        shot: "01-changes-every-status",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="repository-root"]').waitFor();
+          await untilChangesRead(page);
+          await pressToggle(page, "show-ignored-files", true);
+          await testId(page, "ignored-files").waitFor();
+          await untilChangesRead(page);
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same with forced colors emulated: the signs in the colour of the text, told apart by their shapes.
+        shot: "01-changes-every-status",
+        forcedColors: true,
+        run: async () => {},
+      },
+      {
+        // A moved file as the lead, and a deleted one selected with it: their signs, paths and details in the colour of each plate.
+        shot: "01-changes-lead-moved",
+        run: async ({ page }) => {
+          await changeRow(page, "src/legacy/coupon.ts").click();
+          await changeRow(page, "docs/contributing-guide.md").click({ modifiers: ["Control"] });
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same with forced colors emulated: what the selected rows hold in HighlightText, signs included.
+        shot: "01-changes-lead-moved",
+        forcedColors: true,
+        run: async () => {},
+      },
+      {
+        // A deleted file as the lead: struck through, in the colour of the card.
+        shot: "01-changes-lead-deleted",
+        run: async ({ page }) => {
+          await changeRow(page, "src/legacy/coupon.ts").click();
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // A file in conflict as the lead: its path at 600, in the colour of the card like any other.
+        shot: "01-changes-conflict-selected",
+        run: async ({ page }) => {
+          await changeRow(page, "config.yml").click();
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Not grouped by folder: the folders of each path in the muted ink, its name in ink, and both in the colour of the card on the
+        // lead, a deleted file.
+        shot: "02-changes-every-status-flat",
+        run: async ({ page }) => {
+          await pressToggle(page, "group-by-folder", false);
+          await untilChangesRead(page);
+          await untilCount(page, `${byTestId("changes")} .folder-name`, 0);
+          await changeRow(page, "src/legacy/coupon.ts").click();
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // At the least size: the details go first, then the folders from their start, and the name last.
+        shot: "02-changes-every-status-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await changeRow(page, CATALOG_LONG_FILE).evaluate((row) => row.scrollIntoView({ block: "center" }));
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await page.setViewportSize(VIEWPORT);
+          await pressToggle(page, "group-by-folder", true);
+          await untilChangesRead(page);
+        },
+      },
+      {
+        // Rollback of files of several statuses: each path whole, wrapping after a separator, its details after it.
+        shot: "05-rollback-form-every-status",
+        run: async ({ page }) => {
+          await changeRow(page, ".gitignore").click();
+          for (const file of [
+            "docs/contributing-guide.md",
+            "src/components/card.ts",
+            "src/components/product-card.ts",
+            CATALOG_LONG_FILE,
+            "src/components/recommendations/recommended-product-discount-badge.ts",
+            "src/legacy/coupon.ts",
+          ]) {
+            await changeRow(page, file).click({ modifiers: ["Control"] });
+          }
+          await openContextMenu(page, changeRow(page, ".gitignore"), "change-menu");
+          await testId(page, "rollback-changes").click();
+          await testId(page, "rollback-file").first().waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "rollback-cancel").click();
+          await testId(page, "rollback-form").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // The conflicts dialog with a long path, whose last name is on the line of its buttons or over it.
+        shot: "71-conflicts-dialog-long-path",
+        run: async ({ page }) => {
+          await testId(page, "resolve-conflicts").click();
+          await untilCount(page, byTestId("conflict"), 2);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same at the least width of the window: the buttons go under the path.
+        shot: "71-conflicts-dialog-narrow",
+        run: async ({ page }) => {
+          await page.setViewportSize({ width: LEAST_VIEWPORT.width, height: VIEWPORT.height });
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await page.setViewportSize(VIEWPORT);
+          await testId(page, "conflicts-close").click();
+          await testId(page, "conflicts").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // The files a merge commit would leave out, once its conflicts are resolved: with their signs, a moved one among them.
+        shot: "62-commit-merge-leaves-out",
+        run: async ({ page, samples, git }) => {
+          await git(samples.acmeCatalog, "add", "--", "config.yml", "src/components/recommendations/recommended-products-request.ts");
+          await testId(page, "conflicts-group").waitFor({ state: "detached" });
+          await untilChangesRead(page);
+          for (const file of ["docs/contributing-guide.md", "src/legacy/coupon.ts", CATALOG_LONG_FILE]) {
+            await changeRow(page, file).locator(byTestId("commit-tick")).uncheck();
+          }
+          await testId(page, "commit-message").fill("Merge branch 'feature/tls'");
+          await testId(page, "commit-submit").click();
+          await testId(page, "commit-merge-check-file").first().waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "commit-merge-check-cancel").click();
+          await testId(page, "commit-merge-check").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // The files of a commit that moves one, as a tree.
+        shot: "33-log-commit-moved-file",
+        run: async ({ page }) => {
+          await openLog(page);
+          await selectCommit(page, "Move the price tag beside the cart");
+          await page.locator('[data-testid="log-changes-content"] .change[data-status="renamed"]').waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same as a list: a path too long for the card keeps its name, and loses the start of its folders.
+        shot: "33-log-commit-moved-file-flat",
+        run: async ({ page }) => {
+          await testId(page, "log-changes-grouping").click();
+          await untilCount(page, '[data-testid="log-changes-content"] .folder-name', 0);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The history of that file: it at 600 among the files of the commit, with where it came from.
+        shot: "46-file-history-moved-file",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="log-changes-content"] .change[data-status="renamed"] [data-testid="show-file-history"]').click();
+          await untilCount(page, byTestId("file-history-affected-file"), 5);
+          await page.locator('[data-testid="file-history-preview"] .cm-mergeView').waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "file-history-close").click();
+          await testId(page, "file-history").waitFor({ state: "hidden" });
+          await testId(page, "log-changes-grouping").click();
+          await page.locator('[data-testid="log-changes-content"] .folder-name').first().waitFor();
+        },
+      },
+      {
+        // The files of a stash that moves one, in their narrow column, with that one as the lead.
+        shot: "51-stashes-moved-file",
+        run: async ({ page }) => {
+          await testId(page, "open-stashes").click();
+          await page.locator('[data-testid="stashes-file"][data-status="renamed"]').click();
+          await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Push of the commit that moves a file: each path whole in its narrow column, its lines lined up after the sign.
+        shot: "54-push-dialog-moved-file",
+        run: async ({ page }) => {
+          await showChanges(page);
+          await testId(page, "open-push").first().click();
+          await untilCount(page, byTestId("push-file"), 5);
+          await untilPushDiffDrawn(page);
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => closePushDialog(page),
       },
     ],
   },

@@ -1,6 +1,6 @@
 // The selection of changes in the changes view, and the menu, the forms and the dragging that act on it.
 
-import { addFiles, forceAddFiles, moveChanges, unstageFiles, type Change, type ChangeSet, type MoveTarget, type Repository } from "./core";
+import { addFiles, forceAddFiles, moveChanges, unstageFiles, type ChangeSet, type MoveTarget, type Repository } from "./core";
 import { hasShortcutKey } from "./dom";
 import { createFloatingMenu } from "./floating-list";
 import { createModalDialog, modalActions, modalCheck, modalError, modalField } from "./modal-dialog";
@@ -59,8 +59,6 @@ export interface ChangeSelectionHost extends ClosingTab {
   changed(): void;
   /** What to say about an error from the core. */
   describeError(error: unknown): string;
-  /** What to say about a change besides its path. */
-  describeChange(change: Change): string;
   /** Opens the history of the file at `path`. */
   showFileHistory(path: string): void;
 }
@@ -117,7 +115,6 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
   const form = moveForm(host);
   const rollback = createRollbackForm({
     repository,
-    describeChange: host.describeChange,
     rolledBack: host.changed,
     describeError: host.describeError,
     whenOpen: host.whenOpen,
