@@ -6,6 +6,7 @@
 import { applyStash, cleanBranchName, stashBranch, unstashPlan, type Repository, type Stash, type Unstashed } from "./core";
 import type { ClosingTab } from "./tab-lifecycle";
 import { type Elements } from "./dom";
+import { messageInPlace } from "./message-in-place";
 import { modalDialog } from "./modal-dialog";
 import { cleanAsTyped } from "./new-branch-dialog";
 import { t } from "./strings";
@@ -75,7 +76,7 @@ export function createUnstashDialog(element: Elements, host: UnstashDialogHost):
     shown = { repository, stash };
     const thisOpen = ++latestOpen;
     stashLine.textContent = t("unstashDialogStash", { name: stash.name, message: stash.message });
-    warning.textContent = "";
+    warning.replaceChildren();
     warning.hidden = true;
     status.replaceChildren();
     restoreIndexInput.checked = false;
@@ -94,7 +95,9 @@ export function createUnstashDialog(element: Elements, host: UnstashDialogHost):
         if (plan.untrackedInTheWay.length > 0) {
           warnings.push(t("unstashDialogUntrackedInTheWay", { files: plan.untrackedInTheWay.join(", ") }));
         }
-        warning.textContent = warnings.join(" ");
+        if (warnings.length > 0) {
+          warning.replaceChildren(messageInPlace("warning", warnings.join(" ")));
+        }
         warning.hidden = warnings.length === 0;
       },
       (error: unknown) => {

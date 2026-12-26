@@ -24,8 +24,6 @@ colors:
   danger: "#c4262e"
   danger-hover: "#ad1f27"
   on-danger: "#ffffff"
-  message-hover: "#e5e8eb"
-  message-press: "#e2e5e8"
   lane-1: "#2f6f5e"
   lane-2: "#a84d18"
   lane-3: "#3262c8"
@@ -42,8 +40,6 @@ colors:
   status-untracked: "#a65400"
   status-ignored: "#667021"
   status-conflicted: "#c4262e"
-  info-bg: "#e6f0ec"
-  info-ink: "#1f4d41"
   warning-bg: "#fff8c5"
   warning-ink: "#7d4e00"
   error-bg: "#fde8ea"
@@ -75,8 +71,6 @@ colors:
   danger-dark: "#ff7b72"
   danger-hover-dark: "#ff958e"
   on-danger-dark: "#2a0d0b"
-  message-hover-dark: "#31373c"
-  message-press-dark: "#343a3f"
   lane-1-dark: "#5fb89f"
   lane-2-dark: "#f08f52"
   lane-3-dark: "#6f9bf0"
@@ -93,8 +87,6 @@ colors:
   status-untracked-dark: "#f0a050"
   status-ignored-dark: "#b5c06a"
   status-conflicted-dark: "#ff7b72"
-  info-bg-dark: "#1f3530"
-  info-ink-dark: "#a6e0cf"
   warning-bg-dark: "#3d3214"
   warning-ink-dark: "#f2cc60"
   error-bg-dark: "#3a1c20"
@@ -205,9 +197,6 @@ components:
   button-danger-active:
     backgroundColor: "{colors.field-press}"
     textColor: "{colors.danger-hover}"
-  button-message-danger-active:
-    backgroundColor: "{colors.message-press}"
-    textColor: "{colors.danger-hover}"
   button-danger-confirm:
     backgroundColor: "{colors.danger}"
     textColor: "{colors.on-danger}"
@@ -216,22 +205,6 @@ components:
     height: "28px"
   button-danger-confirm-hover:
     backgroundColor: "{colors.danger-hover}"
-  button-message:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.pill}"
-    padding: "0 12px"
-    height: "28px"
-  button-message-hover:
-    backgroundColor: "{colors.message-hover}"
-  button-message-active:
-    backgroundColor: "{colors.message-press}"
-  button-message-danger:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.status-conflicted}"
-    rounded: "{rounded.pill}"
-    padding: "0 12px"
-    height: "28px"
   link:
     textColor: "{colors.accent}"
     rounded: "{rounded.xs}"
@@ -342,10 +315,6 @@ components:
   card:
     backgroundColor: "{colors.panel}"
     rounded: "{rounded.xl}"
-  form-section:
-    backgroundColor: "{colors.panel}"
-    rounded: "{rounded.xl}"
-    padding: "12px 16px"
   empty-state-full:
     textColor: "{colors.ink-muted}"
     typography: "{typography.small}"
@@ -420,20 +389,18 @@ components:
   modal-field-name:
     textColor: "{colors.ink-muted}"
     typography: "{typography.small}"
-  banner-info:
-    backgroundColor: "{colors.info-bg}"
-    textColor: "{colors.info-ink}"
+  message:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
     rounded: "{rounded.lg}"
-    padding: "4px 4px 4px 12px"
-  banner-warning:
-    backgroundColor: "{colors.warning-bg}"
-    textColor: "{colors.warning-ink}"
-    rounded: "{rounded.lg}"
-    padding: "4px 4px 4px 12px"
-  banner-error:
-    backgroundColor: "{colors.error-bg}"
-    textColor: "{colors.error-ink}"
-    rounded: "{rounded.lg}"
+    padding: "8px 12px"
+  message-output:
+    backgroundColor: "{colors.field}"
+    textColor: "{colors.ink}"
+    typography: "{typography.mono}"
+    rounded: "{rounded.md}"
+    padding: "8px"
   notice:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
@@ -559,7 +526,7 @@ components:
 
 <!-- impeccable:design-map -->
 Name: gikli
-Colors: ground #e9ebee, panel #ffffff, panel-hover #f4f5f7, field #eef0f2, field-hover #e4e7ea, field-press #d9dde1, rule #e3e6e9, row-rule #f2f3f5, ink #1d2328, ink-muted #58616a, ink-faint #5f6770, accent #2f6f5e, accent-hover #285f51 (+89 more in the frontmatter)
+Colors: ground #e9ebee, panel #ffffff, panel-hover #f4f5f7, field #eef0f2, field-hover #e4e7ea, field-press #d9dde1, rule #e3e6e9, row-rule #f2f3f5, ink #1d2328, ink-muted #58616a, ink-faint #5f6770, accent #2f6f5e, accent-hover #285f51 (+81 more in the frontmatter)
 Fonts: Inter (view-title, title, body, body-strong, small, label, bullet); ui-monospace (mono)
 Spacing: 1 2px, 2 4px, 3 6px, 4 8px, 5 12px, 6 16px, 7 20px, 8 24px, 9 32px, indent 16px
 Radius: xs 4px, sm 6px, md 8px, lg 10px, xl 12px, dialog 14px, pill 999px
@@ -567,7 +534,7 @@ North Star: "Line Map"
 Rules:
 - The Lane Rule. A lane colour means a line: a branch, a ref or a Changelist.
 - The One Filled Pill Rule. In any card, at most one control is filled with the accent: the action the place exists for.
-- The Red Means Loss Rule. Red marks only an action that loses the user's work or something on a remote; outside the view headers each role takes one button variant (the table in Buttons), and an action in a message is a default button, filled with `panel` on a toned ground and with `field` in a notice or in the capsule of an Operation in progress.
+- The Red Means Loss Rule. Red marks only an action that loses the user's work or something on a remote; outside the view headers each role takes one button variant (the table in Buttons), and an action in a message, a notice or the capsule of an Operation in progress is a default button.
 - The Word-Beside-Colour Rule. File status, notifications and conflicts always say what they are in text, a letter or a sign with a shape of its own, whose word is in its tooltip and for a screen reader.
 - File rows. Every list of files with a status draws them with `ui/src/file-row.ts`: the sign of the status right before the path, the name in `ink`, its folders in `ink-muted`, then the details in Small `ink-faint`. On one line the details are cut first, then the folders from their start, and the name last; in a dialog the path wraps whole.
 - The Four Sizes Rule. Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets).
@@ -576,8 +543,9 @@ Rules:
 - The Density Rule. Lists are 28 px per row with no extra padding.
 - List rows. Every list shows its selected row as one plate with 6 px corners, drawn behind the row's content and beside the map, never over a lane, a station or a Changelist's line. The lead (the row whose details show and where the arrows start) is a plate of `ink` with its text in `panel`; the other selected rows are `selection` blocks with a 1 px `ink-faint` outline; the hover is `row-hover` in the same shape; the keyboard's focus is one 2 px accent ring, on one row.
 - Empty states. A list or a card with nothing to show says why it is empty, in a fact and, where it helps, a hint under it with the cause or what to do, in one of two sizes: full, in the middle of a card, and compact, at the start of a pane, a dialog's message or the Branch selector. A new list uses that component (`ui/src/empty-state.ts`), never a line of its own; it has no icon of its kind, no colour and no button.
-- The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms, but for a notice and an Operation in progress, which show at once. The capsule of an Operation in progress takes the room the title leaves in the view header, and a line of its own only where it does not fit.
-- Banners. The banner of an Operation in progress is a capsule in the view header, between the title and the view's actions: a state, with no dismiss. It holds a bullet with the operation and its step (`warning-ink` while files are in conflict, the accent once none is), the route of its commits, what goes where, the files in conflict and its actions, which never give way; the rest does, by what fits. A failure that has a place, in a dialog or a view of its own, shows there on `error-bg`.
+- The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms, but for a notice and an Operation in progress, which show at once. The capsule of an Operation in progress takes the room the title leaves in the view header, and a line of its own only where it does not fit. Why the action of a dialog failed is an exception, as it stays until the user acts: the card grows once for it.
+- Banners. The banner of an Operation in progress is a capsule in the view header, between the title and the view's actions: a state, with no dismiss. It holds a bullet with the operation and its step (`warning-ink` while files are in conflict, the accent once none is), the route of its commits, what goes where, the files in conflict and its actions, which never give way; the rest does, by what fits.
+- Messages in place. What a view, a dialog or the window says where it happened (a failure, a warning, how a test went) is one element, `messageInPlace` in `ui/src/message-in-place.ts`: `panel` and `ink` whatever its tone, outlined in `rule` inside a card and a card with `--shadow-card` on the ground of the window. Its tone is in its icon (`info` in the accent, `triangle-alert` in `warning-ink`, `circle-x` in `status-conflicted`), and in a word before the text for a screen reader; what git wrote goes in Mono on `field`, and its actions in a row under the text.
 - Notices. A notification, or why an action with no place of its own failed, is a card on `panel` over the bottom left of the view in view, up to 456 px wide, which moves nothing; its tone is in its icon alone. News folds after 6 s in sight into a count in the foot, which opens their list; warnings and errors stay. A list under a notice can scroll its last row clear of it.
 - Forced colors. A button has an edge in `ButtonText`, a primary one a fill in `Highlight`, and a ghost or icon one its edge only on hover and press. A selected row and the active item of a menu are filled with `Highlight`, their content in `HighlightText`; the lead has a line inside its plate. A ticked or indeterminate checkbox is filled with `Highlight`, its check or dash in `HighlightText`; a disabled one, in any state, has no fill and shows its edge and mark in `GrayText`.
 - (+2 more)

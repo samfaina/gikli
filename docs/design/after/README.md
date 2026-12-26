@@ -43,7 +43,7 @@ npm run screenshots -- docs/design/after
 | Screenshot | What it shows |
 |---|---|
 | `00-no-project` | The window with no Project open: the welcome screen alone, with no strip of Project tabs and no + |
-| `00-no-project-git-missing` | *New.* The same with a git that cannot be used: the warning at the top of the window, 8 px from its edge, where the strip would be (#467), a card with its tone in its icon (#529) |
+| `00-no-project-git-missing` | *New.* The same with a git that cannot be used: the warning at the top of the window, 8 px from its edge, where the strip would be (#467), a card with its tone in its icon (#529), and Open Settings under it (#530) |
 | `92-project-tabs` | *New.* Three Project tabs, two of them clones: the one in view, and `workspace` marked for its uncommitted changes (a ring). The spinner of a running operation shows in `85-clone-running` and `86-dialog-checkout-held` |
 | `92-project-tabs.forced-colors-light`, `.forced-colors-dark` | *New.* The same tabs with Windows' forced-colors mode emulated (`forced-colors: active`, in each theme): the cards, the capsule of the Navigation bar and the tab in view keep an edge although the mode drops every shadow, the Changes item is filled with `Highlight` and the tab in view outlined in it (#424) |
 | `92-project-log.forced-colors-light`, `.forced-colors-dark` | *New.* The Log of that Project in the same mode: its three cards keep their edge and the Log item is the one filled (#424) |
@@ -73,6 +73,7 @@ npm run screenshots -- docs/design/after
 | `11-settings-git-path-unsaved` | A path to git typed and not saved, kept when the user leaves Settings and comes back |
 | `11-settings-no-project` | Settings with no Project tab open |
 | `11-settings-save-failed` | A setting that could not be saved, as the settings file is read-only: the error under the header of Settings |
+| `11-settings-message-tones.forced-colors-light`, `.forced-colors-dark` | *New.* A message in place of each tone with forced colors emulated: a setting that could not be saved, under the header, and in the card a git that cannot be used and one that can. Each keeps an edge and its icon (#530) |
 | `12-operation-log` | The operation log (the git commands run), over the Project's views |
 | `12-operation-log-no-project` | The operation log with no Project tab open |
 | `12-operation-log-least-size` | *New.* The Operation Log's header at the least size: Clear and Soft wrap as capsules, the Project filter on a line of its own after them, right-aligned (#513) |
@@ -172,11 +173,12 @@ npm run screenshots -- docs/design/after
 | `07-comment-changelist-form` | *New.* Comment on a Changelist that has a comment of more lines than the field shows: nothing selected, the text scrolled to its end, where the caret is (the screenshots hide it) (#347) |
 | `08-changes-ignored-files` | With the ignored files shown: Show ignored files, a toggle in the last capsule, pressed |
 | `08-changes-toggle-pressed-tooltip` | *New.* The pointer on that pressed toggle: its tooltip says its name and that it is on, "Show ignored files (on)" (#513) |
-| `62-commit-warning-detached` | *New.* The warning before a commit on a detached HEAD: Cancel, then Commit Anyway, in one row at the right, both default buttons (#522) |
+| `62-commit-warning-detached` | *New.* The warning before a commit on a detached HEAD: a message in place with the warning tone, with Cancel, then Commit Anyway, in a row under its text (#530), both default buttons (#522) |
 | `62-commit-merge-leaves-out` | *New.* The files a merge commit would leave out, with their signs, a moved one among them (#521) |
 | `62-commit-panel-message` | The commit panel with a message |
 | `62-commit-panel-shortcut` | The tooltip of Commit, which names its shortcut (Ctrl+Enter) |
 | `63-commit-panel-amend` | Amending the last commit |
+| `63-commit-index-locked` | *New.* A commit that failed on a lock a git left behind, explained in the commit panel: what went wrong in strong type, what to do next, and Remove the Lock… under them (#530) |
 | `63-commit-hook-failed` | *New.* A commit stopped by a failed pre-commit hook: what the hook wrote, longer than its block shows, in a block of its own under the message |
 | `63-commit-hook-failed-focused` | *New.* The same block reached with Tab from the message, with the focus ring, and scrolled with Page Down |
 | `64-staging-mode` | Staging mode (Staged / Unstaged) in place of Changelists |
@@ -312,6 +314,7 @@ npm run screenshots -- docs/design/after
 | `51-clear-stashes-question` | *New.* The question Clear… asks first, with every stash that goes (#371) |
 | `51-stashes-narrow` | The stashes view in a window 860 px wide: the files above the diff |
 | `51-stashes-least-size` | *New.* The Stashes' header at the least size: its three capsules (Stash… and Refresh; Unstash… and Drop; Clear… alone), then Compare with on a line of its own, right-aligned (#513) |
+| `51-stashes-diff-failed` | *New.* A file of a stash whose diff cannot be read: why, as a message in place where the diff goes, with one outline (#530) |
 | `51-stashes-moved-file` | *New.* The files of a stash that moves one, which is the lead, in their narrow column (#521) |
 | `51-stashes-empty` | The stashes view of a Repository with no stashes: the middle of its card says so and names Stash…, with its icon (#526) |
 | `51-stashes-no-commits` | *New.* The stashes view of a Repository with no commit, which cannot stash yet, and why (#526) |

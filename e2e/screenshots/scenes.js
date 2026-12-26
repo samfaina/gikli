@@ -347,6 +347,9 @@ async function toggleSettings(page, open) {
 /** The size of the window before a step narrowed it, to give it back after. */
 let wideViewport = null;
 
+/** The object of a stashed file that a step took away, to give it back after. */
+let stashedBlob = null;
+
 /** The git on the PATH of the machine that takes the screenshots, as a path to test in Settings. */
 function gitOnPath() {
   return execFileSync("where", ["git"], { encoding: "utf8" }).split(/\r?\n/)[0].trim();
@@ -356,7 +359,7 @@ function gitOnPath() {
 async function testGitPath(page, text, tone) {
   await testId(page, "git-path").fill(text);
   await testId(page, "test-git").click();
-  await page.locator(`${byTestId("git-test-result")}[data-tone="${tone}"]`).waitFor();
+  await page.locator(`${byTestId("git-test-result")} .message[data-tone="${tone}"]`).waitFor();
 }
 
 /**
@@ -815,7 +818,7 @@ export const LAUNCHES = [
           }
           fs.chmodSync(file, 0o444);
           await testId(page, "use-credential-helper").click();
-          await page.locator(`${byTestId("settings-messages")} .message-error`).waitFor();
+          await page.locator(`${byTestId("settings-messages")} .message`).waitFor();
         },
         after: async ({ page, config }) => {
           fs.chmodSync(path.join(config, "settings.json"), 0o644);
@@ -823,10 +826,32 @@ export const LAUNCHES = [
           const setting = testId(page, "use-credential-helper");
           const checked = await setting.isChecked();
           await setting.click();
-          await page.locator(`${byTestId("settings-messages")} .message-error`).waitFor({ state: "detached" });
+          await page.locator(`${byTestId("settings-messages")} .message`).waitFor({ state: "detached" });
           await page.waitForFunction((was) => document.querySelector('[data-testid="use-credential-helper"]')?.checked === !was, checked);
           await setting.click();
           await page.waitForFunction((was) => document.querySelector('[data-testid="use-credential-helper"]')?.checked === was, checked);
+        },
+      },
+      {
+        // A message of each tone, with forced colors emulated: a setting not saved, a git that cannot be used and one that can. Each
+        // keeps an edge, on the ground of the window as in the card, and its icon (#530).
+        shot: "11-settings-message-tones",
+        forcedColors: true,
+        run: async ({ page, config }) => {
+          await testId(page, "git-path").fill("C:\\no-git-here\\git.exe");
+          await testId(page, "save-git-path").click();
+          await page.locator(`${byTestId("git-status")} .message[data-tone="warning"]`).waitFor();
+          await testGitPath(page, gitOnPath(), "info");
+          fs.chmodSync(path.join(config, "settings.json"), 0o444);
+          await testId(page, "use-credential-helper").click();
+          await page.locator(`${byTestId("settings-messages")} .message[data-tone="error"]`).waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, config }) => {
+          fs.chmodSync(path.join(config, "settings.json"), 0o644);
+          await testId(page, "git-path").fill("");
+          await testId(page, "save-git-path").click();
+          await page.waitForFunction(() => /^git \d/.test(document.querySelector('[data-testid="git-status"]')?.textContent ?? ""));
         },
       },
       {
@@ -869,7 +894,7 @@ export const LAUNCHES = [
           await testId(page, "operation-log").waitFor();
           await launchAgain([path.join(samples.sandbox, "gone")]);
           await testId(page, "welcome").waitFor();
-          await page.locator(`${byTestId("welcome-messages")} .message-error`).waitFor();
+          await page.locator(`${byTestId("welcome-messages")} .message`).waitFor();
           await page.mouse.move(0, 0);
         },
       },
@@ -1219,7 +1244,7 @@ export const LAUNCHES = [
           await page.keyboard.press("Escape");
           await testId(page, "settings").waitFor({ state: "hidden" });
           await toggleSettings(page, true);
-          await page.locator(`${byTestId("git-test-result")}[data-tone="warning"]`).waitFor();
+          await page.locator(`${byTestId("git-test-result")} .message[data-tone="warning"]`).waitFor();
         },
         after: async ({ page }) => {
           await testId(page, "git-path").fill("");
@@ -1862,7 +1887,7 @@ export const LAUNCHES = [
         run: async ({ page, samples, git }) => {
           await git(samples.acmeWeb, "branch", "bugfix/header-overflow");
           await page.locator('[data-testid="notification"][data-kind="branchesDeleted"] [data-testid="notification-action"][data-action="restoreBranches"]').click();
-          await page.locator(`${byTestId("action-messages")} .message-error`).waitFor();
+          await page.locator(`${byTestId("action-messages")}[data-tone="error"]`).waitFor();
           await untilLogRead(page);
         },
         // The name is free again for the Restore of the step after the next, which takes the error away.
@@ -1954,7 +1979,7 @@ export const LAUNCHES = [
         run: async ({ page, samples, git }) => {
           await git(samples.acmeWeb, "branch", "spike/search", "bugfix/header-overflow");
           await page.locator(`${byTestId("folded-notifications")} [data-action="restoreBranches"]`).last().click();
-          await page.locator(`${byTestId("action-messages")} .message-error`).waitFor();
+          await page.locator(`${byTestId("action-messages")}[data-tone="error"]`).waitFor();
           await page.mouse.move(0, 0);
         },
         after: async ({ page, samples, git }) => {
@@ -2120,6 +2145,28 @@ export const LAUNCHES = [
         after: ({ page }) => page.setViewportSize(VIEWPORT),
       },
       {
+        // A file of the stash whose diff cannot be read, as its object is gone from the Repository: why, in place of the diff (#530).
+        shot: "51-stashes-diff-failed",
+        run: async ({ page, samples, git }) => {
+          const blob = (await git(samples.acmeWeb, "rev-parse", `stash@{0}:${STYLES}`)).trim();
+          stashedBlob = path.join(samples.acmeWeb, ".git", "objects", blob.slice(0, 2), blob.slice(2));
+          await page.locator(`[data-testid="stashes-file"][data-path="docs/NOTES.md"]`).click();
+          await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
+          fs.renameSync(stashedBlob, `${stashedBlob}.away`);
+          await page.locator(`[data-testid="stashes-file"][data-path="${STYLES}"]`).click();
+          await page.locator('[data-testid="stashes-preview"] .message').waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          fs.renameSync(`${stashedBlob}.away`, stashedBlob);
+          await page.locator(`[data-testid="stashes-file"][data-path="docs/NOTES.md"]`).click();
+          await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
+          await page.locator(`[data-testid="stashes-file"][data-path="${STYLES}"]`).click();
+          await page.locator('[data-testid="stashes-preview-title"]', { hasText: STYLES }).waitFor();
+          await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
+        },
+      },
+      {
         shot: "52-unstash-dialog",
         run: async ({ page }) => {
           await testId(page, "stashes-unstash").click();
@@ -2223,7 +2270,7 @@ export const LAUNCHES = [
         after: async ({ page, samples, git }) => {
           // The hook refuses once it goes on, so nothing is merged or pushed, and acme-web goes back to what it was.
           fs.rmSync(path.join(samples.sandbox, HOLD_MERGE));
-          await page.locator('[data-testid="rejected-push-message"] .message-error').waitFor();
+          await page.locator('[data-testid="rejected-push-message"] .message').waitFor();
           await testId(page, "rejected-push-cancel").click();
           await testId(page, "rejected-push-dialog").waitFor({ state: "hidden" });
           await closePushDialog(page);
@@ -3579,7 +3626,7 @@ export const LAUNCHES = [
           await selectorBranch(page, "local", "feature/faq").dispatchEvent("click");
           await page.locator('[data-testid="blocked-checkout-dialog"] [data-testid="operations"] [data-testid="operation-hook"]').waitFor();
           await testId(page, "blocked-checkout-save").click();
-          await page.locator('[data-testid="blocked-checkout-message"] .message-error').waitFor();
+          await page.locator('[data-testid="blocked-checkout-message"] .message').waitFor();
           await page.mouse.move(0, 0);
           await page.waitForTimeout(QUIET);
         },
@@ -3936,7 +3983,7 @@ export const LAUNCHES = [
         shot: "97-project-not-opened",
         run: async ({ page }) => {
           await untilCount(page, byTestId("project-tab"), 2);
-          await page.locator(`${byTestId("unopened-tab-reason")} .message-error`).filter({ visible: true }).waitFor();
+          await page.locator(`${byTestId("unopened-tab-reason")} .message`).filter({ visible: true }).waitFor();
           await untilCount(page, '[data-testid="project-tab-marker"][data-marker="notOpened"]', 1);
           // acme-web opened at once, out of view: its tab marks its uncommitted changes.
           await untilCount(page, '[data-testid="project-tab-marker"][data-marker="changes"]', 1);
@@ -3986,12 +4033,12 @@ export const LAUNCHES = [
           await testId(page, "welcome-open-folder").click();
           await page.waitForFunction(() => window.isOpeningHeld("gikli-no-such-folder"));
           await page.evaluate(() => window.releaseOpening("gikli-no-such-folder"));
-          await page.locator("#welcome-messages .message-error").waitFor();
+          await page.locator("#welcome-messages .message").waitFor();
           await page.evaluate(() => window.releaseOpening("acme-web"));
           await untilCount(page, byTestId("project-tab"), 1);
           await page.locator("#project-strip").waitFor();
           await testId(page, "welcome").waitFor();
-          await page.locator("#welcome-messages .message-error").waitFor();
+          await page.locator("#welcome-messages .message").waitFor();
           await page.mouse.move(0, 0);
         },
         after: async ({ page }) => {
@@ -4000,7 +4047,7 @@ export const LAUNCHES = [
           await page.evaluate(() => window.releaseOpening("acme-archive"));
           await untilCount(page, byTestId("project-tab"), 2);
           await testId(page, "welcome").waitFor({ state: "hidden" });
-          await page.locator(".message-error", { hasText: "gikli-no-such-folder" }).filter({ visible: true }).waitFor();
+          await page.locator(".message", { hasText: "gikli-no-such-folder" }).filter({ visible: true }).waitFor();
           await page.keyboard.press("Escape");
           await testId(page, "clone-url").waitFor({ state: "hidden" });
           await page.waitForFunction(() => document.activeElement?.getAttribute("aria-selected") === "true");
@@ -4014,11 +4061,35 @@ export const LAUNCHES = [
     project: (samples) => samples.acmeShop,
     steps: [
       {
+        // A commit that fails for a reason gikli explains and acts on, in the commit panel: what went wrong, what to do next and
+        // Remove the Lock… under them (#530).
+        // The error stays in the panel until the next commit, which the next scene starts.
+        shot: "63-commit-index-locked",
+        run: async ({ page, samples }) => {
+          await page.locator('[data-testid="repository-root"]').waitFor();
+          await changeRow(page, "src/cart.ts").waitFor();
+          await changeRow(page, "src/cart.ts").locator(byTestId("commit-tick")).check();
+          await testId(page, "commit-message").fill("Add the total of the cart");
+          fs.writeFileSync(path.join(samples.acmeShop, ".git", "index.lock"), "");
+          await page.waitForTimeout(QUIET);
+          await holdCommandsBut(page, ["commit_warning", "commit_files"]);
+          await testId(page, "commit-submit").click();
+          await page.locator(`${byTestId("commit-result")} ${byTestId("failure-action")}[data-action="removeIndexLock"]`).waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples }) => {
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          fs.rmSync(path.join(samples.acmeShop, ".git", "index.lock"));
+          await testId(page, "commit-message").fill("");
+          await changeRow(page, "src/cart.ts").locator(byTestId("commit-tick")).uncheck();
+          await testId(page, "refresh-changes").click();
+          await untilChangesRead(page);
+        },
+      },
+      {
         // Committing on a detached HEAD warns first, with Cancel and Commit Anyway in one row.
         shot: "62-commit-warning-detached",
         run: async ({ page, samples, git }) => {
-          await page.locator('[data-testid="repository-root"]').waitFor();
-          await changeRow(page, "src/cart.ts").waitFor();
           await git(samples.acmeShop, "switch", "--quiet", "--detach");
           await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent?.startsWith("Detached HEAD at "));
           await changeRow(page, "src/cart.ts").locator(byTestId("commit-tick")).check();

@@ -47,10 +47,6 @@
   --danger-hover: #ad1f27;
   --on-danger: #ffffff;
 
-  /* A button in a message is filled with `panel`; hovered and pressed it takes a fill that shows on every tone of a message. */
-  --message-hover: #e5e8eb;
-  --message-press: #e2e5e8;
-
   /* The lanes: one color for each line of the graph, ref and Changelist. */
   --lane-1: #2f6f5e;
   --lane-2: #a84d18;
@@ -71,9 +67,7 @@
   --status-ignored: #667021;
   --status-conflicted: #c4262e;
 
-  /* Banners and inline messages. */
-  --info-bg: #e6f0ec;
-  --info-ink: #1f4d41;
+  /* What needs attention and what failed: the dots, tags and icons that say so. A message has no ground of its tone. */
   --warning-bg: #fff8c5;
   --warning-ink: #7d4e00;
   --error-bg: #fde8ea;
@@ -294,9 +288,6 @@
     --danger-hover: #ff958e;
     --on-danger: #2a0d0b;
 
-    --message-hover: #31373c;
-    --message-press: #343a3f;
-
     --lane-1: #5fb89f;
     --lane-2: #f08f52;
     --lane-3: #6f9bf0;
@@ -315,8 +306,6 @@
     --status-ignored: #b5c06a;
     --status-conflicted: #ff7b72;
 
-    --info-bg: #1f3530;
-    --info-ink: #a6e0cf;
     --warning-bg: #3d3214;
     --warning-ink: #f2cc60;
     --error-bg: #3a1c20;

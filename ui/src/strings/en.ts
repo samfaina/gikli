@@ -403,6 +403,7 @@ export const en = {
   gitNotFound:
     "gikli could not find git. Install git {minimum} or newer, or set the path to git in the settings.",
   settings: "Settings",
+  openSettings: "Open Settings",
   gitPathLabel: "Path to git",
   gitPathPlaceholder: "Found automatically",
   gitPathHint: "Leave empty to use the git on the PATH, or on Windows the git in WSL.",
@@ -848,6 +849,9 @@ export const en = {
   operationLogCancelled: "cancelled",
   operationLogEndedBySignal: "ended without an exit code",
   operationLogNotStarted: "git could not start: {error}",
+  toneInfo: "Information:",
+  toneWarning: "Warning:",
+  toneError: "Error:",
   notificationsTitle: "Notifications",
   notificationsCountOne: "1 notification",
   notificationsCountMany: "{count} notifications",

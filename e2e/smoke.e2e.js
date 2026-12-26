@@ -437,6 +437,9 @@ async function displayed(selector) {
   return found;
 }
 
+/** What says that something failed, in place or in a notice. */
+const FAILURES = '.message[data-tone="error"], .notice[data-tone="error"]';
+
 /** How many elements `selector` finds on screen. */
 async function displayedCount(selector) {
   let count = 0;
@@ -1670,7 +1673,7 @@ describe("gikli", () => {
       // selector does: over the view of that one it would read as its own.
       runGit(beta, gitconfig, "branch", gone);
       await notification.$('[data-testid="notification-action"][data-action="restoreBranches"]').click();
-      const why = '[data-testid="action-messages"] .message-error';
+      const why = '[data-testid="action-messages"][data-tone="error"]';
       await untilDisplayedText(why, (text) => text.includes(gone), "nothing says why Restore failed");
       await chooseInRepositorySelector(`[data-testid="repository-option"][data-root="${cssPath(beta)}"]`);
       await $(why).waitForExist({ timeout: 30000, reverse: true });
@@ -2227,7 +2230,7 @@ describe("gikli", () => {
         throw new Error(`the dialog of the closed tab did not close once its checkout ended: it says "${says}"`);
       }
       assert.equal(
-        await browser.execute(() => window.__e2eClosedDialog.querySelector(".message-error")?.textContent ?? null),
+        await browser.execute(() => window.__e2eClosedDialog.querySelector(".message")?.textContent ?? null),
         null,
         "the dialog of the closed tab shows no error",
       );
@@ -2238,7 +2241,7 @@ describe("gikli", () => {
       for (const dialog of ["blocked-checkout-dialog", "conflicts"]) {
         assert.equal(await displayedCount(`[data-testid="${dialog}"]`), 0, `no ${dialog} opened`);
       }
-      assert.equal(await displayedCount(".message-error"), 0, "no error shows");
+      assert.equal(await displayedCount(FAILURES), 0, "no error shows");
     } finally {
       await browser.execute(() => {
         delete window.__e2eClosedDialog;
@@ -2290,7 +2293,7 @@ describe("gikli", () => {
       for (const dialog of ["branch-selector", "blocked-checkout-dialog", "local-commits-dialog", "conflicts"]) {
         assert.equal(await displayedCount(`[data-testid="${dialog}"]`), 0, `no ${dialog} opened`);
       }
-      assert.equal(await displayedCount(".message-error"), 0, "no error shows");
+      assert.equal(await displayedCount(FAILURES), 0, "no error shows");
     } finally {
       await browser.execute(() => {
         delete window.__e2eClosedStatus;
@@ -2360,7 +2363,7 @@ describe("gikli", () => {
       assert.deepEqual(await openTabs(), [startup, workspace], "no tab opened or closed");
       await expectTabInView(workspace);
       assert.equal(await displayedCount('[data-testid="commit-identity-dialog"]'), 0, "no dialog opened");
-      assert.equal(await displayedCount(".message-error"), 0, "no error shows");
+      assert.equal(await displayedCount(FAILURES), 0, "no error shows");
     } finally {
       await showPushDialog(true);
       await browser.execute(() => {
@@ -2406,7 +2409,7 @@ describe("gikli", () => {
       // ended, cancelled, so the line is empty, and the dialog's own Cancel waits until the checkout's answer comes.
       assert.equal(await $('[data-testid="blocked-checkout-message"]').getText(), "", "the dialog's message makes room for what runs");
       assert.equal(await $('[data-testid="blocked-checkout-cancel"]').getAttribute("aria-disabled"), "true", "the dialog still waits for its checkout");
-      assert.equal(await displayedCount('[data-testid="blocked-checkout-dialog"] .message-error'), 0, "the dialog shows no error");
+      assert.equal(await displayedCount('[data-testid="blocked-checkout-dialog"] .message'), 0, "the dialog shows no error");
     }
 
     it("shows nothing of a dialog's cancelled checkout that ends before the tab goes away, and reads nothing again", async () => {
@@ -2436,11 +2439,11 @@ describe("gikli", () => {
           timeoutMsg: "the dialog of the closed tab did not close",
         });
         assert.equal(
-          await browser.execute(() => window.__e2eClosedDialog.querySelector(".message-error")?.textContent ?? null),
+          await browser.execute(() => window.__e2eClosedDialog.querySelector(".message")?.textContent ?? null),
           null,
           "the dialog of the closed tab shows no error",
         );
-        assert.equal(await displayedCount(".message-error"), 0, "no error shows");
+        assert.equal(await displayedCount(FAILURES), 0, "no error shows");
       } finally {
         await releaseCancels();
         await stopCountingStatusReads();
@@ -2536,14 +2539,14 @@ describe("gikli", () => {
         // What the panel would do with the failure happens within the quiet time.
         await delay(CLOSED_TAB_QUIET);
         await expectTabInView(held);
-        assert.equal(await displayedCount(".message-error"), 0, "the closing tab shows an error");
+        assert.equal(await displayedCount(FAILURES), 0, "the closing tab shows an error");
         assert.equal(await $('[data-testid="commit-submit"]').isEnabled(), false, "the panel does not go on committing");
 
         await releaseCancels();
 
         await projectTab(held).waitForExist({ timeout: 30000, reverse: true });
         await expectTabInView(startup);
-        assert.equal(await displayedCount(".message-error"), 0, "no error shows");
+        assert.equal(await displayedCount(FAILURES), 0, "no error shows");
       } finally {
         await releaseCancels();
         if (repository !== null) {
@@ -3133,7 +3136,7 @@ describe("gikli", () => {
 
       fs.rmSync(hold);
 
-      await $('[data-testid="rejected-push-message"] .message-error').waitForDisplayed({ timeout: 30000 });
+      await $('[data-testid="rejected-push-message"] .message').waitForDisplayed({ timeout: 30000 });
       assert.equal(await cancel.getAttribute("aria-disabled"), null, "Cancel is back once the merge failed");
       // The hook that refused left the merge for the user to commit or abort.
       await runGitPastIndexLock(mine, gitconfig, "merge", "--abort");
@@ -5408,12 +5411,12 @@ exit 1
         await abort();
         await $(shown).waitForDisplayed({ timeout: 30000 });
         assert.equal(await $(failures).getAttribute("role"), "alert", "the failure is in a live region");
-        assert.equal(await $$('[data-testid="project"] > .message-error').length, 0, "nothing goes to the top of Changes");
+        assert.equal(await $$('[data-testid="project"] > .message').length, 0, "nothing goes to the top of Changes");
 
         await browser.execute((failure) => failure.setAttribute("data-first", ""), await $(shown));
         await abort();
         await $(`${shown}:not([data-first])`).waitForDisplayed({ timeout: 30000 });
-        assert.equal(await $$(`${failures} .message-error`).length, 1, "a second failure replaces the first");
+        assert.equal(await $$(failures).length, 1, "a second failure replaces the first");
 
         await $('[data-testid="open-stashes"]').click();
         await $(shown).waitForDisplayed({ timeout: 30000 });
@@ -5529,7 +5532,7 @@ exit 1
 
       // A branch that took the name back makes Restore fail: it says why in a notice of its own, over the Log (issue #524).
       const restore = notification.$('[data-testid="notification-action"][data-action="restoreBranches"]');
-      const failure = '[data-testid="action-messages"] .message-error';
+      const failure = '[data-testid="action-messages"][data-tone="error"]';
       const why = $(failure);
       runGit(repository, gitconfig, "branch", "smoke/renamed", "HEAD");
       await restore.click();
@@ -6048,13 +6051,45 @@ exit 1
 
       const offer = await $('[data-testid="welcome-messages"] [data-testid="remove-failed-recent-project"]');
       await offer.waitForDisplayed({ timeout: 30000 });
-      assert.match(await $('[data-testid="welcome-messages"] .message-error').getText(), /welcome repository/);
+      assert.match(await $('[data-testid="welcome-messages"] .message').getText(), /welcome repository/);
       assert.equal(await $('[data-testid="welcome"]').isDisplayed(), true, "no tab opens");
       await offer.click();
       await untilRecentProjectListed("welcome-recent-projects", folder, false);
       // The error gives way to a plain note of what was done.
       assert.match(await $('[data-testid="welcome-messages"] .message-note').getText(), /no longer among the Recent Projects/);
-      assert.equal(await $('[data-testid="welcome-messages"] .message-error').isExisting(), false);
+      assert.equal(await $('[data-testid="welcome-messages"] .message').isExisting(), false);
+    });
+
+    it("opens Settings from what says git cannot be used, on the path to git", async () => {
+      const save = async (gitPath) => {
+        const field = $('[data-testid="git-path"]');
+        // WebKitWebDriver refuses to set an empty value.
+        await (gitPath === "" ? field.clearValue() : field.setValue(gitPath));
+        await $('[data-testid="save-git-path"]').click();
+      };
+      await $('[data-testid="toggle-settings"]').click();
+      await $('[data-testid="settings"]').waitForDisplayed({ timeout: 30000 });
+      try {
+        await save(path.join(process.env.GIKLI_E2E_SANDBOX, "no git here"));
+        await $('[data-testid="git-status"] .message[data-tone="warning"]').waitForDisplayed({ timeout: 30000 });
+        assert.equal(await $('[data-testid="git-warning"]').isDisplayed(), false, "Settings say it themselves");
+        await $('[data-testid="settings-close"]').click();
+
+        const warning = $('[data-testid="git-warning"]');
+        await warning.waitForDisplayed({ timeout: 30000 });
+        assert.match(await warning.getText(), /There is no git at .*no git here/);
+        await warning.$('[data-testid="git-warning-settings"]').click();
+
+        await $('[data-testid="settings"]').waitForDisplayed({ timeout: 30000 });
+        await expectFocus("git-path");
+        assert.equal(await warning.isDisplayed(), false, "the message goes with the view it was over");
+      } finally {
+        await save("");
+        await untilDisplayedText('[data-testid="git-status"]', (text) => /^git \d/.test(text), "Settings do not show the git found");
+        await $('[data-testid="settings-close"]').click();
+      }
+      await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
+      assert.equal(await $('[data-testid="git-warning"]').isDisplayed(), false, "nothing is wrong with git any more");
     });
 
     it("shows no strip nor + as the page loads again with no tab to open", async () => {

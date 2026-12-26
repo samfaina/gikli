@@ -8,7 +8,7 @@ import type { Change, ChangeNode, ChangeSet, Changelist, StagingSide } from "./c
 import { hasShortcutKey } from "./dom";
 import { emptyState } from "./empty-state";
 import { NO_CHANGES } from "./empty-states";
-import { describeError } from "./failures";
+import { errorMessage } from "./failures";
 import { changedFile, fillFileRow } from "./file-row";
 import { iconButton, labelWithIcon, type IconName } from "./icons";
 import { createModalDialog, modalActions, modalError, modalField } from "./modal-dialog";
@@ -281,7 +281,7 @@ export function changelistForm(saved: () => void, tab: ClosingTab): { view: HTML
         }
         saved();
       } else if (request === thisRequest) {
-        message.textContent = describeError(failure.error);
+        message.replaceChildren(errorMessage(failure.error));
       }
     });
   });

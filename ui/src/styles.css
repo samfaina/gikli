@@ -929,11 +929,6 @@ input[type="checkbox"]:indeterminate::before {
   display: none;
 }
 
-/* Why a form could not do what it was asked, as an error message in its place: the form's parts already space it. */
-.modal .modal-dialog p.message-error {
-  margin: 0;
-}
-
 /* A medium dialog, for a question whose three actions say much, so they stay on one row: the blocked checkout, the local commits. */
 .modal-dialog-medium {
   max-width: var(--size-dialog-medium);
@@ -979,18 +974,6 @@ input[type="checkbox"]:indeterminate::before {
   display: none;
 }
 
-.modal-message > .message-error {
-  color: var(--error-ink);
-}
-
-/* A warning in place, as what keeps a stash from applying cleanly. */
-.message-warning {
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-lg);
-  background: var(--warning-bg);
-  color: var(--warning-ink);
-}
-
 /* Actions that show or hide together, among the others. */
 .modal-actions-group {
   display: contents;
@@ -998,7 +981,7 @@ input[type="checkbox"]:indeterminate::before {
 
 /*
  * The line above the actions of a modal dialog of a Project tab, for the long operations of the tab: one line (`--size-control`)
- * kept whether or not something runs, so that the card never grows. What shows in it is laid out as the foot's; a hook it waits on
+ * kept whether or not something runs, so that the card does not grow for it. What shows in it is laid out as the foot's; a hook it waits on
  * takes the place of the words, as the dialog's title already says what runs.
  */
 .modal-dialog > .progress-slot {
@@ -1027,33 +1010,98 @@ input[type="checkbox"]:indeterminate::before {
 
 /* ------------------------------------------------------------------ Messages in place */
 
-/* An inline message: compact, rounded, with an icon in its ink. */
-.git-status.warning {
+/*
+ * What a view, a dialog or the window says where it happened, in three tones: news, something to know before going on, a failure. One
+ * look for all of them, an outlined section, as a card never sits in a card: the tone is in the icon, and in a word a screen reader
+ * hears before the text. `ui/src/message-in-place.ts` draws it.
+ */
+.message {
+  position: relative;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-lg);
-  background: var(--warning-bg);
+  outline: var(--line-hairline) solid var(--rule);
+  outline-offset: calc(-1 * var(--line-hairline));
+  background: var(--panel);
+  color: var(--ink);
+  font: var(--type-body);
+}
+
+/* On the ground of the window, with no card around it, it is a card itself. */
+.messages-on-ground > .message {
+  outline: none;
+  box-shadow: var(--shadow-card);
+}
+
+/* In the middle of the first line of the text. */
+.message > .icon {
+  margin-top: var(--space-1);
+  color: var(--accent);
+}
+
+.message[data-tone="warning"] > .icon {
   color: var(--warning-ink);
 }
 
-.message-error {
-  background: var(--error-bg);
-  color: var(--error-ink);
+.message[data-tone="error"] > .icon {
+  color: var(--status-conflicted);
 }
 
-/*
- * An action in a message in place, but for one in a notice: a default button filled with `panel`, as the `field` of any other almost
- * vanishes on a toned ground, with fills of its own for hover and press. Its text is the `ink` of any button, or the red of a danger
- * one: no colour is set here, which would outweigh the `GrayText` of a disabled one in forced-colors mode.
- */
-.message-error:not(.notice *) button:not(.button-primary, .button-icon) {
-  background: var(--panel);
+/* What a message or a notice says, and its actions under it. */
+.message-body,
+.notice-body,
+.failure-parts,
+.failure-explanation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
-.message-error:not(.notice *) button:not(.button-primary, .button-icon):hover:not(:disabled, [aria-disabled="true"]) {
-  background: var(--message-hover);
+:is(.message, .notice) :is(p, pre, ul) {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
-.message-error:not(.notice *) button:not(.button-primary, .button-icon):active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--message-press);
+/* What went wrong weighs more than what to do next. */
+.failure-explanation > p:first-child {
+  font-weight: var(--weight-strong);
+}
+
+/* What git or a hook wrote. */
+:is(.message, .notice) pre {
+  max-height: 200px;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--ink);
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+/* The block takes the focus so the keyboard can scroll it: its ring goes inside, as in lists, clear of the message above. */
+:is(.message, .notice) pre:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+.message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* As far apart as in the row of a dialog: here one can undo what the other would do, as Cancel and Commit Anyway. */
+.message .message-actions {
+  gap: var(--space-4);
+}
+
+/* What was done about a failure, once done, in place of its message: a plain note. */
+.message-note {
+  margin: 0;
+  color: var(--ink-muted);
 }
 
 /* ------------------------------------------------------------------ Progress */
@@ -1211,12 +1259,6 @@ body {
   flex-direction: column;
   gap: var(--space-6);
   width: min(100%, var(--size-welcome));
-}
-
-/* What an action offered with a failure did, once done, in its place: a plain note. */
-.message-note {
-  margin: 0;
-  color: var(--ink-muted);
 }
 
 .welcome-messages:empty {
@@ -2284,28 +2326,9 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* When git is missing or too old, the line is a warning banner in Settings. */
-.git-status.warning {
-  padding: var(--space-2) var(--space-5);
-}
-
-/* Over every view it is a message on the ground of the window: a card, with its tone in its icon. */
+/* When git is missing or too old, a message says so over every view, on the ground of the window. */
 #git-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
   margin: 0 var(--space-4) var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: var(--shadow-card);
-}
-
-/* In the middle of the first line of the text. */
-#git-warning > .icon {
-  margin-top: var(--space-1);
-  color: var(--warning-ink);
 }
 
 /* With the strip hidden, the warning is the first thing in the window, and keeps the same distance from its top edge. */
@@ -2361,8 +2384,10 @@ body {
   font: var(--type-title);
 }
 
-.settings-group-header .git-status.warning {
+/* Beside the title, or on a line of its own as a message, when gikli cannot use it. */
+.settings-group-header > .git-status:has(> .message) {
   flex-basis: 100%;
+  margin-top: var(--space-2);
 }
 
 /* A field: its name above it, the field with its buttons on its row, then a hint under it. */
@@ -2398,7 +2423,7 @@ body {
   font: var(--type-small);
 }
 
-/* What came of testing or saving the path to git: in its tone, a message in place; with none, a note. */
+/* What came of testing or saving the path to git: a message in place, or a note while the test runs. */
 .git-test-result {
   align-self: stretch;
   margin: var(--space-4) 0 0;
@@ -2408,26 +2433,6 @@ body {
 
 .git-test-result:empty {
   display: none;
-}
-
-.git-test-result[data-tone] {
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-lg);
-}
-
-.git-test-result[data-tone="info"] {
-  background: var(--info-bg);
-  color: var(--info-ink);
-}
-
-.git-test-result[data-tone="warning"] {
-  background: var(--warning-bg);
-  color: var(--warning-ink);
-}
-
-.git-test-result[data-tone="error"] {
-  background: var(--error-bg);
-  color: var(--error-ink);
 }
 
 /* A setting to turn on or off: the checkbox, then its text, in a row. */
@@ -2489,36 +2494,6 @@ body {
   padding-left: var(--space-indent);
 }
 
-/* A failure explained in plain words, with the output of a hook when there is one. */
-.message-error {
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-lg);
-}
-
-.project p.message-error,
-.message-error p {
-  margin: 0 0 var(--space-2);
-}
-
-/* What git wrote, in a failure explained in place, or in the notice of a failed hook. */
-.failure-explanation pre,
-.notice pre {
-  max-height: 200px;
-  margin: 0 0 var(--space-2);
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  color: var(--ink);
-  overflow: auto;
-  white-space: pre-wrap;
-}
-
-/* The block takes the focus so the keyboard can scroll it: its ring goes inside, as in lists, clear of the message above. */
-.failure-explanation pre:focus-visible,
-.notice pre:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring));
-}
-
 /* An error of a view of gikli, as Settings, under its header. */
 .view-messages {
   margin: 0 var(--space-4) var(--space-4);
@@ -2526,17 +2501,6 @@ body {
 
 .view-messages:empty {
   display: none;
-}
-
-/* The error message itself: the area already spaces it from the header and from what follows. */
-.view-messages > .message-error {
-  margin: 0;
-}
-
-.notification-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 
 /* ------------------------------------------------------------------ Notices */
@@ -2617,37 +2581,7 @@ body {
 }
 
 .notice-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
   padding-top: var(--space-2);
-}
-
-.notice :is(p, pre) {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.notice pre {
-  background: var(--field);
-}
-
-/* Why an action failed, as any other message of a notice: what went wrong weighs more than what to do next. */
-.notice .message-error {
-  padding: 0;
-  background: none;
-  color: inherit;
-}
-
-.notice :is(div.message-error, .failure-explanation) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.notice .failure-explanation > p:first-child {
-  font-weight: var(--weight-strong);
 }
 
 /* News on its way to the count in the foot. */
@@ -2807,7 +2741,7 @@ body {
   white-space: nowrap;
 }
 
-.changes-column p[data-testid="message"] {
+.changes-column > div > p[data-testid="message"] {
   padding: 0 var(--space-5);
   color: var(--ink-muted);
 }
@@ -2825,7 +2759,7 @@ body {
   flex-direction: column;
 }
 
-.changes-column > .message-error {
+.changes-column > div > .message {
   margin: 0 var(--space-2) var(--space-4);
 }
 
@@ -3223,25 +3157,6 @@ body {
   list-style: none;
 }
 
-/* A form inside a card: what the commit panel asks before a commit. Outlined, as a card never sits in a card. */
-.changelist-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5) var(--space-6);
-  border: var(--line-hairline) solid var(--rule);
-  border-radius: var(--radius-xl);
-  background: var(--panel);
-}
-
-.changelist-form[hidden] {
-  display: none;
-}
-
-.changelist-form p {
-  margin: 0;
-}
-
 /*
  * The commit panel: what Commit takes, amend and the previous messages, the message, which takes the room left, then the
  * commit actions. The files it takes are ticked in the rows of the changes, not listed here.
@@ -3305,6 +3220,13 @@ body {
     flex: none;
     resize: vertical;
   }
+}
+
+/* What came of the last commit, in words of its own, a message in place, or both. */
+.commit-panel [data-testid="commit-result"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
 .commit-panel [data-testid="commit-result"]:empty {
@@ -3384,8 +3306,14 @@ body {
   color: var(--ink-muted);
 }
 
-.diff-message p {
+.diff-message > p {
   margin: 0 0 var(--space-3);
+}
+
+/* A message in place is outlined, with the same room around it as at the top of any other card. */
+.diff-message:has(> .message) {
+  padding: var(--space-4);
+  border-bottom: 0;
 }
 
 /* What each side holds, over it: HEAD (or the index) at the left, the local file at the right. */
@@ -4161,6 +4089,10 @@ details[open] > .branch-directory-name::before {
   overflow: auto;
 }
 
+.log-branches-list > .message {
+  margin: var(--space-4) var(--space-1) 0;
+}
+
 .log-branches-list > .branch-item {
   min-height: var(--size-row);
 }
@@ -4235,6 +4167,10 @@ details[open] > .branch-directory-name::before {
 .log-message:not(:empty, :has(> .empty-state-full)) {
   padding: var(--space-4) var(--space-6);
   color: var(--ink-muted);
+}
+
+.log-message:not(:empty):has(> .message) {
+  padding: var(--space-4);
 }
 
 /* The offer to fetch the rest of a cut history. */
@@ -4868,8 +4804,8 @@ li.change:hover > .file-history-button {
   display: none;
 }
 
-.stashes-message > .message-error {
-  margin: var(--space-4) var(--space-4) 0;
+.stashes-message:has(> .message) {
+  padding: var(--space-4);
 }
 
 /* With no stash to show, the list takes the room, and what it says sits in the middle of it; an error stays at its top. */
@@ -5061,6 +4997,14 @@ li.change:hover > .file-history-button {
 .push-body .file-history-preview {
   border: var(--line-hairline) solid var(--rule);
   box-shadow: none;
+}
+
+/* Why there is no diff has an outline of its own: no second one around it. */
+:is(.file-history-preview, .stashes-preview).diff-content:has(> .message) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: auto;
 }
 
 .push-tree ul {
@@ -5277,7 +5221,7 @@ li.change:hover > .file-history-button {
   .branch-selector,
   .notice,
   .notice-list,
-  #git-warning,
+  .messages-on-ground > .message,
   .file-history-preview {
     outline: var(--line-hairline) solid CanvasText;
   }
@@ -5293,9 +5237,10 @@ li.change:hover > .file-history-button {
     outline-offset: 0;
   }
 
-  /* Two of them lose the shadow inside a card for a border of their own, which the mode keeps: no second line beside it. */
+  /* These have a line inside them or of their own, which the mode keeps: a border, or the edge of a message. No second one beside it. */
   .file-history-detail .file-history-preview,
-  .push-body .file-history-preview {
+  .push-body .file-history-preview,
+  .file-history-preview.diff-content:has(> .message) {
     outline: none;
   }
 

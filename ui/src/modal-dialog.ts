@@ -348,10 +348,10 @@ export function modalField(name: string, input: HTMLInputElement | HTMLTextAreaE
   return label;
 }
 
-/** Where a form in a modal dialog says why it could not do what it was asked: an error message, read out when it shows. */
-export function modalError(testId: string): HTMLParagraphElement {
-  const message = document.createElement("p");
-  message.className = "message-error";
+/** Where a form in a modal dialog says why it could not do what it was asked: a message in place, read out when it shows. */
+export function modalError(testId: string): HTMLDivElement {
+  const message = document.createElement("div");
+  message.className = "modal-message";
   message.dataset.testid = testId;
   message.setAttribute("role", "alert");
   return message;

@@ -13,6 +13,7 @@ import {
 } from "./core";
 import { line } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
+import { messageActions, messageInPlace, setMessageTone, type Tone } from "./message-in-place";
 import { describeOperationAction, describeOperationKind } from "./operation-in-progress";
 import { describeOperation } from "./operations-view";
 import { ask, type Question } from "./question-dialog";
@@ -30,27 +31,46 @@ export interface FailureOffer {
 }
 
 /**
- * What to show for an error from the core. An explained failure offers what gikli can do about it;
+ * The message in place for an error from the core. An explained failure offers what gikli can do about it;
  * `retry`, if given, runs once it is done. `offer`, if given, comes under it all, until what the
  * explained failure offers is done.
  */
 export function errorView(error: unknown, retry?: () => void, offer?: FailureOffer): HTMLElement {
-  const view = offer === undefined ? errorContent(error, retry) : withOffer(error, retry, offer);
-  view.classList.add("message-error");
-  return view;
+  return messageInPlace("error", errorContent(error, retry, offer));
 }
 
 /**
- * What to show for `error`, with `button` inside it, under what it says, as a way out of it. What an explained `error` offers takes
- * the place of the explanation alone, so `button` stays; `retry`, if given, runs once that is done.
+ * The message in place for `error`, with `button` inside it, under what it says, as a way out of it. What an explained `error` offers
+ * takes the place of the explanation alone, so `button` stays; `retry`, if given, runs once that is done.
  */
 export function errorViewWithButton(error: unknown, button: HTMLButtonElement, retry?: () => void): HTMLElement {
+  return messageInPlace("error", withButton(error, button, retry));
+}
+
+/** The message in place that only says `error`, for a place that offers nothing about it, as a form: see {@link describeError}. */
+export function errorMessage(error: unknown, tone: Tone = "error"): HTMLElement {
+  if (!isFailure(error) || error.kind !== "explained") {
+    return messageInPlace(tone, describeError(error));
+  }
   const view = document.createElement("div");
-  const actions = document.createElement("div");
-  actions.className = "notification-actions";
-  actions.append(button);
-  view.append(errorContent(error, retry), actions);
-  view.classList.add("message-error");
+  view.className = "failure-explanation";
+  view.append(...explanationTexts(error.explanation));
+  return messageInPlace(tone, view);
+}
+
+/**
+ * What {@link errorView} says inside its message, for a notice, which has a look of its own. While `error` is not over, it is or holds
+ * an element of the class `failure`.
+ */
+export function errorContent(error: unknown, retry?: () => void, offer?: FailureOffer): HTMLElement {
+  return offer === undefined ? failureContent(error, retry) : withOffer(error, retry, offer);
+}
+
+/** `error` with `button` under it. */
+function withButton(error: unknown, button: HTMLButtonElement, retry?: () => void): HTMLElement {
+  const view = document.createElement("div");
+  view.className = "failure-parts";
+  view.append(failureContent(error, retry), messageActions(button));
   return view;
 }
 
@@ -68,44 +88,70 @@ function withOffer(error: unknown, retry: (() => void) | undefined, offer: Failu
     const hadFocus = document.activeElement === button;
     button.disabled = true;
     try {
-      const done = line("message", await offer.act());
-      done.className = "message-note";
+      const done = note(await offer.act());
       done.tabIndex = -1;
       view.replaceWith(done);
+      failureOver(done);
       if (hadFocus) {
         done.focus();
       }
     } catch (error) {
-      view.replaceWith(errorView(error));
+      view.replaceWith(errorContent(error));
     }
   });
-  const view = errorViewWithButton(error, button, () => {
+  const view = withButton(error, button, () => {
     button.parentElement?.remove();
+    failureOver(view.querySelector<HTMLElement>(".message-note")!);
     retry?.();
   });
   return view;
 }
 
-function errorContent(error: unknown, retry?: () => void): HTMLElement {
+/** What was done about a failure, in its place. */
+function note(text: string): HTMLParagraphElement {
+  const said = line("message", text);
+  said.className = "message-note";
+  return said;
+}
+
+/**
+ * The failure `done` stands for is over: `done` takes the place of its message, as a plain note, or, while the message holds more, as a
+ * button still of use, the message stays as news. A notice gives itself its tone.
+ */
+function failureOver(done: HTMLElement): void {
+  const message = done.closest<HTMLElement>(".message");
+  if (message === null) {
+    return;
+  }
+  if (message.querySelector(".message-body")!.textContent === done.textContent) {
+    message.replaceWith(done);
+  } else {
+    setMessageTone(message, "info");
+  }
+}
+
+function failureContent(error: unknown, retry?: () => void): HTMLElement {
   if (isFailure(error) && error.kind === "explained") {
     return explanationView(error.explanation, retry);
   }
   if (isFailure(error) && error.kind === "operationCancelled" && error.leftBehind !== null) {
     const view = document.createElement("div");
+    view.className = "failure-parts";
     view.append(line("message", t("failureOperationCancelled")), explanationView(error.leftBehind, retry));
     return view;
   }
-  return line("message", describeError(error));
+  const said = line("message", describeError(error));
+  said.className = "failure";
+  return said;
 }
 
 function explanationView(explanation: Explanation, retry?: () => void): HTMLElement {
   const view = document.createElement("div");
-  view.className = "failure-explanation";
+  view.className = "failure failure-explanation";
   view.dataset.testid = "failure-explanation";
   view.dataset.message = explanation.message.kind;
-  const message = document.createElement("p");
-  message.textContent = describeExplainedMessage(explanation.message);
-  view.append(message);
+  const [wentWrong, next] = explanationTexts(explanation);
+  view.append(wentWrong);
   const shown = shownOutput(explanation.message);
   if (shown !== null) {
     // A region in the tab order, so the keyboard can scroll output longer than the block.
@@ -117,9 +163,7 @@ function explanationView(explanation: Explanation, retry?: () => void): HTMLElem
     output.textContent = shown.output;
     view.append(output);
   }
-  const nextStep = document.createElement("p");
-  nextStep.textContent = t(NEXT_STEPS[explanation.nextStep]);
-  view.append(nextStep);
+  view.append(next);
   const buttons = explanation.actions.map((action) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -133,23 +177,31 @@ function explanationView(explanation: Explanation, retry?: () => void): HTMLElem
       buttons.forEach((other) => (other.disabled = true));
       try {
         await takeFailureAction(action);
-        view.replaceWith(line("message", t("failureActionDone")));
+        const done = note(t("failureActionDone"));
+        view.replaceWith(done);
+        failureOver(done);
         retry?.();
       } catch (error) {
-        // Inside a failure that already shows as one, the new failure does not show as another.
-        const nested = view.parentElement?.closest(".message-error") != null;
-        view.replaceWith(nested ? errorContent(error, retry) : errorView(error, retry));
+        view.replaceWith(failureContent(error, retry));
       }
     });
     return button;
   });
   if (buttons.length > 0) {
-    const actions = document.createElement("div");
-    actions.className = "notification-actions";
-    actions.append(...buttons);
-    view.append(actions);
+    view.append(messageActions(...buttons));
   }
   return view;
+}
+
+/** What went wrong, then what to do next. */
+function explanationTexts({ message, nextStep }: Explanation): [HTMLParagraphElement, HTMLParagraphElement] {
+  return [paragraph(describeExplainedMessage(message)), paragraph(t(NEXT_STEPS[nextStep]))];
+}
+
+function paragraph(text: string): HTMLParagraphElement {
+  const said = document.createElement("p");
+  said.textContent = text;
+  return said;
 }
 
 /**
