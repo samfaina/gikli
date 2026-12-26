@@ -244,6 +244,8 @@
   --line-route: 3px;
   --route-dash: 5px;
   --route-gap: 4px;
+  /* The dash of the stretch that the route of an Operation in progress leaves out, as long as the gap after it. */
+  --route-dash-short: 2.5px;
   --focus-ring: 2px;
   --focus-offset: 2px;
 

@@ -37,8 +37,11 @@ interface Shown {
 }
 
 export interface ConflictsDialog {
-  /** Opens the dialog on the files in conflict in `repository`. */
-  open(repository: Repository): void;
+  /**
+   * Opens the dialog on the files in conflict in `repository`. When it closes, the focus goes back where it was, or to what
+   * `returnTo` finds when that is gone.
+   */
+  open(repository: Repository, returnTo?: () => HTMLElement | null): void;
   /** Closes the dialog. Files still in conflict stay so, and the core raises the notification that brings it back. */
   close(): void;
 }
@@ -63,7 +66,7 @@ export function createConflictsDialog(element: Elements, host: ConflictsDialogHo
   const modal = modalDialog(view, forget);
   closeButton.addEventListener("click", close);
 
-  function open(repository: Repository): void {
+  function open(repository: Repository, returnTo?: () => HTMLElement | null): void {
     const project = host.project();
     if (project === null) {
       return;
@@ -78,7 +81,7 @@ export function createConflictsDialog(element: Elements, host: ConflictsDialogHo
     title.title = repository.root;
     list.replaceChildren();
     message.replaceChildren();
-    modal.open(closeButton);
+    modal.open(closeButton, returnTo);
     void read(current);
   }
 

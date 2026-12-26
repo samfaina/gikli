@@ -182,12 +182,12 @@
     <!-- The views of one open Project: each Project tab has a copy of its own. -->
     <template id="project-tab-body">
       <div class="project-tab-part">
-        <!-- The banner of an Operation in progress, which goes under the header of the view in view. -->
-        <div id="banner-place" class="banner-place" hidden></div>
         <!-- The Changes view, with what opens over it in its place: the diff and a file history. -->
         <div id="changes-view" class="tab-view" data-view="changes">
           <header id="changes-header" class="view-header">
             <h2 id="changes-title" class="view-title"></h2>
+            <!-- The banner of an Operation in progress, which goes in the header of the view in view. -->
+            <div id="banner-place" class="banner-place" hidden></div>
             <div id="changes-actions" class="view-actions"></div>
           </header>
           <main id="project" class="project" data-testid="project"></main>
@@ -629,6 +629,8 @@
             <div id="branch-selector-list"></div>
           </div>
         </section>
+        <!-- Says the banner of an Operation in progress to screen readers as it comes and changes; it goes with the line under it. -->
+        <div id="operation-announcer" class="visually-hidden" role="status"></div>
         <!-- The line above the actions of each modal dialog of the tab, for the long operations running in its Repositories; it waits here while no dialog is open. -->
         <div id="operations-announcer" class="visually-hidden" role="status"></div>
         <div id="operations" class="progress-slot-dialog" hidden></div>

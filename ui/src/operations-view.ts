@@ -85,7 +85,7 @@ interface Surface {
 }
 
 /** How long what was said stays in a live region, read by then, so that it is not found there long after. */
-const SAID_FOR_MS = 15_000;
+export const SAID_FOR_MS = 15_000;
 
 /** The row of an operation in the card of a clone's tab, made when the operation shows there and changed in place until it goes. */
 interface Row {

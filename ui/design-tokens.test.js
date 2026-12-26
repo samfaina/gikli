@@ -121,8 +121,8 @@ const TEXT_ON = {
   "--on-danger": ["--danger", "--danger-hover", "--status-conflicted"],
   // The markers of a conflict block in a diff sit on the lines it tints as added,
   // and a special character in a diff on the lines it tints (the diff draws no word tints yet).
-  // Also a danger action in a message, as Abort in the banner of an Operation in progress: at rest on `panel` and hovered. Pressed,
-  // it takes `danger-hover`; `message-press` stays listed for the fill to stay one this red reads on.
+  // Also a danger action in a message: at rest on `panel` and hovered. Pressed, it takes `danger-hover`; `message-press` stays listed
+  // for the fill to stay one this red reads on.
   "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground", "--diff-added", "--diff-removed", "--message-hover", "--message-press"],
   "--on-lane": ["--lane-1", "--lane-2", "--lane-3", "--lane-4", "--lane-5", "--lane-6", "--lane-7"],
   "--info-ink": ["--info-bg"],
@@ -171,7 +171,7 @@ for (const theme of ["light", "dark"]) {
     assert.deepEqual(failing, [], "pairs under 4.5:1");
   });
 
-  test(`the focus ring, the checkbox border, the markers of the Project tabs and the primary pill of a banner stand out from what they sit on in ${theme}`, () => {
+  test(`the focus ring, the checkbox border and the markers of the Project tabs stand out from what they sit on in ${theme}`, () => {
     const tokens = themes()[theme];
     const failing = [];
     const marks = {
@@ -183,10 +183,6 @@ for (const theme of ["light", "dark"]) {
       // dot on the button of the tabs the row hides, at rest, hovered and while its menu is open.
       "--warning-ink": ["--ground", "--panel", "--field", "--field-hover", "--field-press"],
     };
-    // The filled pill of the banner of an Operation in progress, on the warning background, at rest, hovered and pressed.
-    marks["--accent"].push("--warning-bg");
-    marks["--accent-hover"] = ["--warning-bg"];
-    marks["--accent-press"] = ["--warning-bg"];
     for (const [mark, backgrounds] of Object.entries(marks)) {
       for (const background of backgrounds) {
         const ratio = contrast(tokens.get(mark), tokens.get(background));
@@ -196,6 +192,26 @@ for (const theme of ["light", "dark"]) {
       }
     }
     assert.deepEqual(failing, [], "pairs under 3:1");
+  });
+}
+
+// The capsule of an Operation in progress. The colors are read from the rules that give them, so that none changes to a pair not checked.
+for (const theme of ["light", "dark"]) {
+  test(`the bullet of an Operation in progress and its danger action meet WCAG AA in ${theme}`, () => {
+    const tokens = themes()[theme];
+    const declarations = styleDeclarations(STYLES);
+    const valueOf = (selector, property) =>
+      declarations.find((declaration) => declaration.selector === selector && declaration.property === property)?.value.match(/^var\((--[\w-]+)\)$/)?.[1];
+    const resolving = ".operation-capsule[data-resolving] .operation-bullet";
+    const pairs = [
+      [valueOf(resolving, "color"), valueOf(resolving, "background")],
+      [valueOf(".operation-bullet", "color"), valueOf(".operation-bullet", "background")],
+      ["--status-conflicted", "--field"],
+    ];
+    assert.deepEqual(pairs.slice(0, 2), [["--panel", "--warning-ink"], ["--on-accent", "--accent"]], "amber in conflict, the accent once none is");
+    assert.ok(!declarations.some(({ selector, property }) => /operation-(capsule|actions).*button/.test(selector) && property === "background"), "its buttons take the fills of any other");
+    const failing = pairs.filter(([text, ground]) => contrast(tokens.get(text), tokens.get(ground)) < 4.5);
+    assert.deepEqual(failing, [], "pairs under 4.5:1");
   });
 }
 
@@ -356,7 +372,7 @@ test("in forced-colors mode, every surface a shadow draws keeps an edge, since t
 // A colour set on these buttons would outweigh the `GrayText` that says a disabled one, which the fade no longer does.
 test("in forced-colors mode, a disabled button in a message stays in GrayText", () => {
   const coloring = [...withoutComments(STYLES).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter(([, selector, body]) => selector.includes(":is(.banner, .message-error") && /(^|;)\s*color\s*:/.test(body))
+    .filter(([, selector, body]) => selector.includes(".message-error:not(.notice *) button") && /(^|;)\s*color\s*:/.test(body))
     .map(([, selector]) => selector.trim())
     .filter((selector) => !selector.includes(":not(:disabled"));
   assert.deepEqual(coloring, []);

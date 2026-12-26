@@ -1,12 +1,11 @@
-// The status area: always in view, it shows what HEAD of the Repository in view is on, how far
-// the current branch is from its upstream, and the name of the operation half done there. The actions
-// on that operation are in its banner. The core reads them; this only draws them. What HEAD is on opens the branch selector.
-// It reads every Repository of the Project, as the tab marks an operation half done in any of them.
+// The status area: always in view, it shows what HEAD of the Repository in view is on and how far the current branch is from its
+// upstream. The core reads them; this only draws them. What HEAD is on opens the branch selector. It reads every Repository of the
+// Project, and with each what HEAD is on, the operation half done there, which the operation's banner and the marks of the tab show.
 
-import { currentBranch, type CurrentBranch, type OperationInProgress, type Repository, type Upstream } from "./core";
+import { currentBranch, type CurrentBranch, type Repository, type Upstream } from "./core";
 import { type Elements } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
-import { operationInProgressView, type OperationsHost } from "./operation-in-progress";
+import type { OperationsHost } from "./operation-in-progress";
 import { t } from "./strings";
 
 export interface StatusArea {
@@ -75,16 +74,16 @@ export function createStatusArea(
   }
 
   /**
-   * Reads what HEAD of the Repository of `entry` is on, and the operation half done there; an answer an earlier read gives late is
-   * dropped.
+   * Reads what HEAD of the Repository of `entry` is on, and the operation half done there, which `operations` shows; an answer an
+   * earlier read gives late is dropped.
    */
   async function read(entry: ShownRepository): Promise<void> {
     const reading = ++entry.latestRead;
     const { repository } = entry;
-    let answer: { head: CurrentBranch; operation: OperationInProgress | null } | { error: unknown };
+    let answer: { head: CurrentBranch } | { error: unknown };
     try {
-      const [head, operation] = await Promise.all([currentBranch(repository), operations.read(repository)]);
-      answer = { head, operation };
+      const [head] = await Promise.all([currentBranch(repository), operations.read(repository)]);
+      answer = { head };
     } catch (error) {
       answer = { error };
     }
@@ -95,11 +94,7 @@ export function createStatusArea(
       entry.view.replaceChildren(part("status-error", describeError(answer.error)));
       return;
     }
-    const after = showHead(entry.branch, answer.head);
-    if (answer.operation !== null) {
-      after.push(operationInProgressView(answer.operation));
-    }
-    redraw(entry, after);
+    redraw(entry, showHead(entry.branch, answer.head));
   }
 
   return { show, showOnly, refresh };
