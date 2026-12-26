@@ -27,6 +27,7 @@ import {
 import type { CommitTicks } from "./commit-ticks";
 import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
 import { changedFile, fillFileRow } from "./file-row";
+import { messageActions, messageInPlace } from "./message-in-place";
 import { createModalDialog, modalActions, modalCheck, modalField } from "./modal-dialog";
 import { makeSelect } from "./select";
 import { t } from "./strings";
@@ -552,10 +553,9 @@ export function createCommitPanel(host: CommitPanelHost): CommitPanel {
 /** How a commit ended: whether to clear its message and what kept the next revert from following it, or why it failed. */
 type CommitOutcome = { clear: boolean; nextRevertFailed: unknown } | { error: unknown };
 
-/** A form that asks before a commit, with `content` above its buttons, and lets the user commit anyway or leave it. */
+/** What asks before a commit: a warning in place with `content` above its buttons, which let the user commit anyway or leave it. */
 function askingForm(testId: string, content: HTMLElement[], proceed: () => void): { view: HTMLElement; open: () => void; close: () => void } {
   const view = document.createElement("div");
-  view.className = "changelist-form";
   view.dataset.testid = testId;
   view.setAttribute("role", "alert");
   view.hidden = true;
@@ -571,10 +571,8 @@ function askingForm(testId: string, content: HTMLElement[], proceed: () => void)
     element.addEventListener("click", clicked);
     return element;
   };
-  view.append(
-    ...content,
-    modalActions(button("cancel", t("commitWarningCancel"), close), button("proceed", t("commitWarningProceed"), proceed)),
-  );
+  const actions = messageActions(button("cancel", t("commitWarningCancel"), close), button("proceed", t("commitWarningProceed"), proceed));
+  view.append(messageInPlace("warning", ...content, actions));
 
   return {
     view,

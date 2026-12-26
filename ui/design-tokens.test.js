@@ -101,10 +101,6 @@ const TEXT_ON = {
     "--selection",
     "--row-current",
     "--accent-wash",
-    "--warning-bg",
-    // A button in a message, hovered and pressed. At rest it is filled with `panel`, above.
-    "--message-hover",
-    "--message-press",
     // The lines and words a diff tints.
     "--diff-removed",
     "--diff-removed-word",
@@ -115,19 +111,17 @@ const TEXT_ON = {
   "--ink-faint": ["--ground", "--panel", "--panel-hover", "--field", "--selection", "--row-current"],
   "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
   "--on-accent": ["--accent", "--accent-hover", "--accent-press"],
-  // The red of a pressed danger button, on a card and in a message.
-  "--danger-hover": ["--field-press", "--message-press"],
+  // The red of a pressed danger button.
+  "--danger-hover": ["--field-press"],
   // The bullet of the Conflicts group in Changes is filled with the colour of a conflict.
   "--on-danger": ["--danger", "--danger-hover", "--status-conflicted"],
   // The markers of a conflict block in a diff sit on the lines it tints as added,
   // and a special character in a diff on the lines it tints (the diff draws no word tints yet).
-  // Also a danger action in a message: at rest on `panel` and hovered. Pressed, it takes `danger-hover`; `message-press` stays listed
-  // for the fill to stay one this red reads on.
-  "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground", "--diff-added", "--diff-removed", "--message-hover", "--message-press"],
+  "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground", "--diff-added", "--diff-removed"],
   "--on-lane": ["--lane-1", "--lane-2", "--lane-3", "--lane-4", "--lane-5", "--lane-6", "--lane-7"],
-  "--info-ink": ["--info-bg"],
-  // Also the local side of a diff that holds edits not saved, over its card.
+  // An Operation in progress, by its name in the Branch selector. Also the local side of a diff that holds edits not saved, over its card.
   "--warning-ink": ["--warning-bg", "--panel"],
+  // The Conflict tag of the diff.
   "--error-ink": ["--error-bg"],
   // Also the count of Repositories no longer valid, on the Repository selector: its number in `panel` on a `warning-ink` pill.
   "--panel": ["--ink", "--ink-muted", "--warning-ink"],
@@ -175,9 +169,8 @@ for (const theme of ["light", "dark"]) {
     const tokens = themes()[theme];
     const failing = [];
     const marks = {
-      // The ring of a button in an error message is drawn outside it, on the error's background.
       // The ring of a row is drawn inside its plate, on the ground of the row.
-      "--accent": ["--ground", "--panel", "--field", "--error-bg", "--selection", "--row-current"],
+      "--accent": ["--ground", "--panel", "--field", "--selection", "--row-current"],
       "--ink-faint": ["--panel", "--field"],
       // The dot of a tab whose Project has an Operation in progress or an unread notification, on a tab in view or not, and the same
       // dot on the button of the tabs the row hides, at rest, hovered and while its menu is open.
@@ -215,42 +208,49 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-// A notice says its tone in its icon alone, so each stands out from the card it is on. The colors are read from the rules that give them.
-for (const theme of ["light", "dark"]) {
-  test(`the icon of each tone of a notice stands out from it in ${theme}`, () => {
-    const tokens = themes()[theme];
-    const declarations = styleDeclarations(STYLES);
-    const valueOf = (selector, property) =>
-      declarations.find((declaration) => declaration.selector === selector && declaration.property === property)?.value.match(/^var\((--[\w-]+)\)$/)?.[1];
-    const ground = valueOf(".notice", "background");
-    assert.equal(ground, "--panel");
-    const icons = [".notice > .icon", '.notice[data-tone="warning"] > .icon', '.notice[data-tone="error"] > .icon'].map((selector) => valueOf(selector, "color"));
-    assert.deepEqual(icons, ["--accent", "--warning-ink", "--status-conflicted"], "one color for each tone");
-    const failing = icons.filter((icon) => contrast(tokens.get(icon), tokens.get(ground)) < 3);
-    assert.deepEqual(failing, [], "icons under 3:1");
-  });
+/** What `selector` sets `property` to in styles.css: the name of the token, or undefined with none. */
+function tokenOf(declarations, selector, property) {
+  return declarations.find((declaration) => declaration.selector === selector && declaration.property === property)?.value.match(/^var\((--[\w-]+)\)$/)?.[1];
 }
 
-// WCAG asks no contrast of a button's fill. These floors only keep a hovered or pressed button in a message from melting into the
-// ground of its message, or from looking as it does at rest.
+// A message in place and a notice say their tone in their icon, so each stands out from the ground it is on. The colors are read from
+// the rules that give them.
 for (const theme of ["light", "dark"]) {
-  test(`the hover and press fills of a button in a message show on every tone in ${theme}`, () => {
-    const tokens = themes()[theme];
-    const failing = [];
-    const floors = { "--info-bg": 1.04, "--warning-bg": 1.04, "--error-bg": 1.04, "--accent-wash": 1.04, "--panel": 1.2 };
-    for (const fill of ["--message-hover", "--message-press"]) {
-      assert.ok(tokens.has(fill), `${theme} defines ${fill}`);
-      for (const [ground, floor] of Object.entries(floors)) {
-        const ratio = contrast(tokens.get(fill), tokens.get(ground));
-        if (ratio < floor) {
-          failing.push(`${fill} on ${ground}: ${ratio.toFixed(3)}`);
-        }
+  for (const block of [".message", ".notice"]) {
+    test(`the icon of each tone of a ${block} stands out from it, and its text reads on it, in ${theme}`, () => {
+      const tokens = themes()[theme];
+      const declarations = styleDeclarations(STYLES);
+      const ground = tokenOf(declarations, block, "background");
+      assert.equal(ground, "--panel", "the same ground whatever the tone");
+      assert.equal(tokenOf(declarations, block, "color"), "--ink", "the same text whatever the tone");
+      const icons = [`${block} > .icon`, `${block}[data-tone="warning"] > .icon`, `${block}[data-tone="error"] > .icon`].map((selector) => tokenOf(declarations, selector, "color"));
+      assert.deepEqual(icons, ["--accent", "--warning-ink", "--status-conflicted"], "one color for each tone");
+      const failing = icons.filter((icon) => contrast(tokens.get(icon), tokens.get(ground)) < 3);
+      assert.deepEqual(failing, [], "icons under 3:1");
+      for (const under of [ground, "--field"]) {
+        assert.ok(contrast(tokens.get("--ink"), tokens.get(under)) >= 4.5, `the text on ${under}`);
       }
-    }
-    assert.notEqual(tokens.get("--message-press"), tokens.get("--message-hover"), "pressing changes the fill");
-    assert.deepEqual(failing, [], "fills that do not show");
-  });
+    });
+  }
 }
+
+test("no message in place has a ground or an ink of its tone, nor a button of its own fill", () => {
+  const toned = styleDeclarations(STYLES).filter(
+    ({ selector, property }) => /\.message(?![\w-])/.test(selector) && ["background", "background-color", "color"].includes(property) && !/(> \.icon| pre)$/.test(selector),
+  );
+  // The block of what git wrote, left out above, is on `field` in every tone.
+  assert.deepEqual(
+    toned.map(({ selector, property, value }) => `${selector} { ${property}: ${value} }`),
+    [".message { background: var(--panel) }", ".message { color: var(--ink) }"],
+  );
+});
+
+test("in forced-colors mode, a message in place keeps an edge, in a card and on the ground of the window", () => {
+  // The mode paints an outline in a system color and drops the shadow, which the forced-colors block puts an outline in place of.
+  const outline = styleDeclarations(STYLES).find(({ selector, property }) => selector === ".message" && property === "outline");
+  assert.equal(outline?.value, "var(--line-hairline) solid var(--rule)");
+  assert.ok(selectorsSetting(forcedColorsDeclarations(), "outline").has(".messages-on-ground > .message"));
+});
 
 /** The colors a row of a list writes its text in: its own, those of a file's status, and the lanes of its outlined bullets. */
 const ROW_TEXT = ["--ink", "--ink-muted", "--ink-faint", ...Object.keys(TEXT_ON).filter((name) => /^--(status|lane)-/.test(name))];
@@ -367,15 +367,6 @@ test("in forced-colors mode, every surface a shadow draws keeps an edge, since t
     }
   }
   assert.deepEqual(bare, [], "selectors with a shadow and no outline in the forced-colors block");
-});
-
-// A colour set on these buttons would outweigh the `GrayText` that says a disabled one, which the fade no longer does.
-test("in forced-colors mode, a disabled button in a message stays in GrayText", () => {
-  const coloring = [...withoutComments(STYLES).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter(([, selector, body]) => selector.includes(".message-error:not(.notice *) button") && /(^|;)\s*color\s*:/.test(body))
-    .map(([, selector]) => selector.trim())
-    .filter((selector) => !selector.includes(":not(:disabled"));
-  assert.deepEqual(coloring, []);
 });
 
 test("in forced-colors mode, a button has an edge in a system color and an enabled primary one a system fill", () => {

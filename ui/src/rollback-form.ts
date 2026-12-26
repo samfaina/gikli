@@ -3,6 +3,7 @@
 import { isFailure, rollbackFiles, rollbackPlan, stagingRollbackPlan, type RollbackPlan, type Repository, type StagingSide } from "./core";
 import { plainFact } from "./empty-state";
 import { changedFile, fillFileRow } from "./file-row";
+import type { Tone } from "./message-in-place";
 import { createModalDialog, modalActions, modalCheck } from "./modal-dialog";
 import { t } from "./strings";
 import type { ClosingTab } from "./tab-lifecycle";
@@ -12,8 +13,8 @@ export interface RollbackFormHost extends ClosingTab {
   repository: Repository;
   /** The rollback ran, so the changes need reading again. */
   rolledBack(): void;
-  /** What to say about an error from the core. */
-  describeError(error: unknown): string;
+  /** The message in place that says an error from the core. */
+  errorMessage(error: unknown, tone?: Tone): HTMLElement;
 }
 
 /**
@@ -65,13 +66,10 @@ export function createRollbackForm(host: RollbackFormHost): {
   /** Counts the times the list was asked for, so a late answer about an earlier selection is dropped. */
   let requests = 0;
 
-  /** Says `said`, which is an error message when `failed`. */
-  const say = (said: string | HTMLElement, failed: boolean): void => {
-    message.className = failed ? "message-error" : "modal-message";
-    message.replaceChildren(said);
-  };
+  /** Says `said`, or nothing. */
+  const say = (said: HTMLElement | null): void => message.replaceChildren(...(said === null ? [] : [said]));
 
-  const show = (shown: RollbackPlan | null, said: string | HTMLElement, failed = false): void => {
+  const show = (shown: RollbackPlan | null, said: HTMLElement | null): void => {
     plan = shown;
     files.replaceChildren(
       ...(shown?.files ?? []).map((change) => {
@@ -83,12 +81,12 @@ export function createRollbackForm(host: RollbackFormHost): {
     );
     deleteAddedLabel.hidden = !(shown?.hasAddedFiles ?? false);
     deleteAdded.checked = false;
-    say(said, failed);
+    say(said);
     confirm.hidden = shown === null || shown.files.length === 0;
   };
 
   /** Shows what a rollback of the selection would discard now, with `note` when there is something to say. */
-  const load = async (note: string): Promise<void> => {
+  const load = async (note: HTMLElement | null): Promise<void> => {
     requests += 1;
     const thisRequest = requests;
     try {
@@ -98,7 +96,7 @@ export function createRollbackForm(host: RollbackFormHost): {
       }
     } catch (error) {
       if (thisRequest === requests) {
-        show(null, host.describeError(error), true);
+        show(null, host.errorMessage(error));
       }
     }
   };
@@ -119,7 +117,7 @@ export function createRollbackForm(host: RollbackFormHost): {
     // The form can close while the rollback runs, and open again for other changes: what comes back is only for this opening.
     const thisRequest = requests;
     confirm.disabled = true;
-    say("", false);
+    say(null);
     let failure: { error: unknown } | null = null;
     try {
       await rollbackFiles(repository, plan, deleteAdded.checked);
@@ -142,9 +140,10 @@ export function createRollbackForm(host: RollbackFormHost): {
       if (requests !== thisRequest) {
         allow();
       } else if (isFailure(error) && error.kind === "rollbackListOutdated") {
-        void load(host.describeError(error)).finally(allow);
+        // Nothing is lost: the list is read again, for the user to check.
+        void load(host.errorMessage(error, "warning")).finally(allow);
       } else {
-        say(host.describeError(error), true);
+        say(host.errorMessage(error));
         allow();
       }
     }, allow);
@@ -155,9 +154,9 @@ export function createRollbackForm(host: RollbackFormHost): {
     open: (paths, side = null, returnTo) => {
       selection = paths;
       selectionSide = side;
-      show(null, "");
+      show(null, null);
       modal.open(cancel, returnTo);
-      void load("");
+      void load(null);
     },
   };
 }

@@ -3,6 +3,7 @@
 import { addFiles, forceAddFiles, moveChanges, unstageFiles, type ChangeSet, type MoveTarget, type Repository } from "./core";
 import { hasShortcutKey } from "./dom";
 import { createFloatingMenu } from "./floating-list";
+import type { Tone } from "./message-in-place";
 import { createModalDialog, modalActions, modalCheck, modalError, modalField } from "./modal-dialog";
 import { createRollbackForm } from "./rollback-form";
 import { showPlates } from "./row-plate";
@@ -57,8 +58,8 @@ export interface ChangeSelectionHost extends ClosingTab {
   run(name: string, action: () => Promise<unknown>): void;
   /** A form acted on changes, so they need reading again. */
   changed(): void;
-  /** What to say about an error from the core. */
-  describeError(error: unknown): string;
+  /** The message in place that says an error from the core. */
+  errorMessage(error: unknown, tone?: Tone): HTMLElement;
   /** Opens the history of the file at `path`. */
   showFileHistory(path: string): void;
 }
@@ -116,7 +117,7 @@ export function createChangeSelection(host: ChangeSelectionHost): ChangeSelectio
   const rollback = createRollbackForm({
     repository,
     rolledBack: host.changed,
-    describeError: host.describeError,
+    errorMessage: host.errorMessage,
     whenOpen: host.whenOpen,
   });
 
@@ -345,7 +346,7 @@ function moveForm(host: ChangeSelectionHost): {
         }
         host.changed();
       } else if (moving === thisMove) {
-        message.textContent = host.describeError(failure.error);
+        message.replaceChildren(host.errorMessage(failure.error));
       }
     });
   });

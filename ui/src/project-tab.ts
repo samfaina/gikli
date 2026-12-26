@@ -64,7 +64,7 @@ import { emptyState } from "./empty-state";
 import { NO_REPOSITORY } from "./empty-states";
 import { capsule, headerAction, toggleAction } from "./header-actions";
 import { type IconName } from "./icons";
-import { describeError, errorView, errorViewWithButton, type FailureOffer } from "./failures";
+import { describeError, errorMessage, errorView, errorViewWithButton, type FailureOffer } from "./failures";
 import { createFileHistoryView } from "./file-history";
 import { createLocalCommitsDialog } from "./local-commits-dialog";
 import { SHORT_HASH_LENGTH } from "./log-details";
@@ -1341,7 +1341,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       run: (name, action) => void runChangelistAction(name, action),
       changed: () => readChangesOf(repository.root),
       whenOpen,
-      describeError,
+      errorMessage,
       showFileHistory: (path) => {
         fileHistoryOwner = "changes";
         openFileHistory(repository, path);
@@ -1478,7 +1478,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     void refreshChanges();
     // Without a watcher the view still works, refreshed with the button.
     watchChanges(repository).catch((error: unknown) => {
-      watching.replaceChildren(line("message", describeError(error)));
+      watching.replaceChildren(errorMessage(error, "warning"));
     });
   }
 

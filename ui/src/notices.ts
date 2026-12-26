@@ -5,17 +5,15 @@
 
 import type { Notification, NotificationAction } from "./core";
 import { pathNodes, tabStops, type Elements } from "./dom";
-import { errorView, type FailureOffer } from "./failures";
-import { icon, iconButton, type IconName } from "./icons";
+import { errorContent, type FailureOffer } from "./failures";
+import { icon, iconButton } from "./icons";
+import { messageActions, TONE_ICONS, type Tone } from "./message-in-place";
 import { isModalOpen } from "./modal-dialog";
 import { noticeFolding } from "./notice-folding";
 import { createNoticeRoom } from "./notice-room";
 import { focusOnRedraw } from "./notification-focus";
 import type { PathText } from "./path-wrap";
 import { t } from "./strings";
-
-/** How much a notice asks of the user: news, something left to do before work goes on as usual, or an action that failed. */
-type Tone = "info" | "warning" | "error";
 
 const NOTIFICATION_TONES: Record<Notification["kind"]["kind"], Tone> = {
   hookNotFinished: "warning",
@@ -25,8 +23,6 @@ const NOTIFICATION_TONES: Record<Notification["kind"]["kind"], Tone> = {
   historyRewritten: "info",
   stashKept: "warning",
 };
-
-const TONE_ICONS: Record<Tone, IconName> = { info: "info", warning: "triangle-alert", error: "circle-x" };
 
 /** What the notices need of their tab. */
 export interface NoticesHost {
@@ -317,10 +313,7 @@ export function createNotices(element: Elements, host: NoticesHost): Notices {
       body.append(output);
     }
     if (notification.actions.length > 0) {
-      const actions = document.createElement("div");
-      actions.className = "notification-actions";
-      actions.append(...notification.actions.map((action) => host.actionButton(notification, action)));
-      body.append(actions);
+      body.append(messageActions(...notification.actions.map((action) => host.actionButton(notification, action))));
     }
     const view = noticeView(number, NOTIFICATION_TONES[notification.kind.kind], body, () => host.dismiss(notification));
     view.dataset.testid = "notification";
@@ -473,13 +466,13 @@ export function createNotices(element: Elements, host: NoticesHost): Notices {
       notices.set(number, { kind: "failure", action, root: about, view });
       redraw();
       // Read out as it goes into a notice already in the page.
-      body.append(errorView(error, retry, offer));
+      body.append(errorContent(error, retry, offer));
       room.fit();
       // Over the list, when the action was taken from it.
       bringIntoView(view);
       // Once what the failure offered is done it says so, and is a failure no more.
       new MutationObserver((_, watching) => {
-        if (body.querySelector(".message-error") === null) {
+        if (body.querySelector(".failure") === null) {
           watching.disconnect();
           view.dataset.tone = "info";
           view.querySelector(".icon")!.replaceWith(icon(TONE_ICONS.info));

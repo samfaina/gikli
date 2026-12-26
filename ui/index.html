@@ -41,11 +41,11 @@
       </div>
     </header>
     <div id="window-body" class="window-body">
-      <p id="git-warning" data-testid="git-warning" role="alert" hidden></p>
+      <div id="git-warning" class="messages-on-ground" data-testid="git-warning" role="alert" hidden></div>
       <!-- While no Project tab is open, or a slow start has none in view: the Recent Projects and the three ways to open one, which the + offers while one is. -->
       <main id="welcome" class="welcome" data-testid="welcome" aria-labelledby="welcome-title" hidden>
         <div class="welcome-content">
-          <div id="welcome-messages" class="welcome-messages" data-testid="welcome-messages" role="alert"></div>
+          <div id="welcome-messages" class="welcome-messages messages-on-ground" data-testid="welcome-messages" role="alert"></div>
           <h2 id="welcome-title" class="view-title"></h2>
           <section id="welcome-recent-projects" class="recent-projects welcome-recent-projects" aria-labelledby="welcome-recent-projects-title" data-testid="welcome-recent-projects" hidden>
             <h3 id="welcome-recent-projects-title" class="group-header"></h3>
@@ -71,7 +71,7 @@
             <span id="operation-log-filter-field" class="view-filter" data-testid="operation-log-filter-field"><button id="operation-log-filter" type="button" data-testid="operation-log-filter"></button></span>
           </div>
         </header>
-        <div id="operation-log-messages" class="view-messages" data-testid="operation-log-messages" role="alert"></div>
+        <div id="operation-log-messages" class="view-messages messages-on-ground" data-testid="operation-log-messages" role="alert"></div>
         <div id="operation-log-entries" class="operation-log operation-log-entries" data-testid="operation-log-entries" tabindex="0">
           <div id="operation-log-status" class="operation-log-status" role="status"></div>
           <div id="operation-log-list"></div>
@@ -82,14 +82,14 @@
           <button id="settings-close" class="view-back" type="button" data-testid="settings-close"></button>
           <h2 id="settings-title" class="view-title"></h2>
         </header>
-        <div id="settings-messages" class="view-messages" data-testid="settings-messages" role="alert"></div>
+        <div id="settings-messages" class="view-messages messages-on-ground" data-testid="settings-messages" role="alert"></div>
         <!-- The settings, in groups, in a card that scrolls under the header. -->
         <div class="settings" data-testid="settings-groups">
           <div class="settings-content">
             <section class="settings-group" aria-labelledby="settings-git-title">
               <div class="settings-group-header">
                 <h3 id="settings-git-title" class="settings-group-title"></h3>
-                <p id="git-status" class="git-status" data-testid="git-status"></p>
+                <div id="git-status" class="git-status" data-testid="git-status"></div>
               </div>
               <div class="settings-field">
                 <label id="git-path-label" class="settings-field-name" for="git-path"></label>
@@ -100,7 +100,7 @@
                 </div>
                 <p id="git-path-hint" class="hint"></p>
               </div>
-              <p id="git-test-result" class="git-test-result" data-testid="git-test-result" role="status"></p>
+              <div id="git-test-result" class="git-test-result" data-testid="git-test-result" role="status"></div>
               <label class="settings-check"><input id="use-credential-helper" type="checkbox" data-testid="use-credential-helper" aria-describedby="use-credential-helper-hint" /><span id="use-credential-helper-label"></span></label>
               <p id="use-credential-helper-hint" class="hint settings-check-hint"></p>
               <label class="settings-check"><input id="clone-submodules-recursively" type="checkbox" data-testid="clone-submodules-recursively" /><span id="clone-submodules-recursively-label"></span></label>
@@ -512,7 +512,7 @@
           <div class="modal-dialog modal-form">
             <h2 id="unstash-dialog-title" class="modal-title"></h2>
             <p id="unstash-dialog-stash" data-testid="unstash-dialog-stash"></p>
-            <p id="unstash-dialog-warning" class="message-warning" data-testid="unstash-dialog-warning" role="status" hidden></p>
+            <div id="unstash-dialog-warning" data-testid="unstash-dialog-warning" role="status" hidden></div>
             <label class="modal-check"><input id="unstash-dialog-restore-index" type="checkbox" data-testid="unstash-dialog-restore-index" /><span id="unstash-dialog-restore-index-label"></span></label>
             <div class="modal-inline-field">
               <label class="modal-field"><span id="unstash-dialog-branch-label" class="modal-field-name"></span><input id="unstash-dialog-branch" type="text" autocomplete="off" spellcheck="false" data-testid="unstash-dialog-branch" /></label>
@@ -647,7 +647,7 @@
         <section id="clone-tab" class="tab-view tab-notice" data-testid="clone-tab" aria-labelledby="clone-tab-title">
           <div class="tab-notice-content">
             <!-- What the window reports while the tab is in view, apart from the clone. -->
-            <div id="clone-tab-messages" class="tab-notice-messages" data-testid="clone-tab-messages"></div>
+            <div id="clone-tab-messages" class="tab-notice-messages messages-on-ground" data-testid="clone-tab-messages"></div>
             <h2 id="clone-tab-title" class="view-title" data-testid="clone-tab-title"></h2>
             <div class="tab-notice-card">
               <dl class="tab-notice-details">
@@ -675,7 +675,7 @@
         <section id="unopened-tab" class="tab-view tab-notice" data-testid="unopened-tab" aria-labelledby="unopened-tab-title">
           <div class="tab-notice-content">
             <!-- What the window reports while the tab is in view, apart from the Project's opening. -->
-            <div id="unopened-tab-messages" class="tab-notice-messages" data-testid="unopened-tab-messages"></div>
+            <div id="unopened-tab-messages" class="tab-notice-messages messages-on-ground" data-testid="unopened-tab-messages"></div>
             <h2 id="unopened-tab-title" class="view-title" data-testid="unopened-tab-title"></h2>
             <div class="tab-notice-card">
               <dl class="tab-notice-details">

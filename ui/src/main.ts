@@ -75,10 +75,11 @@ import { displayNames, displayText, type DisplayName } from "./tab-names";
 import { gitPathOnOpen } from "./git-path-draft";
 import { headerAction, renameAction, toggleAction } from "./header-actions";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
+import { messageActions, messageInPlace } from "./message-in-place";
 import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog, onModalsChange } from "./modal-dialog";
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
 import { installTooltips } from "./tooltip";
-import { describeError, errorView, type FailureOffer } from "./failures";
+import { describeError, errorMessage, errorView, type FailureOffer } from "./failures";
 import { createFloatingMenu } from "./floating-list";
 import { createRunningOperations, describeOperation } from "./operations-view";
 import { StartScreen } from "./start-screen";
@@ -326,6 +327,9 @@ const WINDOW_VIEW_TITLES: Record<WindowView, StringKey> = {
  */
 let windowView: WindowView | null = null;
 
+/** Whether gikli can use the git it found, as far as it knows. */
+let gitUsable = true;
+
 /** Tells the latest view the user asked for from one an earlier request was still loading. */
 let viewRequest = 0;
 
@@ -350,8 +354,7 @@ async function showView(view: View): Promise<void> {
   }
   windowView = view === "operation-log" || view === "settings" ? view : null;
   settingsPanel.hidden = windowView !== "settings";
-  // Settings say what is wrong with git themselves.
-  gitWarning.hidden = windowView === "settings" || !gitStatus.classList.contains("warning");
+  showGitWarning();
   operationLogPanel.hidden = windowView !== "operation-log";
   showStripAndWelcome();
   if (active !== null) {
@@ -613,20 +616,15 @@ async function loadSettings(): Promise<void> {
   autoUpdateIfPushRejectedInput.checked = current.autoUpdateIfPushRejected;
   addCherryPickedFromInput.checked = current.addCherryPickedFromForProtectedBranches;
   stagingModeInput.checked = current.stagingMode;
-  showGitTestResult(gitPath.unsaved ? t("gitPathNotSaved") : "", gitPath.unsaved ? "warning" : null);
+  showGitTestResult(gitPath.unsaved ? messageInPlace("warning", t("gitPathNotSaved")) : null);
 }
 
 /**
- * Says what came of testing or saving the path to git, in `tone`: info for a git gikli can use, warning for one it cannot, error
- * for a test or a save that failed; with no tone, a note in the muted ink, as while the test runs.
+ * Says what came of testing or saving the path to git, in a message in place: info for a git gikli can use, warning for one it cannot,
+ * error for a test or a save that failed. A text alone is a note in the muted ink, as while the test runs; null says nothing.
  */
-function showGitTestResult(text: string, tone: "info" | "warning" | "error" | null): void {
-  gitTestResult.textContent = text;
-  if (tone === null) {
-    delete gitTestResult.dataset.tone;
-  } else {
-    gitTestResult.dataset.tone = tone;
-  }
+function showGitTestResult(said: HTMLElement | string | null): void {
+  gitTestResult.replaceChildren(...(said === null ? [] : [said]));
 }
 
 /** What came of testing the git at a path, in the words of Settings, where the user tested it. */
@@ -649,16 +647,16 @@ function gitTone(git: GitCheck): "info" | "warning" {
 testGitButton.addEventListener("click", async () => {
   const path = gitPathInput.value.trim();
   if (path === "") {
-    showGitTestResult(t("gitPathEmpty"), null);
+    showGitTestResult(t("gitPathEmpty"));
     return;
   }
   testGitButton.disabled = true;
-  showGitTestResult(t("testingGit"), null);
+  showGitTestResult(t("testingGit"));
   try {
     const git = await testGit(path);
-    showGitTestResult(describeTestedGit(git), gitTone(git));
+    showGitTestResult(messageInPlace(gitTone(git), describeTestedGit(git)));
   } catch (error) {
-    showGitTestResult(describeError(error), "error");
+    showGitTestResult(errorMessage(error));
   } finally {
     testGitButton.disabled = false;
   }
@@ -671,10 +669,10 @@ saveGitPathButton.addEventListener("click", async () => {
     const git = await setGitPath(path === "" ? null : path);
     gitPathShownSaved = path;
     showGit(git);
-    showGitTestResult(t("gitPathSaved", { result: describeGit(git) }), gitTone(git));
+    showGitTestResult(messageInPlace(gitTone(git), t("gitPathSaved", { result: describeGit(git) })));
     settingsMessages.replaceChildren();
   } catch (error) {
-    showGitTestResult(describeError(error), "error");
+    showGitTestResult(errorMessage(error));
   } finally {
     saveGitPathButton.disabled = false;
   }
@@ -1165,14 +1163,35 @@ async function start(): Promise<void> {
   }
 }
 
-
 /** Shows the git gikli uses. */
 function showGit(git: GitCheck): void {
-  gitStatus.classList.toggle("warning", git.status !== "ready");
-  gitStatus.textContent = describeGit(git);
-  // A git gikli cannot use is said over every view, not only in Settings.
-  labelWithIcon(gitWarning, "triangle-alert", gitStatus.textContent);
-  gitWarning.hidden = git.status === "ready" || windowView === "settings";
+  gitUsable = git.status === "ready";
+  const said = describeGit(git);
+  gitStatus.replaceChildren(gitUsable ? said : messageInPlace("warning", said));
+  // A git gikli cannot use is said over every view, not only in Settings, with the way there.
+  gitWarning.replaceChildren(...(gitUsable ? [] : [messageInPlace("warning", said, messageActions(openSettingsButton()))]));
+  showGitWarning();
+}
+
+/** Says over every view that gikli cannot use git, but in Settings, which say it themselves. */
+function showGitWarning(): void {
+  gitWarning.hidden = gitUsable || windowView === "settings";
+}
+
+/** The button that opens Settings from what says git cannot be used, on the path to git, where the user puts it right. */
+function openSettingsButton(): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.testid = "git-warning-settings";
+  button.textContent = t("openSettings");
+  button.addEventListener("click", async () => {
+    await showView("settings");
+    // The message goes, and the button that had the focus with it.
+    if (windowView === "settings") {
+      gitPathInput.focus();
+    }
+  });
+  return button;
 }
 
 /** The git gikli found or tested: its version, or what is wrong with it. */
@@ -1455,7 +1474,7 @@ let reopening: ReopenedTabs | null = null;
  * what it offered is done already.
  */
 function bringReopenedIntoView(open: OpenTab): void {
-  const said = welcomeMessages.querySelector(".message-error") === null ? null : startScreen.takeSaid();
+  const said = welcomeMessages.querySelector('.message[data-tone="error"]') === null ? null : startScreen.takeSaid();
   chooseTab(open, "changes");
   if (said !== null) {
     report(...said);
