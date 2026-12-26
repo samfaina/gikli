@@ -564,7 +564,7 @@ function emitCoreEvent(page, event, payload) {
 }
 
 /** The operations the progress scenes make up (see {@link emitCoreEvent}): the ids they share, and where each runs. */
-const PROGRESS_OPERATIONS = { first: 9101, second: 9102, third: 9103, fourth: 9104, ended: 9105, window: 9106 };
+const PROGRESS_OPERATIONS = { first: 9101, second: 9102, third: 9103, fourth: 9104, ended: 9105, window: 9106, folded: 9107 };
 
 /** Makes up a long operation that starts in the Repository at `root`, as the core tells the page, and waits until its row shows. */
 async function startMadeUpOperation(page, { id, root, cancellable = true, operation, percent, phase = "Receiving objects", hook }) {
@@ -719,6 +719,34 @@ function holdCommandsBut(page, passed) {
  * the status area again within a few milliseconds.
  */
 const QUIET = 2000;
+
+/** Has the page take the window as in front, or not, whatever it is: news folds into the count of the foot only in front. */
+function showInFront(page, front) {
+  return page.evaluate((front) => {
+    document.hasFocus = () => front;
+    window.dispatchEvent(new Event(front ? "focus" : "blur"));
+  }, front);
+}
+
+/** Lets the news in view fold until the count says `count`. */
+async function foldNews(page, count) {
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => document.activeElement?.blur());
+  await showInFront(page, true);
+  await testId(page, "notifications-count").filter({ hasText: count, visible: true }).waitFor();
+  await showInFront(page, false);
+}
+
+/** Deletes the branches `names` of `repository`, as another window of gikli does, each made first on `tip`, a commit HEAD does not have. */
+async function deleteBranchesOn(page, git, repository, tip, names) {
+  for (const name of names) {
+    await git(repository, "branch", name, tip);
+  }
+  await page.evaluate(
+    ([root, names]) => window.__TAURI_INTERNALS__.invoke("delete_branches", { project: root, repository: { root }, names }),
+    [repository, names],
+  );
+}
 
 /** What the diff's file held before a step changed it on disk, for the step after it to put back. */
 let savedElsewhere;
@@ -1829,7 +1857,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // An action of a notification that fails says why under it: here Restore, once another branch took the name back.
+        // An action of a notification that fails says why in a notice of its own: here Restore, once another branch took the name back.
         shot: "43-branch-restore-failed",
         run: async ({ page, samples, git }) => {
           await git(samples.acmeWeb, "branch", "bugfix/header-overflow");
@@ -1856,6 +1884,103 @@ export const LAUNCHES = [
           await deleted.locator('[data-testid="notification-action"][data-action="restoreBranches"]').click();
           await deleted.waitFor({ state: "hidden" });
           await page.locator('[data-testid="log-branches-list"] [data-testid="branch"][data-name="bugfix/header-overflow"]').waitFor();
+          await untilLogRead(page);
+        },
+      },
+      {
+        // Several unmerged branches deleted at once offer their commits in one action, and the cards stay where they are (#529).
+        shot: "43-branches-deleted-together",
+        run: async ({ page, samples, git }) => {
+          await deleteBranchesOn(page, git, samples.acmeWeb, "bugfix/header-overflow", ["feature/login-form", "spike/endpoints", "fix/session-timeout"]);
+          await page.locator('[data-testid="notification"][data-kind="branchesDeleted"]').waitFor();
+          await untilLogRead(page);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // At the size gikli opens at, in Changes: clear of the commit panel (#529).
+        shot: "43-branches-deleted-together-narrow",
+        run: async ({ page }) => {
+          await showChanges(page);
+          await page.setViewportSize({ width: 960, height: 640 });
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
+        // The commits of each branch, under its name (#529).
+        shot: "44-unmerged-commits-several-dialog",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="notification-action"][data-action="showUnmergedCommits"]').click();
+          await testId(page, "unmerged-commit").first().waitFor();
+        },
+        after: async ({ page }) => {
+          await testId(page, "unmerged-commits-close").click();
+          await testId(page, "unmerged-commits").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // News folded into the count in the foot, after what HEAD is on (#529).
+        shot: "43-notifications-folded",
+        run: async ({ page, samples, git }) => {
+          await deleteBranchesOn(page, git, samples.acmeWeb, "bugfix/header-overflow", ["spike/search"]);
+          await untilCount(page, byTestId("notification"), 2);
+          await foldNews(page, "2 notifications");
+          await untilChangesRead(page);
+        },
+      },
+      {
+        // The list the count opens, in the place of the notices (#529).
+        shot: "43-notifications-list",
+        run: async ({ page }) => {
+          await testId(page, "notifications-count").click();
+          await testId(page, "folded-notifications").waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same with forced colors emulated: the list has an edge (#529).
+        shot: "43-notifications-list",
+        forcedColors: true,
+        run: async () => {},
+      },
+      {
+        // At the window's least size the list scrolls, under a strip of the view (#529).
+        shot: "43-notifications-list-least-size",
+        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
+      },
+      {
+        // Restore that failed, taken from that list: why comes over it, and into view (#529).
+        shot: "43-notifications-list-restore-failed",
+        run: async ({ page, samples, git }) => {
+          await git(samples.acmeWeb, "branch", "spike/search", "bugfix/header-overflow");
+          await page.locator(`${byTestId("folded-notifications")} [data-action="restoreBranches"]`).last().click();
+          await page.locator(`${byTestId("action-messages")} .message-error`).waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples, git }) => {
+          await git(samples.acmeWeb, "branch", "--delete", "--force", "spike/search");
+          await page.locator(`${byTestId("action-messages")} ${byTestId("dismiss-notification")}`).click();
+          await page.keyboard.press("Escape");
+          await testId(page, "folded-notifications").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // The count beside a running operation at that size: it says its number alone, and Cancel stays in the window (#529).
+        shot: "43-notifications-folded-operation-least-size",
+        run: async ({ page, samples }) => {
+          await startMadeUpOperation(page, { id: PROGRESS_OPERATIONS.folded, root: samples.acmeWeb, percent: 34 });
+          await untilShown(page, 1);
+        },
+        after: async ({ page }) => {
+          await emitCoreEvent(page, "operationFinished", { id: PROGRESS_OPERATIONS.folded });
+          await untilShown(page, 0);
+          await page.setViewportSize(VIEWPORT);
+          await testId(page, "notifications-count").click();
+          for (let left = 1; left >= 0; left -= 1) {
+            await testId(page, "dismiss-notification").first().click();
+            await untilCount(page, byTestId("notification"), left);
+          }
+          await openLog(page);
           await untilLogRead(page);
         },
       },
@@ -2589,7 +2714,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // An Abort that fails says why under the banner, in the view in view: here the Log, with a lock another git left behind.
+        // An Abort that fails says why in a notice over the view in view: here the Log, with a lock another git left behind.
         shot: "76-log-abort-failed",
         run: async ({ page, samples }) => {
           await openLog(page);
@@ -2602,7 +2727,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // At the window's least size the failure takes the room the Log has and scrolls in it, with nothing of it cut off.
+        // At the window's least size the notice scrolls, with nothing of it cut off.
         shot: "76-log-abort-failed-least-size",
         run: async ({ page }) => {
           await page.setViewportSize(LEAST_VIEWPORT);
@@ -3360,6 +3485,15 @@ export const LAUNCHES = [
         },
       },
       {
+        // Two warnings at the window's least size: the stack scrolls, the newest in view, and leaves a strip of the view (#529).
+        shot: "89-notices-least-size",
+        run: async ({ page }) => {
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.setViewportSize(LEAST_VIEWPORT);
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
         // The blocked checkout dialog's action while a checkout from the branch selector waits on its hook in the same
         // Repository: it is refused, and the dialog says which operation runs (#312). The local change blocks main, and the
         // other checkout, of the twin of the branch HEAD is on, starts behind the dialog that holds the window.
@@ -3875,6 +4009,8 @@ export const LAUNCHES = [
           fs.rmSync(path.join(samples.acmeShop, ".git", "index.lock"));
           await testId(page, "refresh-changes").click();
           await untilChangesRead(page);
+          // A read of the changes leaves the error where it is.
+          await page.locator(`${byTestId("action-messages")} ${byTestId("dismiss-notification")}`).click();
         },
       },
       {

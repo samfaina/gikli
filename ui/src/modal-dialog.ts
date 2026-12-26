@@ -40,6 +40,11 @@ export function isModalOpen(): boolean {
   return [...openDialogs.values()].some(({ waits }) => !waits());
 }
 
+/** Calls `changed` each time a modal dialog may have opened, closed, or been set aside with its tab: {@link isModalOpen} says. */
+export function onModalsChange(changed: () => void): void {
+  new MutationObserver(changed).observe(document.body, { attributes: true, attributeFilter: ["open"], subtree: true });
+}
+
 /** Does what the safest action of every modal dialog open does, as before the window closes. */
 export function closeModals(): void {
   forgetRemoved();

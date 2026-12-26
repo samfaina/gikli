@@ -37,13 +37,12 @@ let drawn = 0;
  */
 export function operationBannerView(operation: OperationInProgress, repository: string | null, actions: OperationBannerActions): HTMLElement {
   const view = document.createElement("div");
-  view.className = "notification";
+  view.className = "banner";
   view.dataset.testid = "operation-banner";
   view.dataset.kind = operation.kind;
-  view.dataset.tone = "warning";
   view.setAttribute("role", "group");
   const message = document.createElement("div");
-  message.className = "notification-message";
+  message.className = "banner-message";
   const text = document.createElement("p");
   text.id = `operation-banner-${++drawn}-message`;
   const said = bannerMessage(operation, repository);

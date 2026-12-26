@@ -1,6 +1,6 @@
 // The views of one open Project, with everything they hold: its changes, its log, its diff and their edits, its stashes, its
-// dialogs, its status area, its notifications under the header of the view in view, and the long operations running in its
-// Repositories above its status area. In a Project of several Repositories they show one at a time, the one the Repository
+// dialogs, its status area, its notices over the view in view, the banner of an Operation in progress under its header, and the long
+// operations running in its Repositories above its status area. In a Project of several Repositories they show one at a time, the one the Repository
 // selector left of the view title chose. Each Project tab has state and markup of its own, so the window holds several side by side
 // and shows one at a time; the window gives each the events from the core that are about it.
 
@@ -62,11 +62,11 @@ import { createCommitTicks } from "./commit-ticks";
 import { createConflictsDialog } from "./conflicts-dialog";
 import { createDeleteBranchesDialog } from "./delete-branches-dialog";
 import { createDiffView } from "./diff-view";
-import { copyTemplates, line, pathNodes } from "./dom";
+import { copyTemplates, line, tabStops } from "./dom";
 import { emptyState } from "./empty-state";
 import { NO_REPOSITORY } from "./empty-states";
 import { capsule, headerAction, toggleAction } from "./header-actions";
-import { icon, iconButton, type IconName } from "./icons";
+import { type IconName } from "./icons";
 import { describeError, errorView, errorViewWithButton, type FailureOffer } from "./failures";
 import { createFileHistoryView } from "./file-history";
 import { createLocalCommitsDialog } from "./local-commits-dialog";
@@ -74,7 +74,7 @@ import { SHORT_HASH_LENGTH } from "./log-details";
 import { createLogView } from "./log-view";
 import { type ProjectView } from "./navigation-bar";
 import { createNewBranchDialog } from "./new-branch-dialog";
-import { focusOnRedraw } from "./notification-focus";
+import { actionsOf, createNotices, NOTIFICATION_ACTIONS } from "./notices";
 import { operationBannerView, setBannerBusy } from "./operation-banner";
 import { type OperationsHost } from "./operation-in-progress";
 import { notificationMessage } from "./notification-text";
@@ -130,10 +130,14 @@ export interface ProjectTab {
   /** Shows its diff again, as after a setting of the diff changed. */
   refreshDiff(): void;
   /**
-   * Shows an error above its views. `retry`, if given, runs once the user has done what an explained failure offers; `offer`, if
-   * given, comes under the error.
+   * Shows why `action` failed in a notice over its views, in place of why it failed before. `retry`, if given, runs once the user
+   * has done what an explained failure offers; `offer`, if given, comes under the error.
    */
-  report(error: unknown, retry?: () => void, offer?: FailureOffer): void;
+  report(error: unknown, action: string, retry?: () => void, offer?: FailureOffer): void;
+  /** Takes away why `action` failed, as it is tried again. */
+  clearReport(action: string): void;
+  /** Whether its notices can be seen: it is in view, with its views, the window is in front and no modal dialog is open. */
+  noticesInSight(seen: boolean): void;
   /** Whether it shows the Repository at `root`. */
   shows(root: string): boolean;
   /**
@@ -185,6 +189,12 @@ export interface ProjectTabStart {
   repositoriesChanged(): void;
 }
 
+/** What the actions on the Operation in progress go by, all of them: the next one takes away why the last failed. */
+const OPERATION = "operation";
+
+/** What the choices in the Repository selector go by. */
+const SELECTOR = "repository-selector";
+
 /** How many Project tabs were created in this page, so the ids of each are its own. */
 let created = 0;
 
@@ -206,8 +216,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   const diffSection = element<HTMLElement>("diff");
   const changesActions = element<HTMLElement>("changes-actions");
   element<HTMLElement>("changes-title").textContent = t("changesTitle");
-  const notificationsView = element<HTMLElement>("notifications");
-  notificationsView.setAttribute("aria-label", t("notificationsTitle"));
+  /** Holds the banner of the Operation in progress, under the header of the view in view. */
+  const bannerPlace = element<HTMLElement>("banner-place");
   const operationsLine = element<HTMLElement>("operations");
   const operationsAnnouncer = element<HTMLElement>("operations-announcer");
 
@@ -288,13 +298,13 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     }
     const hidden = [...over.children].filter(
       (shown): shown is HTMLElement =>
-        shown instanceof HTMLElement && shown !== screen && !underHeader.includes(shown) && !shown.hidden,
+        shown instanceof HTMLElement && shown !== screen && shown !== bannerPlace && !shown.hidden,
     );
     for (const shown of hidden) {
       shown.hidden = true;
     }
     covered.set(screen, hidden);
-    placeNotifications();
+    placeUnderHeader();
   }
 
   /** Shows again what `screen` hid when it opened. */
@@ -303,20 +313,20 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       hidden.hidden = false;
     }
     covered.delete(screen);
-    placeNotifications();
+    placeUnderHeader();
   }
 
   /**
-   * Puts the notifications under the header of the view in view, or of the screen opened over it, as the diff, or at its top when
-   * that screen hides the header and has none of its own, as a file history, with the errors that go with them under them; and the
-   * Repository selector left of the title in that header.
+   * Puts the banner under the header of the view in view, or of the screen opened over it, as the diff, or at its top when that
+   * screen hides the header and has none of its own, as a file history; and the Repository selector left of the title in that
+   * header.
    */
-  function placeNotifications(): void {
+  function placeUnderHeader(): void {
     const container = views[view];
     const header = [...container.querySelectorAll<HTMLElement>(".view-header")].find((found) => shownWithin(found, container));
     if (header !== undefined) {
-      if (header.nextElementSibling !== notificationsView) {
-        header.after(notificationsView);
+      if (header.nextElementSibling !== bannerPlace) {
+        header.after(bannerPlace);
       }
       // First in the header, but for the back arrow of a screen opened over a view, which comes before it.
       const back = header.querySelector(":scope > .view-back");
@@ -328,16 +338,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           back.after(selector.view);
         }
       }
-    } else if (container.firstElementChild !== notificationsView) {
-      container.prepend(notificationsView);
-    }
-    let above = underHeader[0]!;
-    for (const below of underHeader.slice(1)) {
-      // Moved only when out of place: a live region put in the page again may be read out again.
-      if (above.nextElementSibling !== below) {
-        above.after(below);
-      }
-      above = below;
+    } else if (container.firstElementChild !== bannerPlace) {
+      container.prepend(bannerPlace);
     }
   }
 
@@ -349,7 +351,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const none = repositoryInView() === null;
     noRepository.log.hidden = !none;
     noRepository.stashes.hidden = !none;
-    placeNotifications();
+    placeUnderHeader();
   }
 
   /** Whether `section` is open: on screen, or under a screen opened over it. */
@@ -379,11 +381,12 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
    */
   function showRepositoryInView(): void {
     const inView = repositoryInView();
-    // Why an action failed goes with the Repository that was in view: under the banner of another it would read as its own.
+    // Why an action failed goes with the Repository that was in view: over another it would read as its own.
     if (inView?.root !== inViewBefore) {
       inViewBefore = inView?.root;
-      clearActionFailure();
+      notices.clear((action) => action === OPERATION || action.startsWith(NOTIFICATION_ACTIONS));
     }
+    notices.draw(inView?.root ?? null);
     for (const [root, shown] of shownRepositories) {
       shown.section.hidden = root !== inView?.root;
       shown.actions.hidden = root !== inView?.root;
@@ -485,7 +488,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   /** How many actions on an operation are being taken: while any is, every button of the banner waits, in the banner drawn again too. */
   let taking = 0;
 
-  /** Whether the focus was in the banner when the action being taken started: it goes past the notifications if the banner goes. */
+  /** Whether the focus was in the banner when the action being taken started: it goes past the banner if the banner goes. */
   let focusWasInBanner = false;
 
   /** What happens in each Repository of the Project, by root, as its last reads and the long operations running tell. */
@@ -510,9 +513,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       start.stateChanged();
     }
   }
-
-  /** The notifications raised about this Project, by id. */
-  const shownNotifications = new Map<number, Notification>(start.notifications.map((notification) => [notification.id, notification]));
 
   const diffView = createDiffView(element, {
     errorView,
@@ -548,7 +548,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   async function takeOperation(repository: Repository, action: OperationAction): Promise<void> {
     focusWasInBanner = banner?.view.contains(document.activeElement) === true;
     taking++;
-    clearActionFailure();
+    notices.clear(OPERATION);
     if (banner !== null) {
       setBannerBusy(banner.view, true);
     }
@@ -564,7 +564,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         whenOpen(() => {
           try {
             if (failure !== null) {
-              showActionFailure(failure.error);
+              notices.fail(OPERATION, { error: failure.error });
             }
             // An action that failed may still have moved HEAD, as when a hook after a commit fails.
             headMoved(repository);
@@ -586,7 +586,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   /**
    * Draws the banner of the Operation in progress of the Repository in view, or takes it away when it has none: it is a state, not
-   * news, and goes when the operation is over, whoever ended it. It shows in every view, with the notifications.
+   * news, and goes when the operation is over, whoever ended it. It shows in every view, under its header.
    */
   function showBanner(): void {
     const inView = repositoryInView();
@@ -600,10 +600,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       if (banner !== null) {
         const held = banner.view.contains(document.activeElement) || startedInBanner;
         banner = null;
-        showNotifications();
-        // The banner went with the focus in it: it goes where Tab goes after the notifications, as when one of them goes.
+        placeBanner();
+        // The banner went with the focus in it: it goes where Tab would go after it.
         if (held) {
-          focusPastNotifications();
+          pastBanner()?.focus();
         }
       }
       return;
@@ -627,7 +627,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       drawnFrom,
       view: operationBannerView(operation, named, {
         resolve: () => {
-          clearActionFailure();
+          notices.clear(OPERATION);
           conflictsDialog.open(inView);
         },
         take: (action) => takeOperation(inView, action),
@@ -637,7 +637,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     if (taking > 0) {
       setBannerBusy(banner.view, true);
     }
-    showNotifications();
+    placeBanner();
     if (held !== null) {
       const buttons = [...banner.view.querySelectorAll<HTMLElement>('[data-testid="operation-banner-action"]')];
       (buttons.find((button) => button.dataset.action === held.dataset.action) ?? buttons[0])?.focus();
@@ -646,51 +646,40 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   const statusArea = createStatusArea(element, describeError, (repository) => branchSelector.toggle(repository), operationsHost);
 
-  /**
-   * Why the last action of the banner or of a notification failed, if it did, under the notifications of the view in view: they
-   * show in every view, so what they end with does too.
-   */
-  const actionErrors = document.createElement("div");
-  actionErrors.className = "view-messages action-messages";
-  actionErrors.dataset.testid = "action-messages";
-  actionErrors.setAttribute("role", "alert");
-
-  /**
-   * Takes away why an action of the banner or of a notification failed. The next one does so as it starts, not as it ends: one that
-   * ends late takes nothing of a newer failure away.
-   */
-  function clearActionFailure(): void {
-    actionErrors.replaceChildren();
+  /** Shows the banner in its place, or nothing. */
+  function placeBanner(): void {
+    bannerPlace.replaceChildren(...(banner === null ? [] : [banner.view]));
+    bannerPlace.hidden = banner === null;
   }
 
-  /** Shows why an action of the banner or of a notification failed, in place of any failure shown. */
-  function showActionFailure(error: unknown): void {
-    actionErrors.replaceChildren(errorView(error));
-    // One that scrolled keeps its place otherwise, and would hide the start of the next.
-    actionErrors.scrollTop = 0;
+  /** Where Tab would go from the banner, in the view in view, or what it would go back to when nothing comes after it. */
+  function pastBanner(): HTMLElement | null {
+    const stops = tabStops(views[view]);
+    return stops.find((stop) => bannerPlace.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING) ?? stops.at(-1) ?? null;
   }
 
-  /** The error of the last choice in the Repository selector that failed, under the notifications of the view in view. */
-  const selectorErrors = document.createElement("div");
-  selectorErrors.className = "selector-errors";
-  selectorErrors.setAttribute("role", "alert");
-
-  /** What goes under the header of the view in view, in the order it shows: the banners, then the errors that go with them. */
-  const underHeader = [notificationsView, actionErrors, selectorErrors];
+  const notices = createNotices(element, {
+    view: () => views[view],
+    describe: describeNotification,
+    actionButton,
+    dismiss: ({ id }) => void dismissNotification(id),
+    // The notices are at the foot of the view, and what HEAD is on comes after them.
+    past: () => tabStops(foot)[0] ?? tabStops(views[view]).at(-1) ?? null,
+  });
 
   const selector = createRepositorySelector({
     chosen: (repository) => {
-      selectorErrors.replaceChildren();
+      notices.clear(SELECTOR);
       viewedRoot = repository.root;
       showRepositoryInView();
     },
     // A Repository the user adds comes into view.
     changed: (changed, added) =>
       whenOpen(() => {
-        selectorErrors.replaceChildren();
+        notices.clear(SELECTOR);
         show(changed, added ?? undefined);
       }),
-    report: (error) => whenOpen(() => selectorErrors.replaceChildren(errorView(error))),
+    report: (error) => whenOpen(() => notices.fail(SELECTOR, { error })),
   });
 
   // The selector marks a Repository where a long operation starts or ends, as the tab marks the Project.
@@ -929,6 +918,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   });
 
   show(project);
+  start.notifications.forEach((notification) => notices.notify(notification));
   layout();
   /** Whether a modal dialog of the tab is open, which holds the line of the long operations: everything behind it is out of reach. */
   let lineInDialog = false;
@@ -1030,6 +1020,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       }
     },
     report,
+    clearReport: (action) => notices.clear(action),
+    noticesInSight: (seen) => notices.inSight(seen),
     shows: (root) => shownRepositories.has(root),
     describeOperation: describeRunning,
     showsInFoot: ({ operation }) => !lineInDialog && operation.kind !== "clone" && shownRepositories.has(operation.repository.root),
@@ -1087,6 +1079,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     fileHistoryView.close();
     logView.close();
     stashesView.close();
+    notices.close();
     operationsSlot.stop();
     stopFollowingOperations();
     stopFollowingModals();
@@ -1101,21 +1094,13 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
   function handle(event: CoreEvent): void {
     switch (event.event) {
       case "notificationRaised":
-        if (event.payload.project === folder) {
-          shownNotifications.set(event.payload.id, event.payload);
-          showNotifications();
-        }
-        break;
       case "notificationChanged":
-        if (shownNotifications.has(event.payload.id)) {
-          shownNotifications.set(event.payload.id, event.payload);
-          showNotifications();
+        if (event.payload.project === folder) {
+          notices.notify(event.payload);
         }
         break;
       case "notificationRemoved":
-        if (shownNotifications.delete(event.payload.id)) {
-          showNotifications();
-        }
+        notices.remove(event.payload.id);
         break;
       // While its tab is closing, what these ask for waits to see whether the tab stays, as what its actions end with does: the
       // operations cancelled to close it finish then. The reads are merged, so that each view is read once when it stays.
@@ -1147,8 +1132,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     }
   }
 
-  function report(error: unknown, retry?: () => void, offer?: FailureOffer): void {
-    projectView.prepend(errorView(error, retry, offer));
+  function report(error: unknown, action: string, retry?: () => void, offer?: FailureOffer): void {
+    notices.fail(action, { error, retry, offer });
   }
 
   /**
@@ -1203,8 +1188,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     // The strip of the long operations shows those of the Repositories shown now, each named as their count asks, and the tab
     // marks what happens in them: only now does the tab show them all again.
     start.operations.refresh();
-    // The notifications name their Repository the same way, so they are drawn again as the count of Repositories changes.
-    showNotifications();
     start.stateChanged();
     // The Operation Log, narrowed to this Project, shows the commands of its Repositories as they are now.
     start.repositoriesChanged();
@@ -1240,6 +1223,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     button.addEventListener("click", async () => {
       const turnedOn = button.getAttribute("aria-pressed") !== "true";
       button.disabled = true;
+      notices.clear(testId);
       let failure: { error: unknown } | null = null;
       try {
         await save(turnedOn);
@@ -1252,7 +1236,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           show(turnedOn);
           readEveryChanges();
         } else {
-          projectView.prepend(errorView(failure.error));
+          notices.fail(testId, { error: failure.error });
         }
       });
     });
@@ -1283,6 +1267,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     });
     fetchButton.addEventListener("click", async () => {
       fetchButton.disabled = true;
+      const fetching = `fetch ${repository.root}`;
+      notices.clear(fetching);
       let failure: { error: unknown } | null = null;
       try {
         await fetchAll(repository);
@@ -1292,8 +1278,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       whenOpen(() => {
         fetchButton.disabled = false;
         if (failure !== null) {
-          changes.prepend(errorView(failure.error));
-          drawnChanges = null;
+          notices.fail(fetching, { error: failure.error, root: repository.root });
         }
         readStatus(repository.root);
       });
@@ -1315,7 +1300,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     // What the rows show. Rows drawn again under the mouse lose the click or the drag that started on
     // them, so a read that finds the same leaves them alone. null when something else is on show.
     let drawnChanges: string | null = null;
-    const runChangelistAction = async (action: () => Promise<unknown>): Promise<void> => {
+    /** Takes `action`, one on the changes that goes by `name`, and reads them again, or says why it failed. */
+    const runChangelistAction = async (name: string, action: () => Promise<unknown>): Promise<void> => {
+      const named = `${name} ${repository.root}`;
+      notices.clear(named);
       let failure: { error: unknown } | null = null;
       try {
         await action();
@@ -1326,8 +1314,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         if (failure === null) {
           readChangesOf(repository.root);
         } else {
-          changes.prepend(errorView(failure.error));
-          drawnChanges = null;
+          notices.fail(named, { error: failure.error, root: repository.root });
         }
       });
     };
@@ -1335,7 +1322,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const selection = createChangeSelection({
       repository,
       changes,
-      run: (action) => void runChangelistAction(action),
+      run: (name, action) => void runChangelistAction(name, action),
       changed: () => readChangesOf(repository.root),
       whenOpen,
       describeError,
@@ -1393,8 +1380,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     void showUnavailableFeatures(repository, features);
 
     const actions: ChangelistActions = {
-      setActive: (list) => void runChangelistAction(() => setActiveChangelist(repository, list.id)),
-      delete: (list) => void runChangelistAction(() => deleteChangelist(repository, list.id)),
+      setActive: (list) => void runChangelistAction("set-active", () => setActiveChangelist(repository, list.id)),
+      delete: (list) => void runChangelistAction("delete-changelist", () => deleteChangelist(repository, list.id)),
       rename: (list) =>
         form.open({
           title: t("changelistFormRenameTitle", { name: list.name }),
@@ -1413,8 +1400,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           comment: list.comment ?? "",
           save: ({ comment }) => setChangelistComment(repository, list.id, comment),
         }),
-      stageAll: () => void runChangelistAction(() => stageAll(repository)),
-      stageTracked: () => void runChangelistAction(() => stageTracked(repository)),
+      stageAll: () => void runChangelistAction("stage-all", () => stageAll(repository)),
+      stageTracked: () => void runChangelistAction("stage-tracked", () => stageTracked(repository)),
       openDiff: (path, side) => void diffView.open(repository, path, side),
       resolveConflicts: () => conflictsDialog.open(repository),
       ticks,
@@ -1476,181 +1463,64 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     });
   }
 
-  /**
-   * Shows the notifications about this Project, each with its actions and a way to dismiss it. Drawn again, they would take the
-   * focus out of the page when one of them held it: it goes back to the same control, in the same notification or in the one that
-   * took its place, or past them; a block of output it goes back to keeps how far it was scrolled.
-   */
-  function showNotifications(): void {
-    const mine = [...shownNotifications.values()].sort((first, second) => first.id - second.id);
-    const focused = notificationsView.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-    const held = focused?.closest<HTMLElement>('[data-testid="notification"]') ?? null;
-    const scrolled = focused?.scrollTop ?? 0;
-    // A notification can hold several controls alike, as Show Commits for each of the branches it took away: the one in the same place.
-    const place = focused === null || held === null ? -1 : alike(focused, held).indexOf(focused);
-    notificationsView.hidden = mine.length === 0 && banner === null;
-    // The banner of the Operation in progress comes first, and stays in the page while the notifications are drawn again.
-    for (const child of [...notificationsView.children]) {
-      if (child !== banner?.view) {
-        child.remove();
+  /** The button that takes `action` of `notification`, in its notice. */
+  function actionButton(notification: Notification, action: NotificationAction): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.classList.toggle("button-danger", losesWork(action));
+    button.dataset.testid = "notification-action";
+    button.dataset.action = action.action;
+    button.textContent = describeAction(action);
+    button.addEventListener("click", async () => {
+      const question = questionBefore(notification, action, repositoryInProject(folder, shownRepositories.size, notification.kind.repository.root));
+      // The notifications can be drawn again while it is open: the focus then goes to the same button, drawn again, or, once the
+      // notification is gone, to another one or where Tab goes after them.
+      const returnTo = (): HTMLElement | null =>
+        notices.buttons(notification.id).find((drawn) => drawn.textContent === button.textContent && drawn.checkVisibility()) ?? notices.next();
+      if (question !== null && !(await ask(button, question, returnTo))) {
+        return;
       }
-    }
-    if (banner !== null && notificationsView.firstElementChild !== banner.view) {
-      notificationsView.prepend(banner.view);
-    }
-    notificationsView.append(...mine.map(notificationView));
-    if (focused === null || held === null) {
-      return;
-    }
-    const where = focusOnRedraw(Number(held.dataset.id), mine.map((shown) => shown.id));
-    switch (where.to) {
-      case "same":
-      case "other": {
-        const drawn = notificationsView.querySelector<HTMLElement>(`[data-testid="notification"][data-id="${where.id}"]`)!;
-        const same = alike(focused, drawn)[place] ?? alike(focused, drawn)[0];
-        if (same !== undefined && where.to === "same") {
-          same.scrollTop = scrolled;
+      const held = document.activeElement === button || notices.buttons(notification.id).includes(document.activeElement as HTMLButtonElement);
+      // Those in the page now, which wait whichever drawing the user pressed.
+      notices.busy(notification.id, true);
+      notices.clear(actionsOf(notification.id));
+      let ended: { outcome: Awaited<ReturnType<typeof actOnNotification>> } | { error: unknown };
+      try {
+        ended = { outcome: await actOnNotification(notification.id, action) };
+      } catch (error) {
+        ended = { error };
+      }
+      whenOpen(() => {
+        // A notification that stays, as after showing the commits, can be acted on again.
+        notices.busy(notification.id, false);
+        // A button loses the focus as it is disabled. It takes it back, so a dialog that opens now gives it back there.
+        if (held && document.activeElement === document.body) {
+          returnTo()?.focus({ preventScroll: true });
         }
-        (same ?? tabStops(drawn)[0])?.focus({ preventScroll: true });
-        break;
-      }
-      case "past":
-        focusPastNotifications();
-        break;
-    }
-  }
-
-  /** Where Tab would go from the notifications, in the view in view, or what it would go back to when nothing comes after them. */
-  function stopPastNotifications(): HTMLElement | null {
-    const stops = tabStops(views[view]);
-    return stops.find((stop) => notificationsView.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING) ?? stops.at(-1) ?? null;
-  }
-
-  /** Puts the focus on {@link stopPastNotifications}. */
-  function focusPastNotifications(): void {
-    stopPastNotifications()?.focus();
-  }
-
-  /** The buttons of the actions of the notification `id`, as it is drawn now. */
-  function drawnButtons(id: number): HTMLButtonElement[] {
-    return [
-      ...notificationsView.querySelectorAll<HTMLButtonElement>(
-        `[data-testid="notification"][data-id="${id}"] [data-testid="notification-action"]`,
-      ),
-    ];
-  }
-
-  function notificationView(notification: Notification): HTMLElement {
-    const view = document.createElement("div");
-    view.className = "notification";
-    view.dataset.testid = "notification";
-    view.dataset.id = String(notification.id);
-    view.dataset.kind = notification.kind.kind;
-    const tone = NOTIFICATION_TONES[notification.kind.kind];
-    view.dataset.tone = tone;
-    const message = document.createElement("div");
-    message.className = "notification-message";
-    const text = document.createElement("p");
-    text.id = `notification-${notification.id}-message`;
-    const described = describeNotification(notification);
-    text.append(...pathNodes(described.text, described.paths));
-    // A group named after its message, not the output under it, so a control inside says which notification it is in.
-    view.setAttribute("role", "group");
-    view.setAttribute("aria-labelledby", text.id);
-    message.append(text);
-    // What git and a failed hook wrote, the one output of git a notification shows, as a failure explained in place does. git
-    // always writes where a checkout took HEAD, the one operation whose hook after its work can fail.
-    if (notification.kind.kind === "hookFailed") {
-      // A region in the tab order, so the keyboard can scroll output longer than the block.
-      const output = document.createElement("pre");
-      output.dataset.testid = "notification-hook-output";
-      output.tabIndex = 0;
-      output.setAttribute("role", "region");
-      output.setAttribute("aria-label", t("hookOutput"));
-      output.textContent = notification.kind.output;
-      message.append(output);
-    }
-    const buttons = notification.actions.map((action) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.classList.toggle("button-danger", losesWork(action));
-      button.dataset.testid = "notification-action";
-      button.dataset.action = action.action;
-      button.textContent = describeAction(action);
-      button.addEventListener("click", async () => {
-        const question = questionBefore(notification, action, repositoryInProject(folder, shownRepositories.size, notification.kind.repository.root));
-        // The notifications can be drawn again while it is open: the focus then goes to the same button, drawn again, or, once the
-        // notification is gone, to another one or where Tab goes after them.
-        const returnTo = (): HTMLElement | null =>
-          drawnButtons(notification.id).find((drawn) => drawn.textContent === button.textContent) ??
-          tabStops(notificationsView)[0] ??
-          stopPastNotifications();
-        if (question !== null && !(await ask(button, question, returnTo))) {
+        if ("error" in ended) {
+          notices.fail(actionsOf(notification.id), { error: ended.error });
           return;
         }
-        // Those in the page now, which wait whichever drawing the user pressed.
-        drawnButtons(notification.id).forEach((drawn) => (drawn.disabled = true));
-        clearActionFailure();
-        let ended: { outcome: Awaited<ReturnType<typeof actOnNotification>> } | { error: unknown };
-        try {
-          ended = { outcome: await actOnNotification(notification.id, action) };
-        } catch (error) {
-          ended = { error };
+        const { outcome } = ended;
+        switch (outcome.outcome) {
+          case "branchesChanged":
+          case "headMoved":
+            headMoved(outcome.payload);
+            break;
+          case "unmergedCommits":
+            unmergedCommitsView.open(outcome.payload);
+            break;
+          case "resolveConflicts":
+            conflictsDialog.open(outcome.payload);
+            break;
+          case "stashesChanged":
+            readStashes(outcome.payload);
+            break;
         }
-        whenOpen(() => {
-          // A notification that stays, as after showing the commits, can be acted on again.
-          drawnButtons(notification.id).forEach((drawn) => (drawn.disabled = false));
-          if ("error" in ended) {
-            showActionFailure(ended.error);
-            return;
-          }
-          const { outcome } = ended;
-          switch (outcome.outcome) {
-            case "branchesChanged":
-            case "headMoved":
-              headMoved(outcome.payload);
-              break;
-            case "unmergedCommits":
-              if (action.action === "showUnmergedCommits") {
-                unmergedCommitsView.open(action.branch, outcome.payload);
-              }
-              break;
-            case "resolveConflicts":
-              conflictsDialog.open(outcome.payload);
-              break;
-            case "stashesChanged":
-              readStashes(outcome.payload);
-              break;
-          }
-        });
       });
-      return button;
     });
-    const dismiss = document.createElement("button");
-    dismiss.type = "button";
-    dismiss.dataset.testid = "dismiss-notification";
-    iconButton(dismiss, "x", t("dismissNotification"));
-    dismiss.addEventListener("click", () => void dismissNotification(notification.id));
-    const actions = document.createElement("div");
-    actions.className = "notification-actions";
-    actions.append(...buttons, dismiss);
-    view.append(icon(TONE_ICONS[tone]), message, actions);
-    return view;
+    return button;
   }
-}
-
-/** The controls in `within` alike to `control`: the same test id, and the same action for an action of a notification. */
-function alike(control: HTMLElement, within: HTMLElement): HTMLElement[] {
-  return [...within.querySelectorAll<HTMLElement>(`[data-testid="${control.dataset.testid}"]`)].filter(
-    (found) => found.dataset.action === control.dataset.action,
-  );
-}
-
-/** The elements in `root` the Tab key stops at, in the order it does: shown, enabled, and not taken out of the order. */
-function tabStops(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>('a[href], button, input, textarea, [tabindex], [contenteditable="true"]')].filter(
-    (found) => found.tabIndex >= 0 && !(found as HTMLButtonElement).disabled && found.getClientRects().length > 0,
-  );
 }
 
 /** Whether `changes` holds anything to commit or to resolve: the files git ignores do not count. */
@@ -1667,20 +1537,6 @@ function shownWithin(found: HTMLElement, container: HTMLElement): boolean {
   }
   return true;
 }
-
-/** How much a notification asks of the user: news, or something left to do before work goes on as usual. */
-type NotificationTone = "info" | "warning";
-
-const NOTIFICATION_TONES: Record<Notification["kind"]["kind"], NotificationTone> = {
-  hookNotFinished: "warning",
-  hookFailed: "warning",
-  branchesDeleted: "info",
-  conflictsUnresolved: "warning",
-  historyRewritten: "info",
-  stashKept: "warning",
-};
-
-const TONE_ICONS: Record<NotificationTone, IconName> = { info: "info", warning: "triangle-alert" };
 
 /** The features the Repository's git is too old for, shown disabled with the version each needs. */
 async function showUnavailableFeatures(repository: Repository, container: HTMLElement): Promise<void> {
@@ -1748,12 +1604,11 @@ function questionBefore(notification: Notification, action: NotificationAction, 
 function describeAction(action: NotificationAction): string {
   switch (action.action) {
     case "restoreBranches":
+    case "showUnmergedCommits":
     case "resolveConflicts":
     case "restoreBackup":
     case "dropStash":
       return t(action.action);
-    case "showUnmergedCommits":
-      return t("showUnmergedCommits", { branch: action.branch });
     case "deleteRemoteBranch":
       return t("deleteRemoteBranch", { remote: action.upstream.remote, branch: action.upstream.branch });
   }

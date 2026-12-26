@@ -153,6 +153,8 @@
   /* The widest the progress at the right of the Status area's row gets. */
   --size-operation-slot-max: 640px;
   --size-menu-min: 180px;
+  /* The widest a notice gets: over the changes at 960 px, clear of the commit panel. */
+  --size-notice: 456px;
   --size-tooltip-max: 360px;
 
   /* Sizes of the window shell. */

@@ -616,8 +616,8 @@ export interface DeletedBranch {
 export type NotificationAction =
   /** Creates the deleted branches again, each on the commit it was on. */
   | { action: "restoreBranches" }
-  /** Shows the commits of the deleted branch `branch` that HEAD did not have. */
-  | { action: "showUnmergedCommits"; branch: string }
+  /** Shows the commits of the deleted branches that HEAD did not have. */
+  | { action: "showUnmergedCommits" }
   /** Deletes `upstream`, which a deleted branch followed, on its remote too. */
   | { action: "deleteRemoteBranch"; upstream: RemoteBranch }
   /** Opens the conflicts dialog again. */
@@ -636,12 +636,18 @@ export interface Notification {
   actions: NotificationAction[];
 }
 
+/** A deleted branch with the commits HEAD did not have when it went, newest first. One of several branches is in each. */
+export interface UnmergedBranch {
+  branch: string;
+  commits: ListedCommit[];
+}
+
 /** What acting on a notification changed. */
 export type NotificationOutcome =
   /** The branches of the Repository changed. */
   | { outcome: "branchesChanged"; payload: Repository }
-  /** The commits a deleted branch took away, newest first. */
-  | { outcome: "unmergedCommits"; payload: ListedCommit[] }
+  /** The commits the deleted branches took away, by branch. */
+  | { outcome: "unmergedCommits"; payload: UnmergedBranch[] }
   /** HEAD of the Repository moved, as continuing or aborting a rebase moves it. */
   | { outcome: "headMoved"; payload: Repository }
   /** The conflicts dialog opens on the files of the Repository still in conflict. */

@@ -1,6 +1,5 @@
-// Where the focus goes when the notifications of a Project are drawn again while one of them held it: they are all drawn again
-// whenever one comes, changes or goes, which takes the focus out of the page unless it is put somewhere. The view puts it, and this
-// decides where, with no DOM, so the rule is tested on its own (ADR-0014).
+// Where the focus goes when the notice that held it is drawn again as it changes, goes or folds, which takes the focus out of the
+// page unless it is put somewhere. The view puts it, and this decides where, with no DOM, so the rule is tested on its own (ADR-0014).
 
 /** Where the focus goes: back into the same notification, into another one, or past the notifications, where Tab would go next. */
 export type NotificationFocus = { to: "same"; id: number } | { to: "other"; id: number } | { to: "past" };

@@ -91,7 +91,9 @@ pub use log::{
     LogFilter, LogPage, LogRow, RefKind, RefLabel, TextSearch,
 };
 pub use new_branch::NewBranchBase;
-pub use notifications::{Notification, NotificationAction, NotificationKind, NotificationOutcome};
+pub use notifications::{
+    Notification, NotificationAction, NotificationKind, NotificationOutcome, UnmergedBranch,
+};
 pub use operation_log::OperationLogEntry;
 pub use operations::{LongOperation, Progress, RunningOperation};
 pub use prompts::{Prompt, PromptKind, PromptSource, answer_askpass_request};
@@ -1231,9 +1233,7 @@ impl Gikli {
         let notification = self.notifications.offering(id, action)?;
         match action {
             NotificationAction::RestoreBranches => self.restore_branches(&notification),
-            NotificationAction::ShowUnmergedCommits { branch } => {
-                self.unmerged_commits(&notification, branch)
-            }
+            NotificationAction::ShowUnmergedCommits => self.unmerged_commits(&notification),
             NotificationAction::DeleteRemoteBranch { upstream } => {
                 self.delete_remote_branch(&notification, action, upstream)
             }
@@ -1273,27 +1273,32 @@ impl Gikli {
         Ok(NotificationOutcome::BranchesChanged(repository.clone()))
     }
 
-    /// The commits of the branch `name` that `notification` tells was deleted, which HEAD did not
-    /// have when it went, newest first. The notification stays.
+    /// The commits of each unmerged branch that `notification` tells was deleted, which HEAD did
+    /// not have when they went. The notification stays.
     fn unmerged_commits(
         &self,
         notification: &Notification,
-        name: &str,
     ) -> Result<NotificationOutcome, Failure> {
         let Deletion {
             repository,
             branches,
             head,
         } = notification.deletion()?;
-        let branch = branches.iter().find(|branch| branch.name == name).ok_or(
-            Failure::NotificationActionNotOffered {
-                id: notification.id,
-            },
-        )?;
         let runner = self.runner(&repository.root)?;
-        let commits =
-            delete_branches::unmerged_commits(&runner, repository, &branch.commit, head, None)?;
-        Ok(NotificationOutcome::UnmergedCommits(commits))
+        let unmerged = branches
+            .iter()
+            .filter(|branch| branch.unmerged)
+            .map(|branch| {
+                let commit = &branch.commit;
+                Ok(UnmergedBranch {
+                    branch: branch.name.clone(),
+                    commits: delete_branches::unmerged_commits(
+                        &runner, repository, commit, head, None,
+                    )?,
+                })
+            })
+            .collect::<Result<_, Failure>>()?;
+        Ok(NotificationOutcome::UnmergedCommits(unmerged))
     }
 
     /// Deletes `upstream` on its remote, the remote branch a branch `notification` tells was
@@ -3740,7 +3745,7 @@ impl Gikli {
 
     /// Deletes the local branches `names` of `repository`, merged or not, as `git branch -D`, and
     /// raises a notification about the Project at `project` that tells of them. It offers to
-    /// restore them, to show the commits of each that HEAD did not have, and to delete the remote
+    /// restore them, to show the commits that HEAD did not have, and to delete the remote
     /// branch each followed that the Repository knows of. When one of them does not exist, this
     /// returns [`Failure::RevisionNotFound`], and when HEAD is on one,
     /// [`Failure::CurrentBranchNotDeleted`], and none goes. When git cannot delete one, the ones
@@ -3767,14 +3772,9 @@ impl Gikli {
         }
         if !deleted.is_empty() {
             let mut actions = vec![NotificationAction::RestoreBranches];
-            actions.extend(
-                deleted
-                    .iter()
-                    .filter(|branch| branch.unmerged)
-                    .map(|branch| NotificationAction::ShowUnmergedCommits {
-                        branch: branch.name.clone(),
-                    }),
-            );
+            if deleted.iter().any(|branch| branch.unmerged) {
+                actions.push(NotificationAction::ShowUnmergedCommits);
+            }
             for upstream in deleted.iter().filter_map(|branch| branch.upstream.as_ref()) {
                 let action = NotificationAction::DeleteRemoteBranch {
                     upstream: upstream.clone(),

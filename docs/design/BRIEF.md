@@ -65,7 +65,7 @@ Settled while grilling this brief. Terms as in `GLOSSARY.md`; lines marked [visu
 
 - Clone, New, Move and Rename Changelist, Rollback, Commit identity, Prompt, the branch dialogs, Pull and Push open as centred modal dialogs.
 - Settings and Operation Log are views of the Navigation bar.
-- A notification shows as a banner inside the tab of its Project, under the view header, until the user dismisses it.
+- A notification shows as a notice inside the tab of its Project, over the bottom left of the view in view, where it moves nothing. News folds after 6 s into a count in the foot, which opens the list of those folded; a warning or an error stays until the user dismisses it. Why an action with no place of its own failed shows the same way (#529).
 - A long operation shows its progress and Cancel at the right end of the Status area's row, in the foot of the window, so that the views never change size.
 - While a long operation runs, its Project tab shows a spinner.
 - Clone opens a new tab at once, with its progress there. The tab becomes the cloned Project when the clone ends, or shows the error when it fails.
@@ -75,7 +75,7 @@ Settled while grilling this brief. Terms as in `GLOSSARY.md`; lines marked [visu
 
 - [visual] Light and dark themes, following the system, with no setting to choose.
 - [visual] The Navigation bar is a narrow column of icons, about 48 px wide, each with a tooltip.
-- [visual] Notification banners are compact and rounded, with an icon.
+- [visual] Notices are compact, rounded cards on `panel` with the shadow of an overlay, their tone in their icon alone (#529).
 - [visual] Icons from Lucide, as inline SVG of only the icons used.
 - [visual] Inter, bundled with the app, for the interface; the system monospace for code and diffs. Provisional: to be revisited.
 - [visual] The accent stays as it is: `#2f6f5e` in light, `#5fb89f` in dark.

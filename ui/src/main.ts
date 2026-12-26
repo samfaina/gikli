@@ -75,7 +75,7 @@ import { displayNames, displayText, type DisplayName } from "./tab-names";
 import { gitPathOnOpen } from "./git-path-draft";
 import { headerAction, renameAction, toggleAction } from "./header-actions";
 import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
-import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog } from "./modal-dialog";
+import { closeModals, createModalDialog, isModalOpen, modalActions, modalDialog, onModalsChange } from "./modal-dialog";
 import { createNavigationBar, type ProjectView, type View } from "./navigation-bar";
 import { installTooltips } from "./tooltip";
 import { describeError, errorView, type FailureOffer } from "./failures";
@@ -364,6 +364,7 @@ async function showView(view: View): Promise<void> {
     operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
   }
   active?.tab.showView(windowView === null ? (view as ProjectView) : null);
+  showNoticesInSight();
   // What came about the Project in view shows in its views now.
   if (active !== null && windowView === null && active.unread.size > 0) {
     active.unread.clear();
@@ -371,6 +372,18 @@ async function showView(view: View): Promise<void> {
   }
   markView();
 }
+
+/** Tells each Project tab whether its notices can be seen, as news folds only once it was: in view, with nothing over it. */
+function showNoticesInSight(): void {
+  const front = document.visibilityState === "visible" && document.hasFocus() && !isModalOpen();
+  for (const open of openTabs) {
+    projectOf(open)?.noticesInSight(front && open === active && windowView === null);
+  }
+}
+window.addEventListener("focus", showNoticesInSight);
+window.addEventListener("blur", showNoticesInSight);
+document.addEventListener("visibilitychange", showNoticesInSight);
+onModalsChange(showNoticesInSight);
 
 /**
  * Shows the strip of Project tabs while it has a tab, in view or not yet, and the welcome screen while no tab is in view, which a
@@ -492,7 +505,7 @@ void getCurrentWindow().onCloseRequested(async (event) => {
       closed = await closeTab(open, true);
     } catch (error) {
       stay();
-      report(error);
+      report(error, "close-window");
       return;
     }
     if (!closed) {
@@ -512,7 +525,7 @@ void getCurrentWindow().onCloseRequested(async (event) => {
     closeToo = await closeQuestion.ask({ about: "window" }, staying, describeInWindow);
   } catch (error) {
     stay();
-    report(error);
+    report(error, "close-window");
     return;
   }
   if (!closeToo) {
@@ -695,6 +708,7 @@ async function newRepositoryFromDialog(): Promise<void> {
     return;
   }
   creatingRepository = true;
+  clearReport("new-repository");
   newRepositoryButton.disabled = true;
   welcomeNewRepositoryButton.disabled = true;
   try {
@@ -714,7 +728,7 @@ async function newRepositoryFromDialog(): Promise<void> {
       await openFolder(repository.root);
     }
   } catch (error) {
-    report(error);
+    report(error, "new-repository");
   } finally {
     creatingRepository = false;
     newRepositoryButton.disabled = false;
@@ -814,6 +828,7 @@ clonePanel.addEventListener("submit", (event) => {
 async function clone(url: string, folder: string): Promise<void> {
   cloning = true;
   updateStartClone();
+  clearReport("clone");
   // The tab knows its clone by the folder its long operation names, which the core resolves.
   let destination: string;
   try {
@@ -825,7 +840,7 @@ async function clone(url: string, folder: string): Promise<void> {
     if (cloneModal.isOpen()) {
       cloneMessages.replaceChildren(errorView(error));
     } else {
-      report(error);
+      report(error, "clone");
     }
     return;
   }
@@ -1156,7 +1171,7 @@ function showGit(git: GitCheck): void {
   gitStatus.classList.toggle("warning", git.status !== "ready");
   gitStatus.textContent = describeGit(git);
   // A git gikli cannot use is said over every view, not only in Settings.
-  gitWarning.textContent = gitStatus.textContent;
+  labelWithIcon(gitWarning, "triangle-alert", gitStatus.textContent);
   gitWarning.hidden = git.status === "ready" || windowView === "settings";
 }
 
@@ -1185,11 +1200,12 @@ function describeGit(git: GitCheck): string {
  * it if given.
  */
 async function openFolder(folder: string, offer?: FailureOffer): Promise<void> {
+  clearReport("open-folder");
   let project: Project;
   try {
     project = await openProject(folder);
   } catch (error) {
-    report(error, () => void openFolder(folder, offer), offer);
+    report(error, "open-folder", () => void openFolder(folder, offer), offer);
     return;
   }
   await showInItsTab(project);
@@ -1265,10 +1281,11 @@ async function openRecentProject(folder: string): Promise<void> {
 
 /** Takes the Project at `folder` out of the Recent Projects, from its entry in the menu of the + or on the welcome screen. */
 async function takeOutOfRecentProjects(folder: string): Promise<void> {
+  clearReport("remove-recent-project");
   try {
     await removeRecentProject(folder);
   } catch (error) {
-    report(error);
+    report(error, "remove-recent-project");
   }
   await refreshRecentProjects();
 }
@@ -1286,7 +1303,7 @@ async function refreshRecentProjects(): Promise<void> {
   try {
     folders = await recentProjects();
   } catch (error) {
-    report(error);
+    report(error, "read-recent-projects");
     return;
   }
   if (read !== recentProjectsReads) {
@@ -1375,7 +1392,7 @@ async function showInItsTab(project: Project): Promise<void> {
   try {
     shown = await tabForProject(project.folder);
   } catch (error) {
-    report(error);
+    report(error, "open-folder");
     return;
   }
   // A tab the core knows and the window does not, as after the page loaded again, is created as a new one.
@@ -2323,14 +2340,24 @@ function reportIn(view: WindowView, error: unknown): void {
 }
 
 /**
- * Reports an error from the core: on the welcome screen, or above the views of the tab in view.
- * `retry`, if given, runs once the user has done what an explained failure offers; `offer`, if given, comes under the error.
+ * Reports an error from the core: on the welcome screen, or in a notice over the views of the tab in view, where it takes the place
+ * of the last error of the same `action`, or, with none named, of the same words. `retry`, if given, runs once the user has done
+ * what an explained failure offers; `offer`, if given, comes under the error.
  */
-function report(error: unknown, retry?: () => void, offer?: FailureOffer): void {
+function report(error: unknown, action = describeError(error), retry?: () => void, offer?: FailureOffer): void {
   if (active === null) {
     welcomeMessages.replaceChildren(errorView(error, retry, offer));
-    startScreen.say([error, retry, offer]);
+    startScreen.say([error, action, retry, offer]);
   } else {
-    active.tab.report(error, retry, offer);
+    if (active.tab.kind === "project") {
+      active.tab.report(error, action, retry, offer);
+    } else {
+      active.tab.report(error, retry, offer);
+    }
   }
+}
+
+/** Takes away why `action` last failed, in the tab in view, as the user tries it again. */
+function clearReport(action: string): void {
+  projectOf(active)?.clearReport(action);
 }

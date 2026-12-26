@@ -402,6 +402,18 @@ function cssPath(path) {
   return path.replaceAll("\\", "\\\\");
 }
 
+/**
+ * Tells the page whether its window is in front. News folds into the count of the foot after a while in a window in front, and the
+ * window of the smoke test is in front or not as the machine has it, so the cases run as if it were not, and the one that sees the
+ * news fold brings it to the front. Said again each time the page loads.
+ */
+function showInFront(front) {
+  return browser.execute((front) => {
+    document.hasFocus = () => front;
+    window.dispatchEvent(new Event(front ? "focus" : "blur"));
+  }, front);
+}
+
 /** What `notification` says: its message, not the buttons or the output under it. The notification is a group named after its message. */
 function notificationMessage(notification) {
   return notification.execute((shown) => document.getElementById(shown.getAttribute("aria-labelledby"))?.textContent ?? null);
@@ -609,6 +621,7 @@ async function renameFolder(from, to) {
  */
 async function loadPageAgain(count) {
   await browser.refresh();
+  await showInFront(false);
   await browser.waitUntil(async () => (await openTabs()).length === count, {
     timeout: 30000,
     timeoutMsg: `the ${count} tabs did not open again`,
@@ -967,6 +980,8 @@ function changeReviewFiles() {
 }
 
 describe("gikli", () => {
+  before(() => showInFront(false));
+
   it("opens the startup Project and shows its Repository root and the git version", async () => {
     await expectRepositoryRoot(process.env.GIKLI_E2E_REPOSITORY);
     await expectTitle(`${path.basename(process.env.GIKLI_E2E_REPOSITORY)} – gikli`);
@@ -1652,7 +1667,7 @@ describe("gikli", () => {
       assert.equal(await notificationMessage(notification), `Deleted ${gone} in beta.`);
 
       // A branch that took the name back makes Restore fail. Why goes when another Repository comes into view, as the error of the
-      // selector does: under the banners of that one it would read as its own.
+      // selector does: over the view of that one it would read as its own.
       runGit(beta, gitconfig, "branch", gone);
       await notification.$('[data-testid="notification-action"][data-action="restoreBranches"]').click();
       const why = '[data-testid="action-messages"] .message-error';
@@ -2789,14 +2804,6 @@ describe("gikli", () => {
       await notification.waitForDisplayed({ timeout: 30000 });
       // The Project holds one Repository, which its tab already names: the text names none.
       assert.equal(await notificationMessage(notification), `Deleted ${gone}.`);
-      assert.equal(
-        await browser.execute(() => {
-          const shown = [...document.querySelectorAll('[data-testid="notifications"]')].find((banners) => banners.checkVisibility());
-          return shown?.previousElementSibling?.classList.contains("view-header") ?? false;
-        }),
-        true,
-        "the banners go under the view header",
-      );
       // Read once its tab is in view.
       await browser.waitUntil(async () => (await markerOf(marked)) !== "notification", {
         timeout: 30000,
@@ -2816,6 +2823,7 @@ describe("gikli", () => {
     const gitconfig = sandboxGitconfig(sandbox);
     const folder = path.join(sandbox, "failed post-checkout");
     const branch = "smoke/hook-failed";
+    const inProject = () => browser.execute(() => document.activeElement !== document.body && document.activeElement?.closest(".project-tab-part") != null);
     fs.mkdirSync(folder, { recursive: true });
     runGit(folder, gitconfig, "init", "--quiet");
     fs.writeFileSync(path.join(folder, "checked out.txt"), "one\n");
@@ -2833,7 +2841,7 @@ describe("gikli", () => {
       await pickInBranchSelector(branch);
       const notification = $('[data-testid="notification"][data-kind="hookFailed"]');
       await notification.waitForDisplayed({ timeout: 30000 });
-      // Found again each time, as the notifications are drawn again whenever one comes, changes or goes.
+      // Found again each time, as a notification that changes is drawn again.
       const output = () => $('[data-testid="notification"][data-kind="hookFailed"] [data-testid="notification-hook-output"]');
       assert.match(await output().getProperty("textContent"), /Line 40 of what the post-checkout hook found\./);
       assert.equal(await output().getAttribute("tabindex"), "0");
@@ -2866,8 +2874,8 @@ describe("gikli", () => {
         timeoutMsg: "Page Down did not scroll the block",
       });
 
-      // Another notification coming draws them all again: the block keeps the focus, scrolled as far as it was. Page Down scrolls
-      // smoothly, and WebKitGTK can hold a value for a while on the way, so the block is read once it stayed still for a second.
+      // As another notification comes, the block keeps the focus, scrolled as far as it was. Page Down scrolls smoothly, and
+      // WebKitGTK can hold a value for a while on the way, so the block is read once it stayed still for a second.
       let scrolled = -1;
       let still = 0;
       await browser.waitUntil(
@@ -2885,7 +2893,7 @@ describe("gikli", () => {
           folder,
           names,
         );
-      // Two branches with commits only on them: their notification offers Show Commits for each.
+      // Two branches with commits only on them: their notification offers View Commits… once, for both.
       const unmerged = ["smoke/unmerged-a", "smoke/unmerged-b"];
       for (const name of unmerged) {
         runGit(folder, gitconfig, "branch", name, runGit(folder, gitconfig, ...FIXTURE_IDENTITY, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", name).trim());
@@ -2896,17 +2904,27 @@ describe("gikli", () => {
       assert.equal(await browser.execute(() => document.activeElement?.dataset.testid), "notification-hook-output");
       assert.equal(await output().getProperty("scrollTop"), scrolled, "the block is scrolled as far as it was");
 
-      // The second of two controls alike keeps the focus as another notification comes, not the first.
-      const second = await browser.execute((deleted) => {
-        const alike = document.querySelectorAll(`${deleted} [data-testid="notification-action"][data-action="showUnmergedCommits"]`);
-        alike[1]?.focus();
-        return alike.length === 2 ? alike[1].textContent : null;
-      }, deleted);
-      assert.ok(second, "the notification offers Show Commits for each branch");
+      assert.deepEqual(
+        await $$(`${deleted} [data-testid="notification-action"]`).map((action) => action.getText()),
+        ["Restore", "View Commits…"],
+      );
+
+      // Its commits show under the branch each was of, and closing them gives the focus back to what opened them.
+      const viewCommits = () => $(`${deleted} [data-testid="notification-action"][data-action="showUnmergedCommits"]`);
+      await viewCommits().execute((button) => button.focus());
+      await browser.keys(Key.Enter);
+      await $('[data-testid="unmerged-commits"]').waitForDisplayed({ timeout: 30000 });
+      assert.deepEqual(await $$('[data-testid="unmerged-commits-branch"]').map((name) => name.getText()), unmerged);
+      assert.equal((await $$('[data-testid="unmerged-commit"]')).length, 2);
+      await browser.keys(Key.Escape);
+      await $('[data-testid="unmerged-commits"]').waitForDisplayed({ timeout: 30000, reverse: true });
+      assert.equal(await viewCommits().isFocused(), true, "closing the commits gives the focus back to View Commits…");
+
+      // It keeps the focus as another notification comes.
       runGit(folder, gitconfig, "branch", "smoke/gone");
       await deleteBranches(["smoke/gone"]);
       await browser.waitUntil(async () => (await $$(deleted)).length === 2, { timeout: 30000, timeoutMsg: "no other notification came" });
-      assert.equal(await browser.execute(() => document.activeElement?.textContent), second, "the same Show Commits has the focus");
+      assert.equal(await viewCommits().isFocused(), true, "the same View Commits… has the focus");
       while ((await $$(deleted)).length > 0) {
         const count = (await $$(deleted)).length;
         await $(deleted).$('[data-testid="dismiss-notification"]').click();
@@ -2922,12 +2940,88 @@ describe("gikli", () => {
       // Dismissed while the block has the focus, as a click on its × leaves it on WebKit, the focus stays in the tab.
       await output().execute((block) => block.closest('[data-testid="notification"]').querySelector('[data-testid="dismiss-notification"]').click());
       await notification.waitForExist({ timeout: 30000, reverse: true });
-      assert.equal(
-        await browser.execute(() => document.activeElement !== document.body && document.activeElement?.closest(".project") != null),
-        true,
-        "the focus stays in the tab",
-      );
+      assert.equal(await inProject(), true, "the focus stays in the tab");
     } finally {
+      await closeTab(folder);
+      await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
+    }
+  });
+
+  it("folds the news of a deleted branch into the count of the foot, moving nothing, and restores the branch from the list the count opens", async () => {
+    const sandbox = process.env.GIKLI_E2E_SANDBOX;
+    const gitconfig = sandboxGitconfig(sandbox);
+    const folder = path.join(sandbox, "folded news");
+    const branch = "smoke/folded";
+    fs.mkdirSync(folder, { recursive: true });
+    runGit(folder, gitconfig, "init", "--quiet");
+    runGit(folder, gitconfig, ...FIXTURE_IDENTITY, "commit", "--quiet", "--allow-empty", "--message", "Before the folded news");
+    runGit(folder, gitconfig, "branch", branch);
+    // More than the view shows, so the list scrolls under the notice.
+    for (let file = 10; file < 50; file += 1) {
+      fs.writeFileSync(path.join(folder, `listed ${file}.txt`), "one\n");
+    }
+    await expectRepositoryRoot(process.env.GIKLI_E2E_REPOSITORY);
+    const restoreDialog = await addProjectFromMenu("open-folder", folder);
+    await expectTabInView(folder);
+    await restoreDialog();
+    await expectRepositoryRoot(folder);
+    try {
+      const last = $('[data-testid="change"][data-path="listed 49.txt"]');
+      await last.waitForExist({ timeout: 30000 });
+      const cards = () =>
+        browser.execute(() =>
+          [".changes-column", ".commit-panel"].map((card) => {
+            const { x, y, width, height } = [...document.querySelectorAll(card)].find((shown) => shown.checkVisibility()).getBoundingClientRect();
+            return [x, y, width, height];
+          }),
+        );
+      const before = await cards();
+      await browser.execute(
+        (project, names) => window.__TAURI_INTERNALS__.invoke("delete_branches", { project, repository: { root: project }, names }),
+        folder,
+        [branch],
+      );
+      const notification = $('[data-testid="notification"][data-kind="branchesDeleted"]');
+      await notification.waitForDisplayed({ timeout: 30000 });
+      assert.deepEqual(await cards(), before, "the notice moved the cards");
+
+      // The list scrolls its last row clear of the notice: a press on it reaches the row.
+      const reached = await last.execute((row) => {
+        for (let scroller = row.parentElement; scroller !== null; scroller = scroller.parentElement) {
+          scroller.scrollTop = scroller.scrollHeight;
+        }
+        const { left, top, width, height } = row.getBoundingClientRect();
+        return row.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      });
+      assert.equal(reached, true, "the notice covers the last row of the list scrolled to its end");
+
+      // Out of the way of the pointer, on which a notice waits.
+      await $('[data-testid="add-project"]').moveTo();
+      await showInFront(true);
+      const count = $('[data-testid="notifications-count"]');
+      await count.waitForDisplayed({ timeout: 30000 });
+      assert.equal((await count.getText()).trim(), "1 notification");
+      assert.equal(await notification.isDisplayed(), false, "the notice stayed as it went into the count");
+      assert.deepEqual(await cards(), before, "the cards moved as the notice folded");
+
+      // With the keyboard alone: Enter opens the list, Escape closes it and gives the focus back, and Tab reaches its actions.
+      await count.execute((button) => button.focus());
+      await browser.keys(Key.Enter);
+      await notification.waitForDisplayed({ timeout: 30000 });
+      await browser.keys(Key.Escape);
+      await notification.waitForDisplayed({ timeout: 30000, reverse: true });
+      assert.equal(await count.isFocused(), true, "Escape gives the focus back to the count");
+      await browser.keys(Key.Enter);
+      await notification.waitForDisplayed({ timeout: 30000 });
+      await browser.keys(Key.Tab);
+      assert.equal(await browser.execute(() => document.activeElement?.dataset.action), "restoreBranches");
+      await browser.keys(Key.Enter);
+      await notification.waitForExist({ timeout: 30000, reverse: true });
+      await count.waitForDisplayed({ timeout: 30000, reverse: true });
+      assert.notEqual(runGit(folder, gitconfig, "branch", "--list", branch).trim(), "", "Restore did not bring the branch back");
+      assert.deepEqual(await cards(), before, "the cards moved as the notice went");
+    } finally {
+      await showInFront(false);
       await closeTab(folder);
       await expectTabInView(process.env.GIKLI_E2E_REPOSITORY);
     }
@@ -5261,12 +5355,12 @@ exit 1
       await counts.waitForDisplayed({ timeout: 30000, reverse: true });
     });
 
-    // The banner shows in every view, so why one of its actions failed shows under it in the view in view (issue #524).
-    it("says under the banner, in the view in view, why Abort failed", async () => {
+    // The banner shows in every view, and so does the notice of why one of its actions failed (issue #524, issue #529).
+    it("says over the view in view, whichever it is, why Abort failed", async () => {
       const file = "failed abort.txt";
       const lock = inRepository(path.join(".git", "index.lock"));
-      const shown = '[data-testid="notifications"] + [data-testid="action-messages"] [data-testid="failure-explanation"]';
-      const inTheLog = `[data-testid="log"] > .view-header + ${shown}`;
+      const failures = '[data-testid="action-messages"]';
+      const shown = `${failures} [data-testid="failure-explanation"]`;
       const abort = async () => {
         await $('[data-testid="operation-banner-action"][data-action="abort"]').click();
         await $('[data-testid="abort-operation-dialog"]').waitForDisplayed({ timeout: 30000 });
@@ -5291,27 +5385,27 @@ exit 1
 
         fs.writeFileSync(lock, "");
         await abort();
-        await $(inTheLog).waitForDisplayed({ timeout: 30000 });
-        assert.equal(await $('[data-testid="action-messages"]').getAttribute("role"), "alert", "the failure is in a live region");
+        await $(shown).waitForDisplayed({ timeout: 30000 });
+        assert.equal(await $(failures).getAttribute("role"), "alert", "the failure is in a live region");
         assert.equal(await $$('[data-testid="project"] > .message-error').length, 0, "nothing goes to the top of Changes");
 
         await browser.execute((failure) => failure.setAttribute("data-first", ""), await $(shown));
         await abort();
-        await $(`${inTheLog}:not([data-first])`).waitForDisplayed({ timeout: 30000 });
-        assert.equal(await $$('[data-testid="action-messages"] .message-error').length, 1, "a second failure replaces the first");
+        await $(`${shown}:not([data-first])`).waitForDisplayed({ timeout: 30000 });
+        assert.equal(await $$(`${failures} .message-error`).length, 1, "a second failure replaces the first");
 
         await $('[data-testid="open-stashes"]').click();
         await $(shown).waitForDisplayed({ timeout: 30000 });
         await $('[data-testid="nav-changes"]').click();
         await $(shown).waitForDisplayed({ timeout: 30000 });
         await openDiff(file);
-        await $(`[data-testid="diff"] > .view-header + ${shown}`).waitForDisplayed({ timeout: 30000 });
+        await $(shown).waitForDisplayed({ timeout: 30000 });
         await closeDiff();
 
         // Resolve is an action of the banner too: one that works takes the failure away.
         await $('[data-testid="operation-banner-action"][data-action="resolve"]').click();
         await $('[data-testid="conflicts"]').waitForDisplayed({ timeout: 30000 });
-        assert.equal(await $('[data-testid="action-messages"]').getProperty("childElementCount"), 0, "Resolve left the failure before it");
+        assert.equal(await $(failures).isExisting(), false, "Resolve left the failure before it");
         await $('[data-testid="conflicts-close"]').click();
         await $('[data-testid="conflicts"]').waitForDisplayed({ timeout: 30000, reverse: true });
 
@@ -5359,10 +5453,7 @@ exit 1
 
         await abort();
         await browser.waitUntil(() => !hasRef("MERGE_HEAD"), { timeout: 30000, timeoutMsg: "the merge was not aborted" });
-        await browser.waitUntil(async () => (await $('[data-testid="action-messages"]').getProperty("childElementCount")) === 0, {
-          timeout: 30000,
-          timeoutMsg: "an Abort that worked left the failure before it",
-        });
+        await $(failures).waitForExist({ timeout: 30000, reverse: true, timeoutMsg: "an Abort that worked left the failure before it" });
       } finally {
         fs.rmSync(lock, { force: true });
         if (await $('[data-testid="diff"]').isDisplayed()) {
@@ -5414,9 +5505,9 @@ exit 1
       assert.match(await notification.getText(), /smoke\/renamed/);
       assert.equal(hasBranch("smoke/renamed"), false);
 
-      // A branch that took the name back makes Restore fail: it says why under the notification, in the Log (issue #524).
+      // A branch that took the name back makes Restore fail: it says why in a notice of its own, over the Log (issue #524).
       const restore = notification.$('[data-testid="notification-action"][data-action="restoreBranches"]');
-      const failure = '[data-testid="log"] > .view-header + [data-testid="notifications"] + [data-testid="action-messages"] .message-error';
+      const failure = '[data-testid="action-messages"] .message-error';
       const why = $(failure);
       runGit(repository, gitconfig, "branch", "smoke/renamed", "HEAD");
       await restore.click();
@@ -5946,6 +6037,7 @@ exit 1
 
     it("shows no strip nor + as the page loads again with no tab to open", async () => {
       await browser.refresh();
+      await showInFront(false);
 
       await $('[data-testid="welcome"]').waitForDisplayed({ timeout: 30000 });
       await expectNoStrip();

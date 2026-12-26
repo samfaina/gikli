@@ -199,6 +199,22 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
+// A notice says its tone in its icon alone, so each stands out from the card it is on. The colors are read from the rules that give them.
+for (const theme of ["light", "dark"]) {
+  test(`the icon of each tone of a notice stands out from it in ${theme}`, () => {
+    const tokens = themes()[theme];
+    const declarations = styleDeclarations(STYLES);
+    const valueOf = (selector, property) =>
+      declarations.find((declaration) => declaration.selector === selector && declaration.property === property)?.value.match(/^var\((--[\w-]+)\)$/)?.[1];
+    const ground = valueOf(".notice", "background");
+    assert.equal(ground, "--panel");
+    const icons = [".notice > .icon", '.notice[data-tone="warning"] > .icon', '.notice[data-tone="error"] > .icon'].map((selector) => valueOf(selector, "color"));
+    assert.deepEqual(icons, ["--accent", "--warning-ink", "--status-conflicted"], "one color for each tone");
+    const failing = icons.filter((icon) => contrast(tokens.get(icon), tokens.get(ground)) < 3);
+    assert.deepEqual(failing, [], "icons under 3:1");
+  });
+}
+
 // WCAG asks no contrast of a button's fill. These floors only keep a hovered or pressed button in a message from melting into the
 // ground of its message, or from looking as it does at rest.
 for (const theme of ["light", "dark"]) {
@@ -340,7 +356,7 @@ test("in forced-colors mode, every surface a shadow draws keeps an edge, since t
 // A colour set on these buttons would outweigh the `GrayText` that says a disabled one, which the fade no longer does.
 test("in forced-colors mode, a disabled button in a message stays in GrayText", () => {
   const coloring = [...withoutComments(STYLES).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter(([, selector, body]) => selector.includes(":is(.notification, .message-error)") && /(^|;)\s*color\s*:/.test(body))
+    .filter(([, selector, body]) => selector.includes(":is(.banner, .message-error") && /(^|;)\s*color\s*:/.test(body))
     .map(([, selector]) => selector.trim())
     .filter((selector) => !selector.includes(":not(:disabled"));
   assert.deepEqual(coloring, []);

@@ -41,7 +41,7 @@
       </div>
     </header>
     <div id="window-body" class="window-body">
-      <p id="git-warning" class="git-status warning" data-testid="git-warning" role="alert" hidden></p>
+      <p id="git-warning" data-testid="git-warning" role="alert" hidden></p>
       <!-- While no Project tab is open, or a slow start has none in view: the Recent Projects and the three ways to open one, which the + offers while one is. -->
       <main id="welcome" class="welcome" data-testid="welcome" aria-labelledby="welcome-title" hidden>
         <div class="welcome-content">
@@ -182,8 +182,8 @@
     <!-- The views of one open Project: each Project tab has a copy of its own. -->
     <template id="project-tab-body">
       <div class="project-tab-part">
-        <!-- The notifications about the Project, which go under the header of the view in view. -->
-        <section id="notifications" class="notifications" data-testid="notifications" aria-live="polite" hidden></section>
+        <!-- The banner of an Operation in progress, which goes under the header of the view in view. -->
+        <div id="banner-place" class="banner-place" hidden></div>
         <!-- The Changes view, with what opens over it in its place: the diff and a file history. -->
         <div id="changes-view" class="tab-view" data-view="changes">
           <header id="changes-header" class="view-header">
@@ -369,6 +369,12 @@
     </template>
     <template id="project-tab-foot">
       <div class="project-tab-part">
+        <!-- The notices, over the bottom left of the view in view: the notifications about the Project and why an action failed, then the list of those folded into the count. -->
+        <div id="notices-announcer" class="visually-hidden" role="status"></div>
+        <div id="notices" class="notices" data-testid="notices" hidden>
+          <section id="notifications" class="notice-stack" data-testid="notifications"></section>
+          <section id="folded-notifications" class="notice-list" data-testid="folded-notifications" tabindex="-1" hidden></section>
+        </div>
         <!-- The dialogs of the tab, each a modal dialog that shows over the window while the tab is in view. -->
         <dialog id="new-branch" class="modal" data-testid="new-branch" aria-labelledby="new-branch-title">
           <form class="modal-dialog modal-form">
@@ -544,7 +550,7 @@
         <dialog id="unmerged-commits" class="modal" data-testid="unmerged-commits" aria-labelledby="unmerged-commits-title">
           <div class="modal-dialog modal-dialog-wide">
             <h2 id="unmerged-commits-title" class="modal-title"></h2>
-            <ul id="unmerged-commits-list" class="unmerged-commits-list" data-testid="unmerged-commits-list"></ul>
+            <div id="unmerged-commits-list" class="unmerged-commits-list" data-testid="unmerged-commits-list"></div>
             <div class="modal-actions">
               <button id="unmerged-commits-close" type="button" data-testid="unmerged-commits-close"></button>
             </div>
@@ -626,7 +632,10 @@
         <!-- The line above the actions of each modal dialog of the tab, for the long operations running in its Repositories; it waits here while no dialog is open. -->
         <div id="operations-announcer" class="visually-hidden" role="status"></div>
         <div id="operations" class="progress-slot-dialog" hidden></div>
-        <div id="status-area" class="status-area" data-testid="status-area" role="status" hidden></div>
+        <div class="status-line">
+          <div id="status-area" class="status-area" data-testid="status-area" role="status" hidden></div>
+          <button id="notifications-count" class="button-ghost notifications-count" type="button" data-testid="notifications-count" hidden></button>
+        </div>
       </div>
     </template>
     <!-- The tab of a clone until the clone ends and the tab becomes the cloned Project: what it clones, from where and into
