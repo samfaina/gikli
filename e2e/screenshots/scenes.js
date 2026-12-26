@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 
 import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT, installHoldingPreCommit } from "../post-checkout.js";
 import { heldMarker, installHoldingPreMergeCommit } from "../pre-merge-commit.js";
-import { ASK_FOR_PASSWORD, CATALOG_LONG_FILE, commitFirstOfNewApp, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, stashOnceMore, switchToDeepFilesBranch } from "./sample-repositories.js";
+import { ASK_FOR_PASSWORD, CATALOG_LONG_FILE, commitFirstOfNewApp, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, PLATFORM_FILE, PLATFORM_ONTO, stashOnceMore, switchToDeepFilesBranch } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];
@@ -2615,7 +2615,7 @@ export const LAUNCHES = [
           await testId(page, "conflict").first().waitFor();
           // The selector closes by itself once the merge stops on conflicts (see merge() in branch-selector.ts).
           await testId(page, "branch-selector").waitFor({ state: "hidden" });
-          await testId(page, "operation-in-progress").waitFor();
+          await testId(page, "operation-banner").waitFor();
           await untilChangesRead(page);
         },
       },
@@ -2737,6 +2737,77 @@ export const LAUNCHES = [
           await page.setViewportSize(VIEWPORT);
           fs.rmSync(path.join(samples.conflictDemo, ".git", "index.lock"));
           await leaveLog(page);
+        },
+      },
+    ],
+  },
+  {
+    // A rebase with long names stopped at the 87th of 240 commits: what the capsule of the operation shows for the room there is (#528).
+    name: "acme-platform",
+    project: (samples) => samples.acmePlatform,
+    steps: [
+      {
+        // The names cut short and the route in the room of 12 stations, with the stretches it leaves out dashed.
+        shot: "77-long-rebase",
+        run: async ({ page, samples, git }) => {
+          await untilChangesRead(page);
+          await git.expectingFailure(samples.acmePlatform, "rebase", PLATFORM_ONTO);
+          await page.locator('[data-testid="operation-banner"][data-kind="rebase"]').waitFor();
+          await changeRow(page, PLATFORM_FILE).waitFor();
+          await untilChangesRead(page);
+        },
+      },
+      {
+        // The same with forced colors emulated: the bullet keeps its edge, and the station it stopped at is larger, in Highlight.
+        shot: "77-long-rebase",
+        forcedColors: true,
+        run: async () => {},
+      },
+      {
+        // At the width gikli opens at: the capsule in short, beside the title.
+        shot: "77-long-rebase-960",
+        run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }),
+      },
+      {
+        shot: "77-long-rebase-log-960",
+        run: async ({ page }) => {
+          await openLog(page);
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => leaveLog(page),
+      },
+      {
+        // The narrowest window: a line of its own, with the actions under the words.
+        shot: "77-long-rebase-480",
+        run: ({ page }) => page.setViewportSize({ width: 480, height: 640 }),
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
+        // Over the diff of a file with a long path, which leaves the capsule a line of its own.
+        shot: "77-long-rebase-diff",
+        run: async ({ page }) => {
+          await openDiff(page, PLATFORM_FILE);
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => closeDiff(page),
+      },
+      {
+        // In a Project of several, after the Repository selector.
+        shot: "77-long-rebase-several-repositories",
+        run: async ({ page, samples, git, launchAgain }) => {
+          const scripts = path.join(samples.acmePlatform, "tools", "deploy-scripts");
+          fs.appendFileSync(path.join(samples.acmePlatform, ".git", "info", "exclude"), "tools/\n");
+          fs.mkdirSync(scripts, { recursive: true });
+          await git(scripts, "init", "--quiet");
+          await launchAgain([samples.acmePlatform]);
+          await shownTestId(page, "repository-selector-count").waitFor();
+          await addRepository(page, "deploy-scripts");
+          // The first of the list, by its place: its root is the start of the other's.
+          await openRepositorySelector(page);
+          await testId(page, "repository-option").first().click();
+          await shownTestId(page, "operation-banner").waitFor();
+          await untilChangesRead(page);
+          await page.mouse.move(0, 0);
         },
       },
     ],

@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { before, describe, it } from "node:test";
 
-import { createSampleRepositories, HOLD_CHECKOUT, LONG_HISTORY_COMMITS } from "./sample-repositories.js";
+import { createSampleRepositories, HOLD_CHECKOUT, LONG_HISTORY_COMMITS, PLATFORM_BRANCH, PLATFORM_FILE, PLATFORM_ONTO } from "./sample-repositories.js";
 import { runGit } from "../sandbox-git.js";
 
 /** The sample repositories, created once in a temporary folder removed when the tests end. */
@@ -134,6 +134,19 @@ describe("conflict-demo", () => {
     assert.equal(git(conflictDemo, "diff", "--name-only", "--diff-filter=U"), "config.yml\n");
     git(conflictDemo, "rebase", "--abort");
     git(conflictDemo, "switch", "--quiet", "main");
+  });
+});
+
+describe("acme-platform", () => {
+  it("has a rebase that stops at the 87th of 240 commits, between branches of 80 characters, on two conflicts", () => {
+    const { acmePlatform } = samples;
+    assert.deepEqual([PLATFORM_BRANCH.length, PLATFORM_ONTO.length], [80, 80]);
+    assert.equal(git(acmePlatform, "status", "--porcelain"), "");
+    assert.throws(() => git(acmePlatform, "rebase", PLATFORM_ONTO), /failed/);
+    const step = (file) => fs.readFileSync(path.join(acmePlatform, ".git", "rebase-merge", file), "utf8").trim();
+    assert.deepEqual([step("msgnum"), step("end")], ["87", "240"]);
+    assert.deepEqual(sortedLines(git(acmePlatform, "diff", "--name-only", "--diff-filter=U")), ["README.md", PLATFORM_FILE]);
+    git(acmePlatform, "rebase", "--abort");
   });
 });
 

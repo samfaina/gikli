@@ -1025,10 +1025,9 @@ input[type="checkbox"]:indeterminate::before {
   margin-top: var(--space-4);
 }
 
-/* ------------------------------------------------------------------ Banner */
+/* ------------------------------------------------------------------ Messages in place */
 
-/* The banner of an Operation in progress, or an inline message: compact, rounded, with an icon in its ink. */
-.banner,
+/* An inline message: compact, rounded, with an icon in its ink. */
 .git-status.warning {
   border-radius: var(--radius-lg);
   background: var(--warning-bg);
@@ -1041,20 +1040,19 @@ input[type="checkbox"]:indeterminate::before {
 }
 
 /*
- * An action in the banner of an Operation in progress or in a message in place, but for one in a notice: a default button filled with
- * `panel`, as the `field` of any other almost vanishes on a toned ground, with fills of its own for hover and press. The next step
- * of the banner stays primary. Its text is the `ink` of any button, or the red of a danger one: no colour is set here, which
- * would outweigh the `GrayText` of a disabled one in forced-colors mode.
+ * An action in a message in place, but for one in a notice: a default button filled with `panel`, as the `field` of any other almost
+ * vanishes on a toned ground, with fills of its own for hover and press. Its text is the `ink` of any button, or the red of a danger
+ * one: no colour is set here, which would outweigh the `GrayText` of a disabled one in forced-colors mode.
  */
-:is(.banner, .message-error:not(.notice *)) button:not(.button-primary, .button-icon) {
+.message-error:not(.notice *) button:not(.button-primary, .button-icon) {
   background: var(--panel);
 }
 
-:is(.banner, .message-error:not(.notice *)) button:not(.button-primary, .button-icon):hover:not(:disabled, [aria-disabled="true"]) {
+.message-error:not(.notice *) button:not(.button-primary, .button-icon):hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--message-hover);
 }
 
-:is(.banner, .message-error:not(.notice *)) button:not(.button-primary, .button-icon):active:not(:disabled, [aria-disabled="true"]) {
+.message-error:not(.notice *) button:not(.button-primary, .button-icon):active:not(:disabled, [aria-disabled="true"]) {
   background: var(--message-press);
 }
 
@@ -2053,6 +2051,175 @@ body {
 }
 
 /*
+ * The banner of an Operation in progress: a capsule between the title and the view's actions, which takes only the room the title
+ * leaves in its line. Where it does not fit it has a line of its own under them, in line with the edges of the cards.
+ * `ui/src/operation-capsule.ts` says where it goes, and what of its words shows for the room there is.
+ */
+.banner-place {
+  flex: none;
+  min-width: 0;
+  margin-inline-start: var(--space-2);
+}
+
+/* Out of the row while its parts and the room in the row are measured. */
+.banner-place[data-place="measured"] {
+  position: absolute;
+  width: max-content;
+}
+
+.banner-place[data-place="line"] {
+  flex-basis: calc(100% + var(--space-6));
+  margin: 0 0 var(--space-2) calc(-1 * var(--space-6));
+}
+
+/* The title keeps to its text, so that the capsule comes right after it. */
+.view-header:has(> .banner-place[data-place="beside"]) > .view-title {
+  flex: none;
+}
+
+/* The tag of a file in conflict stays beside the actions, as in a header with no capsule. */
+.banner-place[data-place="beside"] + .diff-tag:not([hidden]) {
+  margin-left: auto;
+}
+
+.banner-place[data-place="beside"] + .diff-tag:not([hidden]) + .view-actions {
+  margin-left: 0;
+}
+
+.operation-capsule {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
+}
+
+.operation-said,
+.operation-names,
+.operation-actions {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.operation-said {
+  gap: var(--space-4);
+  font: var(--type-small);
+}
+
+.operation-names {
+  gap: var(--space-2);
+}
+
+/* `clip`, as with `hidden` WebKitGTK's driver cannot read a text. */
+.operation-name {
+  overflow: clip;
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+}
+
+/* The operation and its step, as a line bullet with no lane: amber while files are in conflict, the accent once none is. */
+.operation-bullet {
+  height: var(--size-bullet);
+  padding: 0 var(--space-3);
+  border: var(--line-outline) solid var(--accent);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: var(--type-bullet);
+  line-height: calc(var(--size-bullet) - 2 * var(--line-outline));
+}
+
+.operation-capsule[data-resolving] .operation-bullet {
+  border-color: var(--warning-ink);
+  background: var(--warning-ink);
+  color: var(--panel);
+}
+
+.operation-capsule:not([data-short]) .operation-short,
+.operation-capsule[data-short] .operation-whole {
+  display: none;
+}
+
+.operation-actions {
+  gap: var(--space-3);
+}
+
+.operation-actions > button {
+  flex: none;
+}
+
+/* What takes something away is apart from the rest. */
+.operation-actions > .button-danger:not(:first-child) {
+  margin-inline-start: var(--space-4);
+}
+
+/* In short its parts are closer too: at the width gikli opens at, it fits beside the title of Changes. */
+.operation-capsule[data-short] .operation-said {
+  gap: var(--space-3);
+}
+
+.operation-capsule[data-short] .operation-actions {
+  gap: var(--space-2);
+}
+
+.operation-capsule[data-short] .operation-actions > .button-danger:not(:first-child) {
+  margin-inline-start: var(--space-3);
+}
+
+/* In the narrowest window the actions go on a row under the words, and the pill becomes a card. */
+.operation-capsule[data-actions-below] {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: auto;
+  padding-block: var(--space-4);
+  border-radius: var(--radius-xl);
+}
+
+/* The route: neutral, as what is outside the graph has no lane, but for the station it stopped at, ringed as the bullet is filled. */
+.operation-route {
+  flex: none;
+}
+
+.operation-line {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: var(--line-outline);
+}
+
+.operation-line[data-state="left"] {
+  stroke-width: var(--line-hairline);
+}
+
+.operation-stretch {
+  stroke-dasharray: var(--route-dash-short);
+}
+
+.operation-station {
+  fill: var(--panel);
+  stroke: var(--ink-muted);
+  stroke-width: var(--line-checkbox);
+}
+
+.operation-station[data-state="done"] {
+  fill: var(--ink-muted);
+}
+
+.operation-station[data-state="stopped"] {
+  stroke: var(--accent);
+  stroke-width: var(--line-route);
+}
+
+.operation-capsule[data-resolving] .operation-station[data-state="stopped"] {
+  stroke: var(--warning-ink);
+}
+
+/*
  * What the view's header lets the user choose, after the capsules: a select or a field, each with its words. They drop to a line
  * of their own, right-aligned, when the row has no room for them.
  */
@@ -2352,12 +2519,6 @@ body {
   outline-offset: calc(-1 * var(--focus-ring));
 }
 
-/* The banner of an Operation in progress, under the header of the view in view. */
-.banner-place {
-  flex: none;
-  margin: 0 var(--space-4) var(--space-4);
-}
-
 /* An error of a view of gikli, as Settings, under its header. */
 .view-messages {
   margin: 0 var(--space-4) var(--space-4);
@@ -2370,36 +2531,6 @@ body {
 /* The error message itself: the area already spaces it from the header and from what follows. */
 .view-messages > .message-error {
   margin: 0;
-}
-
-/*
- * The icon and the buttons line up with the first line of the message, not with the middle of the banner, which a message of
- * several lines makes taller: the icon and the first line are centred in the height of a button.
- */
-.banner {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
-}
-
-.banner > .icon {
-  flex: none;
-  margin-top: var(--space-3);
-}
-
-.banner-message {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  padding-top: var(--space-2);
-}
-
-.banner p {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .notification-actions {
@@ -3719,7 +3850,7 @@ progress[data-held]:indeterminate::-webkit-progress-bar {
   color: var(--ink-faint);
 }
 
-/* A merge, rebase, revert or cherry-pick half done, with what the user can do about it. */
+/* A merge, rebase, revert or cherry-pick half done, by its name, in the Branch selector. */
 .operation-in-progress {
   display: inline-flex;
   flex-wrap: wrap;
@@ -5138,6 +5269,7 @@ li.change:hover > .file-history-button {
   .tab-notice-card,
   .navigation-group,
   .capsule,
+  .operation-capsule,
   .no-repository,
   .changes-column,
   .commit-panel,
@@ -5174,6 +5306,26 @@ li.change:hover > .file-history-button {
   .welcome-action:focus-visible {
     outline: var(--focus-ring) solid var(--accent);
     outline-offset: var(--focus-offset);
+  }
+
+  /* The mode leaves a drawing its colours. The bullet keeps its border, and the station the operation stopped at its size and fill. */
+  .operation-line,
+  .operation-station {
+    stroke: CanvasText;
+  }
+
+  .operation-station {
+    fill: Canvas;
+  }
+
+  .operation-station[data-state="done"] {
+    fill: CanvasText;
+  }
+
+  .operation-station[data-state="stopped"],
+  .operation-capsule[data-resolving] .operation-station[data-state="stopped"] {
+    fill: Canvas;
+    stroke: Highlight;
   }
 
   /* The fill of the option in focus is what tells it, and the mode would take it. */
@@ -5465,6 +5617,8 @@ li.change:hover > .file-history-button {
 .branch-marks,
 .repository-selector-count,
 .tab-overflow-count,
+.operation-bullet,
+.operation-files,
 .change-group-count,
 .commit-summary,
 .operation-percent {
