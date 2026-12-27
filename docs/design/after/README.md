@@ -255,6 +255,8 @@ npm run screenshots -- docs/design/after
 | `39-log-long-subject-narrow` | *New.* The same commits in a window 860 px wide (#473) |
 | `39-log-long-subject-least-width` | *New.* The same commits in a window 480 px wide, the least (#473) |
 | `74-log-during-merge` | The log with a merge under way, its capsule in the header (#528) |
+| `98-log-merge-menu-reading` | *New.* The menu of a merge commit while the log is read again, its old commits still on screen: it offers Collapse Merge, as before the read (#545) |
+| `98-log-merge-not-shown` | *New.* Collapse Merge chosen in the menu of a merge that the log, filtered by a branch meanwhile, no longer shows: the log says so over the commits, and nothing collapses (#545) |
 | `90-log-long-edge-cut` | An edge longer than the log draws whole, cut short: the arrow where it leaves its commit |
 | `90-log-long-edge-cut-end` | The other end of that edge, at the bottom of the log: the arrow into the commit it forked from |
 | `90-log-last-row-selected` | *New.* The last commit of a scrolled log, selected by the arrow key: its plate whole, clear of the edge of the card (#520) |
