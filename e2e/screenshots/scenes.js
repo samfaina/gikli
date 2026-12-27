@@ -1575,6 +1575,45 @@ export const LAUNCHES = [
         after: ({ page }) => closeMenu(page, "commit-menu"),
       },
       {
+        // The same menu while the log is read again, the read held: it goes by the commits still on screen, and offers Collapse (#545).
+        shot: "98-log-merge-menu-reading",
+        run: async ({ page }) => {
+          await holdCall(page, "read_log");
+          await testId(page, "log-long-edges").click();
+          await page.waitForFunction(() => window.__screenshotsSendHeld !== null);
+          await openContextMenu(page, logRow(page, "Merge branch 'feature/checkout'"), "commit-menu");
+          await testId(page, "commit-collapse").waitFor();
+        },
+        after: async ({ page }) => {
+          await closeMenu(page, "commit-menu");
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          await untilLogRead(page);
+          await pressToggle(page, "log-long-edges", false);
+          await untilLogRead(page);
+        },
+      },
+      {
+        // Collapse chosen in the menu of a merge once the log, read again meanwhile, leaves it out: the log says so (#545).
+        shot: "98-log-merge-not-shown",
+        run: async ({ page }) => {
+          await openContextMenu(page, logRow(page, "Merge branch 'feature/checkout'"), "commit-menu");
+          // The branch lacks the merge. Picked in the page, as a press of the pointer outside the menu closes it.
+          await page.evaluate(() =>
+            document.querySelector('[data-testid="log-branches-list"] [data-testid="branch"][data-name="feature/checkout"]').click(),
+          );
+          await logRow(page, "Merge branch 'feature/checkout'").waitFor({ state: "detached" });
+          await untilLogRead(page);
+          await testId(page, "commit-collapse").click();
+          await page.waitForFunction(() => document.querySelector('[data-testid="log-message"]')?.textContent?.includes("is not among the commits"));
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "log-all-branches").click();
+          await untilCount(page, byTestId("log-row"), 15);
+          await untilLogRead(page);
+        },
+      },
+      {
         // feature/checkout deleted here and on the remote, its merge collapsed from its menu: the commit it brought in leaves the
         // graph, and the merge's interchange carries the plus.
         shot: "98-log-merge-collapsed",

@@ -52,8 +52,10 @@ import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
 import { headerAction, renameAction, toggleAction } from "./header-actions";
 import { icon, iconButton } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
+import { isLeftOut } from "./left-out";
 import { LANE_WIDTH, laneCenter, linePath, type NodePlace } from "./log-graph";
 import { shownLabels } from "./log-labels";
+import { createLogRows } from "./log-rows";
 import { pathInProject } from "./operations-view";
 import { showPlates, watchLead } from "./row-plate";
 import { makeSelect } from "./select";
@@ -137,11 +139,13 @@ const collapsedByRepository = new Map<string, CollapsedMerges>();
 /**
  * How a change of the merges collapsed keeps the log in place. With `keep`, its commit stays `offset` pixels below the top
  * of the list, or, when it `mayHide`, the merge that now hides it. With `moveSelection`, a selected commit the merges now
- * hide gives the selection to the merge that hides it.
+ * hide gives the selection to the merge that hides it. With `onlyIfShown`, the merge the user acted on, nothing changes when
+ * the log, read again since it was on screen, no longer shows it, and the user is told so.
  */
 interface CollapsedChange {
   keep?: { hash: string; offset: number; mayHide?: boolean };
   moveSelection?: boolean;
+  onlyIfShown?: string;
 }
 
 export function createLogView(element: Elements, host: LogViewHost): LogView {
@@ -170,7 +174,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   const goToInput = element<HTMLInputElement>("log-go-to");
 
   let repository: Repository | null = null;
-  let rows: LogRow[] = [];
+  const log = createLogRows<LogRow>();
   let next: LogCursor | null = null;
   /** The read of a page under way, if any. */
   let reading: Promise<boolean> | null = null;
@@ -238,11 +242,11 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       label: () => t("logCommitMenuCherryPick"),
       several: true,
       // A commit the current branch holds already has nothing to bring.
-      enabled: (hashes) => hashes.every((hash) => rows.some((row) => row.hash === hash && !row.onCurrentBranch)),
+      enabled: (hashes) => log.areOnScreen(hashes, (row) => !row.onCurrentBranch),
       run: async (hashes) => {
         if (repository !== null) {
-          // Oldest first: the log lists the newest first.
-          await host.cherryPick(repository, newestFirst(hashes).reverse());
+          // Oldest first: the menu has them newest first.
+          await host.cherryPick(repository, [...hashes].reverse());
         }
       },
     },
@@ -251,12 +255,11 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       label: () => t("logCommitMenuRevert"),
       several: true,
       // Only what the current branch holds can be undone on it, and git reverts a merge only against a parent the user picks.
-      enabled: (hashes) =>
-        hashes.every((hash) => rows.some((row) => row.hash === hash && row.onCurrentBranch && row.parents.length <= 1)),
+      enabled: (hashes) => log.areOnScreen(hashes, (row) => row.onCurrentBranch && row.parents.length <= 1),
       run: async (hashes) => {
         if (repository !== null) {
           // Newest first, so each inverse commit undoes changes nothing after it touched.
-          await host.revertCommits(repository, newestFirst(hashes));
+          await host.revertCommits(repository, hashes);
         }
       },
     },
@@ -270,13 +273,13 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       testId: "commit-expand",
       label: () => t("logCommitMenuExpand"),
       offered: ([hash, ...others]) => others.length === 0 && hash !== undefined && isMerge(hash) && isCollapsed(filter.collapsed, hash),
-      run: (hash) => expandMerges([hash]),
+      run: (hash) => expandMerge(hash),
     },
   ]);
 
-  /** Whether the commit `hash` the log shows is a merge. */
+  /** Whether the commit `hash` on screen is a merge. */
   function isMerge(hash: string): boolean {
-    return rows.some((row) => row.hash === hash && row.parents.length > 1);
+    return log.areOnScreen([hash], (row) => row.parents.length > 1);
   }
 
   element<HTMLElement>("log-search-regex-label").textContent = t("logSearchRegex");
@@ -378,6 +381,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     // The graph is drawn again as the window resizes, while the log is open; a closed one, as in a closed tab, is left alone.
     window.addEventListener("resize", scheduleDraw);
     repository = toShow;
+    // The log can open on another Repository with no close between: the commits of the one before are not acted on in this one.
+    log.clear();
+    rowsView.replaceChildren();
     selected = null;
     selection = new Set();
     panes.show(null, null);
@@ -738,7 +744,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
         return;
       }
       // A commit collapsed merges hide shows once they are expanded; after Collapse all, as exceptions.
-      if (reached && anyCollapsed(asked.collapsed) && asked.text === null && !rows.some((row) => row.hash === hash)) {
+      if (reached && anyCollapsed(asked.collapsed) && asked.text === null && !log.hasRead(hash)) {
         const hiding = await mergesHiding(shown, asked, hash);
         if (!stillAsked()) {
           return;
@@ -766,7 +772,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     repository = null;
     latestRead += 1;
     endReadOf(next);
-    rows = [];
+    log.clear();
     next = null;
     reading = null;
     selected = null;
@@ -812,9 +818,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     collapseAllButton.disabled = changing > 0;
   }
 
-  /** How far below the top of the list the row of the commit `hash` is, in pixels, or null when the log does not show it. */
+  /** How far below the top of the list the row of the commit `hash` is, in pixels, or null when it is not on screen. */
   function offsetOf(hash: string): number | null {
-    const index = rows.findIndex((row) => row.hash === hash);
+    const index = log.onScreen.findIndex((row) => row.hash === hash);
     return index < 0 ? null : ROWS_PADDING + index * ROW_HEIGHT - list.scrollTop;
   }
 
@@ -824,22 +830,23 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     await changeCollapsed((merges) => collapse(merges, hash), {
       keep: offset === null ? undefined : { hash, offset },
       moveSelection: selected !== hash,
+      onlyIfShown: hash,
     });
   }
 
-  /** Expands the merges `hashes`; the first stays where it is on screen. */
-  async function expandMerges(hashes: string[]): Promise<void> {
-    const [first] = hashes;
-    const offset = first === undefined ? null : offsetOf(first);
-    await changeCollapsed((merges) => expand(merges, hashes), {
-      keep: first === undefined || offset === null ? undefined : { hash: first, offset },
+  /** Expands the merge `hash`, which stays where it is on screen. */
+  async function expandMerge(hash: string): Promise<void> {
+    const offset = offsetOf(hash);
+    await changeCollapsed((merges) => expand(merges, [hash]), {
+      keep: offset === null ? undefined : { hash, offset },
+      onlyIfShown: hash,
     });
   }
 
   /** The commit at the top of the list, if any. The end of a row that shows only in the room above the next one does not count. */
   function topRow(): LogRow | undefined {
     // The row at `ROWS_PADDING` below the edge, which cancels out the padding above the first row.
-    return rows[Math.floor(list.scrollTop / ROW_HEIGHT)];
+    return log.onScreen[Math.floor(list.scrollTop / ROW_HEIGHT)];
   }
 
   /** Collapses every merge, those that arrive later too. The commit at the top of the list, or the merge that now hides it, stays there. */
@@ -878,18 +885,25 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   }
 
   /** Reads the log again with the merges `next` collapsed, for {@link changeCollapsed}. */
-  async function readCollapsed(next: CollapsedMerges, { keep, moveSelection = false }: CollapsedChange): Promise<void> {
+  async function readCollapsed(next: CollapsedMerges, { keep, moveSelection = false, onlyIfShown }: CollapsedChange): Promise<void> {
     const shown = repository;
     if (shown === null) {
       return;
     }
-    const asked: LogFilter = { ...filter, collapsed: next };
-    // The commit itself, or the newest collapsed merge that hides it, which the log shows. A search hides nothing.
-    const shownFor = async (hash: string): Promise<string> =>
-      asked.text === null ? ((await mergesHiding(shown, asked, hash))[0] ?? hash) : hash;
     let anchor = keep?.hash ?? null;
     let moved: string | null = null;
     try {
+      if (onlyIfShown !== undefined && (await leavesOut(shown, onlyIfShown))) {
+        // A log with no commits says why already, be it a search with no match or a read that failed.
+        if (repository === shown && log.read.length > 0) {
+          message.replaceChildren(t("logNotShown", { revision: onlyIfShown.slice(0, SHORT_HASH_LENGTH) }));
+        }
+        return;
+      }
+      const asked: LogFilter = { ...filter, collapsed: next };
+      // The commit itself, or the newest collapsed merge that hides it, which the log shows. A search hides nothing.
+      const shownFor = async (hash: string): Promise<string> =>
+        asked.text === null ? ((await mergesHiding(shown, asked, hash))[0] ?? hash) : hash;
       if (keep?.mayHide === true) {
         anchor = await shownFor(keep.hash);
       }
@@ -926,9 +940,21 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
   }
 
+  /** Whether the log of `shown` no longer shows the commit `hash`, which was on screen when the user acted on it, as {@link isLeftOut} says. */
+  function leavesOut(shown: Repository, hash: string): Promise<boolean> {
+    return isLeftOut<LogFilter>({
+      asked: () => (repository === shown ? filter : null),
+      isRead: () => log.hasRead(hash),
+      reading: () => reading,
+      isExcluded: async (asked) => !(await filteredLogReaches(shown, asked, hash)) || (await mergesHiding(shown, asked, hash)).length > 0,
+      find: () => placeOf(hash),
+      isReadToTheEnd: () => next === null && log.read.length > 0,
+    });
+  }
+
   /** Selects the commit `hash`: at once when the log shows it, and otherwise as Go to does, expanding the merges that hide it. */
   function reveal(hash: string): void {
-    if (rows.some((row) => row.hash === hash)) {
+    if (log.hasRead(hash)) {
       void select(hash);
     } else {
       void goToCommit(hash, hash.slice(0, SHORT_HASH_LENGTH));
@@ -938,7 +964,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   /** Reads the log again from its newest commit. Resolves to whether it came. */
   function startOver(): Promise<boolean> {
     endReadOf(next);
-    rows = [];
+    log.startOver();
     next = null;
     reading = null;
     columns = 1;
@@ -976,13 +1002,13 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
         return false;
       }
       reading = null;
-      rows.push(...page.rows);
+      log.add(page.rows);
       next = page.next;
       historyCut.hidden = !page.historyCut;
       columns = page.rows.reduce((widest, row) => Math.max(widest, columnsOf(row)), columns);
       // A page of a search can find nothing while the search goes on through the history.
-      message.replaceChildren(rows.length > 0 ? "" : next !== null ? t("logSearching") : emptyState(logEmpty(shownFilter), "full"));
-      panes.showUnselected(rows.length > 0);
+      message.replaceChildren(log.read.length > 0 ? "" : next !== null ? t("logSearching") : emptyState(logEmpty(shownFilter), "full"));
+      panes.showUnselected(log.read.length > 0);
       draw();
       return true;
     } catch (error) {
@@ -994,7 +1020,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
         return startOver();
       }
       message.replaceChildren(host.errorView(error));
-      panes.showUnselected(rows.length > 0);
+      panes.showUnselected(log.read.length > 0);
       return false;
     }
   }
@@ -1003,7 +1029,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   async function placeOf(hash: string): Promise<number> {
     const shown = repository;
     for (;;) {
-      const index = rows.findIndex((row) => row.hash === hash);
+      const index = log.read.findIndex((row) => row.hash === hash);
       if (index >= 0 || repository !== shown) {
         return index;
       }
@@ -1024,9 +1050,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     if (index < 0) {
       return false;
     }
-    const from = rows.findIndex((row) => row.hash === selected);
+    const from = log.read.findIndex((row) => row.hash === selected);
     if (how === "range" && from >= 0) {
-      selection = new Set(rows.slice(Math.min(from, index), Math.max(from, index) + 1).map((row) => row.hash));
+      selection = new Set(log.read.slice(Math.min(from, index), Math.max(from, index) + 1).map((row) => row.hash));
     } else if (how === "toggle" && selection.has(hash) && selection.size > 1) {
       selection.delete(hash);
       // The changes and details shown go to another selected commit.
@@ -1062,14 +1088,14 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
    * and the menu key or Shift+F10 opens the commit menu of the selected commits.
    */
   function onKey(event: KeyboardEvent): void {
-    const index = rows.findIndex((row) => row.hash === selected);
-    const current = rows[index];
+    const index = log.read.findIndex((row) => row.hash === selected);
+    const current = log.read[index];
     if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
       event.preventDefault();
       const row = rowsView.querySelector<HTMLElement>(`.log-row[data-hash="${selected}"]`);
-      if (current !== undefined && row !== null) {
+      if (row !== null) {
         const box = row.getBoundingClientRect();
-        menu.open(selectedHashes(), box.left + 16, box.bottom, list);
+        menu.open(log.selected(selection), box.left + 16, box.bottom, list);
       }
       return;
     }
@@ -1079,9 +1105,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     } else if (event.key === "ArrowRight") {
       target = current?.children[0];
     } else if (event.key === "ArrowDown") {
-      target = rows[current === undefined ? 0 : index + 1]?.hash;
+      target = log.read[current === undefined ? 0 : index + 1]?.hash;
     } else if (event.key === "ArrowUp") {
-      target = rows[current === undefined ? 0 : index - 1]?.hash;
+      target = log.read[current === undefined ? 0 : index - 1]?.hash;
     } else {
       return;
     }
@@ -1103,7 +1129,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     const arrow = target?.closest<SVGElement>("[data-target]");
     const row = target?.closest<HTMLElement>(".log-row");
     if (mark?.dataset.expand !== undefined) {
-      void expandMerges([mark.dataset.expand]);
+      void expandMerge(mark.dataset.expand);
     } else if (arrow?.dataset.target !== undefined) {
       reveal(arrow.dataset.target);
     } else if (row?.dataset.hash !== undefined) {
@@ -1120,22 +1146,11 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
     event.preventDefault();
     if (selection.has(hash)) {
-      menu.open(selectedHashes(), event.clientX, event.clientY, list);
+      menu.open(log.selected(selection), event.clientX, event.clientY, list);
       return;
     }
     void select(hash);
     menu.open([hash], event.clientX, event.clientY, list);
-  }
-
-  /** The commits `hashes`, newest first, as the log lists them. */
-  function newestFirst(hashes: string[]): string[] {
-    const order = (hash: string): number => rows.findIndex((row) => row.hash === hash);
-    return [...hashes].sort((a, b) => order(a) - order(b));
-  }
-
-  /** The hashes of the selected commits, as the log lists them. */
-  function selectedHashes(): string[] {
-    return rows.filter((row) => selection.has(row.hash)).map((row) => row.hash);
   }
 
   function scheduleDraw(): void {
@@ -1156,11 +1171,11 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     const firstInView = Math.floor(list.scrollTop / ROW_HEIGHT);
     const inView = Math.ceil(list.clientHeight / ROW_HEIGHT);
     const start = Math.max(0, firstInView - ROWS_BEYOND_VIEW);
-    const end = Math.min(rows.length, firstInView + inView + ROWS_BEYOND_VIEW);
-    rowsView.style.height = `${(rows.length + (next === null ? 0 : 1)) * ROW_HEIGHT}px`;
+    const end = Math.min(log.read.length, firstInView + inView + ROWS_BEYOND_VIEW);
+    rowsView.style.height = `${(log.read.length + (next === null ? 0 : 1)) * ROW_HEIGHT}px`;
     list.style.setProperty("--log-graph-width", `${columns * LANE_WIDTH}px`);
     list.style.setProperty("--log-row-height", `${ROW_HEIGHT}px`);
-    const drawn = rows
+    const drawn = log.read
       .slice(start, end)
       .map((row, index) => rowView(row, start + index, columns, selection.has(row.hash), current, filter.text === null));
     showPlates(
@@ -1169,9 +1184,10 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       (row) => row.dataset.hash === selected,
     );
     rowsView.replaceChildren(...drawn);
+    log.drawn();
     leadChanged();
     hideSlicedBullets(rowsView);
-    if (next !== null && reading === null && end + ROWS_BEYOND_VIEW >= rows.length) {
+    if (next !== null && reading === null && end + ROWS_BEYOND_VIEW >= log.read.length) {
       void readPage(next);
     }
   }

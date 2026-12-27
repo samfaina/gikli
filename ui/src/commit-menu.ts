@@ -23,7 +23,7 @@ export type CommitAction = {
     }
   | {
       several: true;
-      /** Acts on every selected commit, `hashes`, at once. A rejection shows as an error in the log. */
+      /** Acts on every selected commit, `hashes`, newest first, at once. A rejection shows as an error in the log. */
       run(hashes: string[]): Promise<void>;
     }
 );
@@ -39,7 +39,7 @@ export const COMMIT_ACTIONS: CommitAction[] = [
 
 /** The menu of the selected commits, which one log has at a time. */
 export interface CommitMenu {
-  /** Opens the menu of the commits `hashes` at the point `x`, `y`; the focus goes back to `from` on Escape. */
+  /** Opens the menu of the commits `hashes`, newest first, at the point `x`, `y`; the focus goes back to `from` on Escape. */
   open(hashes: string[], x: number, y: number, from: HTMLElement): void;
 }
 
