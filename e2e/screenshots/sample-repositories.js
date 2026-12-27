@@ -45,6 +45,8 @@ const PASSWORD_PROMPT = "Password for 'https://laura@git.example.com': ";
  * - `projects/acme-catalog`: files with every status at once, among them moved ones and long paths, in the local changes, in a
  *   commit, in a stash and in a push;
  * - `projects/acme-platform`: a branch of 240 commits whose rebase stops half way, with long names and a long path;
+ * - `projects/acme-releases`: merges of every kind the graph of the Log draws: HEAD on one, one of three parents, and two on
+ *   neighbouring lanes, some of branches deleted since and some of branches kept;
  * - `projects/new-app`: a Repository just made, with no commits, no remote and no files;
  * - `remote.git`: the remote of acme-web, which is also the one to clone;
  * - `sandbox`: what the app needs around them, as its global git configuration.
@@ -76,6 +78,7 @@ export function createSampleRepositories(demo) {
     acmeShop: createAcmeShop(path.join(root, "projects", "acme-shop"), path.join(root, "acme-shop.git"), gitconfig),
     acmeCatalog: createAcmeCatalog(path.join(root, "projects", "acme-catalog"), path.join(root, "acme-catalog.git"), gitconfig),
     acmePlatform: createAcmePlatform(path.join(root, "projects", "acme-platform"), gitconfig),
+    acmeReleases: createAcmeReleases(path.join(root, "projects", "acme-releases"), gitconfig),
     newApp: repository(path.join(root, "projects", "new-app"), gitconfig).folder,
     clones: path.join(root, "clones"),
   };
@@ -430,6 +433,62 @@ function createAcmeShop(folder, remote, gitconfig) {
     "src/cart.ts": "export const items: string[] = [];\nexport const total = 0;\n",
     "docs/receipts.md": "# Receipts\n\nTo be written.\n",
   });
+  return folder;
+}
+
+/**
+ * acme-releases: merges for the graph of the Log. feature/login, merged and deleted; fix/dates, deleted, and fix/emails, kept,
+ * merged together by one commit of three parents; main merged into release/2.0, which is merged back and kept; and
+ * feature/coupons, merged and deleted, by the commit HEAD is on.
+ */
+function createAcmeReleases(folder, gitconfig) {
+  const releases = repository(folder, gitconfig);
+  const { git: run } = releases;
+  run("config", "user.name", LAURA.name);
+  run("config", "user.email", LAURA.email);
+  /** Commits `message`, with a file of its own, so that no two commits change the same one. */
+  const commit = (message, who, date) => releases.commit(message, who, date, { [`notes/${date.replaceAll(":", "-")}.md`]: `${message}\n` });
+  const merge = (message, date, ...branches) =>
+    git(folder, gitconfig, ["merge", "--quiet", "--no-ff", "--message", message, ...branches], signedBy(LAURA, date));
+  const branch = (name, from = "main") => run("switch", "--quiet", "--create", name, from);
+  const back = (name) => run("switch", "--quiet", name);
+
+  commit("Start the storefront", LAURA, "2026-01-20T09:00");
+  branch("feature/login");
+  commit("Sign in with an e-mail link", ANNA, "2026-01-20T10:00");
+  back("main");
+  commit("Add the header and the cart", LAURA, "2026-01-20T11:00");
+  merge("Merge branch 'feature/login'", "2026-01-20T12:00", "feature/login");
+  run("branch", "--quiet", "--delete", "feature/login");
+
+  branch("release/2.0");
+  commit("Start the release of 2.0", MARC, "2026-01-21T09:00");
+  back("main");
+  commit("Cache the list of products", LAURA, "2026-01-21T10:00");
+  branch("fix/dates");
+  commit("Show the dates in the time zone", ANNA, "2026-01-21T11:00");
+  branch("fix/emails");
+  commit("Translate the emails", MARC, "2026-01-21T12:00");
+  back("main");
+  commit("Drop the old settings", LAURA, "2026-01-21T13:00");
+  merge("Merge branches 'fix/dates' and 'fix/emails'", "2026-01-21T14:00", "fix/dates", "fix/emails");
+  run("branch", "--quiet", "--delete", "fix/dates");
+
+  back("release/2.0");
+  commit("Bump the version to 2.0.0", MARC, "2026-01-22T09:00");
+  back("main");
+  commit("Log what the payments answer", ANNA, "2026-01-22T10:00");
+  back("release/2.0");
+  merge("Merge branch 'main' into release/2.0", "2026-01-22T11:00", "main");
+  back("main");
+  merge("Merge branch 'release/2.0'", "2026-01-22T12:00", "release/2.0");
+  run("tag", "v2.0.0");
+
+  branch("feature/coupons");
+  commit("Say why a coupon is refused", ANNA, "2026-01-23T09:00");
+  back("main");
+  merge("Merge branch 'feature/coupons'", "2026-01-23T10:00", "feature/coupons");
+  run("branch", "--quiet", "--delete", "feature/coupons");
   return folder;
 }
 

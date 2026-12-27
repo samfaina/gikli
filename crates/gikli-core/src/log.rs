@@ -57,6 +57,10 @@ pub struct LogRow {
     /// other than the first, unless they can be reached another way. Never in a search, which
     /// ignores collapsed merges.
     pub collapsed: bool,
+    /// Whether it is a collapsed merge that hides commits: the log does not show one of its parents
+    /// other than the first. A parent still undecided when the page is read counts as hidden, as it
+    /// gets no line either.
+    pub hides_commits: bool,
 }
 
 /// A reference shown on the commit it points at.
@@ -480,6 +484,8 @@ impl Walk {
             .filter(|(index, parent)| !collapsed || *index == 0 || shown(parent))
             .map(|(_, parent)| parent.clone())
             .collect();
+        // Only a collapsed merge leaves a parent without its line.
+        let hides_commits = drawn.len() < parents.len();
         let graph = if with_graph {
             self.lanes.place(hash, &drawn, is_long, children_cut)
         } else {
@@ -520,6 +526,7 @@ impl Walk {
             subject: subject.to_owned(),
             graph,
             collapsed,
+            hides_commits,
         }
     }
 }

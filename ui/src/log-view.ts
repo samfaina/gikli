@@ -121,14 +121,23 @@ const ARROW_GAP = 3;
 const ARROWHEAD = 4;
 /** The width of a line of the graph, in pixels: --line-graph. */
 const GRAPH_LINE = 3;
-/** The radius of a station, to the middle of its 3 px ring: 14 px across in all. */
+/** The radius of a commit's station, to the middle of its 3 px ring: 14 px across in all. */
 const STATION_RADIUS = 5.5;
-/** The width and height of the capsule of an interchange, a merge commit, to the middle of its ring: 18 × 14 px in all. */
-const INTERCHANGE_WIDTH = 15;
-const INTERCHANGE_HEIGHT = 11;
-/** The width and height of the plus that marks a collapsed merge inside its capsule, from the middle of its stroke ends. */
-const COLLAPSED_MARK_WIDTH = 6;
-const COLLAPSED_MARK_HEIGHT = 4;
+/** The radius of the dot of a merge: 8 px across. */
+const MERGE_RADIUS = 4;
+/** A merge where HEAD is: a ring of 16 px in all, to the middle of its 3 px stroke, and a dot of 6 px, 2 px clear of it. */
+const HEAD_MERGE_RADIUS = 6.5;
+const HEAD_MERGE_DOT_RADIUS = 3;
+/** The side of the square of a merge that hides commits, to the middle of its stroke: 16 px in all. */
+const SQUARE_SIDE = 14;
+/** The width of the stroke of that square: --line-outline. */
+const SQUARE_STROKE = 2;
+/** The width and height of the plus in that square. */
+const PLUS_SIZE = 8;
+/** The side of the square around the station of a merge that takes the pointer. */
+const MERGE_TARGET_SIDE = 24;
+/** --line-hairline, half of which the stroke of the plate of a hovered button adds on each side of it. */
+const HAIRLINE = 1;
 const SVG = "http://www.w3.org/2000/svg";
 
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" });
@@ -1119,7 +1128,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   }
 
   /**
-   * A click on the mark of a collapsed merge expands it, one on an arrow of a cut edge goes to the commit at its other end,
+   * A click on the button of a merge that hides commits expands it, one on an arrow of a cut edge goes to the commit at its other end,
    * and one elsewhere on a row selects it: with Ctrl, or Cmd on macOS, beside the commits selected already, or takes it out
    * of them, and with Shift with every commit up to it.
    */
@@ -1288,7 +1297,10 @@ function cell(className: string, text: string): HTMLElement {
   return span;
 }
 
-/** The graph of `row`, as wide as `columns` lanes: its lines, then its station over them. */
+/**
+ * The graph of `row`, as wide as `columns` lanes: its lines, then its station over them. A merge also has a square around its
+ * station that takes the pointer, with the heads of the arrows of its cut edges clickable over it.
+ */
 function graphView(row: LogRow, columns: number): SVGElement {
   const graph = document.createElementNS(SVG, "svg");
   graph.classList.add("log-graph");
@@ -1296,80 +1308,101 @@ function graphView(row: LogRow, columns: number): SVGElement {
   graph.setAttribute("height", String(ROW_HEIGHT));
   const middle = ROW_HEIGHT / 2;
   const node: NodePlace = { column: row.graph.column, y: middle };
+  if (row.hidesCommits) {
+    // Behind the lines, and shown while the pointer is on the button.
+    graph.append(squareView(node, "log-collapsed-mark-plate", MERGE_TARGET_SIDE - HAIRLINE));
+  }
   for (const line of row.graph.above) {
     graph.append(lineView(line, 0, middle, node));
   }
   for (const line of row.graph.below) {
     graph.append(lineView(line, middle, ROW_HEIGHT, node));
   }
-  for (const arrow of row.graph.arrowsUp) {
-    graph.append(arrowView(arrow, node, ARROW_GAP, t("logGoToChild")));
+  const arrows = [
+    ...row.graph.arrowsUp.map((arrow) => ({ arrow, end: ARROW_GAP, label: t("logGoToChild") })),
+    ...row.graph.arrowsDown.map((arrow) => ({ arrow, end: ROW_HEIGHT - ARROW_GAP, label: t("logGoToParent") })),
+  ];
+  for (const { arrow, end, label } of arrows) {
+    graph.append(arrowView(arrow, node, end, label));
   }
-  for (const arrow of row.graph.arrowsDown) {
-    graph.append(arrowView(arrow, node, ROW_HEIGHT - ARROW_GAP, t("logGoToParent")));
-  }
+  const station = stationView(row, node);
   if (row.historyCut) {
-    graph.append(cutView(node));
+    graph.append(cutView(node, station.reach));
   }
-  graph.append(stationView(row, node));
-  if (row.collapsed) {
-    graph.append(collapsedMarkView(row, node));
+  graph.append(station.view);
+  if (row.parents.length > 1) {
+    graph.append(mergeTargetView(row, node), ...arrows.map(({ arrow, end, label }) => arrowTipView(arrow, node, end, label)));
   }
   return graph;
 }
 
 /**
- * The mark of a collapsed merge on its interchange at `node`: a plus inside the capsule, which a click on the capsule expands.
- * It takes the card's colour on an interchange filled where HEAD is.
+ * The station of `row`'s commit at `node`, and how far it reaches below its centre. A commit is a ring filled with the card, and
+ * a merge a dot; a merge that hides commits is a square with a plus. Where HEAD is, a commit and that square are filled in their
+ * lane, and a merge is a ring around a dot.
  */
-function collapsedMarkView(row: LogRow, node: NodePlace): SVGElement {
-  const group = document.createElementNS(SVG, "g");
-  group.classList.add("log-collapsed-mark", laneColor(node.column));
-  group.classList.toggle("log-collapsed-mark-head", row.labels.some((label) => label.kind === "head"));
-  group.dataset.testid = "log-collapsed-mark";
-  group.dataset.expand = row.hash;
-  const titleView = document.createElementNS(SVG, "title");
-  titleView.textContent = t("logExpandMerge");
-  const x = laneCenter(node.column);
-  // The whole lane at the station's height takes the click, so the small capsule is not hard to hit.
-  const target = document.createElementNS(SVG, "rect");
-  target.classList.add("log-collapsed-mark-target");
-  target.setAttribute("x", String(x - LANE_WIDTH / 2));
-  target.setAttribute("y", String(node.y - LANE_WIDTH / 2));
-  target.setAttribute("width", String(LANE_WIDTH));
-  target.setAttribute("height", String(LANE_WIDTH));
-  const plus = document.createElementNS(SVG, "path");
-  plus.setAttribute(
-    "d",
-    `M ${x - COLLAPSED_MARK_WIDTH / 2} ${node.y} H ${x + COLLAPSED_MARK_WIDTH / 2} M ${x} ${node.y - COLLAPSED_MARK_HEIGHT / 2} V ${node.y + COLLAPSED_MARK_HEIGHT / 2}`,
-  );
-  group.append(titleView, target, plus);
-  return group;
+function stationView(row: LogRow, node: NodePlace): { view: SVGElement; reach: number } {
+  const view = document.createElementNS(SVG, "g");
+  view.classList.add(laneColor(node.column));
+  const head = row.labels.some((label) => label.kind === "head");
+  if (row.hidesCommits) {
+    const x = laneCenter(node.column);
+    const plus = document.createElementNS(SVG, "path");
+    plus.classList.add("log-station-plus");
+    plus.setAttribute("d", `M ${x - PLUS_SIZE / 2} ${node.y} H ${x + PLUS_SIZE / 2} M ${x} ${node.y - PLUS_SIZE / 2} V ${node.y + PLUS_SIZE / 2}`);
+    view.append(squareView(node, "log-station log-station-square", SQUARE_SIDE), plus);
+    view.classList.toggle("log-station-head", head);
+    return { view, reach: (SQUARE_SIDE + SQUARE_STROKE) / 2 };
+  }
+  if (row.parents.length <= 1) {
+    view.append(circleView(node, "log-station", STATION_RADIUS));
+    view.classList.toggle("log-station-head", head);
+    return { view, reach: STATION_RADIUS + GRAPH_LINE / 2 };
+  }
+  if (head) {
+    view.append(circleView(node, "log-station", HEAD_MERGE_RADIUS), circleView(node, "log-station-dot", HEAD_MERGE_DOT_RADIUS));
+    return { view, reach: HEAD_MERGE_RADIUS + GRAPH_LINE / 2 };
+  }
+  view.append(circleView(node, "log-station-dot", MERGE_RADIUS));
+  return { view, reach: MERGE_RADIUS };
+}
+
+/** A circle of `radius` around `node`. */
+function circleView(node: NodePlace, className: string, radius: number): SVGElement {
+  const circle = document.createElementNS(SVG, "circle");
+  circle.setAttribute("class", className);
+  circle.setAttribute("cx", String(laneCenter(node.column)));
+  circle.setAttribute("cy", String(node.y));
+  circle.setAttribute("r", String(radius));
+  return circle;
+}
+
+/** A square of `side` around `node`, with the corners its class gives it. */
+function squareView(node: NodePlace, className: string, side: number): SVGElement {
+  const square = document.createElementNS(SVG, "rect");
+  square.setAttribute("class", className);
+  square.setAttribute("x", String(laneCenter(node.column) - side / 2));
+  square.setAttribute("y", String(node.y - side / 2));
+  square.setAttribute("width", String(side));
+  square.setAttribute("height", String(side));
+  return square;
 }
 
 /**
- * The station of `row`'s commit at `node`: a ring filled with the card, or a capsule for an interchange, a merge commit;
- * filled in its lane where HEAD is.
+ * What takes the pointer around the station of the merge `row` at `node`. It says in its tooltip that it is a merge, and a click
+ * there selects the row. On a merge that hides commits it is the button that expands it.
  */
-function stationView(row: LogRow, node: NodePlace): SVGElement {
-  const x = laneCenter(node.column);
-  let station: SVGElement;
-  if (row.parents.length > 1) {
-    station = document.createElementNS(SVG, "rect");
-    station.setAttribute("x", String(x - INTERCHANGE_WIDTH / 2));
-    station.setAttribute("y", String(node.y - INTERCHANGE_HEIGHT / 2));
-    station.setAttribute("width", String(INTERCHANGE_WIDTH));
-    station.setAttribute("height", String(INTERCHANGE_HEIGHT));
-    station.setAttribute("rx", String(INTERCHANGE_HEIGHT / 2));
-  } else {
-    station = document.createElementNS(SVG, "circle");
-    station.setAttribute("cx", String(x));
-    station.setAttribute("cy", String(node.y));
-    station.setAttribute("r", String(STATION_RADIUS));
+function mergeTargetView(row: LogRow, node: NodePlace): SVGElement {
+  const group = document.createElementNS(SVG, "g");
+  if (row.hidesCommits) {
+    group.classList.add("log-collapsed-mark");
+    group.dataset.testid = "log-collapsed-mark";
+    group.dataset.expand = row.hash;
   }
-  station.classList.add("log-station", laneColor(node.column));
-  station.classList.toggle("log-station-head", row.labels.some((label) => label.kind === "head"));
-  return station;
+  // As an attribute, which gikli's tooltip reads, and not as an SVG title, which the system would show.
+  group.setAttribute("title", t(row.hidesCommits ? "logExpandMerge" : "logMergeCommit"));
+  group.append(squareView(node, "log-merge-target", MERGE_TARGET_SIDE));
+  return group;
 }
 
 /** `line`, from the height `top` to the height `bottom`, in the color of the branch it belongs to: the one further right. */
@@ -1385,11 +1418,8 @@ function lineView(line: GraphLine, top: number, bottom: number, node: NodePlace)
  * with its head there. A click on it goes to the commit at the other end.
  */
 function arrowView(arrow: GraphArrow, node: NodePlace, end: number, label: string): SVGElement {
-  const group = document.createElementNS(SVG, "g");
-  group.classList.add("log-arrow", laneColor(Math.max(node.column, arrow.column)));
-  group.dataset.target = arrow.target;
-  const titleView = document.createElementNS(SVG, "title");
-  titleView.textContent = label;
+  const group = arrowLink(arrow, "log-arrow", label);
+  group.classList.add(laneColor(Math.max(node.column, arrow.column)));
   const x = laneCenter(arrow.column);
   const up = end < node.y;
   const shaft = document.createElementNS(SVG, "path");
@@ -1403,23 +1433,49 @@ function arrowView(arrow: GraphArrow, node: NodePlace, end: number, label: strin
   const back = up ? end + ARROWHEAD : end - ARROWHEAD;
   const head = document.createElementNS(SVG, "polyline");
   head.setAttribute("points", `${x - ARROWHEAD},${back} ${x},${end} ${x + ARROWHEAD},${back}`);
-  group.append(titleView, shaft, head);
+  group.append(shaft, head);
+  return group;
+}
+
+/** An empty group of `className` that leads to the commit of `arrow` on a click, and says so in `label`. */
+function arrowLink(arrow: GraphArrow, className: string, label: string): SVGGElement {
+  const group = document.createElementNS(SVG, "g") as SVGGElement;
+  group.classList.add(className);
+  group.dataset.target = arrow.target;
+  const titleView = document.createElementNS(SVG, "title");
+  titleView.textContent = label;
+  group.append(titleView);
   return group;
 }
 
 /**
- * The mark of a history cut at `node`: a short line down from the node that ends in a cross stroke, where the parents the
- * Repository lacks would be.
+ * What takes a click on the head of `arrow`, over the square of the merge its row has at `node`, which would take it otherwise:
+ * it paints nothing, and goes where the arrow goes.
  */
-function cutView(node: NodePlace): SVGElement {
+function arrowTipView(arrow: GraphArrow, node: NodePlace, end: number, label: string): SVGElement {
+  const group = arrowLink(arrow, "log-arrow-tip", label);
+  const tip = document.createElementNS(SVG, "rect");
+  tip.setAttribute("x", String(laneCenter(arrow.column) - ARROWHEAD));
+  tip.setAttribute("y", String(end < node.y ? end - ARROW_GAP : end - ARROWHEAD));
+  tip.setAttribute("width", String(2 * ARROWHEAD));
+  tip.setAttribute("height", String(ARROWHEAD + ARROW_GAP));
+  group.append(tip);
+  return group;
+}
+
+/**
+ * The mark of a history cut at `node`: a short line down from its station, which reaches `reach` below the node, that ends in a
+ * cross stroke, where the parents the Repository lacks would be.
+ */
+function cutView(node: NodePlace, reach: number): SVGElement {
   const group = document.createElementNS(SVG, "g");
   group.classList.add("log-cut", laneColor(node.column));
   group.dataset.testid = "log-history-cut-mark";
   const titleView = document.createElementNS(SVG, "title");
   titleView.textContent = t("logHistoryCutHere");
   const x = laneCenter(node.column);
-  // From under the station's ring, which would hide it, to the foot of the row: the column is free below a cut.
-  const start = node.y + STATION_RADIUS + GRAPH_LINE / 2;
+  // From under the station, which would hide it, to the foot of the row: the column is free below a cut.
+  const start = node.y + reach;
   const end = ROW_HEIGHT - 1;
   const stub = document.createElementNS(SVG, "line");
   stub.setAttribute("x1", String(x));

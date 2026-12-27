@@ -1240,6 +1240,8 @@ export interface LogRow {
   historyCut: boolean;
   /** Whether it is a Collapsed merge, whose branch the log hides. Never in a search, which ignores collapsed merges. */
   collapsed: boolean;
+  /** Whether it is a collapsed merge with a parent, other than the first, that the log does not show. */
+  hidesCommits: boolean;
 }
 
 /** Where a page of the log starts. Only the core reads it. */

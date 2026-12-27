@@ -13,9 +13,12 @@ import { pathsIn } from "./path-wrap";
 /** How long the pointer rests on an element before its tooltip shows. */
 const DELAY_MS = 500;
 
+/** An element with a title: an HTML one, or a part of a drawing, as a merge in the graph of the Log. */
+type Titled = HTMLElement | SVGElement;
+
 let tooltip: HTMLDivElement | null = null;
 /** The element the tooltip is for, or will be once the delay ends. */
-let owner: HTMLElement | null = null;
+let owner: Titled | null = null;
 /** Whether the pointer, rather than the keyboard focus, brought the owner's tooltip. */
 let byPointer = false;
 /** The owner's title while it is moved aside. */
@@ -98,23 +101,24 @@ export function hidTooltip(event: KeyboardEvent): boolean {
 }
 
 /** The element `target` is in that has a title, if any. */
-function titled(target: EventTarget | null): HTMLElement | null {
+function titled(target: EventTarget | null): Titled | null {
   if (!(target instanceof Element)) {
     return null;
   }
-  const found = target.closest<HTMLElement>("[title]");
-  return found !== null && found.title !== "" ? found : null;
+  const found = target.closest<Titled>("[title]");
+  // The attribute, as a part of a drawing has no `title` of its own.
+  return found !== null && found.getAttribute("title") !== "" ? found : null;
 }
 
 /** Shows the tooltip of `element` after the delay; `pointer` moves its title aside at once, before the system shows its own. */
-function schedule(element: HTMLElement, pointer: boolean): void {
+function schedule(element: Titled, pointer: boolean): void {
   owner = element;
   byPointer = pointer;
   if (pointer) {
-    movedTitle = element.title;
+    movedTitle = element.getAttribute("title");
     // Inside an element with a title, an empty one keeps the system from showing that one instead.
     if (element.parentElement?.closest("[title]")) {
-      element.title = "";
+      element.setAttribute("title", "");
     } else {
       element.removeAttribute("title");
     }
@@ -122,13 +126,13 @@ function schedule(element: HTMLElement, pointer: boolean): void {
   timer = window.setTimeout(() => show(element), DELAY_MS);
 }
 
-function show(element: HTMLElement): void {
+function show(element: Titled): void {
   // An element that no longer shows, as a button of a modal dialog that closed during the delay, has nowhere to anchor it.
   // Nor does a select with its list open show one, which would cover the list.
   if (!element.isConnected || element.getClientRects().length === 0 || element.matches('.select[aria-expanded="true"]')) {
     return;
   }
-  const text = movedTitle ?? element.title;
+  const text = movedTitle ?? element.getAttribute("title") ?? "";
   const shown = tooltip ?? made();
   // A modal dialog is drawn over the whole page, so the tooltip of an element in one goes in the dialog, or it would be under it.
   const layer = element.closest("dialog[open]") ?? document.body;
@@ -205,7 +209,7 @@ export function dismissTooltip(): void {
 function release(): void {
   dismissTooltip();
   if (owner !== null && movedTitle !== null && !owner.getAttribute("title")) {
-    owner.title = movedTitle;
+    owner.setAttribute("title", movedTitle);
   }
   owner = null;
   byPointer = false;
