@@ -56,7 +56,8 @@ pub struct Stash {
     /// What git says of it, such as `On main: Half done`.
     pub message: String,
     /// The branch it was made on, as [`Self::message`] names it: none in a detached HEAD, or when
-    /// that text is not in git's form, as `git stash store --message` allows.
+    /// that text is not in git's form, as `git stash store --message` allows. git before 2.36 writes
+    /// only what follows the last `/` of its name.
     pub branch: Option<String>,
     /// What [`Self::message`] says besides the branch: the message of the user; for a stash with
     /// none, `WIP: ` and the commit it was made on; the text whole when it is not in git's form.

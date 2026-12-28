@@ -603,6 +603,8 @@ fn a_stash_with_no_message_says_wip_and_the_commit_it_was_made_on() {
     );
 }
 
+/// git before 2.36 writes only what follows the last `/` of the branch in the text of the stash, so
+/// that is all there is to read there.
 #[test]
 fn a_stash_on_a_branch_with_a_slash_keeps_the_whole_name_of_the_branch() {
     let sandbox = Sandbox::new();
@@ -616,12 +618,14 @@ fn a_stash_on_a_branch_with_a_slash_keeps_the_whole_name_of_the_branch() {
         .stash(&root, &options("Refunds: the totals"))
         .expect("stash the changes");
 
+    let branch = if sandbox.git_is_at_least(2, 36) {
+        "feature/refunds"
+    } else {
+        "refunds"
+    };
     assert_eq!(
         parts(&gikli, &root),
-        vec![(
-            Some("feature/refunds".to_owned()),
-            "Refunds: the totals".to_owned()
-        )]
+        vec![(Some(branch.to_owned()), "Refunds: the totals".to_owned())]
     );
 }
 
