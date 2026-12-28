@@ -24,6 +24,44 @@ export function stepSelection(from: number, key: string, count: number): number 
   }
 }
 
+/** Where the focus is in the tree of the stashes, the files of the one selected in it. */
+export interface TreePlace {
+  /** Whether it is on the stash selected or on a file of it. */
+  on: "stash" | "file";
+  /** The index of the stash selected, among `stashes`. */
+  stash: number;
+  stashes: number;
+  /** The index of the file selected in it, among `files`; -1 while it has none. */
+  file: number;
+  files: number;
+}
+
+/** What a key does in the tree: choose a stash or a file, which takes the focus, or act on the stash. */
+export type TreeMove = { stash: number } | { file: number } | "unstash" | "drop";
+
+/** What `key` does with the focus at `place`, or null when it does nothing there. */
+export function treeKey(key: string, place: TreePlace): TreeMove | null {
+  if (place.on === "file") {
+    if (key === "ArrowLeft") {
+      return { stash: place.stash };
+    }
+    const file = stepSelection(place.file, key, place.files);
+    return file === null ? null : { file };
+  }
+  switch (key) {
+    case "Enter":
+      return "unstash";
+    case "Delete":
+      return "drop";
+    case "ArrowRight":
+      return place.file < 0 ? null : { file: place.file };
+    default: {
+      const stash = stepSelection(place.stash, key, place.stashes);
+      return stash === null ? null : { stash };
+    }
+  }
+}
+
 /**
  * The item `key` takes the focus to in a menu of `count` items, from the item `from` (-1 when the focus is on the menu itself):
  * the next or the one before, going around the ends, or the first or the last. Null for another key, or when no item takes the

@@ -337,12 +337,18 @@ function documentOf(text: string | null): Text {
   return Text.of((text ?? "").split("\n"));
 }
 
+/** The ids of the labels over the two sides of a diff, which name them. */
+export interface SideLabels {
+  older: string;
+  newer: string;
+}
+
 /**
  * A read-only side-by-side view of `text` in `parent`, as the preview of a file history shows a
  * revision. It keeps to the differences the core found, and hides the regions it collapsed until
- * the user clicks them.
+ * the user clicks them. Where its sides have labels over them, `labels` names them by those.
  */
-export function createDiffPreview(parent: HTMLElement, text: TextDiff): MergeView {
+export function createDiffPreview(parent: HTMLElement, text: TextDiff, labels: SideLabels | null = null): MergeView {
   const headDocument = documentOf(text.head);
   const localDocument = documentOf(text.local);
   const differences = text.differences.map(
@@ -361,10 +367,11 @@ export function createDiffPreview(parent: HTMLElement, text: TextDiff): MergeVie
     EditorState.readOnly.of(true),
     diffTheme,
   ];
+  const named = (label: string | undefined): Extension => (label === undefined ? [] : EditorView.contentAttributes.of({ "aria-labelledby": label }));
   const merge: MergeView = new MergeView({
     parent,
-    a: { doc: headDocument, extensions: [shared, collapsedLines(text.collapsed.map((region) => region.head), expand)] },
-    b: { doc: localDocument, extensions: [shared, collapsedLines(text.collapsed.map((region) => region.local), expand)] },
+    a: { doc: headDocument, extensions: [shared, named(labels?.older), collapsedLines(text.collapsed.map((region) => region.head), expand)] },
+    b: { doc: localDocument, extensions: [shared, named(labels?.newer), collapsedLines(text.collapsed.map((region) => region.local), expand)] },
     highlightChanges: false,
     gutter: true,
     diffConfig: { override: () => differences },

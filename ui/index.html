@@ -342,22 +342,31 @@
                 <label><span id="stashes-against-label"></span><button id="stashes-against" type="button" aria-labelledby="stashes-against-label" data-testid="stashes-against"></button></label>
               </div>
             </header>
-            <!-- The stashes, newest first; under them, the files of the one selected beside the diff of the file selected. -->
+            <!-- The stashes, newest first, the files of the one selected under it; beside them, the diff of the file selected. -->
             <div class="stashes-layout">
-              <div class="stashes-list-card">
-                <div id="stashes-message" class="stashes-message" data-testid="stashes-message" role="status"></div>
-                <div id="stashes-list" class="stashes-list" data-testid="stashes-list" role="listbox" tabindex="0"></div>
-              </div>
-              <div class="stashes-details" data-testid="stashes-details">
-                <section class="stashes-files-pane" aria-labelledby="stashes-files-title">
-                  <div class="log-pane-header">
-                    <h3 id="stashes-files-title"></h3>
+              <!-- Why an action on the stashes failed: on the ground, above both cards. -->
+              <div id="stashes-message" class="view-messages messages-on-ground" data-testid="stashes-message" role="alert"></div>
+              <div class="stashes-cards">
+                <div class="stashes-list-card">
+                  <div id="stashes-list-message" class="stashes-list-message" data-testid="stashes-list-message" role="status"></div>
+                  <div id="stashes-list" class="stashes-list" data-testid="stashes-list" role="tree" tabindex="0"></div>
+                </div>
+                <section class="stashes-details" data-testid="stashes-details" aria-labelledby="stashes-stash-title">
+                  <div id="stashes-stash-head" class="stash-head" hidden>
+                    <h3 id="stashes-stash-title" class="stash-title"></h3>
+                    <p class="stash-meta">
+                      <span id="stashes-stash-name" class="stash-name"></span>
+                      <span id="stashes-stash-branch" class="stash-branch"></span>
+                      <span id="stashes-stash-date" class="stash-date"></span>
+                    </p>
                   </div>
-                  <div id="stashes-files" class="stashes-files" data-testid="stashes-files"></div>
-                </section>
-                <section class="stashes-diff-pane" aria-labelledby="stashes-preview-title">
-                  <div class="log-pane-header">
-                    <h3 id="stashes-preview-title" data-testid="stashes-preview-title"></h3>
+                  <!-- The file whose diff shows, and what each side of it holds. -->
+                  <div id="stashes-compared" class="stash-compared" hidden>
+                    <div id="stashes-preview-title" class="stash-path" data-testid="stashes-preview-title"></div>
+                    <div class="diff-sides">
+                      <div id="stashes-side-older" class="diff-side"></div>
+                      <div id="stashes-side-newer" class="diff-side"></div>
+                    </div>
                   </div>
                   <div id="stashes-preview" class="stashes-preview diff-content" data-testid="stashes-preview"></div>
                 </section>

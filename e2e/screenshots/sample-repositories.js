@@ -48,6 +48,7 @@ const PASSWORD_PROMPT = "Password for 'https://laura@git.example.com': ";
  * - `projects/acme-releases`: merges of every kind the graph of the Log draws: HEAD on one, one of three parents, and two on
  *   neighbouring lanes, some of branches deleted since and some of branches kept;
  * - `projects/new-app`: a Repository just made, with no commits, no remote and no files;
+ * - `projects/acme-orders`: stashes enough to scroll their list, one of many files and one of a long message and long paths;
  * - `remote.git`: the remote of acme-web, which is also the one to clone;
  * - `sandbox`: what the app needs around them, as its global git configuration.
  *
@@ -80,6 +81,7 @@ export function createSampleRepositories(demo) {
     acmePlatform: createAcmePlatform(path.join(root, "projects", "acme-platform"), gitconfig),
     acmeReleases: createAcmeReleases(path.join(root, "projects", "acme-releases"), gitconfig),
     newApp: repository(path.join(root, "projects", "new-app"), gitconfig).folder,
+    acmeOrders: createAcmeOrders(path.join(root, "projects", "acme-orders"), gitconfig),
     clones: path.join(root, "clones"),
   };
   installPasswordPrompt(sandbox, path.join(samples.workspace, "api"), gitconfig);
@@ -143,6 +145,125 @@ export function commitFirstOfNewApp({ newApp, gitconfig }) {
   write(newApp, { "README.md": "# new-app\n" });
   git(newApp, gitconfig, ["add", "README.md"]);
   git(newApp, gitconfig, ["commit", "--quiet", "--message", "Start the app"], signedBy(ANNA, "2026-01-09T10:30"));
+}
+
+/** The file of acme-orders whose diff the steps show first. */
+export const ORDERS_FILE = "src/api/orders.ts";
+
+/** The message of the stash of acme-orders that holds {@link ORDERS_LOCALES} files. */
+export const ORDERS_REWORD = "Reword every message of the orders";
+
+/** How many locale files that stash holds. */
+export const ORDERS_LOCALES = 44;
+
+/** A message longer than the three lines the head of a diff gives it. */
+export const ORDERS_LONG_MESSAGE =
+  "Move the session store out of the gateway and into its own service, with the replication of the two regions still to do and the tests of the failover skipped for now because they need the new cluster, which the platform team sets up next month, so that nothing of this goes out before then and the old store stays in place, with its sessions copied every night until the last of the old clients has signed in again. The runbook of the people on call also has to be written and reviewed in both regions before any of it is switched on for a customer";
+
+/** A branch whose name is longer than the room a row of the Stashes gives it. */
+const ORDERS_LONG_BRANCH = "release/2026-01-platform-hardening-with-the-new-gateway";
+
+/** A file whose path is longer than the list of the Stashes is wide. */
+const ORDERS_LONG_FILE =
+  "services/gateway/src/main/configuration/environments/production/regions/eu-west-and-us-east/replicated-session-stores/failover-between-regions-with-the-new-cluster.ts";
+
+/** A module of `count` functions that read `what`, with `note` in the ones `changed` names. */
+function readers(what, count, note = "", changed = []) {
+  const parts = Array.from({ length: count }, (_, index) => {
+    const part = index + 1;
+    const extra = changed.includes(part) ? note : "";
+    return [
+      `/** Reads part ${part} of the ${what}, from the cache when it is fresh. */`,
+      `export async function read${part}(options: Options): Promise<string> {`,
+      `  const answer = await request("/api/${what}/${part}", options);`,
+      "  if (!answer.ok) {",
+      `    throw new Error("Part ${part} could not be read${extra}");`,
+      "  }",
+      "  return answer.text();",
+      "}",
+      "",
+    ].join("\n");
+  });
+  return `import { request, type Options } from "../http/request";\n\n${parts.join("\n")}`;
+}
+
+/** The locale files of acme-orders, each with `message`. */
+function locales(message) {
+  return Object.fromEntries(
+    Array.from({ length: ORDERS_LOCALES }, (_, index) => {
+      const language = ["ca", "de", "en", "es", "fr"][index % 5];
+      return [`src/locales/${language}/messages-${String(index + 1).padStart(2, "0")}.json`, `{\n  "orders": "${message}"\n}\n`];
+    }),
+  );
+}
+
+/**
+ * acme-orders: stashes enough to scroll their list, among them one of many files, one of a long message and long paths on a branch
+ * with a long name, one with no message, and one that holds a file git did not track.
+ */
+function createAcmeOrders(folder, gitconfig) {
+  const acme = repository(folder, gitconfig);
+  const { git: run } = acme;
+  run("config", "user.name", LAURA.name);
+  run("config", "user.email", LAURA.email);
+  acme.commit("Read the orders from the new API", LAURA, "2026-01-02T10:00", {
+    [ORDERS_FILE]: readers("orders", 6),
+    "src/api/session.ts": readers("session", 3),
+    "src/api/refunds.ts": readers("refunds", 6),
+    "src/components/order-table.ts": readers("table", 3),
+    [ORDERS_LONG_FILE]: readers("failover", 4),
+    ...locales("Your orders"),
+  });
+  run("branch", "feature/refunds");
+  run("branch", ORDERS_LONG_BRANCH);
+
+  // Oldest first, so the last one is stash@{0}: each a branch, a message and the files it changes.
+  let minute = 0;
+  const stash = (branch, message, files) => {
+    run("switch", "--quiet", branch);
+    write(folder, files);
+    minute += 1;
+    const date = `2026-01-10T09:${String(minute).padStart(2, "0")}`;
+    const args = ["stash", "push", "--quiet", "--include-untracked"];
+    git(folder, gitconfig, message === "" ? args : [...args, "--message", message], signedBy(LAURA, date));
+  };
+  const refunds = (part) => ({ "src/api/refunds.ts": readers("refunds", 6, ", try again", [part]) });
+  const orders = (part) => ({ [ORDERS_FILE]: readers("orders", 6, ", try again", [part]) });
+  stash("main", "", refunds(2));
+  for (const [branch, message] of [
+    ["main", "Filters above the table"],
+    ["main", "Trace the slow request"],
+    ["feature/refunds", "Local changes saved by hand"],
+    ["main", "Retry once on a 502"],
+    ["main", "Session timeout, half done"],
+    ["feature/refunds", "Wording of the empty table"],
+    ["main", "Group by customer"],
+    ["main", "Orders by date, not by id"],
+    ["main", "Keep the filter in the URL"],
+    ["feature/refunds", "Totals of a refund"],
+    ["main", "Spinner while it reads"],
+    ["main", "Smaller gap between rows"],
+    ["main", "Debug output, do not commit"],
+    ["main", "Page size of the table"],
+    ["main", "Sort by the newest"],
+    ["main", "Columns of the export"],
+  ]) {
+    stash(branch, message, orders((minute % 6) + 1));
+  }
+  stash(ORDERS_LONG_BRANCH, ORDERS_LONG_MESSAGE, {
+    [ORDERS_LONG_FILE]: readers("failover", 4, " from the other region", [1, 3]),
+    "src/api/session.ts": readers("session", 3, ", sign in again", [2]),
+  });
+  stash("main", ORDERS_REWORD, { ...locales("Your recent orders"), ...orders(5) });
+  stash("main", "Gap between the rows", { "src/components/order-table.ts": readers("table", 3, ", try again", [1]) });
+  stash("main", "Cache the orders for a minute", {
+    ...orders(1),
+    "src/api/cache.ts": "export const cache = new Map<string, string>();\n",
+    "src/api/session.ts": readers("session", 3, ", sign in again", [1]),
+    "src/components/order-table.ts": readers("table", 3, ", try again", [2]),
+  });
+  run("switch", "--quiet", "main");
+  return folder;
 }
 
 function createAcmeWeb(folder, remote, gitconfig, sandbox) {

@@ -1980,6 +1980,10 @@ export interface Stash {
   hash: string;
   /** What git says of it, such as `On main: Half done`. */
   message: string;
+  /** The branch it was made on, when {@link message} names one. */
+  branch: string | null;
+  /** What {@link message} says besides the branch: the user's message, or `WIP: ` and the commit, or the whole of it. */
+  subject: string;
   /** In seconds since the epoch. */
   createdAt: number;
 }

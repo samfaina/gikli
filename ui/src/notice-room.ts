@@ -12,7 +12,6 @@ const SCROLLERS = [
   ".log-changes-content",
   ".file-history-list",
   ".stashes-list",
-  ".stashes-files",
   ".diff-content .cm-mergeView",
   ".file-history-preview .cm-scroller",
   ".stashes-preview .cm-scroller",

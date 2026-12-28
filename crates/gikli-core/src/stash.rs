@@ -55,6 +55,13 @@ pub struct Stash {
     pub hash: String,
     /// What git says of it, such as `On main: Half done`.
     pub message: String,
+    /// The branch it was made on, as [`Self::message`] names it: none in a detached HEAD, or when
+    /// that text is not in git's form, as `git stash store --message` allows. git before 2.36 writes
+    /// only what follows the last `/` of its name.
+    pub branch: Option<String>,
+    /// What [`Self::message`] says besides the branch: the message of the user; for a stash with
+    /// none, `WIP: ` and the commit it was made on; the text whole when it is not in git's form.
+    pub subject: String,
     /// When it was made, in seconds since the epoch.
     pub created_at: i64,
 }
@@ -208,10 +215,13 @@ pub(crate) fn list(runner: &GitRunner, repository: &Repository) -> Result<Stashe
             else {
                 return None;
             };
+            let (branch, subject) = parts(message);
             Some(Stash {
                 name: format!("stash@{{{index}}}"),
                 hash: hash.to_owned(),
                 message: message.to_owned(),
+                branch,
+                subject,
                 created_at: created_at.parse().unwrap_or_default(),
             })
         })
@@ -221,6 +231,31 @@ pub(crate) fn list(runner: &GitRunner, repository: &Repository) -> Result<Stashe
         unavailable: unavailable(runner, repository)?,
         entries,
     })
+}
+
+/// What git says in place of a branch in the text of a stash made in a detached HEAD.
+const NO_BRANCH: &str = "(no branch)";
+
+/// The branch and the subject of the stash whose text is `message`. git writes `On <branch>:
+/// <message>` or, for a stash with no message, `WIP on <branch>: <commit>`. `git stash store`
+/// takes any text, which then has no branch and is the subject whole.
+fn parts(message: &str) -> (Option<String>, String) {
+    // No branch has a space in its name, so a text such as "On second thought: ..." is not in that
+    // form: git's "(no branch)", of a detached HEAD, is the one place a space comes in it.
+    let in_form = |prefix: &str| {
+        message
+            .strip_prefix(prefix)
+            .and_then(|rest| rest.split_once(": "))
+            .filter(|(branch, _)| *branch == NO_BRANCH || !branch.contains(' '))
+    };
+    let named = |branch: &str| (branch != NO_BRANCH).then(|| branch.to_owned());
+    if let Some((branch, text)) = in_form("On ") {
+        (named(branch), text.to_owned())
+    } else if let Some((branch, commit)) = in_form("WIP on ") {
+        (named(branch), format!("WIP: {commit}"))
+    } else {
+        (None, message.to_owned())
+    }
 }
 
 /// The stashes of `repository`, as [`list`] reads them, when it can stash, and
