@@ -1,6 +1,6 @@
-// Which merges the Log collapses, as the user collapses and expands them one at a time, or all at once. The Log keeps one
-// for each Repository while gikli runs, and the core reads the log with it; this works it out, with no DOM, so the rules
-// are tested on their own (ADR-0014).
+// Which merges the Log collapses, as the user collapses and expands them one at a time, or all at once, and what the keys do
+// to the merge selected. The Log keeps what is collapsed for each Repository while gikli runs, and the core reads the log with
+// it; this works it out, with no DOM, so the rules are tested on their own (ADR-0014).
 
 import type { CollapsedMerges } from "./core";
 
@@ -26,6 +26,40 @@ export function pressedOfMerges(merges: CollapsedMerges): "expanded" | "collapse
     return merges.expanded.length === 0 ? "collapsed" : null;
   }
   return merges.collapsed.length === 0 ? "expanded" : null;
+}
+
+/** A key press, as far as the keys of a merge care. */
+export type MergeKeyPress = Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey">;
+
+/** The Log as a key of a merge finds it. */
+export interface LogAtKey {
+  /** The hashes of the commits selected. */
+  selection: ReadonlySet<string>;
+  /** Whether the commit `hash` on screen is a merge. */
+  isMerge(hash: string): boolean;
+  merges: CollapsedMerges;
+  /** Whether it shows a text search, which ignores collapsed merges. */
+  search: boolean;
+  /** Whether a change of the merges collapsed is under way. */
+  changing: boolean;
+}
+
+/** What a key does to the merge selected: collapses it, or expands it. */
+export type MergeChange = { collapse: string } | { expand: string };
+
+/** What `press` does in `log`, or null when it does nothing. */
+export function mergeKey(press: MergeKeyPress, log: LogAtKey): MergeChange | null {
+  if ((press.key !== "+" && press.key !== "-") || press.ctrlKey || press.altKey || press.metaKey) {
+    return null;
+  }
+  const [merge] = log.selection;
+  if (merge === undefined || log.selection.size > 1 || !log.isMerge(merge) || log.search || log.changing) {
+    return null;
+  }
+  if (press.key === "+") {
+    return isCollapsed(log.merges, merge) ? { expand: merge } : null;
+  }
+  return isCollapsed(log.merges, merge) ? null : { collapse: merge };
 }
 
 /** `merges` with `merge` collapsed. After Collapse all, it is no longer an exception. */

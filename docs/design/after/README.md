@@ -266,6 +266,8 @@ npm run screenshots -- docs/design/after
 | `98-log-merge-hides-nothing` | *New.* A collapsed merge whose branch is kept hides nothing: a dot as any other merge (#547) |
 | `98-log-merge-head-collapsed` | *New.* HEAD on a merge that hides commits: its square filled in the lane, the plus in `on-lane` (#547) |
 | `98-log-merges-all-collapsed` | *New.* Collapse all merges there: squares on the merges that hide commits, dots on those that hide none (#547) |
+| `98-log-merge-key-collapsed` | *New.* `-` pressed on the list with a merge selected: it is collapsed, a square with a plus, still selected, the focus on the list (#546) |
+| `98-log-merge-key-expanded` | *New.* `+` pressed then: the merge expanded, its commits back, still selected (#546) |
 | `98-log-merges-all-collapsed.forced-colors-light`, `.forced-colors-dark` | *New.* The same with Windows' forced-colors mode emulated (#547) |
 | `98-log-merges-search` | *New.* A text search for merges: no lines, a dot on each, and a ring around a dot where HEAD is (#547) |
 | `90-log-long-edge-cut` | An edge longer than the log draws whole, cut short: the arrow where it leaves its commit |
