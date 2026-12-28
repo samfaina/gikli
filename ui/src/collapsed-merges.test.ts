@@ -81,10 +81,17 @@ describe("which merges the log collapses", () => {
 /** A key pressed with no modifier. */
 const pressed = (key: string) => ({ key, ctrlKey: false, altKey: false, metaKey: false });
 
+/** The rows of a log on screen: the merges `m1` and `m2`, then the commit `c1`. */
+const rows = [
+  { hash: "m1", parents: ["m2", "c1"] },
+  { hash: "m2", parents: ["c1", "c0"] },
+  { hash: "c1", parents: ["c0"] },
+];
+
 /** A log with every merge expanded and the merge `m1` selected alone, but for what `changed` says. */
 const logWith = (changed: Partial<LogAtKey> = {}): LogAtKey => ({
   selection: new Set(["m1"]),
-  isMerge: (hash) => hash.startsWith("m"),
+  onScreen: rows,
   merges: NONE_COLLAPSED,
   search: false,
   changing: false,
@@ -113,6 +120,14 @@ describe("what the keys do to the merge selected", () => {
       assert.equal(mergeKey({ ...pressed("-"), [held]: true }, logWith()), null, held);
       assert.equal(mergeKey({ ...pressed("+"), [held]: true }, logWith({ merges: collapseAll() })), null, held);
     }
+  });
+
+  it("counts only the commits selected that are on screen, as the commit menu does", () => {
+    // A commit a collapsed merge hid since it was selected stays in the selection, and shows nowhere.
+    const selection = new Set(["m1", "hidden"]);
+
+    assert.deepEqual(mergeKey(pressed("-"), logWith({ selection })), { collapse: "m1" });
+    assert.equal(mergeKey(pressed("-"), logWith({ selection: new Set(["hidden"]) })), null, "none on screen");
   });
 
   it("does nothing in a text search, which ignores collapsed merges", () => {

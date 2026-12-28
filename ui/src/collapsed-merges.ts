@@ -2,7 +2,7 @@
 // to the merge selected. The Log keeps what is collapsed for each Repository while gikli runs, and the core reads the log with
 // it; this works it out, with no DOM, so the rules are tested on their own (ADR-0014).
 
-import type { CollapsedMerges } from "./core";
+import type { CollapsedMerges, LogRow } from "./core";
 
 /** No merge collapsed, as the log opens. */
 export const NONE_COLLAPSED: CollapsedMerges = { all: false, collapsed: [], expanded: [] };
@@ -35,8 +35,8 @@ export type MergeKeyPress = Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "
 export interface LogAtKey {
   /** The hashes of the commits selected. */
   selection: ReadonlySet<string>;
-  /** Whether the commit `hash` on screen is a merge. */
-  isMerge(hash: string): boolean;
+  /** The rows on screen: only the commits selected among them count, as for the commit menu. */
+  onScreen: readonly Pick<LogRow, "hash" | "parents">[];
   merges: CollapsedMerges;
   /** Whether it shows a text search, which ignores collapsed merges. */
   search: boolean;
@@ -52,14 +52,15 @@ export function mergeKey(press: MergeKeyPress, log: LogAtKey): MergeChange | nul
   if ((press.key !== "+" && press.key !== "-") || press.ctrlKey || press.altKey || press.metaKey) {
     return null;
   }
-  const [merge] = log.selection;
-  if (merge === undefined || log.selection.size > 1 || !log.isMerge(merge) || log.search || log.changing) {
+  const selected = log.onScreen.filter((row) => log.selection.has(row.hash));
+  const [row] = selected;
+  if (row === undefined || selected.length > 1 || row.parents.length <= 1 || log.search || log.changing) {
     return null;
   }
   if (press.key === "+") {
-    return isCollapsed(log.merges, merge) ? { expand: merge } : null;
+    return isCollapsed(log.merges, row.hash) ? { expand: row.hash } : null;
   }
-  return isCollapsed(log.merges, merge) ? null : { collapse: merge };
+  return isCollapsed(log.merges, row.hash) ? null : { collapse: row.hash };
 }
 
 /** `merges` with `merge` collapsed. After Collapse all, it is no longer an exception. */

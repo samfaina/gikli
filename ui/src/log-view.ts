@@ -1117,7 +1117,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       }
       return;
     }
-    const change = mergeKey(event, { selection, isMerge, merges: filter.collapsed, search: filter.text !== null, changing: changing > 0 });
+    const change = mergeKey(event, { selection, onScreen: log.onScreen, merges: filter.collapsed, search: filter.text !== null, changing: changing > 0 });
     if (change !== null) {
       event.preventDefault();
       void ("collapse" in change ? collapseMerge(change.collapse) : expandMerge(change.expand)).catch(failed);
