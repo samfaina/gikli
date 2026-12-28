@@ -5,7 +5,7 @@
 // for the next page as the user nears the end.
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
-import { branchGroup, branchList, sameLabel, type BranchActions, type BranchGroups } from "./branch-tree";
+import { branchesOf, branchGroup, branchList, sameLabel, type BranchActions, type BranchGroups } from "./branch-tree";
 import { createClosedDirectories } from "./closed-directories";
 import { anyCollapsed, collapse, collapseAll, expand, expandAll, isCollapsed, NONE_COLLAPSED, pressedOfMerges } from "./collapsed-merges";
 import { createCommitMenu } from "./commit-menu";
@@ -29,7 +29,6 @@ import {
   isFailure,
   settings,
   setShowLongEdges,
-  type Branch,
   type BranchNode,
   type Branches,
   type CollapsedMerges,
@@ -1495,9 +1494,4 @@ function laneColor(column: number): string {
 /** Every branch `nodes` hold, in their directories or not. */
 function labelsOf(nodes: BranchNode[]): RefLabel[] {
   return nodes.flatMap((node) => (node.kind === "directory" ? labelsOf(node.children) : [node.label]));
-}
-
-/** The branches of `nodes`, in every directory. */
-function branchesOf(nodes: BranchNode[]): Branch[] {
-  return nodes.flatMap((node) => (node.kind === "directory" ? branchesOf(node.children) : [node]));
 }

@@ -39,6 +39,8 @@ export interface NoticesHost {
 /** Why an action failed, and what shows with it. */
 export interface FailedAction {
   error: unknown;
+  /** What failed, where the error does not name it, as the branch of a checkout: the first line of the notice. */
+  title?: string;
   /** The root of the Repository it was about, with which it shows; left out, it shows with every one. */
   root?: string;
   retry?: (() => void) | undefined;
@@ -58,6 +60,8 @@ export interface Notices {
   draw(root: string | null): void;
   /** Whether the notices can be seen: the tab in view, the window in front and no modal dialog open. */
   inSight(seen: boolean): void;
+  /** What lies over them now, as the Branch selector, by its box in the window, or null: news under it waits, as out of sight. */
+  cover(box: DOMRect | null): void;
   /** The buttons of the actions of the notification `id`, as it is drawn now. */
   buttons(id: number): HTMLButtonElement[];
   /** Whether an action of the notification `id` runs: its buttons wait, and it stays in view. */
@@ -117,6 +121,8 @@ export function createNotices(element: Elements, host: NoticesHost): Notices {
   let repository: string | null = null;
   /** Ends what the open list listens to; null while it is closed. */
   let open: AbortController | null = null;
+  /** The box of what lies over the notices, or null. */
+  let covering: DOMRect | null = null;
   /** The tab closed: a notice still on its way to the count goes nowhere. */
   let closed = false;
 
@@ -204,6 +210,7 @@ export function createNotices(element: Elements, host: NoticesHost): Notices {
       closeList();
     }
     layOut();
+    holdCovered();
     if (isNew && !root.matches(":hover") && held === null) {
       showNewest();
     }
@@ -213,6 +220,21 @@ export function createNotices(element: Elements, host: NoticesHost): Notices {
       restoreFocus(focused!, held, among, scrolled);
     } else if (onCount && count.hidden) {
       next()?.focus();
+    }
+  }
+
+  /** Tells the folding which notices lie under what covers them. */
+  function holdCovered(): void {
+    for (const [number, { view }] of notices) {
+      const box = view.isConnected ? view.getBoundingClientRect() : null;
+      const under =
+        covering !== null &&
+        box !== null &&
+        box.left < covering.right &&
+        box.right > covering.left &&
+        box.top < covering.bottom &&
+        box.bottom > covering.top;
+      folding.hold(number, "cover", under);
     }
   }
 
@@ -376,9 +398,9 @@ export function createNotices(element: Elements, host: NoticesHost): Notices {
     document.addEventListener("keydown", pressedEscape, { capture: true, signal: watching.signal });
   }
 
-  /** Escape closes the list wherever the focus is, but for what opens over it, which takes its own. */
+  /** Escape closes the list wherever the focus is, but for what opens over it, as the Branch selector, which takes its own. */
   function pressedEscape(event: KeyboardEvent): void {
-    const over = event.target instanceof Element && event.target.closest(".context-menu, .floating-list, .branch-selector") !== null;
+    const over = covering !== null || (event.target instanceof Element && event.target.closest(".context-menu, .floating-list") !== null);
     if (event.key !== "Escape" || event.isComposing || over || isModalOpen()) {
       return;
     }
@@ -452,7 +474,7 @@ export function createNotices(element: Elements, host: NoticesHost): Notices {
       }
       redraw();
     },
-    fail(action, { error, root: about, retry, offer }) {
+    fail(action, { error, title, root: about, retry, offer }) {
       clear((failed) => failed === action);
       came += 1;
       const number = came;
@@ -466,6 +488,12 @@ export function createNotices(element: Elements, host: NoticesHost): Notices {
       notices.set(number, { kind: "failure", action, root: about, view });
       redraw();
       // Read out as it goes into a notice already in the page.
+      if (title !== undefined) {
+        const named = document.createElement("p");
+        named.className = "notice-title";
+        named.textContent = title;
+        body.append(named);
+      }
       body.append(errorContent(error, retry, offer));
       room.fit();
       // Over the list, when the action was taken from it.
@@ -493,6 +521,10 @@ export function createNotices(element: Elements, host: NoticesHost): Notices {
       }
       folding.inSight(now);
       announce();
+    },
+    cover(box) {
+      covering = box;
+      holdCovered();
     },
     buttons,
     busy(id, running) {

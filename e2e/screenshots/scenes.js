@@ -244,6 +244,37 @@ async function closeBranchSelector(page) {
   }
 }
 
+/** Moves the row in focus of the branch selector down, from its search, until it is on a row `selector` matches. */
+async function focusSelectorRow(page, selector) {
+  await testId(page, "branch-selector-search").focus();
+  for (let pressed = 0; pressed < 40; pressed += 1) {
+    await page.keyboard.press("ArrowDown");
+    if ((await page.locator(`${byTestId("branch-selector-groups")} ${selector}`).count()) === 1) {
+      return;
+    }
+  }
+  throw new Error(`no row of the branch selector matches ${selector}`);
+}
+
+/**
+ * Makes up a checkout that runs in the Repository at `root` (see {@link startMadeUpOperation}), and opens the branch selector over
+ * the view in front, which lists its branches dimmed until the checkout ends.
+ */
+async function openBranchSelectorDuringCheckout(page, root) {
+  const operation = { kind: "checkOut", repository: { root }, target: "feature/dark-mode" };
+  await startMadeUpOperation(page, { id: MADE_UP_OPERATION, root, operation, percent: 40, phase: "Updating files" });
+  await openBranchSelector(page);
+  await testId(page, "branch-selector-running").waitFor();
+  await page.mouse.move(0, 0);
+}
+
+/** Closes the branch selector and ends the checkout {@link openBranchSelectorDuringCheckout} made up. */
+async function closeBranchSelectorDuringCheckout(page) {
+  await closeBranchSelector(page);
+  await emitCoreEvent(page, "operationFinished", { id: MADE_UP_OPERATION });
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="operation"]').length === 0);
+}
+
 /** A comment of a Changelist, of more lines than the field of its form shows. */
 const CHANGELIST_COMMENT = "Show the item count in the cart heading.\nThe copy comes from design.\nCheck the empty cart before the commit.";
 
@@ -1308,12 +1339,45 @@ export const LAUNCHES = [
         after: ({ page }) => closeMenu(page, "branch-menu"),
       },
       {
+        shot: "14-branch-selector-options-menu",
+        run: async ({ page }) => {
+          await testId(page, "branch-selector-options").click();
+          await testId(page, "branch-selector-show-tags").waitFor();
+        },
+        after: async ({ page }) => {
+          await page.keyboard.press("Escape");
+          await testId(page, "branch-selector-show-tags").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // The arrow keys on a branch inside a directory, with the focus still in the search.
+        shot: "15-branch-selector-row-focused",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await focusSelectorRow(page, '[data-testid="branch-group-local"] [data-active][data-name="feature/checkout"]');
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
         shot: "15-branch-selector-search",
         run: async ({ page }) => {
           await openBranchSelector(page);
           await testId(page, "branch-selector-search").fill("feat");
           await untilCount(page, '[data-testid="branch-selector-groups"] [data-testid="branch"][data-name="main"]', 0);
         },
+      },
+      {
+        shot: "15-branch-selector-search-row-focused",
+        run: async ({ page }) => {
+          await focusSelectorRow(page, '[data-active][data-testid="branch"]');
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same with forced colors emulated: the edges of the bands and of the search field, and the row in focus (#544).
+        shot: "15-branch-selector-search-row-focused",
+        forcedColors: true,
+        run: async () => {},
         after: async ({ page }) => {
           await testId(page, "branch-selector-search").fill("");
           await closeBranchSelector(page);
@@ -1330,6 +1394,116 @@ export const LAUNCHES = [
         after: async ({ page }) => {
           await testId(page, "branch-selector-search").fill("");
           await closeBranchSelector(page);
+        },
+      },
+      {
+        // Opened before the branches are read, which the step keeps from the core: the list says that it reads them.
+        shot: "15-branch-selector-reading",
+        run: async ({ page }) => {
+          await holdCall(page, "branches");
+          await testId(page, "status-branch").first().click();
+          await page.locator(`${byTestId("branch-selector-groups")} .branch-selector-note`).waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          await testId(page, "branch-group-local").waitFor();
+          await closeBranchSelector(page);
+        },
+      },
+      {
+        // A branch whose name does not fit, found by a search: it ends in an ellipsis, with its tooltip under the pointer.
+        shot: "15-branch-selector-long-name",
+        run: async ({ page, git, samples }) => {
+          await git(samples.acmeWeb, "branch", "--quiet", LONG_REMOTE_BRANCH, "main");
+          await openBranchSelector(page);
+          await testId(page, "branch-selector-search").fill("remember");
+          // The pointer goes on the row once the search is drawn, which moves it.
+          await untilCount(page, `${byTestId("branch-selector-groups")} ${byTestId("branch")}`, 1);
+          await selectorBranch(page, "local", LONG_REMOTE_BRANCH).hover();
+          await page.locator("#tooltip").waitFor({ state: "visible" });
+        },
+        after: async ({ page, git, samples }) => {
+          await testId(page, "branch-selector-search").fill("");
+          await closeBranchSelector(page);
+          await git(samples.acmeWeb, "branch", "--quiet", "--delete", LONG_REMOTE_BRANCH);
+        },
+      },
+      {
+        shot: "15-branch-selector-960",
+        run: async ({ page }) => {
+          await page.mouse.move(0, 0);
+          await page.setViewportSize({ width: 960, height: 640 });
+          await openBranchSelector(page);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The list scrolled: the title of the group stays at its top, with no row showing behind the corners of its band.
+        shot: "15-branch-selector-scrolled",
+        run: async ({ page }) => {
+          await testId(page, "branch-selector-groups").evaluate((groups) => {
+            const row = groups.querySelectorAll('[data-testid="branch-group-local"] li')[1];
+            groups.scrollTop += row.getBoundingClientRect().top - groups.getBoundingClientRect().top - row.clientHeight / 2;
+          });
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => closeBranchSelector(page),
+      },
+      {
+        shot: "15-branch-selector-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await openBranchSelector(page);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await closeBranchSelector(page);
+          await page.setViewportSize(VIEWPORT);
+        },
+      },
+      {
+        // While an operation runs in the Repository: its branches dimmed, under the line that says what runs.
+        shot: "15-branch-selector-operation",
+        run: ({ page, samples }) => openBranchSelectorDuringCheckout(page, samples.acmeWeb),
+        after: ({ page }) => closeBranchSelectorDuringCheckout(page),
+      },
+      {
+        shot: "15-branch-selector-over-log",
+        run: async ({ page }) => {
+          await testId(page, "open-log").click();
+          await untilLogRead(page);
+          await openBranchSelector(page);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await closeBranchSelector(page);
+          await showChanges(page);
+        },
+      },
+      {
+        // A checkout from the selector that fails, as git's lock is left behind: the selector has closed, and a notice says why.
+        shot: "15-branch-selector-checkout-failed",
+        run: async ({ page, samples }) => {
+          fs.writeFileSync(path.join(samples.acmeWeb, ".git", "index.lock"), "");
+          await openBranchSelector(page);
+          await selectorBranch(page, "local", "bugfix/header-overflow").click();
+          await page.locator(`${byTestId("action-messages")}[data-tone="error"]`).waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Opened again, the selector goes over the notice, which stays where it is.
+        shot: "15-branch-selector-over-notice",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples }) => {
+          await closeBranchSelector(page);
+          fs.rmSync(path.join(samples.acmeWeb, ".git", "index.lock"), { force: true });
+          await page.locator(`${byTestId("action-messages")} ${byTestId("dismiss-notification")}`).click();
+          await page.locator(byTestId("action-messages")).waitFor({ state: "detached" });
         },
       },
       { shot: "20-diff-modified-file", run: ({ page }) => openDiff(page, CART) },
@@ -2164,6 +2338,14 @@ export const LAUNCHES = [
         },
       },
       {
+        shot: "15-branch-selector-over-stashes",
+        run: async ({ page }) => {
+          await openBranchSelector(page);
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => closeBranchSelector(page),
+      },
+      {
         // The question Drop asks first, about the stash selected.
         shot: "51-drop-stash-question",
         run: async ({ page }) => {
@@ -2726,7 +2908,7 @@ export const LAUNCHES = [
           await openContextMenu(page, selectorBranch(page, "local", "feature/tls"), "branch-menu");
           await testId(page, "branch-menu-merge").click();
           await testId(page, "conflict").first().waitFor();
-          // The selector closes by itself once the merge stops on conflicts (see merge() in branch-selector.ts).
+          // The selector closes as the merge starts (see merge() in branch-selector.ts).
           await testId(page, "branch-selector").waitFor({ state: "hidden" });
           await testId(page, "operation-banner").waitFor();
           await untilChangesRead(page);
@@ -2833,8 +3015,14 @@ export const LAUNCHES = [
           await openLog(page);
           fs.writeFileSync(path.join(samples.conflictDemo, ".git", "index.lock"), "");
           await page.locator('[data-testid="operation-banner-action"][data-action="abort"]').click();
+          await testId(page, "abort-operation-dialog").waitFor();
+          // gikli calls a lock stale only while no git runs in the Repository: the reads the lock starts end first, and
+          // those that would start while the core looks for one wait.
+          await page.waitForTimeout(QUIET);
+          await holdCommandsBut(page, ["take_operation_action"]);
           await testId(page, "abort-operation-abort").click();
           await page.locator(`${byTestId("action-messages")} ${byTestId("failure-explanation")}`).waitFor();
+          await page.evaluate(() => window.__screenshotsSendHeld());
           // The end of an action reads the log again.
           await untilLogRead(page);
         },

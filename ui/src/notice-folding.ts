@@ -11,8 +11,8 @@ export interface Clock {
   after(ms: number, run: () => void): () => void;
 }
 
-/** What keeps a notice in view: the pointer or the focus on it, or one of its actions while it runs. */
-export type Hold = "pointer" | "focus" | "action";
+/** What keeps news from folding: the pointer or the focus on it, one of its actions while it runs, or the Branch selector over it. */
+export type Hold = "pointer" | "focus" | "action" | "cover";
 
 export interface NoticeFolding {
   /** The notification `id` came. It folds in time when it is `news`. */

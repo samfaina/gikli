@@ -116,6 +116,23 @@ describe("when a notification folds", () => {
     assert.deepEqual(notices.folded(), [1, 2]);
   });
 
+  it("waits while the Branch selector covers it, those that come meanwhile too (#544)", () => {
+    const { notices, pass } = folding();
+    notices.raised(1, true);
+    pass(4000);
+    notices.hold(1, "cover", true);
+    notices.raised(2, true);
+    notices.hold(2, "cover", true);
+    pass(60_000);
+    assert.deepEqual(notices.folded(), []);
+    notices.hold(1, "cover", false);
+    notices.hold(2, "cover", false);
+    pass(2000);
+    assert.deepEqual(notices.folded(), [1]);
+    pass(4000);
+    assert.deepEqual(notices.folded(), [1, 2]);
+  });
+
   it("does not fold one that goes while it waits", () => {
     const { notices, pass, told } = folding();
     notices.raised(1, true);

@@ -675,14 +675,59 @@ input[type="checkbox"]:indeterminate::before {
 
 /* A group heading inside a card. */
 .group-header,
-.branch-group h3,
-.branch-group h4,
 .log-parent-title {
   margin: var(--space-4) 0 var(--space-1);
   color: var(--ink-muted);
   font: var(--type-label);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
+}
+
+/*
+ * The title of a group of branches, in the Branch selector and the Branches pane: a band one row high, as wide as the plate of a
+ * row, with how many branches the group lists. It stays at the top while its group scrolls, with the card behind its corners so
+ * that no row shows there.
+ */
+.branch-group h3,
+.branch-group h4 {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--size-row);
+  margin: var(--space-4) 0 var(--space-1);
+  padding: 0 var(--space-3);
+  background: var(--panel);
+  color: var(--ink);
+  font: var(--type-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.branch-group h3::before,
+.branch-group h4::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: var(--radius-sm);
+  background: var(--ground);
+  content: "";
+}
+
+.branch-group-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-group-count {
+  color: var(--ink-faint);
+  font: var(--type-small);
+  letter-spacing: normal;
 }
 
 /* ------------------------------------------------------------------ Context menu */
@@ -724,6 +769,21 @@ input[type="checkbox"]:indeterminate::before {
 .context-menu button:hover:not(:disabled),
 .context-menu button:focus-visible {
   background: var(--field);
+}
+
+/* An option that is on or off has the check while it is on, its room kept either way. */
+.context-menu button[role="menuitemcheckbox"] {
+  gap: var(--space-3);
+}
+
+.context-menu button[role="menuitemcheckbox"] > .icon {
+  flex: none;
+  color: var(--accent);
+  visibility: hidden;
+}
+
+.context-menu button[role="menuitemcheckbox"][aria-checked="true"] > .icon {
+  visibility: visible;
 }
 
 .context-menu button:focus-visible {
@@ -1067,8 +1127,14 @@ input[type="checkbox"]:indeterminate::before {
 }
 
 /* What went wrong weighs more than what to do next. */
-.failure-explanation > p:first-child {
+.failure-explanation > p:first-child,
+.notice-title {
   font-weight: var(--weight-strong);
+}
+
+/* Under a title that names what failed, what went wrong is not strong too. */
+.notice-title ~ .failure-explanation > p:first-child {
+  font-weight: inherit;
 }
 
 /* What git or a hook wrote. */
@@ -1196,9 +1262,9 @@ body {
 }
 
 /*
- * The foot: the branch selector of the tab in view, then one row that keeps its height whatever shows: the Status area at its left,
- * where HEAD is, and the progress of the long operations at its right, up to `--size-operation-slot-max`. Over Settings, the
- * Operation Log and the welcome screen the row stays, with only its right part.
+ * The foot: one row that keeps its height whatever shows: the Status area at its left, where HEAD is, and the progress of the long
+ * operations at its right, up to `--size-operation-slot-max`. Over Settings, the Operation Log and the welcome screen the row
+ * stays, with only its right part. The notices and the branch selector hang from its top.
  */
 .window-foot {
   position: relative;
@@ -1208,18 +1274,13 @@ body {
   grid-template-columns: minmax(max-content, 1fr) minmax(0, auto);
 }
 
-.window-foot .branch-selector {
-  grid-row: 1;
-  grid-column: 1 / -1;
-}
-
 .window-foot .status-line {
-  grid-row: 2;
+  grid-row: 1;
   grid-column: 1;
 }
 
 .window-foot > .progress-slot {
-  grid-row: 2;
+  grid-row: 1;
   grid-column: 2;
   align-self: stretch;
 }
@@ -3761,15 +3822,17 @@ progress[data-held]:indeterminate::-webkit-progress-bar {
   background: var(--ink);
 }
 
-/* Hover and press take the fill one step: toward ink, and from ink toward ink-muted. */
+/* Hover and press take the fill one step: toward ink, and from ink toward ink-muted. It keeps it while its selector is open. */
 .status-repository .status-branch:hover,
-.status-repository .status-branch:active {
+.status-repository .status-branch:active,
+.status-repository .status-branch[aria-expanded="true"] {
   border-color: var(--ink);
   background: var(--ink);
 }
 
 .status-repository .status-branch[data-head="detached"]:hover,
-.status-repository .status-branch[data-head="detached"]:active {
+.status-repository .status-branch[data-head="detached"]:active,
+.status-repository .status-branch[data-head="detached"][aria-expanded="true"] {
   border-color: var(--ink-muted);
   background: var(--ink-muted);
 }
@@ -3796,27 +3859,47 @@ progress[data-held]:indeterminate::-webkit-progress-bar {
 
 /* ------------------------------------------------------------------ Branch selector */
 
-/* The branch selector opens above the status area, and scrolls within itself. */
+/*
+ * The branch selector, over the views: its bottom on the top of the foot and its left edge on that of the branch in the Status
+ * area. Its size hangs on the window and the header of the view alone, which branch-selector.ts measures into the two variables,
+ * never on what it lists. Over the notices, under the menus.
+ */
 .branch-selector {
+  position: absolute;
+  z-index: 6;
+  bottom: 100%;
+  left: var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  max-height: 50vh;
-  margin: 0 var(--space-4) var(--space-4);
-  padding: var(--space-6) var(--space-7);
+  gap: var(--space-2);
+  width: min(var(--size-dialog), 100% - 2 * var(--space-4));
+  height: min(var(--size-dialog-medium), var(--room-above-foot) - var(--header-end));
+  padding: var(--space-5) var(--space-5) var(--space-4);
   border-radius: var(--radius-dialog);
   background: var(--panel);
   box-shadow: var(--shadow-overlay);
+  animation: overlay-enter var(--duration-enter) var(--ease-enter);
 }
 
-.branch-selector[hidden] {
-  display: none;
+/* A window this low gives it all the height above the foot, over the header of the view. */
+@media (max-height: 480px) {
+  .branch-selector {
+    height: calc(var(--room-above-foot) - var(--space-6));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .branch-selector {
+    animation: none;
+  }
 }
 
 .branch-selector-header {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
+  padding-left: var(--space-3);
 }
 
 .branch-selector-header h2 {
@@ -3829,27 +3912,111 @@ progress[data-held]:indeterminate::-webkit-progress-bar {
   white-space: nowrap;
 }
 
+.branch-selector-search {
+  flex: none;
+  min-width: 0;
+}
+
+.branch-selector-groups {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+/* What it says in place of the branches, or over them: what runs, that they are read, or that there are none. */
+.branch-selector-status {
+  padding: 0 var(--space-3);
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.branch-selector-note {
+  margin: 0;
+  padding: var(--space-2) 0;
+}
+
 .branch-selector-current {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-4);
+  min-height: var(--size-row);
+  padding: 0 var(--space-3);
   font-weight: var(--weight-strong);
   overflow-wrap: anywhere;
 }
 
-.branch-selector-search {
-  min-width: 0;
+.branch-selector li {
+  position: relative;
 }
 
-.branch-selector-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-6);
+/* The button that opens the menu of a branch, at the end of its row: under the pointer, and while the arrow keys are on it. */
+.branch-selector li > .branch-item {
+  padding-right: calc(var(--size-control) + var(--space-2));
+}
+
+.branch-more {
+  position: absolute;
+  top: 0;
+  right: var(--space-1);
+  visibility: hidden;
+}
+
+.branch-selector li:hover > .branch-more,
+.branch-selector .branch-item:is([data-active], [data-menu]) + .branch-more {
+  visibility: visible;
+}
+
+.branch-selector .blocked .branch-more {
+  visibility: hidden;
+}
+
+/* The row keeps its plate of the hover while the pointer is on its button. */
+.branch-selector li:hover > .branch-item:not([aria-disabled="true"])::before {
+  background: var(--row-hover);
+  content: "";
+}
+
+/*
+ * The row the arrow keys are on, the focus itself staying in the search, as in the list of a select; or, while the menu of a branch
+ * is open, the row of that branch alone.
+ */
+.branch-selector :is([data-active], [data-menu]),
+.branch-selector :is([data-active], [data-menu]):hover:not(:disabled) {
+  background: var(--field);
+  outline: var(--focus-ring) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+/* While an operation runs the row in focus dims what it holds and not its ring, which says where the keys are. */
+.branch-selector [data-active][aria-disabled="true"] {
+  opacity: 1;
+}
+
+.branch-selector [data-active][aria-disabled="true"] > * {
+  opacity: var(--opacity-disabled);
+}
+
+.branch-folders {
   color: var(--ink-muted);
 }
 
-.branch-selector-groups {
-  min-height: 0;
-  overflow: auto;
+.branch-selector .branch-current {
+  font-weight: var(--weight-strong);
+}
+
+.branch-current > .branch-name {
+  flex: 0 1 auto;
+}
+
+.branch-current > .icon {
+  flex: none;
+  align-self: center;
+  color: var(--accent);
+}
+
+.branch-current > .branch-marks {
+  margin-left: auto;
 }
 
 /* Pull's options, git's own flags in Mono, which wrap. */
@@ -3912,12 +4079,6 @@ ul + .unmerged-commits-branch {
 
 .unmerged-commits-list .push-commit:hover {
   background: var(--panel-hover);
-}
-
-/* What it says in place of the branches: that there are none, or what runs. A long search it names wraps, and does not widen the foot. */
-.branch-selector-status {
-  color: var(--ink-muted);
-  contain: inline-size;
 }
 
 /* A group of branches: its directories open, each branch a row to pick. */
@@ -4087,6 +4248,8 @@ details[open] > .branch-directory-name::before {
   min-height: 0;
   margin-top: var(--space-2);
   overflow: auto;
+  /* A row the focus reaches comes into view under the title of its group. */
+  scroll-padding-top: var(--size-row);
 }
 
 .log-branches-list > .message {
@@ -4095,11 +4258,6 @@ details[open] > .branch-directory-name::before {
 
 .log-branches-list > .branch-item {
   min-height: var(--size-row);
-}
-
-/* LOCAL and REMOTE line up with the names of the rows, as the pane's title does. */
-.log-branches-list .branch-group h4 {
-  padding-left: var(--space-3);
 }
 
 /* The graph card: the search, go-to and their options above the commits. */
@@ -5417,13 +5575,53 @@ li.change:hover > .file-history-button {
     outline: none;
   }
 
-  /* A menu or the branch selector that takes the focus itself, or a welcome card, shows the global focus ring, not its edge. */
+  /* A menu that takes the focus itself, or a welcome card, shows the global focus ring, not its edge. */
   .context-menu:focus-visible,
-  .branch-selector:focus-visible,
   .notice-list:focus-visible,
   .welcome-action:focus-visible {
     outline: var(--focus-ring) solid var(--accent);
     outline-offset: var(--focus-offset);
+  }
+
+  /*
+   * In the Branch selector and the Branches pane: the bands of the groups lose their fill, so they get an edge; the search field its
+   * own; and the chevron of a directory, a background, is drawn in the colour of the text.
+   */
+  .branch-group h3::before,
+  .branch-group h4::before {
+    border: var(--line-hairline) solid CanvasText;
+  }
+
+  .branch-selector-search:not(:focus-visible) {
+    outline: var(--line-hairline) solid CanvasText;
+  }
+
+  .branch-directory-name::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  /* The row the arrow keys are on, as the option in focus of a list, and what it holds. */
+  .branch-selector :is([data-active], [data-menu]),
+  .branch-selector :is([data-active], [data-menu]):hover:not(:disabled) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+    outline-color: HighlightText;
+    outline-offset: calc(-1 * (var(--focus-ring) + var(--line-hairline)));
+  }
+
+  .branch-selector :is([data-active], [data-menu]) *,
+  .branch-selector :is([data-active], [data-menu]) + .branch-more {
+    color: HighlightText;
+  }
+
+  .branch-selector :is([data-active], [data-menu]) + .branch-more {
+    forced-color-adjust: none;
+  }
+
+  .branch-selector .branch-directory-name[data-active]::before {
+    background: HighlightText;
   }
 
   /* The mode leaves a drawing its colours. The bullet keeps its border, and the station the operation stopped at its size and fill. */
@@ -5619,8 +5817,14 @@ li.change:hover > .file-history-button {
     outline-offset: 0;
   }
 
+  /* The fill that says its selector is open goes with the mode: the line of a press says it. */
   button:where(.status-branch:active) {
     outline-width: var(--line-outline);
+    outline-offset: 0;
+  }
+
+  button:where(.status-branch[aria-expanded="true"]) {
+    outline: var(--line-outline) solid ButtonText;
     outline-offset: 0;
   }
 
@@ -5750,6 +5954,7 @@ li.change:hover > .file-history-button {
 .log-detail-date,
 .status-counts,
 .branch-marks,
+.branch-group-count,
 .repository-selector-count,
 .tab-overflow-count,
 .operation-bullet,

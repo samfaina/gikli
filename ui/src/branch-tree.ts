@@ -15,13 +15,28 @@ export function sameLabel(a: RefLabel, b: RefLabel): boolean {
   return a.name === b.name && a.kind === b.kind;
 }
 
-/** A group of branches under its heading, its test id `testId`. */
+/**
+ * A group of branches under its title, its test id `testId`: the text of `heading`, then how many branches `list` holds, those
+ * of closed directories too.
+ */
 export function branchGroup(testId: string, heading: HTMLElement, list: HTMLElement): HTMLElement {
   const section = document.createElement("section");
   section.className = "branch-group";
   section.dataset.testid = testId;
+  const title = document.createElement("span");
+  title.className = "branch-group-title";
+  title.textContent = heading.textContent;
+  const count = document.createElement("span");
+  count.className = "branch-group-count";
+  count.textContent = String(list.querySelectorAll(".branch-item").length);
+  heading.replaceChildren(title, count);
   section.append(heading, list);
   return section;
+}
+
+/** The branches of `nodes`, in every directory. */
+export function branchesOf(nodes: BranchNode[]): Branch[] {
+  return nodes.flatMap((node) => (node.kind === "directory" ? branchesOf(node.children) : [node]));
 }
 
 /** What a drawn list of branches does when the user acts on a branch, which one is chosen, and which directories are closed. */

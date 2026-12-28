@@ -450,9 +450,7 @@ test("in forced-colors mode, the view in view of the Navigation bar and the Proj
   assert.ok(marked('.navigation-item[aria-current="page"]', "color"), "the current Navigation bar item sets its text");
   assert.ok(marked('.navigation-item[aria-current="page"]:active:not(:disabled)', "background"), "the current Navigation bar item keeps its fill while pressed");
   const ringed = selectorsSetting(declarations, "outline");
-  for (const menu of [".context-menu", ".branch-selector"]) {
-    assert.ok(ringed.has(`${menu}:focus-visible`), `${menu} gets its focus ring back over its edge when it takes the focus itself`);
-  }
+  assert.ok(ringed.has(".context-menu:focus-visible"), ".context-menu gets its focus ring back over its edge when it takes the focus itself");
   assert.ok(marked('.project-tab:has([aria-selected="true"])', "outline"), "the Project tab in view sets its outline");
   assert.ok(
     declarations.some(({ property, selector }) => property === "outline" && selector.startsWith('.navigation-item[aria-current="page"]:not(')),

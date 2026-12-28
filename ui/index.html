@@ -620,23 +620,23 @@
           </div>
           </form>
         </dialog>
+        <!-- The Branch selector, over the views: its bottom on the top of the foot, its left edge on that of the branch in the Status area. -->
         <section id="branch-selector" class="branch-selector" data-testid="branch-selector" role="dialog" aria-labelledby="branch-selector-title" hidden>
           <div class="branch-selector-header">
             <h2 id="branch-selector-title"></h2>
+            <button id="branch-selector-options" type="button" data-testid="branch-selector-options" aria-haspopup="menu" aria-expanded="false" aria-controls="branch-selector-options-menu"></button>
             <button id="branch-selector-new-branch" type="button" data-testid="branch-selector-new-branch"></button>
             <button id="branch-selector-close" type="button" data-testid="branch-selector-close"></button>
           </div>
-          <div id="branch-selector-current" class="branch-selector-current" data-testid="branch-selector-current"></div>
-          <input id="branch-selector-search" class="branch-selector-search" type="search" autocomplete="off" spellcheck="false" data-testid="branch-selector-search" />
-          <div class="branch-selector-options">
-            <label><input id="branch-selector-show-recent" type="checkbox" data-testid="branch-selector-show-recent" /><span id="branch-selector-show-recent-label"></span></label>
-            <label><input id="branch-selector-show-tags" type="checkbox" data-testid="branch-selector-show-tags" /><span id="branch-selector-show-tags-label"></span></label>
-            <label><input id="branch-selector-group-by-directory" type="checkbox" data-testid="branch-selector-group-by-directory" /><span id="branch-selector-group-by-directory-label"></span></label>
-          </div>
-          <div id="branch-selector-groups" class="branch-selector-groups" data-testid="branch-selector-groups">
+          <input id="branch-selector-search" class="branch-selector-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="tree" aria-expanded="true" aria-controls="branch-selector-list" autocomplete="off" spellcheck="false" data-testid="branch-selector-search" />
+          <div id="branch-selector-groups" class="branch-selector-groups" data-testid="branch-selector-groups" tabindex="-1">
             <div id="branch-selector-status" class="branch-selector-status" role="status"></div>
-            <div id="branch-selector-list"></div>
+            <div id="branch-selector-current" class="branch-selector-current" data-testid="branch-selector-current"></div>
+            <div id="branch-selector-note" class="branch-selector-status" role="status"></div>
+            <div id="branch-selector-list" role="tree"></div>
           </div>
+          <div id="branch-selector-found" class="visually-hidden" role="status"></div>
+          <div id="branch-selector-options-menu" class="context-menu" role="menu" data-testid="branch-selector-options-menu" tabindex="-1" hidden></div>
         </section>
         <!-- Says the banner of an Operation in progress to screen readers as it comes and changes; it goes with the line under it. -->
         <div id="operation-announcer" class="visually-hidden" role="status"></div>
