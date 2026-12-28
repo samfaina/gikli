@@ -13,6 +13,7 @@ The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every 
   - `acme-shop`: a merged branch and its remote one, a stash that conflicts with the commit after it, and an untracked file that another branch tracks.
   - `acme-catalog`: files of every status, among them moved ones and long paths, in a merge stopped on two conflicts, in a commit to push and in a stash.
   - `acme-platform`: a branch of 240 commits whose rebase stops at the 87th on two conflicts, with branch names of 80 characters and a file at a long path.
+  - `acme-releases`: merges of every kind the graph of the Log draws: HEAD on one, one of three parents and two on neighbouring lanes, of branches deleted since or kept.
   - `new-app`: a Repository with no commit, no remote and no change, to which the steps add a first commit and then a file still in no commit.
   - `acme-wsl`: a Repository inside the default WSL distribution, made with the git there, whose `post-checkout` hook waits on a file, so that a checkout of `feature/faq` runs until the steps let it go. gikli cannot cancel what git does inside WSL. It lives in `/tmp/gikli-screenshots` of the distribution and is removed at the end of the run.
 - **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
@@ -27,7 +28,7 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `acme-platform`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `acme-catalog`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `acme-platform`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `acme-catalog`, `acme-releases`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - The app takes the window as not in front, whatever it is, so that no news folds between two screenshots. The steps that show it folded bring the window to the front.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
@@ -257,6 +258,15 @@ npm run screenshots -- docs/design/after
 | `74-log-during-merge` | The log with a merge under way, its capsule in the header (#528) |
 | `98-log-merge-menu-reading` | *New.* The menu of a merge commit while the log is read again, its old commits still on screen: it offers Collapse Merge, as before the read (#545) |
 | `98-log-merge-not-shown` | *New.* Collapse Merge chosen in the menu of a merge that the log, filtered by a branch meanwhile, no longer shows: the log says so over the commits, and nothing collapses (#545) |
+| `98-log-merge-stations` | *New.* The stations of the merges: dots, HEAD on one as a ring around a dot, one of three parents, and two on neighbouring lanes (#547) |
+| `98-log-merge-tooltip` | *New.* The pointer on the station of a merge: its tooltip says it is a merge commit (#547) |
+| `98-log-merge-button-hover` | *New.* A collapsed merge that hides commits, the pointer on its button: the `field-press` ground behind it, under the lines, and what a click does (#547) |
+| `98-log-merge-button-hover.forced-colors-light`, `.forced-colors-dark` | *New.* The same with Windows' forced-colors mode emulated: a line around the button in place of its ground (#547) |
+| `98-log-merge-hides-nothing` | *New.* A collapsed merge whose branch is kept hides nothing: a dot as any other merge (#547) |
+| `98-log-merge-head-collapsed` | *New.* HEAD on a merge that hides commits: its square filled in the lane, the plus in `on-lane` (#547) |
+| `98-log-merges-all-collapsed` | *New.* Collapse all merges there: squares on the merges that hide commits, dots on those that hide none (#547) |
+| `98-log-merges-all-collapsed.forced-colors-light`, `.forced-colors-dark` | *New.* The same with Windows' forced-colors mode emulated (#547) |
+| `98-log-merges-search` | *New.* A text search for merges: no lines, a dot on each, and a ring around a dot where HEAD is (#547) |
 | `90-log-long-edge-cut` | An edge longer than the log draws whole, cut short: the arrow where it leaves its commit |
 | `90-log-long-edge-cut-end` | The other end of that edge, at the bottom of the log: the arrow into the commit it forked from |
 | `90-log-last-row-selected` | *New.* The last commit of a scrolled log, selected by the arrow key: its plate whole, clear of the edge of the card (#520) |

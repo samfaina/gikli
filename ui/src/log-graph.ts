@@ -4,7 +4,7 @@
 
 import type { GraphLine } from "./core";
 
-/** The width of a lane of the graph in pixels: room for a 3 px line and the 14 px ring of a station, with air between lanes. */
+/** The width of a lane of the graph in pixels: room for a 3 px line and a station of up to 16 px. */
 export const LANE_WIDTH = 16;
 
 /** The middle of the lane in `column`. */

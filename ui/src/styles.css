@@ -4382,20 +4382,40 @@ details[open] > .branch-directory-name::before {
   stroke-linejoin: round;
 }
 
-/* A station: a ring in the lane's color, filled with the card; a merge commit is an interchange, a capsule. */
+/* A station in the lane's color: a commit's ring, filled with the card. A merge is a dot, smaller, so the commits stand out. */
 .log-graph .log-station {
   fill: var(--panel);
   stroke: currentColor;
   stroke-width: var(--line-graph);
 }
 
-/* Where HEAD is, the station is filled in its lane. */
-.log-graph .log-station-head {
+.log-graph .log-station-dot {
   fill: currentColor;
 }
 
+/* A merge that hides commits: a square with a plus, whose outer corners are --radius-xs. */
+.log-graph .log-station-square {
+  stroke-width: var(--line-outline);
+  rx: calc(var(--radius-xs) - var(--line-outline) / 2);
+}
+
+.log-graph .log-station-plus {
+  stroke-width: var(--line-outline);
+  stroke-linecap: butt;
+}
+
+/* Where HEAD is, a commit's station and that square are filled in their lane, the plus in the colour text takes on a lane. */
+.log-graph .log-station-head .log-station {
+  fill: currentColor;
+}
+
+.log-graph .log-station-head .log-station-plus {
+  stroke: var(--on-lane);
+}
+
 /* The arrows of a cut edge go to the commit at its other end. */
-.log-arrow {
+.log-arrow,
+.log-arrow-tip {
   cursor: pointer;
 }
 
@@ -4408,27 +4428,27 @@ details[open] > .branch-directory-name::before {
   stroke-width: var(--line-outline);
 }
 
-/* A collapsed merge: a plus inside its interchange, in its lane; a click on its lane at the station expands it. */
+/* What takes the pointer around a merge's station, and on the head of an arrow over it: they paint nothing. */
+.log-graph .log-merge-target,
+.log-graph .log-arrow-tip rect {
+  fill: transparent;
+}
+
+/* The button of a merge that hides commits, around its station: hovered, a ground shows behind it, under the lines. */
 .log-collapsed-mark {
   cursor: pointer;
 }
 
-.log-graph .log-collapsed-mark path {
-  stroke-width: var(--line-outline);
+.log-graph .log-collapsed-mark-plate {
+  visibility: hidden;
+  fill: var(--field-press);
+  stroke: var(--field-press);
+  stroke-width: var(--line-hairline);
+  rx: calc(var(--radius-sm) - var(--line-hairline) / 2);
 }
 
-/* Hovered, the plus thickens to the weight of the graph's lines, so the mark reads as something to click. */
-.log-graph .log-collapsed-mark:hover path {
-  stroke-width: var(--line-graph);
-}
-
-.log-graph .log-collapsed-mark-target {
-  fill: transparent;
-}
-
-/* On the interchange filled where HEAD is, the plus takes the colour text takes on a lane. */
-.log-graph .log-collapsed-mark-head path {
-  stroke: var(--on-lane);
+.log-graph:has(.log-collapsed-mark:hover) .log-collapsed-mark-plate {
+  visibility: visible;
 }
 
 .log-graph .log-lane-1 { color: var(--lane-1); }
@@ -5382,6 +5402,12 @@ li.change:hover > .file-history-button {
     background: none;
     outline: var(--line-hairline) dashed CanvasText;
     outline-offset: calc(-1 * var(--line-hairline));
+  }
+
+  /* The ground behind the hovered button of a collapsed merge is a line here. A stroke, which the SVG rounds as its corners are. */
+  .log-graph .log-collapsed-mark-plate {
+    fill: none;
+    stroke: CanvasText;
   }
 
   /*

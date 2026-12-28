@@ -115,7 +115,7 @@ The list of local and remote branches beside the log, where the user filters the
 _Avoid_: Branch tree, sidebar
 
 **Collapsed merge**:
-A merge commit whose branch the log hides: the commits it brought in leave the graph, so the user follows the line of its first parent. A commit stays shown while it can be reached other than through the merge, as from a branch, a tag or a merge that is not collapsed, so a commit with a branch or tag is never hidden.
+A merge commit whose branch the log hides: the commits it brought in leave the graph, so the user follows the line of its first parent. A commit stays shown while it can be reached other than through the merge, as from a branch, a tag or a merge that is not collapsed, so a commit with a branch or tag is never hidden. A collapsed merge therefore may hide nothing: it **hides commits** only when the log does not show one of its parents other than the first.
 _Avoid_: Collapsed branch, folded merge
 
 **Operation in progress**:

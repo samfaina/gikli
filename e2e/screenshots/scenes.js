@@ -503,6 +503,22 @@ async function selectCommit(page, subject) {
   await page.waitForFunction((text) => document.querySelector('[data-testid="log-details-message"]')?.textContent?.startsWith(text), subject);
 }
 
+/** Collapses the merge of the log whose subject is `subject` from its commit menu, and waits for the log to be read again. */
+async function collapseMergeFromMenu(page, subject) {
+  await openContextMenu(page, logRow(page, subject), "commit-menu");
+  await testId(page, "commit-collapse").click();
+  await logRow(page, subject).and(page.locator('[aria-expanded="false"]')).waitFor();
+  await untilLogRead(page);
+  await page.mouse.move(0, 0);
+}
+
+/** Puts the pointer on the station of the merge of the log whose subject is `subject`, and waits for its tooltip. */
+async function hoverMerge(page, subject) {
+  await page.mouse.move(0, 0);
+  await logRow(page, subject).locator(".log-merge-target").hover();
+  await page.locator("#tooltip").waitFor({ state: "visible" });
+}
+
 /** The view of the Repository whose root ends with `name`, in a Project of several: what holds its root. */
 const repositoryView = (page, name) => page.locator("section.repository", { has: page.locator('[data-testid="repository-root"]', { hasText: name }) });
 
@@ -1615,7 +1631,7 @@ export const LAUNCHES = [
       },
       {
         // feature/checkout deleted here and on the remote, its merge collapsed from its menu: the commit it brought in leaves the
-        // graph, and the merge's interchange carries the plus.
+        // graph, and the merge's station is a square with a plus.
         shot: "98-log-merge-collapsed",
         run: async ({ page, samples, git }) => {
           checkoutTip = (await git(samples.acmeWeb, "rev-parse", "feature/checkout")).trim();
@@ -4462,6 +4478,78 @@ export const LAUNCHES = [
           await page.mouse.move(0, 0);
         },
         after: ({ page }) => closePushDialog(page),
+      },
+    ],
+  },
+  {
+    // Merges of every kind the graph of the Log draws (#547).
+    name: "acme-releases",
+    project: (samples) => samples.acmeReleases,
+    steps: [
+      {
+        // Merges as dots, HEAD on one as a ring around a dot, one of three parents, and two on neighbouring lanes.
+        shot: "98-log-merge-stations",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="repository-root"]').waitFor();
+          await openLog(page);
+          await untilCount(page, byTestId("log-row"), 16);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The pointer on the station of a merge: its tooltip says what it is.
+        shot: "98-log-merge-tooltip",
+        run: ({ page }) => hoverMerge(page, "Merge branch 'release/2.0'"),
+        after: ({ page }) => page.mouse.move(0, 0),
+      },
+      {
+        // The pointer on the button of a merge that hides commits: the ground behind it, and what a click does.
+        shot: "98-log-merge-button-hover",
+        run: async ({ page }) => {
+          await collapseMergeFromMenu(page, "Merge branch 'feature/login'");
+          await hoverMerge(page, "Merge branch 'feature/login'");
+        },
+      },
+      {
+        // The same with forced colors emulated: a line around the button in place of its ground. The tooltip, which would show in one
+        // theme alone, is dismissed.
+        shot: "98-log-merge-button-hover",
+        forcedColors: true,
+        run: async ({ page }) => {
+          await hoverMerge(page, "Merge branch 'feature/login'");
+          await dismissTooltip(page);
+        },
+      },
+      {
+        // A collapsed merge whose branch is kept hides nothing: it is drawn as any other merge, with no button.
+        shot: "98-log-merge-hides-nothing",
+        run: ({ page }) => collapseMergeFromMenu(page, "Merge branch 'release/2.0'"),
+      },
+      {
+        // HEAD on a merge that hides commits: the square filled in its lane, beside one with no HEAD.
+        shot: "98-log-merge-head-collapsed",
+        run: ({ page }) => collapseMergeFromMenu(page, "Merge branch 'feature/coupons'"),
+      },
+      {
+        // Every merge collapsed: a square on those with a parent the log does not show, the one of three parents among them.
+        shot: "98-log-merges-all-collapsed",
+        run: async ({ page }) => {
+          await testId(page, "log-collapse-all").click();
+          await page.waitForFunction(() => document.querySelector('[data-testid="log-collapse-all"]')?.getAttribute("aria-pressed") === "true");
+          await untilLogRead(page);
+          await page.mouse.move(0, 0);
+        },
+      },
+      { shot: "98-log-merges-all-collapsed", forcedColors: true, run: async () => {} },
+      {
+        // A text search draws no lines and ignores collapsed merges: each merge a dot, or the ring and dot where HEAD is.
+        shot: "98-log-merges-search",
+        run: async ({ page }) => {
+          await testId(page, "log-search").fill("Merge");
+          await testId(page, "log-search").press("Enter");
+          await untilCount(page, byTestId("log-row"), 5);
+          await untilLogRead(page);
+        },
       },
     ],
   },

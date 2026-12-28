@@ -117,6 +117,118 @@ fn a_collapsed_merge_of_a_deleted_branch_hides_its_commits_and_their_lane() {
     );
 }
 
+/// The subjects of the merges of `rows` that hide commits.
+fn hiding(rows: &[LogRow]) -> Vec<&str> {
+    rows.iter()
+        .filter(|row| row.hides_commits)
+        .map(|row| row.subject.as_str())
+        .collect()
+}
+
+#[test]
+fn a_collapsed_merge_of_a_branch_with_no_reference_hides_commits() {
+    let sandbox = Sandbox::new();
+    let repository = repository_with_a_deleted_branch_merged(&sandbox);
+    let merge = repository.commit_of("main");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+
+    let collapsed = every_row(&gikli, &root, &collapsing(&[&merge]), 50);
+    let expanded = every_row(&gikli, &root, &LogFilter::default(), 50);
+
+    assert_eq!(hiding(&collapsed), vec!["Merge"]);
+    assert_eq!(hiding(&expanded), Vec::<&str>::new());
+}
+
+#[test]
+fn a_collapsed_merge_of_a_branch_that_keeps_its_branch_or_a_tag_hides_no_commits() {
+    let sandbox = Sandbox::new();
+    let repository = repository_with_a_deleted_branch_merged(&sandbox);
+    let merge = repository.commit_of("main");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+
+    for (create, delete) in [
+        (["branch", "side", "main^2"], ["branch", "-D", "side"]),
+        (["tag", "v1", "main^2"], ["tag", "-d", "v1"]),
+    ] {
+        repository.git(&create);
+        let rows = every_row(&gikli, &root, &collapsing(&[&merge]), 50);
+
+        assert!(rows[0].collapsed);
+        assert_eq!(hiding(&rows), Vec::<&str>::new(), "after {create:?}");
+        repository.git(&delete);
+    }
+}
+
+#[test]
+fn a_collapsed_merge_of_main_into_a_side_branch_hides_no_commits() {
+    let sandbox = Sandbox::new();
+    let repository = sandbox.repository("app");
+    repository.commit_at(1, "Base");
+    repository.git(&["switch", "--quiet", "--create", "side"]);
+    repository.commit_at(2, "Side work");
+    repository.git(&["switch", "--quiet", "main"]);
+    repository.commit_at(3, "Main work");
+    repository.git(&["switch", "--quiet", "side"]);
+    merge_at(&repository, 4, "Merge main into side", &["main"]);
+    let merge = repository.commit_of("side");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+
+    let rows = every_row(&gikli, &root, &collapsing(&[&merge]), 50);
+
+    assert_eq!(
+        log_subjects(&rows),
+        vec!["Merge main into side", "Main work", "Side work", "Base"]
+    );
+    assert!(rows[0].collapsed);
+    assert_eq!(hiding(&rows), Vec::<&str>::new());
+}
+
+#[test]
+fn a_collapsed_merge_of_three_parents_with_one_hidden_hides_commits() {
+    let sandbox = Sandbox::new();
+    let repository = sandbox.repository("app");
+    repository.commit_at(1, "Base");
+    for (minute, branch) in [(2, "gone"), (3, "kept")] {
+        repository.git(&["switch", "--quiet", "--create", branch, "main"]);
+        repository.commit_at(minute, branch);
+    }
+    repository.git(&["switch", "--quiet", "main"]);
+    merge_at(&repository, 4, "Octopus", &["gone", "kept"]);
+    repository.git(&["branch", "--quiet", "--delete", "gone"]);
+    let octopus = repository.commit_of("main");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+
+    let rows = every_row(&gikli, &root, &collapsing(&[&octopus]), 50);
+
+    assert_eq!(log_subjects(&rows), vec!["Octopus", "kept", "Base"]);
+    assert_eq!(hiding(&rows), vec!["Octopus"]);
+}
+
+#[test]
+fn with_every_merge_collapsed_only_those_with_a_parent_not_shown_hide_commits() {
+    let sandbox = Sandbox::new();
+    let repository = repository_with_nested_merges(&sandbox);
+    // A branch merged and kept, so that its merge hides nothing.
+    repository.git(&["switch", "--quiet", "--create", "kept"]);
+    repository.commit_at(6, "Kept work");
+    repository.git(&["switch", "--quiet", "main"]);
+    merge_at(&repository, 7, "Merge kept", &["kept"]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+
+    let rows = every_row(&gikli, &root, &collapsing_all_but(&[]), 50);
+
+    assert_eq!(
+        log_subjects(&rows),
+        vec!["Merge kept", "Kept work", "Merge feature", "Base"]
+    );
+    assert_eq!(hiding(&rows), vec!["Merge feature"]);
+}
+
 #[test]
 fn a_collapsed_merge_of_a_branch_that_still_exists_hides_none_of_it_and_keeps_its_line() {
     let sandbox = Sandbox::new();
@@ -393,6 +505,16 @@ fn a_search_ignores_collapsed_merges() {
 
     assert_eq!(log_subjects(&rows), vec!["Side two", "Side one"]);
     assert!(rows.iter().all(|row| !row.collapsed));
+    let merges = LogFilter {
+        text: Some(TextSearch {
+            text: "Merge".to_owned(),
+            ..TextSearch::default()
+        }),
+        ..collapsing(&[&merge])
+    };
+    let found = every_row(&gikli, &root, &merges, 50);
+    assert_eq!(log_subjects(&found), vec!["Merge"]);
+    assert_eq!(hiding(&found), Vec::<&str>::new(), "a search hides nothing");
 }
 
 #[test]

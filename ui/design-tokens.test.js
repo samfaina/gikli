@@ -213,6 +213,18 @@ function tokenOf(declarations, selector, property) {
   return declarations.find((declaration) => declaration.selector === selector && declaration.property === property)?.value.match(/^var\((--[\w-]+)\)$/)?.[1];
 }
 
+// The button of a merge that hides commits has, hovered, a ground of its own behind the lines of the Log graph, which pass over it
+// in their lane colors. The ground is read from the rule that gives it, so that it cannot change to one not checked.
+for (const theme of ["light", "dark"]) {
+  test(`every lane stands out from the hovered button of a collapsed merge in ${theme}`, () => {
+    const tokens = themes()[theme];
+    const ground = tokenOf(styleDeclarations(STYLES), ".log-graph .log-collapsed-mark-plate", "fill");
+    assert.equal(ground, "--field-press");
+    const failing = [1, 2, 3, 4, 5, 6, 7].filter((lane) => contrast(tokens.get(`--lane-${lane}`), tokens.get(ground)) < 3);
+    assert.deepEqual(failing, [], "lanes under 3:1");
+  });
+}
+
 // A message in place and a notice say their tone in their icon, so each stands out from the ground it is on. The colors are read from
 // the rules that give them.
 for (const theme of ["light", "dark"]) {
