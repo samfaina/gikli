@@ -4917,7 +4917,7 @@ exit 1
       }
     });
 
-    it("collapses a merge from the commit menu of the log, and expands it again from its mark", async () => {
+    it("collapses a merge from the commit menu of the log and with -, and expands it from its mark and with +", async () => {
       const subject = "On a branch merged and deleted";
       try {
         git("switch", "--quiet", "--create", "smoke/collapse-into");
@@ -4957,6 +4957,27 @@ exit 1
         await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
         assert.equal(await $('[data-testid="log-expand-all"]').getAttribute("aria-pressed"), "true", "no merge is left collapsed");
         assert.equal(await $('[data-testid="log-collapse-all"]').getAttribute("aria-pressed"), "false");
+
+        // The keys do what the menu does (#546), with the focus on the list and the merge still selected.
+        await expectFocus("log-list");
+        await browser.keys(["-"]);
+        await $(mark).waitForExist({ timeout: 30000 });
+        await $(hiddenRow).waitForExist({ timeout: 30000, reverse: true });
+        // A key does nothing while a change of the merges collapsed is under way.
+        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        assert.equal(await $(mergeRow).getAttribute("aria-selected"), "true", "the merge stays selected");
+        await expectFocus("log-list");
+        await browser.keys(["+"]);
+        await $(hiddenRow).waitForExist({ timeout: 30000 });
+        await $(mark).waitForExist({ timeout: 30000, reverse: true });
+        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        assert.equal(await $(mergeRow).getAttribute("aria-selected"), "true");
+
+        // In a field they are characters as any other.
+        const search = $('[data-testid="log-search"]');
+        await search.click();
+        await browser.keys(["-", "+"]);
+        assert.equal(await search.getValue(), "-+");
       } finally {
         // The next cases start from main, with every merge expanded.
         await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });

@@ -554,6 +554,16 @@ async function collapseMergeFromMenu(page, subject) {
   await page.mouse.move(0, 0);
 }
 
+/** Presses `key` on the list of the log, and waits for the merge whose subject is `subject` to be `expanded` or not. */
+async function pressMergeKey(page, key, subject, expanded) {
+  await page.keyboard.press(key);
+  await logRow(page, subject).and(page.locator(`[aria-expanded="${expanded}"]`)).waitFor();
+  // The keys do nothing while the change is under way, which the pair of the header waits out too.
+  await testId(page, "log-collapse-all").and(page.locator(":enabled")).waitFor();
+  await untilLogRead(page);
+  await page.mouse.move(0, 0);
+}
+
 /** Puts the pointer on the station of the merge of the log whose subject is `subject`, and waits for its tooltip. */
 async function hoverMerge(page, subject) {
   await page.mouse.move(0, 0);
@@ -4861,6 +4871,22 @@ export const LAUNCHES = [
           await untilCount(page, byTestId("log-row"), 5);
           await untilLogRead(page);
         },
+      },
+      {
+        // - on the merge selected collapses it as its menu does: it stays selected, and the list keeps the focus (#546).
+        shot: "98-log-merge-key-collapsed",
+        run: async ({ page }) => {
+          await testId(page, "log-search").fill("");
+          await testId(page, "log-expand-all").and(page.locator(":enabled")).click();
+          await untilLogRead(page);
+          await selectCommit(page, "Merge branch 'feature/login'");
+          await pressMergeKey(page, "-", "Merge branch 'feature/login'", false);
+        },
+      },
+      {
+        // + on it then expands it, and its commits come back.
+        shot: "98-log-merge-key-expanded",
+        run: ({ page }) => pressMergeKey(page, "+", "Merge branch 'feature/login'", true),
       },
     ],
   },

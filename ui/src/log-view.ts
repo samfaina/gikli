@@ -7,7 +7,17 @@
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { branchesOf, branchGroup, branchList, sameLabel, type BranchActions, type BranchGroups } from "./branch-tree";
 import { createClosedDirectories } from "./closed-directories";
-import { anyCollapsed, collapse, collapseAll, expand, expandAll, isCollapsed, NONE_COLLAPSED, pressedOfMerges } from "./collapsed-merges";
+import {
+  anyCollapsed,
+  collapse,
+  collapseAll,
+  expand,
+  expandAll,
+  isCollapsed,
+  mergeKey,
+  NONE_COLLAPSED,
+  pressedOfMerges,
+} from "./collapsed-merges";
 import { createCommitMenu } from "./commit-menu";
 import {
   branches as readBranches,
@@ -1092,8 +1102,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   }
 
   /**
-   * The left and right arrows go to the parent and the child, the up and down arrows along the list,
-   * and the menu key or Shift+F10 opens the commit menu of the selected commits.
+   * The left and right arrows go to the parent and the child, the up and down arrows along the list, `+` and `-` expand and
+   * collapse the merge selected, and the menu key or Shift+F10 opens the commit menu of the selected commits.
    */
   function onKey(event: KeyboardEvent): void {
     const index = log.read.findIndex((row) => row.hash === selected);
@@ -1105,6 +1115,12 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
         const box = row.getBoundingClientRect();
         menu.open(log.selected(selection), box.left + 16, box.bottom, list);
       }
+      return;
+    }
+    const change = mergeKey(event, { selection, onScreen: log.onScreen, merges: filter.collapsed, search: filter.text !== null, changing: changing > 0 });
+    if (change !== null) {
+      event.preventDefault();
+      void ("collapse" in change ? collapseMerge(change.collapse) : expandMerge(change.expand)).catch(failed);
       return;
     }
     let target: string | undefined;
