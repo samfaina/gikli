@@ -8,6 +8,7 @@
 // the pointer. A slot is no live region: what a screen reader is told is said beside it, once for each change that matters
 // (operation-announcements.ts), whether or not the slot shows it yet.
 
+import { tokenMs } from "./dom";
 import { cancelOperation, type CoreEvent, type LongOperation, type RunningOperation } from "./core";
 import { folderName, pathNodes } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
@@ -92,16 +93,6 @@ interface Row {
   element: HTMLElement;
   /** Shows how `operation` stands now, as `described`, its Cancel waiting while `cancelling`. */
   update(operation: RunningOperation, described: PathText, cancelling: boolean): void;
-}
-
-/** The milliseconds a duration token of the stylesheet gives, as `400ms`; none when it gives none. */
-function tokenMs(name: string): number {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const amount = parseFloat(value);
-  if (Number.isNaN(amount)) {
-    return 0;
-  }
-  return value.endsWith("ms") ? amount : amount * 1000;
 }
 
 /**

@@ -159,3 +159,13 @@ export function copyTemplates(prefix: string, ...templates: string[]): { copies:
     },
   };
 }
+
+/** The milliseconds a duration token of the stylesheet gives, as `400ms`; none when it gives none. */
+export function tokenMs(name: string): number {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const amount = parseFloat(value);
+  if (Number.isNaN(amount)) {
+    return 0;
+  }
+  return value.endsWith("ms") ? amount : amount * 1000;
+}

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { choiceKey, isTyping, stepItem, stepOption, stepSelection, typedOption, typeText, type KeyPress } from "./list-step.ts";
+import { choiceKey, isTyping, type KeyPress, stepItem, stepOption, stepSelection, treeKey, type TreePlace, typedOption, typeText } from "./list-step.ts";
 
 describe("where the arrow keys take the selection in a list", () => {
   it("goes to the next row on ArrowDown and to the one before on ArrowUp", () => {
@@ -198,5 +198,68 @@ describe("where a key takes the focus in a menu", () => {
     assert.equal(stepItem(1, "PageDown", 4), null);
     assert.equal(stepItem(-1, "ArrowDown", 0), null);
     assert.equal(stepItem(-1, "Home", 0), null);
+  });
+});
+
+/** The focus on the second of three stashes, open, whose second file of four shows its diff. */
+const onStash: TreePlace = { on: "stash", stash: 1, stashes: 3, file: 1, files: 4 };
+/** The focus on that file. */
+const onFile: TreePlace = { ...onStash, on: "file" };
+
+describe("the keys on a stash", () => {
+  it("go from stash to stash with Up, Down, Home and End, never through the files", () => {
+    assert.deepEqual(treeKey("ArrowDown", onStash), { stash: 2 });
+    assert.deepEqual(treeKey("ArrowUp", onStash), { stash: 0 });
+    assert.deepEqual(treeKey("Home", onStash), { stash: 0 });
+    assert.deepEqual(treeKey("End", onStash), { stash: 2 });
+  });
+
+  it("stay at the ends", () => {
+    assert.deepEqual(treeKey("ArrowDown", { ...onStash, stash: 2 }), { stash: 2 });
+    assert.deepEqual(treeKey("ArrowUp", { ...onStash, stash: 0 }), { stash: 0 });
+  });
+
+  it("unstash it with Enter and drop it with Delete", () => {
+    assert.equal(treeKey("Enter", onStash), "unstash");
+    assert.equal(treeKey("Delete", onStash), "drop");
+  });
+
+  it("go to the file selected in it with Right", () => {
+    assert.deepEqual(treeKey("ArrowRight", onStash), { file: 1 });
+  });
+
+  it("stay with Right while it has no file to go to", () => {
+    assert.equal(treeKey("ArrowRight", { ...onStash, file: -1, files: 0 }), null);
+  });
+
+  it("do nothing with Left, nor with any other key", () => {
+    assert.equal(treeKey("ArrowLeft", onStash), null);
+    assert.equal(treeKey("Escape", onStash), null);
+    assert.equal(treeKey("Tab", onStash), null);
+    assert.equal(treeKey("a", onStash), null);
+  });
+});
+
+describe("the keys on a file", () => {
+  it("choose a file with Up, Down, Home and End, staying at the ends", () => {
+    assert.deepEqual(treeKey("ArrowDown", onFile), { file: 2 });
+    assert.deepEqual(treeKey("ArrowUp", onFile), { file: 0 });
+    assert.deepEqual(treeKey("Home", onFile), { file: 0 });
+    assert.deepEqual(treeKey("End", onFile), { file: 3 });
+    assert.deepEqual(treeKey("ArrowDown", { ...onFile, file: 3 }), { file: 3 });
+    assert.deepEqual(treeKey("ArrowUp", { ...onFile, file: 0 }), { file: 0 });
+  });
+
+  it("go back to the stash with Left", () => {
+    assert.deepEqual(treeKey("ArrowLeft", onFile), { stash: 1 });
+  });
+
+  it("do nothing with Enter or Delete, which act on a stash", () => {
+    assert.equal(treeKey("Enter", onFile), null);
+    assert.equal(treeKey("Delete", onFile), null);
+  });
+
+  it("do nothing with Right", () => {
+    assert.equal(treeKey("ArrowRight", onFile), null);
   });
 });

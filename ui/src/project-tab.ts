@@ -882,7 +882,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       }
     },
     newStash: (repository) => openStashDialog(repository),
-    unstash: (repository, stash) => unstashDialog.open(repository, stash),
+    unstash: (repository, stash, returnTo) => unstashDialog.open(repository, stash, returnTo),
   });
 
   const unstashDialog = createUnstashDialog(element, {

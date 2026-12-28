@@ -23,7 +23,7 @@ export interface UnstashDialogHost extends ClosingTab {
 
 export interface UnstashDialog {
   /** Opens the dialog on `stash` of `repository`. */
-  open(repository: Repository, stash: Stash): void;
+  open(repository: Repository, stash: Stash, returnTo?: () => HTMLElement | null): void;
   /** Closes the dialog. */
   close(): void;
 }
@@ -72,7 +72,7 @@ export function createUnstashDialog(element: Elements, host: UnstashDialogHost):
     }
   });
 
-  function open(repository: Repository, stash: Stash): void {
+  function open(repository: Repository, stash: Stash, returnTo?: () => HTMLElement | null): void {
     shown = { repository, stash };
     const thisOpen = ++latestOpen;
     stashLine.textContent = t("unstashDialogStash", { name: stash.name, message: stash.message });
@@ -82,7 +82,7 @@ export function createUnstashDialog(element: Elements, host: UnstashDialogHost):
     restoreIndexInput.checked = false;
     branchInput.value = "";
     enable();
-    modal.open(popButton);
+    modal.open(popButton, returnTo);
     void unstashPlan(repository, stash.hash).then(
       (plan) => {
         if (thisOpen !== latestOpen) {

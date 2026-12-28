@@ -553,3 +553,131 @@ fn a_repository_with_no_commits_drops_and_clears_nothing() {
     assert_eq!(gikli.drop_stash(&root, "0123456789abcdef"), unavailable);
     assert_eq!(gikli.clear_stashes(&root, &[]), unavailable);
 }
+
+/// The branch and the message gikli tells apart in the text of each stash, newest first.
+fn parts(gikli: &Gikli, repository: &Repository) -> Vec<(Option<String>, String)> {
+    gikli
+        .stashes(repository)
+        .expect("read the stashes")
+        .entries
+        .into_iter()
+        .map(|stash| (stash.branch, stash.subject))
+        .collect()
+}
+
+#[test]
+fn a_stash_tells_its_branch_from_the_message_of_the_user() {
+    let sandbox = Sandbox::new();
+    let work = with_notes(&sandbox);
+    work.write("notes.txt", "changed\n");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+
+    gikli
+        .stash(&root, &options("Half done"))
+        .expect("stash the changes");
+
+    assert_eq!(
+        parts(&gikli, &root),
+        vec![(Some("main".to_owned()), "Half done".to_owned())]
+    );
+}
+
+#[test]
+fn a_stash_with_no_message_says_wip_and_the_commit_it_was_made_on() {
+    let sandbox = Sandbox::new();
+    let work = with_notes(&sandbox);
+    work.write("notes.txt", "changed\n");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+
+    gikli.stash(&root, &options("")).expect("stash the changes");
+
+    let commit = work.git(&["rev-parse", "--short", "HEAD"]);
+    assert_eq!(
+        parts(&gikli, &root),
+        vec![(
+            Some("main".to_owned()),
+            format!("WIP: {} Add notes", commit.trim())
+        )]
+    );
+}
+
+#[test]
+fn a_stash_on_a_branch_with_a_slash_keeps_the_whole_name_of_the_branch() {
+    let sandbox = Sandbox::new();
+    let work = with_notes(&sandbox);
+    work.git(&["switch", "--create", "feature/refunds"]);
+    work.write("notes.txt", "changed\n");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+
+    gikli
+        .stash(&root, &options("Refunds: the totals"))
+        .expect("stash the changes");
+
+    assert_eq!(
+        parts(&gikli, &root),
+        vec![(
+            Some("feature/refunds".to_owned()),
+            "Refunds: the totals".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_stash_of_a_detached_head_has_no_branch() {
+    let sandbox = Sandbox::new();
+    let work = with_notes(&sandbox);
+    work.git(&["switch", "--detach"]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+
+    work.write("notes.txt", "changed\n");
+    gikli
+        .stash(&root, &options(""))
+        .expect("stash with no message");
+    work.write("notes.txt", "changed again\n");
+    gikli
+        .stash(&root, &options("Detached"))
+        .expect("stash with a message");
+
+    let commit = work.git(&["rev-parse", "--short", "HEAD"]);
+    assert_eq!(
+        parts(&gikli, &root),
+        vec![
+            (None, "Detached".to_owned()),
+            (None, format!("WIP: {} Add notes", commit.trim())),
+        ]
+    );
+}
+
+#[test]
+fn a_stash_stored_with_a_text_of_its_own_keeps_it_whole_with_no_branch() {
+    let sandbox = Sandbox::new();
+    let work = with_notes(&sandbox);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &work);
+    // The last two look like git's form, but no branch has a space in its name.
+    let texts = [
+        "Kept for later",
+        "On second thought: keep it",
+        "WIP on the totals: half done",
+    ];
+    for text in texts {
+        // A change of its own, so that each stash is a commit of its own.
+        work.write("notes.txt", text);
+        let commit = work.git(&["stash", "create"]);
+        work.git(&["stash", "store", "--message", text, commit.trim()]);
+        work.git(&["checkout", "--", "notes.txt"]);
+    }
+
+    assert_eq!(
+        parts(&gikli, &root),
+        texts
+            .iter()
+            .rev()
+            .map(|text| (None, (*text).to_owned()))
+            .collect::<Vec<_>>()
+    );
+}

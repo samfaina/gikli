@@ -532,7 +532,7 @@ input[type="checkbox"]:indeterminate::before {
 }
 
 .list-row:focus-visible::after,
-:is(.log-list, .file-history-list, .stashes-list, .stashes-files-list):focus-visible .list-row.lead::after {
+:is(.log-list, .file-history-list):focus-visible .list-row.lead::after {
   outline: var(--focus-ring) solid var(--accent);
   outline-offset: calc(-1 * var(--focus-ring));
   content: "";
@@ -540,7 +540,7 @@ input[type="checkbox"]:indeterminate::before {
 
 /* On ink, a gap in the card's colour parts the ring from the plate: the ring covers the outer half of this border. */
 .list-row.lead:focus-visible::after,
-:is(.log-list, .file-history-list, .stashes-list, .stashes-files-list):focus-visible .list-row.lead::after {
+:is(.log-list, .file-history-list):focus-visible .list-row.lead::after {
   border: calc(2 * var(--focus-ring)) solid var(--panel);
 }
 
@@ -615,7 +615,7 @@ input[type="checkbox"]:indeterminate::before {
 }
 
 /* Where a full one goes takes the room of the list, and the list, with no rows, takes none and keeps the focus. */
-:is(.log-message, .stashes-message, .operation-log-status):has(> .empty-state-full) {
+:is(.log-message, .stashes-list-message, .operation-log-status):has(> .empty-state-full) {
   display: flex;
   flex: 1 1 0;
   min-height: 0;
@@ -623,7 +623,7 @@ input[type="checkbox"]:indeterminate::before {
   overflow: auto;
 }
 
-:is(.log-message, .stashes-message):has(> .empty-state-full) ~ :is(.log-list, .file-history-list, .stashes-list) {
+:is(.log-message, .stashes-list-message):has(> .empty-state-full) ~ :is(.log-list, .file-history-list, .stashes-list) {
   flex: none;
   padding: 0;
 }
@@ -646,11 +646,11 @@ input[type="checkbox"]:indeterminate::before {
 }
 
 /* The list has no height for the ring of the focus to go around, so it shows on what stands in for it. */
-:is(.log-message, .stashes-message):has(> .empty-state-full) ~ :is(.log-list, .file-history-list, .stashes-list):focus-visible {
+:is(.log-message, .stashes-list-message):has(> .empty-state-full) ~ :is(.log-list, .file-history-list, .stashes-list):focus-visible {
   outline: none;
 }
 
-:is(.log-message, .stashes-message):has(> .empty-state-full):has(~ :is(.log-list, .file-history-list, .stashes-list):focus-visible) {
+:is(.log-message, .stashes-list-message):has(> .empty-state-full):has(~ :is(.log-list, .file-history-list, .stashes-list):focus-visible) {
   outline: var(--focus-ring) solid var(--accent);
   outline-offset: calc(-1 * var(--focus-ring));
 }
@@ -4626,8 +4626,7 @@ details[open] > .branch-directory-name::before {
 }
 
 /* A row the keys reach shows with the room of that padding around it, so that the edge of the list never cuts its plate. */
-.file-history-list,
-.stashes-list {
+.file-history-list {
   scroll-padding-block: var(--space-2);
 }
 
@@ -4770,7 +4769,16 @@ li.change:hover > .file-history-button {
 
 /* ------------------------------------------------------------------ Stashes */
 
-/* The stashes in a card under the header; under it a card with the files of the one selected beside the diff of one of them. */
+/*
+ * Two cards under the header, as high as the view: the stashes, the files of the one selected under it, and beside them the diff of
+ * the file selected, under the name of the stash. Why an action failed goes above both. In a window of about 900 px or less the diff
+ * goes under the stashes and the view scrolls whole, its header included.
+ */
+.stashes {
+  /* The height of the stashes card in a narrow window is a share of the view's. */
+  container-type: size;
+}
+
 .stashes-layout {
   display: flex;
   flex: 1 1 0;
@@ -4778,146 +4786,291 @@ li.change:hover > .file-history-button {
   min-height: 0;
 }
 
-/* The list takes the room its stashes need, up to a third of the view, and scrolls past that; never less than a row. */
+.stashes-cards {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: var(--size-stash-card) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-height: 0;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.stashes-cards > * {
+  margin: 0;
+}
+
 .stashes-list-card {
   display: flex;
-  flex: 0 1 auto;
   flex-direction: column;
-  max-height: 34%;
-  min-height: calc(var(--size-row) + 2 * var(--space-2));
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
 }
 
+/*
+ * The room over and under its rows is a margin, so that the row of the open stash stays at its very top while its files scroll. The
+ * list moves it itself when a stash above the one clicked closes, so the browser does not.
+ */
 .stashes-list {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
-  padding: var(--space-2) 0;
+  margin: var(--space-2) 0;
   overflow: auto;
+  overflow-anchor: none;
 }
 
-/* A stash: its name, what git says of it, and when it was made. */
+/* A stash: its message, and under it its name, its branch and when it was made. */
 .stashes-row {
-  display: grid;
-  grid-template-columns: 7em minmax(0, 1fr) max-content;
-  align-items: center;
-  gap: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: var(--size-stash-row);
   padding: 0 var(--space-6);
   white-space: nowrap;
   cursor: default;
 }
 
-.stashes-row > span {
+/* The row of the open stash stays at the top of the list while its files scroll under it, over their line and their stations. */
+.stash-node[data-open] > .stashes-row {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  background: var(--panel);
+}
+
+.stash-subject {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* What does not fit ends in an ellipsis: the branch before the date. */
+.stash-about {
+  display: flex;
+  gap: var(--space-4);
+  color: var(--ink-muted);
+  font: var(--type-small);
+}
+
+.stash-about > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stash-about > .stash-name {
+  flex: none;
+}
+
+.stash-about > .stash-branch {
+  flex: 0 999999 auto;
+}
+
+.stash-about > .stash-date {
+  margin-left: auto;
+}
+
 .stash-name {
-  color: var(--ink-faint);
   font: var(--type-mono);
 }
 
-.stash-date {
-  color: var(--ink-muted);
+/* The files of the open stash, along a neutral line with a station each, as the files of a Changelist. */
+.stash-files {
+  position: relative;
+  isolation: isolate;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
 }
 
-.stashes-message:empty {
+/* From the middle of the row of the first file to that of the last. */
+.stash-files::before {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--size-row) / 2);
+  bottom: calc(var(--size-row) / 2);
+  left: calc(var(--space-5) + (var(--size-checkbox) - var(--line-route)) / 2);
+  width: var(--line-route);
+  border-radius: var(--radius-pill);
+  background: var(--ink-muted);
+  content: "";
+}
+
+.stash-file {
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--size-row);
+  padding: 0 var(--space-5) 0 calc(var(--space-5) + var(--size-checkbox) + var(--space-3));
+  /* One the keys reach shows below the row of its stash, which stays at the top. */
+  scroll-margin-top: var(--size-stash-row);
+  white-space: nowrap;
+  cursor: default;
+}
+
+/* The plate of a file starts after the column of the stations. */
+.stash-file::before,
+.stash-file::after {
+  right: var(--space-2);
+  left: calc(var(--space-5) + var(--size-checkbox) + var(--space-1));
+}
+
+.stash-file .change-station {
+  border: var(--line-route) solid var(--ink-muted);
+}
+
+.stashes-list:focus-visible {
+  outline: none;
+}
+
+/* With no row, the list takes no room from the empty state, which sits in the middle of the card. */
+.stashes-list-message:has(> .empty-state-full) ~ .stashes-list {
+  margin: 0;
+}
+
+.stashes-list-message:empty {
   display: none;
 }
 
-.stashes-message:has(> .message) {
+.stashes-list-message:has(> .message) {
   padding: var(--space-4);
 }
 
-/* With no stash to show, the list takes the room, and what it says sits in the middle of it; an error stays at its top. */
-.stashes[data-empty] .stashes-list-card {
-  flex: 1 1 0;
-  max-height: none;
+/* With no stash to show, the card of the stashes takes the room, and what it says sits in the middle of it; an error stays at its top. */
+.stashes[data-empty] .stashes-cards {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .stashes[data-empty] .stashes-details {
   display: none;
 }
 
-/* The files of the stash selected, and beside them the diff of the one selected. */
+/* The diff of the file selected, edge to edge in its card, under the name of the stash, the path and what each side holds. */
 .stashes-details {
   display: flex;
-  flex: 1 1 0;
-  min-height: var(--size-pane-min);
-  overflow: hidden;
-}
-
-.stashes-files-pane,
-.stashes-diff-pane {
-  display: flex;
   flex-direction: column;
-  gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-4) var(--space-5);
-}
-
-.stashes-files-pane {
-  flex: 0 0 var(--size-stash-files);
-  border-right: var(--line-hairline) solid var(--rule);
-}
-
-.stashes-diff-pane {
-  flex: 1 1 0;
-}
-
-.stashes-diff-pane h3 {
+  min-height: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.stash-head {
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  border-bottom: var(--line-hairline) solid var(--rule);
+}
+
+/* The whole message, up to three lines. */
+.stash-title {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font: var(--type-title);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.stash-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-2) 0 0;
+  color: var(--ink-muted);
+  font: var(--type-small);
+}
+
+.stash-meta > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* As high with no path yet as with one, so that it keeps its place while the files are read. */
+.stash-path {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--size-row) + var(--space-3));
+  padding: 0 var(--space-5);
+  border-bottom: var(--line-hairline) solid var(--rule);
   white-space: nowrap;
 }
 
-.stashes-files {
-  flex: 1 1 0;
-  min-height: 0;
+.stash-path .change-name {
+  font-weight: var(--weight-strong);
+}
+
+/* Cut with its folders from their start, the path takes no room of its own, so that the diff gives it the height it needs. */
+.stashes-preview {
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+  overflow: hidden;
+}
+
+/* What there is to say in place of the diff. */
+.stashes-preview > :is(.log-side-note, .empty-state, .stash-reading) {
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+}
+
+.stashes-preview:has(> .message) {
   overflow: auto;
 }
 
-.stashes-files-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.stashes-preview > .message {
+  margin: var(--space-4);
 }
 
-.stash-file {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-3);
-  white-space: nowrap;
-  cursor: default;
+/* Words that show only once reading takes long enough to say so. */
+.stash-reading {
+  color: var(--ink-muted);
+  visibility: hidden;
+  animation: stash-reading-shows 0s var(--delay-progress-reveal) forwards;
 }
 
-.stashes-list:focus-visible,
-.stashes-files-list:focus-visible {
-  outline: none;
+@keyframes stash-reading-shows {
+  to {
+    visibility: visible;
+  }
 }
 
-/* The diff sits in the card, so it is outlined, never raised as a card in the card. */
-.stashes-preview {
-  border: var(--line-hairline) solid var(--rule);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-/* In a narrow window the files go above the diff, as the side columns of a view go below its main one. */
+/* In a narrow window the diff goes under the stashes, and the view scrolls whole, so that the diff can always be reached. */
 @media (max-width: 900px) {
-  .stashes-details {
+  .stashes {
+    overflow: hidden auto;
+  }
+
+  .stashes > .view-header {
+    flex: none;
+  }
+
+  .stashes-layout,
+  .stashes-cards {
+    flex: 1 0 auto;
+  }
+
+  .stashes-cards {
+    display: flex;
     flex-direction: column;
   }
 
-  .stashes-files-pane {
-    flex: 0 1 auto;
-    max-height: 40%;
-    border-right: 0;
-    border-bottom: var(--line-hairline) solid var(--rule);
+  .stashes-list-card {
+    flex: none;
+    height: var(--size-stash-card-narrow);
   }
 
-  .stashes-files {
-    flex: 0 1 auto;
+  .stashes-details {
+    flex: 1 0 auto;
+  }
+
+  /* Its lines scroll inside, and add no height of their own to the view. */
+  .stashes-preview {
+    contain: size;
+    flex: 1 0 var(--size-stash-diff-min);
+  }
+
+  .stashes[data-empty] .stashes-list-card {
+    flex: 1 0 auto;
+    height: auto;
   }
 }
 
@@ -5020,7 +5173,7 @@ li.change:hover > .file-history-button {
 }
 
 /* Why there is no diff has an outline of its own: no second one around it. */
-:is(.file-history-preview, .stashes-preview).diff-content:has(> .message) {
+.file-history-preview.diff-content:has(> .message) {
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -5173,7 +5326,7 @@ li.change:hover > .file-history-button {
   color: var(--panel);
 }
 
-.list-row.lead :is(.log-author, .log-date, .log-hash, .file-history-path, .stash-name, .stash-date, .branch-marks),
+.list-row.lead :is(.log-author, .log-date, .log-hash, .file-history-path, .branch-marks),
 .list-row.lead :is(.change-sign, .change-path, .change-folders, .change-name, .change-detail) {
   color: inherit;
 }
@@ -5359,13 +5512,13 @@ li.change:hover > .file-history-button {
   }
 
   .list-row.selected:focus-visible::after,
-  :is(.log-list, .file-history-list, .stashes-list, .stashes-files-list):focus-visible .list-row.lead::after {
+  :is(.log-list, .file-history-list):focus-visible .list-row.lead::after {
     border-color: Highlight;
     outline: var(--focus-ring) solid HighlightText;
     outline-offset: calc(-1 * (var(--focus-ring) + var(--space-1)));
   }
 
-  .list-row.selected :is(.log-author, .log-date, .log-hash, .file-history-path, .stash-name, .stash-date, .branch-marks),
+  .list-row.selected :is(.log-author, .log-date, .log-hash, .file-history-path, .stash-about, .branch-marks),
   .list-row.selected :is(.change-sign, .change-path, .change-folders, .change-name, .change-detail) {
     color: inherit;
   }
@@ -5389,6 +5542,17 @@ li.change:hover > .file-history-button {
   .list-row.selected .change-station {
     border-color: CanvasText;
     background: Canvas;
+  }
+
+  /* The row that stays at the top of its files keeps them from showing under it. */
+  .stash-node[data-open] > .stashes-row {
+    background: Canvas;
+  }
+
+  /* The line of a stash is a background, which the mode would take. */
+  .stash-files::before {
+    background: CanvasText;
+    forced-color-adjust: none;
   }
 
   .list-row.selected::selection,

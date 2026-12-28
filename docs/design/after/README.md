@@ -14,6 +14,7 @@ The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every 
   - `acme-catalog`: files of every status, among them moved ones and long paths, in a merge stopped on two conflicts, in a commit to push and in a stash.
   - `acme-platform`: a branch of 240 commits whose rebase stops at the 87th on two conflicts, with branch names of 80 characters and a file at a long path.
   - `acme-releases`: merges of every kind the graph of the Log draws: HEAD on one, one of three parents and two on neighbouring lanes, of branches deleted since or kept.
+  - `acme-orders`: twenty-one stashes, among them one of 45 files, one of a long message and long paths on a branch with a long name, one with no message and one with a file git did not track.
   - `new-app`: a Repository with no commit, no remote and no change, to which the steps add a first commit and then a file still in no commit.
   - `acme-wsl`: a Repository inside the default WSL distribution, made with the git there, whose `post-checkout` hook waits on a file, so that a checkout of `feature/faq` runs until the steps let it go. gikli cannot cancel what git does inside WSL. It lives in `/tmp/gikli-screenshots` of the distribution and is removed at the end of the run.
 - **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
@@ -28,7 +29,7 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `acme-platform`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `acme-catalog`, `acme-releases`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `acme-platform`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `acme-catalog`, `acme-orders`, `acme-releases`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - The app takes the window as not in front, whatever it is, so that no news folds between two screenshots. The steps that show it folded bring the window to the front.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
@@ -321,15 +322,24 @@ npm run screenshots -- docs/design/after
 | Screenshot | What it shows |
 |---|---|
 | `50-stash-dialog` | Making a stash |
-| `51-stashes` | The stashes view, with files and a diff |
+| `51-stashes` | The stashes view: the stash with its files under it, and beside them the diff of one, under the name of the stash (#543) |
 | `51-drop-stash-question` | *New.* The question Drop asks first, about the stash selected (#371) |
 | `51-clear-stashes-question` | *New.* The question Clear… asks first, with every stash that goes (#371) |
-| `51-stashes-narrow` | The stashes view in a window 860 px wide: the files above the diff |
+| `51-stashes-narrow` | The stashes view in a window 860 px wide: the diff under the stashes (#543) |
 | `51-stashes-least-size` | *New.* The Stashes' header at the least size: its three capsules (Stash… and Refresh; Unstash… and Drop; Clear… alone), then Compare with on a line of its own, right-aligned (#513) |
 | `51-stashes-diff-failed` | *New.* A file of a stash whose diff cannot be read: why, as a message in place where the diff goes, with one outline (#530) |
-| `51-stashes-moved-file` | *New.* The files of a stash that moves one, which is the lead, in their narrow column (#521) |
+| `51-stashes-moved-file` | *New.* The files of a stash that moves one, which is the lead, under their stash (#521) |
 | `51-stashes-empty` | The stashes view of a Repository with no stashes: the middle of its card says so and names Stash…, with its icon (#526) |
 | `51-stashes-no-commits` | *New.* The stashes view of a Repository with no commit, which cannot stash yet, and why (#526) |
+| `51-stashes-many` | *New.* Twenty-one stashes in one list, rows of two lines, the first open with its files along a line, one of them the lead; the diff, as high as the view, names its stash and its sides (#543) |
+| `51-stashes-many.forced-colors-light`, `.forced-colors-dark` | *New.* The stashes with Windows' forced-colors mode emulated, the focus on a file: the lead, the open stash, its line, its stations and the focus keep their marks (#543) |
+| `51-stashes-many-files` | *New.* A stash of 45 files, the list scrolled: its row stays at the top while the files scroll under it (#543) |
+| `51-stashes-long-message` | *New.* A message past the three lines of the head of the diff, a branch with a long name and long paths, each cut with an ellipsis (#543) |
+| `51-stashes-list-scrolled` | *New.* The list scrolled to its end, the last stash open there: it has no message, so it says WIP and its commit (#543) |
+| `51-stashes-action-failed` | *New.* A Drop that git refused: why, as a message on the ground across the view, above both cards (#543) |
+| `51-stashes-focus-stash` | *New.* The keyboard's focus on the row of the open stash (#543) |
+| `51-stashes-focus-file` | *New.* The keyboard's focus on a file of it, reached with Right and then Down (#543) |
+| `51-stashes-least-size-diff` | *New.* At the least size the view scrolls whole, its header included, down to the diff (#543) |
 | `52-unstash-dialog` | Applying or popping a stash |
 | `52-stash-kept-notification` | *New.* A popped stash that stopped on a conflict: the notification says it was kept, with Drop Stash… in red (#522) |
 | `52-drop-kept-stash-question` | *New.* The question Drop Stash… asks first, the same as Drop in the Stashes (#371) |

@@ -345,6 +345,10 @@ components:
     rounded: "{rounded.sm}"
   list-row-current:
     backgroundColor: "{colors.row-current}"
+  list-row-stash:
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    height: "44px"
   file-sign:
     textColor: "{colors.status-modified}"
     size: "16px"
@@ -532,7 +536,7 @@ Spacing: 1 2px, 2 4px, 3 6px, 4 8px, 5 12px, 6 16px, 7 20px, 8 24px, 9 32px, ind
 Radius: xs 4px, sm 6px, md 8px, lg 10px, xl 12px, dialog 14px, pill 999px
 North Star: "Line Map"
 Rules:
-- The Lane Rule. A lane colour means a line: a branch, a ref or a Changelist.
+- The Lane Rule. A lane colour means a line: a branch, a ref or a Changelist. Any other line, as that of the files of a stash, is neutral (`ink-muted`).
 - The One Filled Pill Rule. In any card, at most one control is filled with the accent: the action the place exists for.
 - The Red Means Loss Rule. Red marks only an action that loses the user's work or something on a remote; outside the view headers each role takes one button variant (the table in Buttons), and an action in a message, a notice or the capsule of an Operation in progress is a default button.
 - The Word-Beside-Colour Rule. File status, notifications and conflicts always say what they are in text, a letter or a sign with a shape of its own, whose word is in its tooltip and for a screen reader.
@@ -540,8 +544,8 @@ Rules:
 - The Four Sizes Rule. Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets).
 - The Tabular Rule. Text uses Inter's proportional figures.
 - The Path Rule. A path the UI shows as a value breaks across lines only after a `\` or a `/`, with the separator staying at the end of the line, so that each line ends on a whole folder name (a drive such as `C:\`, a scheme such as `https://` and the `\\` of a network path st...
-- The Density Rule. Lists are 28 px per row with no extra padding.
-- List rows. Every list shows its selected row as one plate with 6 px corners, drawn behind the row's content and beside the map, never over a lane, a station or a Changelist's line. The lead (the row whose details show and where the arrows start) is a plate of `ink` with its text in `panel`; the other selected rows are `selection` blocks with a 1 px `ink-faint` outline; the hover is `row-hover` in the same shape; the keyboard's focus is one 2 px accent ring, on one row.
+- The Density Rule. Lists are 28 px per row with no extra padding; the row of a stash, with its two lines, is 44 px.
+- List rows. Every list shows its selected row as one plate with 6 px corners, drawn behind the row's content and beside the map, never over a lane, a station or a Changelist's line. The lead (the row whose details show and where the arrows start; in the Stashes, the file whose diff shows) is a plate of `ink` with its text in `panel`; the other selected rows, and the open stash, are `selection` blocks with a 1 px `ink-faint` outline; the hover is `row-hover` in the same shape; the keyboard's focus is one 2 px accent ring, on one row.
 - Stations of the Log graph. A commit is a 14 px ring of `--line-graph` filled with `panel`, filled whole where HEAD is. A merge is a smaller stop, an 8 px dot, or where HEAD is a 16 px ring around a 6 px dot. A collapsed merge that hides commits is a 16 px square with a plus, filled in its lane where HEAD is, and a button: 24 × 24 px, with a `field-press` ground behind it on hover (a line in forced colors). One that hides none looks as any other merge. A merge says what it is, or what a click does, in a tooltip.
 - Empty states. A list or a card with nothing to show says why it is empty, in a fact and, where it helps, a hint under it with the cause or what to do, in one of two sizes: full, in the middle of a card, and compact, at the start of a pane, a dialog's message or the Branch selector. A new list uses that component (`ui/src/empty-state.ts`), never a line of its own; it has no icon of its kind, no colour and no button.
 - The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms, but for a notice and an Operation in progress, which show at once. The capsule of an Operation in progress takes the room the title leaves in the view header, and a line of its own only where it does not fit. Why the action of a dialog failed is an exception, as it stays until the user acts: the card grows once for it.

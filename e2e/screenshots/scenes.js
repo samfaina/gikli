@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 
 import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT, installHoldingPreCommit } from "../post-checkout.js";
 import { heldMarker, installHoldingPreMergeCommit } from "../pre-merge-commit.js";
-import { ASK_FOR_PASSWORD, CATALOG_LONG_FILE, commitFirstOfNewApp, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, PLATFORM_FILE, PLATFORM_ONTO, stashOnceMore, switchToDeepFilesBranch } from "./sample-repositories.js";
+import { ASK_FOR_PASSWORD, CATALOG_LONG_FILE, commitFirstOfNewApp, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, ORDERS_FILE, ORDERS_LOCALES, PLATFORM_FILE, PLATFORM_ONTO, stashOnceMore, switchToDeepFilesBranch } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];
@@ -184,6 +184,17 @@ async function untilLogRead(page) {
 /** Waits until `selector` finds `count` elements. */
 async function untilCount(page, selector, count) {
   await page.waitForFunction(([css, expected]) => document.querySelectorAll(css).length === expected, [selector, count]);
+}
+
+/** The row of the file at `file` in the stash open in the Stashes. */
+function stashFile(page, file) {
+  return page.locator(`${byTestId("stashes-file")}[data-path="${file}"]`);
+}
+
+/** Waits until the Stashes show the diff of the file at `file`. */
+async function untilStashDiff(page, file) {
+  await page.locator(byTestId("stashes-preview-title"), { hasText: file }).waitFor();
+  await page.locator(`${byTestId("stashes-preview")} .cm-mergeView`).waitFor();
 }
 
 /** Opens the context menu of `target` and waits for the menu `menuTestId`. */
@@ -2183,7 +2194,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // In a window narrower than about 900 px, the files of the stash go above its diff.
+        // In a window narrower than about 900 px, the diff goes under the stashes.
         shot: "51-stashes-narrow",
         run: async ({ page }) => {
           wideViewport = page.viewportSize();
@@ -2967,7 +2978,7 @@ export const LAUNCHES = [
         shot: "81-stashes-one-added",
         run: async ({ page }) => {
           await addFoundRepository(page, "mobile-app");
-          await untilEmpty(page, "stashes-message", "No stashes.");
+          await untilEmpty(page, "stashes-list-message", "No stashes.");
           await page.mouse.move(0, 0);
         },
         after: ({ page }) => testId(page, "nav-changes").click(),
@@ -4482,6 +4493,118 @@ export const LAUNCHES = [
     ],
   },
   {
+    name: "acme-orders",
+    project: (samples) => samples.acmeOrders,
+    steps: [
+      {
+        // Many stashes, the first open with its files under it and the diff of the one selected, under the name of the stash.
+        shot: "51-stashes-many",
+        run: async ({ page }) => {
+          await testId(page, "open-stashes").click();
+          await stashFile(page, ORDERS_FILE).click();
+          await untilStashDiff(page, ORDERS_FILE);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // A stash of many files, scrolled: its row stays at the top of the list.
+        shot: "51-stashes-many-files",
+        run: async ({ page }) => {
+          await testId(page, "stashes-row").nth(2).click();
+          await untilCount(page, byTestId("stashes-file"), ORDERS_LOCALES + 1);
+          await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
+          await testId(page, "stashes-list").hover();
+          await page.mouse.wheel(0, 600);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // A message past the three lines of the head, on a branch with a long name, and a long path: each cut with an ellipsis.
+        shot: "51-stashes-long-message",
+        run: async ({ page }) => {
+          await testId(page, "stashes-list").evaluate((list) => (list.scrollTop = 0));
+          await testId(page, "stashes-row").nth(3).click();
+          await untilCount(page, byTestId("stashes-file"), 2);
+          await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The list scrolled to its end, the last stash, which has no message, open there.
+        shot: "51-stashes-list-scrolled",
+        run: async ({ page }) => {
+          await testId(page, "stashes-row").last().click();
+          await untilCount(page, byTestId("stashes-file"), 1);
+          await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
+          await testId(page, "stashes-list").evaluate((list) => (list.scrollTop = list.scrollHeight));
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // An action that failed, as git cannot take the lock of the stashes: why, on the ground, above both cards.
+        shot: "51-stashes-action-failed",
+        run: async ({ page, samples }) => {
+          await testId(page, "stashes-list").evaluate((list) => (list.scrollTop = 0));
+          await testId(page, "stashes-row").first().click();
+          await stashFile(page, ORDERS_FILE).click();
+          await untilStashDiff(page, ORDERS_FILE);
+          fs.writeFileSync(path.join(samples.acmeOrders, ".git", "refs", "stash.lock"), "");
+          await testId(page, "stashes-drop").click();
+          await untilAsked(page, "dropStash");
+          await testId(page, "question-confirm").click();
+          await page.locator(`${byTestId("stashes-message")} .message`).waitFor();
+          await untilStashDiff(page, ORDERS_FILE);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples }) => {
+          fs.rmSync(path.join(samples.acmeOrders, ".git", "refs", "stash.lock"));
+          await testId(page, "stashes-refresh").click();
+          await page.locator(`${byTestId("stashes-message")} .message`).waitFor({ state: "detached" });
+          await untilStashDiff(page, ORDERS_FILE);
+        },
+      },
+      {
+        // The keyboard's focus on the row of a stash.
+        shot: "51-stashes-focus-stash",
+        run: async ({ page }) => {
+          await testId(page, "stashes-row").first().click();
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("ArrowUp");
+          // A stash chosen again shows its first file, which git did not track.
+          await untilStashDiff(page, "src/api/cache.ts");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The keyboard's focus on a file of it, which Right and then Down went to.
+        shot: "51-stashes-focus-file",
+        run: async ({ page }) => {
+          await page.keyboard.press("ArrowRight");
+          await page.keyboard.press("ArrowDown");
+          await untilStashDiff(page, "src/api/orders.ts");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same with Windows' forced-colors mode emulated: the lead, the open stash, its line and the focus keep their marks.
+        shot: "51-stashes-many",
+        forcedColors: true,
+        run: ({ page }) => page.mouse.move(0, 0),
+      },
+      {
+        // At the least size the view scrolls whole, its header included, down to the diff.
+        shot: "51-stashes-least-size-diff",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await testId(page, "stashes-title").hover();
+          await page.mouse.wheel(0, 2000);
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+    ],
+  },
+  {
     // Merges of every kind the graph of the Log draws (#547).
     name: "acme-releases",
     project: (samples) => samples.acmeReleases,
@@ -4592,7 +4715,7 @@ export const LAUNCHES = [
         shot: "51-stashes-no-commits",
         run: async ({ page }) => {
           await testId(page, "open-stashes").click();
-          await untilEmpty(page, "stashes-message", "This Repository cannot stash yet.");
+          await untilEmpty(page, "stashes-list-message", "This Repository cannot stash yet.");
           await page.mouse.move(0, 0);
         },
       },

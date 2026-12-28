@@ -134,7 +134,7 @@ function flowing(parts: HTMLElement[]): HTMLElement {
  * runs from right to left, so that it is cut at its left, and its text is isolated in a `<bdi>` to read as it is (`.change-path`).
  * Folders too short to cut go in the box of the name, which would otherwise leave them more room than they take.
  */
-function pathView(path: string, folder: string, wraps: boolean): HTMLElement {
+export function pathView(path: string, folder: string, wraps: boolean): HTMLElement {
   const { folders, name } = splitPath(path, folder);
   const view = document.createElement("span");
   view.className = "change-path";

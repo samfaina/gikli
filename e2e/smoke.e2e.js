@@ -5817,10 +5817,11 @@ exit 1
     it("offers the stash dialog, lists a stash with its files and their diff in the stashes tab, and pops it", async () => {
       const repository = process.env.GIKLI_E2E_REPOSITORY;
       const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
-      // A stash of one new file alone, so the changes the cases after this one rely on stay where they are.
-      const file = "stash smoke.txt";
+      // A stash of two new files alone, so the changes the cases after this one rely on stay where they are.
+      const [file, otherFile] = ["stash smoke 1.txt", "stash smoke 2.txt"];
       fs.writeFileSync(inRepository(file), "stashed\n");
-      runGit(repository, gitconfig, "stash", "push", "--quiet", "--include-untracked", "--message", "Smoke stash", "--", file);
+      fs.writeFileSync(inRepository(otherFile), "stashed too\n");
+      runGit(repository, gitconfig, "stash", "push", "--quiet", "--include-untracked", "--message", "Smoke stash", "--", file, otherFile);
       try {
         await idleRefresh();
         await $('[data-testid="open-stash"]').click();
@@ -5837,9 +5838,67 @@ exit 1
         const row = $('[data-testid="stashes-row"]');
         await row.waitForDisplayed({ timeout: 30000 });
         // Not getText: WebKitWebDriver answers "" for an element with overflow: hidden, as a cell of a row is.
-        assert.match(await row.$(".stash-subject").getProperty("textContent"), /: Smoke stash$/);
+        assert.equal(await row.$(".stash-subject").getProperty("textContent"), "Smoke stash", "the message, with no branch before it");
+        assert.equal(await row.$(".stash-branch").getProperty("textContent"), runGit(repository, gitconfig, "branch", "--show-current").trim());
         await $(`[data-testid="stashes-file"][data-path="${file}"]`).waitForDisplayed({ timeout: 30000 });
         await $('[data-testid="stashes-preview"] .cm-mergeView').waitForExist({ timeout: 30000 });
+
+        // A click puts the focus on the row of the stash; Right goes into its files, where the arrow keys choose one and Delete asks
+        // nothing.
+        const focused = () => browser.execute(() => document.activeElement?.dataset.path ?? document.activeElement?.dataset.testid);
+        await row.click();
+        assert.equal(await focused(), "stashes-row", "the focus is on the row itself");
+        // The middle of the list, under the one stash and its files.
+        await $('[data-testid="stashes-list"]').click();
+        assert.equal(await focused(), "stashes-row", "a click off the rows leaves the focus on the stash");
+        assert.doesNotMatch(await row.getComputedLabel(), /Files in the stash/, "the files a stash owns do not name it");
+        await browser.keys(["ArrowRight"]);
+        assert.equal(await focused(), file);
+        await browser.keys(["ArrowDown"]);
+        assert.equal(await focused(), otherFile);
+        await browser.waitUntil(async () => (await $('[data-testid="stashes-preview-title"]').getProperty("textContent")) === otherFile, {
+          timeout: 30000,
+          timeoutMsg: "the diff is of the file the arrow keys chose",
+        });
+
+        // A stash made outside the app leaves the focus on the file: its row never has it, where Delete would drop the stash.
+        await browser.execute(() => {
+          window.stashFocus = [];
+          window.recordStashFocus = () => window.stashFocus.push(document.activeElement.dataset.testid);
+          document.addEventListener("focusin", window.recordStashFocus);
+        });
+        const parents = ["-p", "stash@{0}^1", "-p", "stash@{0}^2"];
+        const copy = runGit(repository, gitconfig, ...FIXTURE_IDENTITY, "commit-tree", "stash@{0}^{tree}", ...parents, "-m", "From outside");
+        runGit(repository, gitconfig, "stash", "store", "--message", "From outside", copy.trim());
+        const stashes = () => $$('[data-testid="stashes-row"]').length;
+        await browser.waitUntil(async () => (await stashes()) === 2, { timeout: 30000, timeoutMsg: "the stash made outside did not show" });
+        await browser.waitUntil(async () => (await focused()) === otherFile, { timeout: 30000, timeoutMsg: "the focus left the file" });
+        assert.ok(!(await browser.execute(() => window.stashFocus)).includes("stashes-row"), "the focus did not pass by the stash");
+        await browser.execute(() => document.removeEventListener("focusin", window.recordStashFocus));
+        runGit(repository, gitconfig, "stash", "drop", "--quiet");
+        await browser.waitUntil(async () => (await stashes()) === 1, { timeout: 30000, timeoutMsg: "the stash dropped outside still shows" });
+        await browser.waitUntil(async () => (await focused()) === otherFile, { timeout: 30000, timeoutMsg: "the focus left the file" });
+        await browser.keys(["Delete"]);
+        await browser.keys(["ArrowLeft"]);
+        assert.equal(await focused(), "stashes-row", "Left goes back to the stash");
+        assert.equal(await $('[data-testid="question-dialog"]').isDisplayed(), false, "Delete on a file asks nothing");
+
+        // The Tab key brings the tooltip of the row, which Escape hides: that press does not leave the view.
+        await browser.keys([Key.Shift, Key.Tab]);
+        await browser.keys([Key.Tab]);
+        const tooltip = () =>
+          browser.execute(() => {
+            const shown = document.getElementById("tooltip");
+            return shown === null || shown.hidden ? null : shown.textContent;
+          });
+        await browser.waitUntil(async () => (await tooltip())?.endsWith("Smoke stash") === true, {
+          timeout: 30000,
+          timeoutMsg: "no tooltip on the row the Tab key reached",
+        });
+        await browser.keys([Key.Escape]);
+        await browser.pause(500);
+        assert.equal(await tooltip(), null, "Escape hides the tooltip");
+        assert.equal(await view.isDisplayed(), true, "the Escape that hid the tooltip left the Stashes");
 
         await $('[data-testid="stashes-unstash"]').click();
         const unstash = $('[data-testid="unstash-dialog"]');
@@ -5849,6 +5908,7 @@ exit 1
         await row.waitForExist({ timeout: 30000, reverse: true });
         // git checks the file out again, so core.autocrlf may give it CRLF line endings.
         assert.match(fs.readFileSync(inRepository(file), "utf8"), /^stashed\r?\n$/, "the pop brought the file back");
+        assert.match(fs.readFileSync(inRepository(otherFile), "utf8"), /^stashed too\r?\n$/, "and the other one");
         assert.equal(runGit(repository, gitconfig, "stash", "list"), "", "the pop dropped the stash");
 
         await $('[data-testid="nav-changes"]').click();
@@ -5859,6 +5919,7 @@ exit 1
           runGit(repository, gitconfig, "stash", "drop", "--quiet");
         }
         fs.rmSync(inRepository(file), { force: true });
+        fs.rmSync(inRepository(otherFile), { force: true });
       }
     });
   });
