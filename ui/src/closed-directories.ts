@@ -2,8 +2,8 @@
 // Project tab keeps them while the tab is open; this holds them, with no DOM, so the rules are tested on their own
 // (ADR-0014).
 
-/** The group of the Branches pane a directory is in. */
-export type BranchGroup = "local" | "remote";
+/** The group a directory of branches is in: tags are listed by the Branch selector alone. */
+export type BranchGroup = "local" | "remote" | "tags";
 
 /** The directories of one group of one Repository: those the user closed, and every other one, as one that is new, open. */
 export interface ClosedDirectories {

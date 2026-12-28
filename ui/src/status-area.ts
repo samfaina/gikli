@@ -15,6 +15,10 @@ export interface StatusArea {
   showOnly(inView: string | null): void;
   /** Reads again the status of the Repository at `root`, if it is shown, or of every one shown. */
   refresh(root?: string): void;
+  /** Says on what HEAD of the Repository at `root` is on that its Branch selector is open, and on none with null. */
+  markOpen(root: string | null): void;
+  /** What HEAD is on of the Repository in view, which opens the selector, or null while it does not show. */
+  opener(): HTMLElement | null;
 }
 
 /** One Repository the status area shows, with its branch button and the number of its latest read. */
@@ -41,6 +45,8 @@ export function createStatusArea(
   const branchSelector = element<HTMLElement>("branch-selector").id;
   /** Each Repository shown, by root. */
   let shown = new Map<string, ShownRepository>();
+  /** The root of the Repository whose Branch selector is open, or null. */
+  let openOn: string | null = null;
 
   function show(repositories: Repository[], inView: string | null): void {
     shown = new Map(
@@ -54,6 +60,7 @@ export function createStatusArea(
       }),
     );
     view.replaceChildren(...[...shown.values()].map(({ view: item }) => item));
+    markOpen(openOn);
     showOnly(inView);
     refresh();
   }
@@ -97,7 +104,19 @@ export function createStatusArea(
     redraw(entry, showHead(entry.branch, answer.head));
   }
 
-  return { show, showOnly, refresh };
+  function markOpen(root: string | null): void {
+    openOn = root;
+    for (const { repository, branch } of shown.values()) {
+      branch.setAttribute("aria-expanded", String(repository.root === root));
+    }
+  }
+
+  function opener(): HTMLElement | null {
+    const branch = [...shown.values()].find(({ view: item }) => !item.hidden)?.branch;
+    return branch !== undefined && branch.getClientRects().length > 0 ? branch : null;
+  }
+
+  return { show, showOnly, refresh, markOpen, opener };
 }
 
 /** Shows the branch button of `entry` and `after` in its view, without taking the button out of the page if it is in. */

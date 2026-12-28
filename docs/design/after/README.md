@@ -278,11 +278,25 @@ npm run screenshots -- docs/design/after
 
 | Screenshot | What it shows |
 |---|---|
-| `13-branch-selector` | The branch selector (from the status bar) |
+| `13-branch-selector` | The branch selector (from the status bar): over the view, which keeps its size, the branch in the Status area saying it is open, and the groups under their bands (#544) |
 | `13-branch-selector-no-branches` | *New.* The branch selector of a Repository with no commit: no branches yet, and that `main` becomes one with its first commit (#526) |
 | `14-branch-selector-menu` | The menu of a branch: Check Out / Merge into Current |
-| `15-branch-selector-search` | A search in the selector |
+| `14-branch-selector-options-menu` | *New.* What the selector lists: Show recent branches, Show tags and Group by directory, each on or off (#544) |
+| `15-branch-selector-row-focused` | *New.* The arrow keys on a branch inside a directory, the focus still in the search (#544) |
+| `15-branch-selector-search` | A search in the selector: each group a flat list of whole names, its folders in `ink-muted` |
+| `15-branch-selector-search-row-focused` | *New.* The arrow keys on a branch a search found (#544) |
+| `15-branch-selector-search-row-focused.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the bands and the search field have an edge, and the row in focus is filled with `Highlight` (#544) |
 | `15-branch-selector-no-match` | *New.* A search in the selector that no branch or tag matches: it names the search and says to clear it (#526) |
+| `15-branch-selector-reading` | *New.* Opened while the branches are still being read, at the size it keeps once they come (#544) |
+| `15-branch-selector-long-name` | *New.* A branch whose name does not fit: it ends in an ellipsis, with its tooltip (#544) |
+| `15-branch-selector-960` | *New.* The selector with the window at 960×640 (#544) |
+| `15-branch-selector-scrolled` | *New.* Its list scrolled: the title of the group stays at the top (#544) |
+| `15-branch-selector-least-size` | *New.* The selector with the window at its least size: all the height above the foot, less a margin (#544) |
+| `15-branch-selector-operation` | *New.* Opened while a checkout runs in the Repository: what runs, and the branches dimmed (#544) |
+| `15-branch-selector-over-log` | *New.* The selector over the Log (#544) |
+| `15-branch-selector-over-stashes` | *New.* The selector over the Stashes (#544) |
+| `15-branch-selector-checkout-failed` | *New.* A checkout from the selector that failed: the selector closed, and a notice names what it tried and why it failed (#544) |
+| `15-branch-selector-over-notice` | *New.* Opened again, the selector goes over the notice, which stays where it is (#544) |
 | `40-new-branch-dialog` | A new branch |
 | `40-new-branch-suggestions` | *New.* The prefixes its name suggests, listed inside the dialog (#470) |
 | `41-rename-branch-dialog` | Renaming a branch |

@@ -195,6 +195,9 @@ const OPERATION = "operation";
 /** What the choices in the Repository selector go by. */
 const SELECTOR = "repository-selector";
 
+/** What the checkouts and merges picked in the Branch selector go by, before the root of their Repository: each has its own. */
+const BRANCHES = "branch-selector";
+
 /** How many Project tabs were created in this page, so the ids of each are its own. */
 let created = 0;
 
@@ -358,6 +361,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   /** Makes `next` the view in view. The one it leaves stays as it is, for when the user comes back to it. */
   function setView(next: ProjectView): void {
+    // The Branch selector is over the view it was opened over.
+    if (next !== view) {
+      branchSelector.close();
+    }
     view = next;
     layout();
     start.viewChanged(next);
@@ -389,6 +396,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       shown.actions.hidden = root !== inView?.root;
     }
     noRepository.changes.hidden = inView !== null;
+    branchSelector.follow(inView?.root ?? null);
     statusArea.showOnly(inView?.root ?? null);
     showBanner(taking.operationRead());
     selector.show(current, inView, repositoryStates());
@@ -437,6 +445,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const back = !viewsShown || view !== next;
     viewsShown = next !== null;
     if (next === null) {
+      branchSelector.close();
       layout();
       return;
     }
@@ -762,6 +771,19 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     mergeBlocked: (repository, branch, blocked) => blockedMergeDialog.open(repository, branch, blocked),
     localCommitsWouldBeLost: (repository, lost) => localCommitsDialog.open(repository, lost),
     operations: operationsHost,
+    running: ({ root }) => {
+      const [running] = start.operations.runningIn((found) => found === root);
+      return running === undefined ? null : describeRunning(running.operation).text;
+    },
+    onRunningChange: (changed) => start.operations.onChange(changed),
+    view: () => views[view],
+    opener: () => statusArea.opener(),
+    shown: (open) => {
+      statusArea.markOpen(open?.root ?? null);
+      notices.cover(open?.box ?? null);
+    },
+    clearFailure: ({ root }) => notices.clear(`${BRANCHES} ${root}`),
+    fail: ({ root }, title, error) => notices.fail(`${BRANCHES} ${root}`, { error, title, root }),
   });
 
   const localCommitsDialog = createLocalCommitsDialog(element, {

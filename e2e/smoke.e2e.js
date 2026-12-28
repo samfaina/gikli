@@ -1683,6 +1683,45 @@ describe("gikli", () => {
       await notification.waitForExist({ timeout: 30000, reverse: true });
     });
 
+    it("keeps why a checkout failed in one Repository when one fails in another", async () => {
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      const target = "smoke/locked";
+      const why = '[data-testid="action-messages"][data-tone="error"]';
+      const lockOf = (repository) => path.join(repository, ".git", "index.lock");
+      const bringIntoView = async (repository) => {
+        await chooseInRepositorySelector(`[data-testid="repository-option"][data-root="${cssPath(repository)}"]`);
+        await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(repository), `${repository} did not come into view`);
+      };
+      // The failure of a Repository shows while that one is in view, and names its lock.
+      const untilSaid = (repository, timeoutMsg) => untilDisplayedText(why, (text) => text.includes(lockOf(repository)), timeoutMsg);
+      const checkOut = async (repository) => {
+        await bringIntoView(repository);
+        // The Status area holds what each Repository is on, and shows the one in view alone.
+        await (await displayed('[data-testid="status-branch"]')).click();
+        const branch = $(`[data-testid="branch-group-local"] [data-testid="branch"][data-name="${target}"]`);
+        await branch.waitForDisplayed({ timeout: 30000 });
+        await branch.click();
+        await $('[data-testid="branch-selector"]').waitForDisplayed({ timeout: 30000, reverse: true });
+      };
+      for (const repository of [alpha, beta]) {
+        runGit(repository, gitconfig, "branch", target);
+        fs.writeFileSync(lockOf(repository), "");
+      }
+      try {
+        await checkOut(alpha);
+        await untilSaid(alpha, "nothing says why the checkout in alpha failed");
+        await checkOut(beta);
+        await untilSaid(beta, "nothing says why the checkout in beta failed");
+        await bringIntoView(alpha);
+        await untilSaid(alpha, "the failure in beta took the place of the one in alpha");
+      } finally {
+        for (const repository of [alpha, beta]) {
+          fs.rmSync(lockOf(repository), { force: true });
+          runGit(repository, gitconfig, "branch", "--delete", "--force", target);
+        }
+      }
+    });
+
     it("shows no selector for a Project of one Repository with nothing found", async () => {
       await closeTab(workspace);
       await expectTabInView(startup);
@@ -4423,15 +4462,16 @@ exit 1
         const found = $(`[data-testid="branch-group-local"] [data-testid="branch"][data-name="${name}"]`);
         await found.waitForDisplayed({ timeout: 30000 });
         await found.click();
+        // Picking a branch closes the selector at once.
+        await selector.waitForDisplayed({ timeout: 30000, reverse: true });
         try {
-          await selector.waitForDisplayed({ timeout: 30000, reverse: true });
+          await expectStatusBranch(name);
         } catch {
-          // A checkout that failed says why in the selector.
-          const said = await $('[data-testid="branch-selector-groups"]').getText();
+          // A checkout that failed says why in a notice.
+          const said = await $(inTabInView('[data-testid="notices"]')).getProperty("textContent");
           const running = await $('[data-testid="operations"]').getProperty("textContent");
-          throw new Error(`the selector stayed open: ${said} (running: ${running})`);
+          throw new Error(`the checkout of ${name} did not happen: ${said} (running: ${running})`);
         }
-        await expectStatusBranch(name);
         assert.equal(onBranch(), name);
       };
 
@@ -4441,7 +4481,8 @@ exit 1
         timeoutMsg: "the selector did not show the current branch",
       });
       await $('[data-testid="branch-selector-search"]').setValue("smoke");
-      const found = $('[data-testid="branch-group-local"] [data-testid="branch-directory"][data-path="feature"] [data-testid="branch"][data-name="feature/smoke"]');
+      // A search finds it by its whole name, in no directory.
+      const found = $('[data-testid="branch-group-local"] [data-testid="branch"][data-name="feature/smoke"]');
       await found.waitForDisplayed({ timeout: 30000 });
       await browser.waitUntil(async () => (await $$('[data-testid="branch-selector-groups"] [data-testid="branch"]')).length === 1, {
         timeout: 30000,
@@ -4479,6 +4520,145 @@ exit 1
       await $('[data-testid="nav-changes"]').click();
       await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
       runGit(repository, gitconfig, "branch", "--delete", "--force", "feature/smoke", "smoke-new");
+    });
+
+    it("opens the branch selector over the views, and checks out a branch with the search, Down and Enter", async () => {
+      const repository = process.env.GIKLI_E2E_REPOSITORY;
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      runGit(repository, gitconfig, "branch", "smoke/keyboard");
+      const selector = $('[data-testid="branch-selector"]');
+      const branch = $('[data-testid="status-branch"]');
+      /** Where the cards of the Changes view are, and how big. */
+      const cards = () =>
+        browser.execute(
+          (selectors) =>
+            selectors.map((selector) => {
+              const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+              return { x, y, width, height };
+            }),
+          [inTabInView('[data-testid="changes"]'), inTabInView('[data-testid="commit-panel"]')],
+        );
+      const focusedTestId = () => browser.execute(() => document.activeElement?.dataset.testid ?? document.activeElement?.tagName);
+      const openSelector = async () => {
+        await branch.click();
+        await selector.waitForDisplayed({ timeout: 30000 });
+        assert.equal(await focusedTestId(), "branch-selector-search", "the focus is not in the search");
+        assert.equal(await branch.getAttribute("aria-expanded"), "true");
+      };
+      const expectClosed = async () => {
+        await selector.waitForDisplayed({ timeout: 30000, reverse: true });
+        assert.equal(await focusedTestId(), "status-branch", "the focus did not go back to the branch");
+        assert.equal(await branch.getAttribute("aria-expanded"), "false");
+      };
+      try {
+        const before = await cards();
+        await openSelector();
+        assert.deepEqual(await cards(), before, "the views changed as the selector opened");
+        await browser.keys(Key.Escape);
+        await expectClosed();
+
+        await openSelector();
+        // A click on the title of a group, which takes no focus of its own, leaves it in the search.
+        await $('[data-testid="branch-group-local"] h3').click();
+        assert.equal(await focusedTestId(), "branch-selector-search", "a click on a title took the focus off the search");
+        await $('[data-testid="branch-selector-search"]').setValue("smoke/keyboard");
+        const listed = () => $$('[data-testid="branch-selector-groups"] [data-testid="branch"]');
+        await browser.waitUntil(async () => (await listed()).length === 1, { timeout: 30000, timeoutMsg: "the search kept other branches" });
+        assert.deepEqual(await cards(), before, "the views changed with a search");
+        await browser.keys(Key.ArrowDown);
+        await browser.keys(Key.Enter);
+        await expectClosed();
+        await browser.waitUntil(async () => (await branch.getText()) === "smoke/keyboard", {
+          timeout: 30000,
+          timeoutMsg: "the status area did not show smoke/keyboard",
+        });
+        assert.deepEqual(await cards(), before, "the views changed once it closed");
+      } finally {
+        await closeBranchSelectorAndBlockedDialogs();
+        runGit(repository, gitconfig, "switch", "--quiet", "main");
+        runGit(repository, gitconfig, "branch", "--delete", "--force", "smoke/keyboard");
+        await browser.waitUntil(async () => (await branch.getText()) === "main", { timeout: 30000, timeoutMsg: "the status area did not show main" });
+      }
+    });
+
+    /** Opens the selector on a Repository with the branch smoke/keyboard, runs `body` and leaves both as they were. */
+    async function inSelectorWithABranchInADirectory(body) {
+      const repository = process.env.GIKLI_E2E_REPOSITORY;
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      runGit(repository, gitconfig, "branch", "smoke/keyboard");
+      try {
+        await $('[data-testid="status-branch"]').click();
+        await $('[data-testid="branch-selector"]').waitForDisplayed({ timeout: 30000 });
+        await $('[data-testid="branch-group-local"] [data-testid="branch"][data-name="smoke/keyboard"]').waitForDisplayed({ timeout: 30000 });
+        await body(repository);
+      } finally {
+        await closeBranchSelectorAndBlockedDialogs();
+        runGit(repository, gitconfig, "branch", "--delete", "--force", "smoke/keyboard");
+      }
+    }
+
+    /** Takes the keys down to the row of smoke/keyboard in Local. */
+    async function focusBranchInADirectory() {
+      const inFocus = () =>
+        browser.execute(
+          () => document.querySelector('[data-testid="branch-group-local"] [data-testid="branch"][data-active]')?.dataset.name ?? null,
+        );
+      for (let presses = 0; presses < 30 && (await inFocus()) !== "smoke/keyboard"; presses += 1) {
+        await browser.keys(Key.ArrowDown);
+      }
+      assert.equal(await inFocus(), "smoke/keyboard", "the keys did not get to the branch");
+    }
+
+    it("keeps the branch selector below a view header that grows while it is open", async () => {
+      await inSelectorWithABranchInADirectory(async () => {
+        const grow = (height) =>
+          browser.execute((minHeight) => {
+            [...document.querySelectorAll(".view-header")].find((header) => header.checkVisibility()).style.minHeight = minHeight;
+          }, height);
+        try {
+          await grow("500px");
+          await browser.waitUntil(
+            () =>
+              browser.execute(() => {
+                const shown = (selector) => [...document.querySelectorAll(selector)].find((found) => found.checkVisibility());
+                const header = shown(".view-header").getBoundingClientRect();
+                return shown('[data-testid="branch-selector"]').getBoundingClientRect().top >= header.bottom - 0.5;
+              }),
+            { timeout: 10000, timeoutMsg: "the selector covers the view header" },
+          );
+        } finally {
+          await grow("");
+        }
+      });
+    });
+
+    it("takes the keys off a row of the branch selector that its directory hides", async () => {
+      await inSelectorWithABranchInADirectory(async () => {
+        await focusBranchInADirectory();
+        await $('[data-testid="branch-group-local"] details[data-path="smoke"] > summary').click();
+        await browser.waitUntil(
+          async () => (await $('[data-testid="branch-selector-search"]').getAttribute("aria-activedescendant")) === null,
+          { timeout: 10000, timeoutMsg: "the search still names the hidden row" },
+        );
+      });
+    });
+
+    it("gives the keys back to the search when an operation closes the menu of a branch", async () => {
+      await inSelectorWithABranchInADirectory(async (repository) => {
+        await focusBranchInADirectory();
+        await browser.keys([Key.Shift, Key.F10]);
+        const menu = $('[data-testid="branch-menu"]');
+        await menu.waitForDisplayed({ timeout: 30000 });
+        // The core knows no such operation: the page is told of one, as of one that starts while the menu is open.
+        const held = { id: 2000100, operation: { kind: "fetchAll", repository: { root: repository } }, cancellable: true };
+        await emitCoreEvent("operationStarted", held);
+        try {
+          await menu.waitForDisplayed({ timeout: 30000, reverse: true });
+          assert.equal(await browser.execute(() => document.activeElement?.dataset.testid ?? document.activeElement?.tagName), "branch-selector-search");
+        } finally {
+          await emitCoreEvent("operationFinished", { id: held.id });
+        }
+      });
     });
 
     it("lists the files that block a checkout, and checks out over them once they are saved", async () => {
