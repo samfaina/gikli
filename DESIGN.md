@@ -484,6 +484,13 @@ components:
     rounded: "{rounded.pill}"
     padding: "0 6px"
     height: "20px"
+  ref-count:
+    backgroundColor: "{colors.field-press}"
+    textColor: "{colors.ink}"
+    typography: "{typography.bullet}"
+    rounded: "{rounded.pill}"
+    padding: "0 6px"
+    height: "20px"
   repository-selector:
     backgroundColor: "{colors.field}"
     textColor: "{colors.ink}"
@@ -559,6 +566,7 @@ Rules:
 - The Four Sizes Rule. Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets).
 - The Tabular Rule. Text uses Inter's proportional figures.
 - The Path Rule. A path the UI shows as a value breaks across lines only after a `\` or a `/`, with the separator staying at the end of the line, so that each line ends on a whole folder name (a drive such as `C:\`, a scheme such as `https://` and the `\\` of a network path st...
+- Refs of a commit. A row of the Log draws one line bullet, the count of the others ("+3", a pill with no lane) and the subject, at any width, and HEAD's commit its first tag too while the subject keeps its room; a remote branch shows as a cloud in the bullet of the local branch that follows it. The count is never cut and no bullet is sliced. The commit details list every ref, with whole names, in Refs.
 - The Density Rule. Lists are 28 px per row with no extra padding; the row of a stash, with its two lines, is 44 px.
 - List rows. Every list shows its selected row as one plate with 6 px corners, drawn behind the row's content and beside the map, never over a lane, a station or a Changelist's line. The lead (the row whose details show and where the arrows start; in the Stashes, the file whose diff shows) is a plate of `ink` with its text in `panel`; the other selected rows, and the open stash, are `selection` blocks with a 1 px `ink-faint` outline; the hover is `row-hover` in the same shape; the keyboard's focus is one 2 px accent ring, on one row.
 - Stations of the Log graph. A commit is a 14 px ring of `--line-graph` filled with `panel`, filled whole where HEAD is. A merge is a smaller stop, an 8 px dot, or where HEAD is a 16 px ring around a 6 px dot. A collapsed merge that hides commits is a 16 px square with a plus, filled in its lane where HEAD is, and a button: 24 × 24 px, with a `field-press` ground behind it on hover (a line in forced colors). One that hides none looks as any other merge. A merge says what it is, or what a click does, in a tooltip.

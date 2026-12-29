@@ -63,8 +63,8 @@ import { icon, iconButton } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { isLeftOut } from "./left-out";
 import { LANE_WIDTH, laneCenter, linePath, type NodePlace } from "./log-graph";
-import { shownLabels } from "./log-labels";
 import { createLogRows } from "./log-rows";
+import { fitSummaries, summaryView } from "./log-summary";
 import { pathInProject } from "./operations-view";
 import { showPlates, watchLead } from "./row-plate";
 import { makeSelect } from "./select";
@@ -229,6 +229,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     errorView: (error) => host.errorView(error),
     goToCommit: (hash) => void goToCommit(hash, hash.slice(0, SHORT_HASH_LENGTH)),
     showFileHistory: (shown, path) => host.showFileHistory(shown, path),
+    currentBranch: () => current,
   });
   const failed = (error: unknown): void => host.whenOpen(() => message.replaceChildren(host.errorView(error)));
   const menu = createCommitMenu(view, failed, [
@@ -389,8 +390,10 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
   });
   list.addEventListener("scroll", scheduleDraw);
-  // Which bullets fit depends on the width of the column, which also changes as the log comes back into view.
-  new ResizeObserver(() => hideSlicedBullets(rowsView)).observe(list);
+  // What a row draws of its bullets depends on the width of its column, which also changes as the log comes back into view,
+  // and on the width of their names, which changes once their font loads.
+  const fitRows = (): void => fitSummaries(rowsView);
+  new ResizeObserver(fitRows).observe(list);
   list.addEventListener("keydown", onKey);
   rowsView.addEventListener("click", onClick);
   rowsView.addEventListener("contextmenu", onContextMenu);
@@ -398,6 +401,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   function open(toShow: Repository): void {
     // The graph is drawn again as the window resizes, while the log is open; a closed one, as in a closed tab, is left alone.
     window.addEventListener("resize", scheduleDraw);
+    // A bullet is as wide as its name asks, which a font that comes late changes.
+    document.fonts.addEventListener("loadingdone", fitRows);
     repository = toShow;
     // The log can open on another Repository with no close between: the commits of the one before are not acted on in this one.
     log.clear();
@@ -787,6 +792,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       return;
     }
     window.removeEventListener("resize", scheduleDraw);
+    document.fonts.removeEventListener("loadingdone", fitRows);
     repository = null;
     latestRead += 1;
     endReadOf(next);
@@ -1028,6 +1034,10 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       message.replaceChildren(log.read.length > 0 ? "" : next !== null ? t("logSearching") : emptyState(logEmpty(shownFilter), "full"));
       panes.showUnselected(log.read.length > 0);
       draw();
+      // The refs may have moved since the details of the selected commit were read.
+      if (after === null) {
+        panes.readDetailsAgain();
+      }
       return true;
     } catch (error) {
       if (thisRead !== latestRead) {
@@ -1210,7 +1220,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     rowsView.replaceChildren(...drawn);
     log.drawn();
     leadChanged();
-    hideSlicedBullets(rowsView);
+    fitSummaries(rowsView);
     if (next !== null && reading === null && end + ROWS_BEYOND_VIEW >= log.read.length) {
       void readPage(next);
     }
@@ -1268,41 +1278,6 @@ function rowView(
     cell("log-hash", row.hash.slice(0, SHORT_HASH_LENGTH)),
   );
   return view;
-}
-
-/** The bullets of the references on `row`'s commit, HEAD folded into the bullet of its branch, `current`, then its subject. */
-function summaryView(row: LogRow, current: CurrentBranch | null): HTMLElement {
-  const summary = document.createElement("span");
-  summary.className = "log-summary";
-  for (const { label, head } of shownLabels(row.labels, current)) {
-    const onHead = head && label.kind !== "head";
-    const chip = cell(`log-label log-label-${label.kind}`, "");
-    chip.append(cell("log-label-name", label.name));
-    chip.classList.toggle("log-label-on-head", onHead);
-    chip.title = onHead ? t("logHeadBranch", { branch: label.name }) : label.name;
-    summary.append(chip);
-  }
-  summary.append(cell("log-subject", row.subject));
-  return summary;
-}
-
-/**
- * Leaves undrawn each bullet of `rows` that the edge of its column would slice, which would read as a badge of its own
- * (#473). The first of a commit, HEAD's where it has one, is always drawn. Reads every row before writing to any, so that
- * the rows are laid out once.
- */
-function hideSlicedBullets(rows: HTMLElement): void {
-  const bullets = [...rows.querySelectorAll<HTMLElement>(".log-summary")].flatMap((summary) => {
-    const edge = summary.getBoundingClientRect().right;
-    return [...summary.querySelectorAll<HTMLElement>(".log-label")].slice(1).map((bullet) => ({
-      bullet,
-      // Half a pixel of leeway for a bullet that ends right at the edge.
-      sliced: bullet.getBoundingClientRect().right > edge + 0.5,
-    }));
-  });
-  for (const { bullet, sliced } of bullets) {
-    bullet.classList.toggle("log-label-sliced", sliced);
-  }
 }
 
 function cell(className: string, text: string): HTMLElement {

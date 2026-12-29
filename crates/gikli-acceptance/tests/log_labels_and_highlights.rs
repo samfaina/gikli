@@ -93,6 +93,132 @@ fn head_local_branches_remote_branches_and_tags_label_their_commits_each_by_kind
     );
 }
 
+/// The local branches of `row` whose upstream is on its commit too, each with that upstream.
+fn upstreams(row: &LogRow) -> Vec<(&str, &str)> {
+    row.upstreams
+        .iter()
+        .map(|(branch, upstream)| (branch.as_str(), upstream.as_str()))
+        .collect()
+}
+
+#[test]
+fn a_row_says_which_of_its_local_branches_have_their_upstream_on_its_commit() {
+    let sandbox = Sandbox::new();
+    let remote = sandbox.bare_remote("remote.git");
+    let repository = sandbox.repository("app");
+    repository.add_remote("origin", &remote);
+    repository.commit_at(1, "Behind");
+    repository.git(&["push", "--quiet", "origin", "main:behind"]);
+    repository.commit_at(2, "Here");
+    repository.git(&[
+        "push",
+        "--quiet",
+        "origin",
+        "main",
+        "main:trunk",
+        "main:alone",
+    ]);
+    // The upstream of `main` has its name, and that of `renamed` has not. `twin` follows the same
+    // one as `main`. `ahead` follows a branch left on another commit, and `loose` none.
+    repository.git(&["branch", "--quiet", "--set-upstream-to", "origin/main"]);
+    repository.git(&["branch", "--quiet", "--track", "renamed", "origin/trunk"]);
+    repository.git(&["branch", "--quiet", "--track", "twin", "origin/main"]);
+    repository.git(&["branch", "--quiet", "ahead"]);
+    repository.git(&[
+        "branch",
+        "--quiet",
+        "--set-upstream-to",
+        "origin/behind",
+        "ahead",
+    ]);
+    repository.git(&["branch", "--quiet", "--no-track", "loose"]);
+    // A local upstream is no remote branch.
+    repository.git(&["branch", "--quiet", "--track", "on-local", "loose"]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+
+    let rows = rows_of(&gikli, &root);
+
+    assert_eq!(
+        upstreams(row(&rows, "Here")),
+        vec![
+            ("main", "origin/main"),
+            ("renamed", "origin/trunk"),
+            ("twin", "origin/main"),
+        ]
+    );
+    assert_eq!(upstreams(row(&rows, "Behind")), vec![]);
+    assert_eq!(
+        repository.git(&[
+            "for-each-ref",
+            "--format=%(refname:short) %(upstream:short)",
+            "refs/heads/",
+        ]),
+        "ahead origin/behind\nloose \nmain origin/main\non-local loose\nrenamed origin/trunk\ntwin origin/main\n",
+        "git has each branch follow these"
+    );
+}
+
+#[test]
+fn the_tags_of_a_commit_go_by_version_the_highest_first_and_a_release_before_its_candidates() {
+    let sandbox = Sandbox::new();
+    let repository = sandbox.repository("app");
+    repository.commit_at(1, "Base");
+    for tag in [
+        "v1.0.0-rc.1",
+        "v0.9.0",
+        "v1.0.0",
+        "v1.0.0-rc.2",
+        "v10.0.0",
+        "v2.0.0",
+    ] {
+        repository.git(&["tag", tag]);
+    }
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+
+    let rows = rows_of(&gikli, &root);
+
+    let by_version = vec![
+        "v10.0.0",
+        "v2.0.0",
+        "v1.0.0",
+        "v1.0.0-rc.2",
+        "v1.0.0-rc.1",
+        "v0.9.0",
+    ];
+    let tags: Vec<&str> = labels(&rows[0])
+        .into_iter()
+        .filter(|(kind, _)| *kind == RefKind::Tag)
+        .map(|(_, name)| name)
+        .collect();
+    assert_eq!(tags, by_version);
+    assert_eq!(
+        repository
+            .git(&[
+                "-c",
+                "versionsort.suffix=-",
+                "tag",
+                "--sort=-version:refname",
+            ])
+            .lines()
+            .collect::<Vec<_>>(),
+        by_version,
+        "git's order"
+    );
+    let suggested: Vec<String> = gikli
+        .go_to_suggestions(&root, "v1")
+        .expect("suggest names")
+        .into_iter()
+        .map(|label| label.name)
+        .collect();
+    assert_eq!(
+        suggested,
+        vec!["v1.0.0", "v1.0.0-rc.1", "v1.0.0-rc.2", "v10.0.0"],
+        "Go to keeps its order, by name"
+    );
+}
+
 /// The references git decorates `revision` with, sorted.
 fn decorations_by_git(repository: &TestRepository, revision: &str) -> Vec<String> {
     let text = repository.git(&["log", "-1", "--decorate=short", "--format=%D", revision]);

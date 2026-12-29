@@ -10,6 +10,7 @@ import {
   type ChangeNode,
   type CommitChanges,
   type CommitDetails,
+  type CurrentBranch,
   type Repository,
 } from "./core";
 import { type Elements } from "./dom";
@@ -18,6 +19,9 @@ import { logUnselected } from "./empty-states";
 import { changedFile, fillFileRow } from "./file-row";
 import { toggleAction } from "./header-actions";
 import { iconButton, labelWithIcon } from "./icons";
+import { detailsReads, type DetailsRead } from "./log-details-reads";
+import { shownLabels } from "./log-labels";
+import { refBullet } from "./log-summary";
 import { t } from "./strings";
 
 /** What the panes need from the log around them. */
@@ -28,18 +32,22 @@ export interface CommitPanesHost {
   goToCommit(hash: string): void;
   /** Opens the history of the file at `path` in `repository`. */
   showFileHistory(repository: Repository, path: string): void;
+  /** What HEAD is on, or null until read. */
+  currentBranch(): CurrentBranch | null;
 }
 
 /** The panes of the selected commit. */
 export interface CommitPanes {
   /** Shows what the commit `hash` of `repository` changed and its details, or nothing when null. */
   show(repository: Repository | null, hash: string | null): void;
+  /** Reads again the details of the commit shown, if any, whose refs and branches may have changed. */
+  readDetailsAgain(): void;
   /** Sets what the card says with no commit selected: to select one, only when the log lists any, as its last read found. */
   showUnselected(anyListed: boolean): void;
 }
 
-/** The branches containing a commit that show before "Show all". */
-const BRANCHES_SHOWN = 6;
+/** The refs on a commit, and the branches containing it, that show before "Show all". */
+const BULLETS_SHOWN = 6;
 /** How many characters of a hash the log shows where the whole one does not fit. */
 export const SHORT_HASH_LENGTH = 8;
 
@@ -58,6 +66,8 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
   let grouping: ChangeGrouping = "folder";
   /** Tells the answer to the latest read from one that a later selection overtook. */
   let latestRead = 0;
+  /** Which answers to the reads of the details are drawn, and which lists of the commit show all they have. */
+  const reads = detailsReads();
 
   changesTitle.textContent = t("logChangedFiles");
   groupingButton.addEventListener("click", () => void changeGrouping());
@@ -76,6 +86,7 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
     detailsView.hidden = true;
     changesView.replaceChildren();
     detailsView.replaceChildren();
+    reads.forget();
     groupingButton.disabled = true;
   }
 
@@ -85,6 +96,7 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
 
   function show(repository: Repository | null, hash: string | null): void {
     latestRead += 1;
+    reads.forget();
     shown = repository === null || hash === null ? null : { repository, hash };
     if (shown === null) {
       clear();
@@ -94,6 +106,7 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
   }
 
   async function read(repository: Repository, hash: string, thisRead: number): Promise<void> {
+    const detailsRead = reads.begin();
     const [changes, details] = await Promise.allSettled([
       commitChanges(repository, hash),
       commitDetails(repository, hash),
@@ -109,8 +122,35 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
     changesView.replaceChildren(
       changes.status === "fulfilled" ? changesContent(repository, changes.value) : host.errorView(changes.reason),
     );
-    detailsView.replaceChildren(
-      details.status === "fulfilled" ? detailsContent(details.value) : host.errorView(details.reason),
+    if (details.status === "fulfilled") {
+      drawDetails(detailsRead, details.value);
+    } else if (detailsRead.failed()) {
+      detailsView.replaceChildren(host.errorView(details.reason));
+    }
+  }
+
+  /** Draws `details`, unless a later read has answered for them or they say what the card already does. */
+  function drawDetails(detailsRead: DetailsRead, details: CommitDetails): void {
+    if (detailsRead.answered(JSON.stringify([details, host.currentBranch()]))) {
+      detailsView.replaceChildren(detailsContent(details));
+    }
+  }
+
+  function readDetailsAgain(): void {
+    if (shown === null) {
+      return;
+    }
+    // Still on their way, or failed: the whole card is read again, and the read before comes to nothing.
+    if (!reads.onScreen()) {
+      latestRead += 1;
+      void read(shown.repository, shown.hash, latestRead);
+      return;
+    }
+    const detailsRead = reads.begin();
+    void commitDetails(shown.repository, shown.hash).then(
+      (details) => drawDetails(detailsRead, details),
+      // A read that fails leaves what is on screen; the log says why it cannot be read.
+      () => undefined,
     );
   }
 
@@ -176,38 +216,50 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
       const date = dates.format(new Date(details.committedAt * 1000));
       field(fields, t("logDetailsCommitter"), withDate(t("logDetailsCommitted", { person, date }), date));
     }
-    field(fields, t("logDetailsBranches"), branchesView(details));
+    if (details.refs.length > 0) {
+      field(fields, t("logDetailsRefs"), refsView(details));
+    }
+    field(fields, t("logDetailsContainedIn"), branchesView(details));
     content.append(message, fields);
     return content;
   }
 
-  /** The branches that contain the commit: the first few, and a button that shows them all. */
+  /** The refs on the commit, in the order of a row of the log, their names whole. */
+  function refsView(details: CommitDetails): HTMLElement {
+    const bullets = shownLabels(details.refs, host.currentBranch()).map((ref) => refBullet(ref, true));
+    const list = bulletList(bullets, "log-details-refs", "log-details-show-all-refs");
+    list.classList.add("log-ref-list");
+    return list;
+  }
+
+  /** The branches that contain the commit. */
   function branchesView(details: CommitDetails): HTMLElement {
-    const list = document.createElement("span");
-    list.className = "log-branch-list";
-    list.dataset.testid = "log-details-branches";
-    if (details.branches.length === 0) {
+    const bullets = details.branches.map((label) => refBullet({ label, head: false, upstream: null }));
+    const list = bulletList(bullets, "log-details-branches", "log-details-show-all-branches");
+    if (bullets.length === 0) {
       list.textContent = t("logNoBranches");
-      return list;
     }
-    const chips = details.branches.map((branch) => {
-      const chip = document.createElement("span");
-      chip.className = `log-label log-label-${branch.kind}`;
-      chip.textContent = branch.name;
-      chip.title = branch.name;
-      return chip;
-    });
-    list.append(...chips.slice(0, BRANCHES_SHOWN));
-    if (chips.length > BRANCHES_SHOWN) {
+    return list;
+  }
+
+  /** The first few of `bullets`, and a button that shows them all, unless it was pressed for this commit already. */
+  function bulletList(bullets: HTMLElement[], testId: string, showAllTestId: string): HTMLElement {
+    const list = document.createElement("span");
+    list.className = "log-bullet-list";
+    list.dataset.testid = testId;
+    const whole = reads.isWhole(testId);
+    list.append(...(whole ? bullets : bullets.slice(0, BULLETS_SHOWN)));
+    if (!whole && bullets.length > BULLETS_SHOWN) {
       const showAll = document.createElement("button");
       showAll.type = "button";
       // It reveals and leads nowhere, so it is a button and not a link.
       showAll.className = "button-ghost";
-      showAll.dataset.testid = "log-details-show-all-branches";
-      labelWithIcon(showAll, "chevron-down", t("logShowAllBranches", { count: String(chips.length) }));
+      showAll.dataset.testid = showAllTestId;
+      labelWithIcon(showAll, "chevron-down", t("logShowAll", { count: String(bullets.length) }));
       showAll.addEventListener("click", () => {
+        reads.showWhole(testId);
         showAll.remove();
-        list.append(...chips.slice(BRANCHES_SHOWN));
+        list.append(...bullets.slice(BULLETS_SHOWN));
       });
       list.append(showAll);
     }
@@ -225,7 +277,7 @@ export function createCommitPanes(element: Elements, host: CommitPanesHost): Com
     return link;
   }
 
-  return { show, showUnselected };
+  return { show, readDetailsAgain, showUnselected };
 }
 
 /** A button that shows the history of the file at `path`: an icon button, named after the file. */

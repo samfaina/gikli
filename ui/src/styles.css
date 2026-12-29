@@ -4429,45 +4429,41 @@ details[open] > .branch-directory-name::before {
 }
 
 /*
- * The subject of a commit gives up its room first, down to its least width, and only then do the bullets give up theirs,
- * each down to its own: they start there and take the room before the subject does, until their names are whole. Where even
- * that does not fit, the subject goes on giving up room. `max-width: max-content` keeps a name or a subject shorter than its
- * least width as wide as its text. HEAD's bullet, or the one of its branch, stays whole.
+ * One bullet, the count of those left out and the subject, with HEAD's tag beside its bullet while there is room. What gives
+ * way is decided by `log-row-fit.ts`, which sizes the bullet; the subject takes what is left.
  */
-.log-summary > .log-subject {
-  flex: 1 1 var(--size-log-subject-min);
-  max-width: max-content;
-}
-
-.log-summary > .log-label {
+.log-summary > * {
   flex: none;
 }
 
-/* The share of the room they take: so much more than the subject's 1 that it grows only once they are whole. */
-.log-summary > .log-label:not(.log-label-on-head, .log-label-head) {
-  flex: 10000 0 var(--size-log-bullet-min);
-  max-width: max-content;
+.log-summary > .log-subject {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
-/* A bullet the edge of the column would slice keeps its room and is not drawn (`log-view.ts`). */
-.log-label-sliced {
-  visibility: hidden;
+/* Every part as wide as it asks, while the row is measured. */
+.log-summary-measuring > .log-subject {
+  flex: none;
 }
 
-/*
- * The name is cut inside its bullet, where its widest is set, so that the bullet's own `max-width: max-content` still ends at
- * the widest a bullet gets.
- */
+/* The name is cut inside its bullet, and a sign after it stays whole. */
 .log-label-name {
-  display: block;
-  max-width: calc(var(--size-log-bullet-max) - 2 * (var(--space-3) + var(--line-outline)));
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.log-label .icon {
+  width: var(--size-bullet-icon);
+  height: var(--size-bullet-icon);
+}
+
 /* A ref as a line bullet: a local branch filled in its lane's color, a remote one outlined in it, a tag outlined in ink. */
 .log-label {
-  flex: 0 1 auto;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
   max-width: var(--size-log-bullet-max);
   height: var(--size-bullet);
   padding: 0 var(--space-3);
@@ -4476,7 +4472,19 @@ details[open] > .branch-directory-name::before {
   border-radius: var(--radius-pill);
   font: var(--type-bullet);
   line-height: calc(var(--size-bullet) - 2 * var(--line-outline));
-  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* How many refs a row leaves out. It stands for refs of several kinds, so it has no lane. */
+.log-ref-count {
+  height: var(--size-bullet);
+  padding: 0 var(--space-3);
+  border: var(--line-outline) solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--field-press);
+  color: var(--ink);
+  font: var(--type-bullet);
+  line-height: calc(var(--size-bullet) - 2 * var(--line-outline));
   white-space: nowrap;
 }
 
@@ -4498,13 +4506,13 @@ details[open] > .branch-directory-name::before {
 }
 
 /* Outside the graph a branch has no lane to take its color from: its bullet is neutral. */
-.log-branch-list .log-label-local {
+.log-bullet-list .log-label-local {
   border-color: var(--ink-muted);
   background: var(--ink-muted);
   color: var(--panel);
 }
 
-.log-branch-list .log-label-remote {
+.log-bullet-list .log-label-remote {
   border-color: var(--ink-muted);
   color: var(--ink);
 }
@@ -4512,6 +4520,19 @@ details[open] > .branch-directory-name::before {
 .log-label-tag {
   border-color: var(--ink-faint);
   color: var(--ink);
+}
+
+/* In the card, a bullet is cut rather than spill out of a list narrower than its name. */
+.log-bullet-list .log-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(100%, var(--size-log-bullet-max));
+}
+
+/* "Show all" breaks into lines there too. */
+.log-bullet-list > button {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .log-author,
@@ -4638,6 +4659,7 @@ details[open] > .branch-directory-name::before {
 }
 
 .log-details {
+  container: log-details / inline-size;
   padding: 0 var(--space-1) var(--space-5);
   border-bottom: var(--line-hairline) solid var(--rule);
 }
@@ -4725,6 +4747,17 @@ details[open] > .branch-directory-name::before {
   overflow-wrap: anywhere;
 }
 
+/* A card too narrow for two columns has each name over its value. */
+@container log-details (max-width: 220px) {
+  .log-details dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .log-details dd + dt {
+    margin-top: var(--space-3);
+  }
+}
+
 .log-details .log-hash-value {
   color: var(--ink-muted);
   font: var(--type-mono);
@@ -4750,11 +4783,21 @@ details[open] > .branch-directory-name::before {
   color: var(--accent-hover);
 }
 
-.log-branch-list {
+.log-bullet-list {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* The refs on the commit show their names whole, on as many lines as they take. */
+.log-ref-list .log-label {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--size-bullet);
+  border-radius: var(--radius-lg);
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* ------------------------------------------------------------------ File history, stashes and push */
@@ -5503,6 +5546,10 @@ li.change:hover > .file-history-button {
   color: var(--ink);
 }
 
+.list-row.lead .log-ref-count {
+  background: var(--panel);
+}
+
 .list-row.lead input[type="checkbox"] {
   border-color: var(--panel);
 }
@@ -5731,6 +5778,17 @@ li.change:hover > .file-history-button {
     background: HighlightText;
   }
 
+  /* The count is a pill by its fill alone, which the mode takes. */
+  .log-ref-count {
+    border-color: CanvasText;
+  }
+
+  .list-row.selected .log-ref-count {
+    border-color: HighlightText;
+    background: Highlight;
+    color: HighlightText;
+  }
+
   .list-row.selected .log-label:is(.log-label-head, .log-label-local, .log-label-remote, .log-label-tag) {
     border-color: HighlightText;
     background: Highlight;
@@ -5950,6 +6008,7 @@ li.change:hover > .file-history-button {
  * the `font` shorthand of a component resets `font-variant-numeric`.
  */
 .log-date,
+.log-ref-count,
 .stash-date,
 .log-detail-date,
 .status-counts,

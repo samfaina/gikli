@@ -148,6 +148,53 @@ fn commit_details_list_every_branch_that_contains_the_commit() {
     );
 }
 
+#[test]
+fn commit_details_list_every_ref_on_the_commit_as_its_row_of_the_log_does() {
+    let sandbox = Sandbox::new();
+    let remote = sandbox.bare_remote("remote.git");
+    let repository = sandbox.repository("app");
+    repository.add_remote("origin", &remote);
+    repository.commit_at(1, "Base");
+    repository.commit_at(2, "Released");
+    let released = repository.commit_of("HEAD");
+    repository.git(&["push", "--quiet", "--set-upstream", "origin", "main"]);
+    repository.git(&["remote", "set-head", "origin", "main"]);
+    repository.git(&["branch", "feature"]);
+    repository.git(&["tag", "v1.0.0-rc.1"]);
+    repository.git(&["tag", "--annotate", "--message", "Release", "v1.0.0"]);
+    repository.commit_at(3, "Later");
+    repository.git(&["update-ref", "refs/gikli/other", &released]);
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+
+    let refs_of = |revision: &str| {
+        gikli
+            .commit_details(&root, revision)
+            .expect("read the details")
+            .refs
+    };
+
+    assert_eq!(
+        refs_of(&released),
+        vec![
+            branch("feature", RefKind::Local),
+            branch("origin/main", RefKind::Remote),
+            branch("v1.0.0", RefKind::Tag),
+            branch("v1.0.0-rc.1", RefKind::Tag),
+        ]
+    );
+    assert_eq!(
+        refs_of("HEAD"),
+        vec![
+            branch("HEAD", RefKind::Head),
+            branch("main", RefKind::Local),
+        ]
+    );
+    assert_eq!(refs_of("HEAD~2"), vec![]);
+    let rows = gikli.read_log(&root, None, 10).expect("read the log").rows;
+    assert_eq!(rows[1].labels, refs_of(&released), "the row has the same");
+}
+
 /// The files of `nodes` with their status, in the order the view shows them, each folder as its
 /// path followed by `/`.
 fn shown(nodes: &[ChangeNode]) -> Vec<String> {
