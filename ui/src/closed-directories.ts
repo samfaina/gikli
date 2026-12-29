@@ -11,6 +11,8 @@ export interface ClosedDirectories {
   isClosed(path: string): boolean;
   /** The user left the directory at `path` closed, or open. */
   set(path: string, closed: boolean): void;
+  /** Opens every directory the branch called `name` is in. */
+  openTo(name: string): void;
   /**
    * Forgets the directories that none of `branches`, the whole names of every branch of the group, is in: one that a new
    * branch appears in again is a new one, and open.
@@ -38,6 +40,13 @@ export function createClosedDirectories(): (repository: string, group: BranchGro
           paths.delete(path);
         }
       },
+      openTo: (name) => {
+        for (const path of paths) {
+          if (name.startsWith(`${path}/`)) {
+            paths.delete(path);
+          }
+        }
+      },
       forgetEmpty: (branches) => {
         for (const path of paths) {
           if (!branches.some((name) => name.startsWith(`${path}/`))) {
@@ -46,5 +55,29 @@ export function createClosedDirectories(): (repository: string, group: BranchGro
         }
       },
     };
+  };
+}
+
+/**
+ * The directories of the pane, with those of a search laid over them: a search has every one open, those the user closed too,
+ * and keeps what the user opens or closes meanwhile until it ends, when `kept` shows again as it was.
+ */
+export interface PaneDirectories {
+  /** Those of `group` of the Repository at `repository`: while the pane lists what a `search` found, the search's own. */
+  of(repository: string, group: BranchGroup, search: boolean): ClosedDirectories;
+  /** The search was emptied: the next one starts with every directory open again. */
+  searchEnded(): void;
+  /** {@link ClosedDirectories.forgetEmpty} of those kept, with `branches`, every branch of the group. */
+  forgetEmpty(repository: string, group: BranchGroup, branches: string[]): void;
+}
+
+export function createPaneDirectories(kept: ReturnType<typeof createClosedDirectories>): PaneDirectories {
+  let searched = createClosedDirectories();
+  return {
+    of: (repository, group, search) => (search ? searched : kept)(repository, group),
+    searchEnded: () => {
+      searched = createClosedDirectories();
+    },
+    forgetEmpty: (repository, group, branches) => kept(repository, group).forgetEmpty(branches),
   };
 }

@@ -5783,6 +5783,92 @@ exit 1
       runGit(repository, gitconfig, "branch", "--delete", "--force", "smoke-closed/inside", "smoke-appeared/inside");
     });
 
+    it("searches the branches in the pane with the keyboard, and filters the log by the one picked while a search leaves it out", async () => {
+      const repository = process.env.GIKLI_E2E_REPOSITORY;
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      // A commit of its own each, which tells the log filtered by one from the log of every branch.
+      const branches = ["smoke-found/picked", "smoke-found/other"];
+      for (const branch of branches) {
+        const commit = runGit(repository, gitconfig, ...FIXTURE_IDENTITY, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", branch).trim();
+        runGit(repository, gitconfig, "branch", branch, commit);
+      }
+      const [picked, other] = branches;
+      const pane = '[data-testid="log-branches-list"]';
+      const inPane = (name) => $(`${pane} [data-testid="branch"][data-name="${name}"]`);
+      const listed = () =>
+        browser.execute(
+          (selector) => [...document.querySelectorAll(selector)].map((branch) => branch.dataset.name),
+          inTabInView(`${pane} [data-testid="branch"]`),
+        );
+      const search = $('[data-testid="log-branches-search"]');
+      const expectListed = (names) =>
+        browser.waitUntil(async () => (await listed()).join() === names.join(), {
+          timeout: 30000,
+          timeoutMsg: `the pane did not list ${names.join()} alone`,
+        });
+      const focused = () => browser.execute(() => document.activeElement?.dataset.name ?? document.activeElement?.dataset.testid ?? null);
+      const expectFirst = (subject) =>
+        browser.waitUntil(async () => (await $('[data-testid="log-row"] .log-subject').getProperty("textContent")) === subject, {
+          timeout: 30000,
+          timeoutMsg: `the log did not start at ${subject}`,
+        });
+      const mark = $('[data-testid="log-filter-mark"]');
+      const toggle = $('[data-testid="log-branches-group"]');
+      const directories = () => displayedCount(`${pane} [data-testid="branch-directory"]`);
+
+      try {
+        await $('[data-testid="open-log"]').click();
+        await inPane(picked).waitForDisplayed({ timeout: 30000 });
+        await untilLogRead();
+
+        await search.click();
+        await browser.keys("found/picked");
+        await expectListed([picked]);
+        assert.equal(await $('[data-testid="log-all-branches"]').isExisting(), false, "All branches shows during a search");
+        await browser.keys(Key.Enter);
+        await mark.waitForDisplayed({ timeout: 30000 });
+        await expectFirst(picked);
+        assert.equal(await focused(), "log-branches-search", "the pick took the focus off the search");
+
+        await search.setValue("found/other");
+        await expectListed([other]);
+        await untilLogRead();
+        await expectFirst(picked);
+        assert.match(await mark.getProperty("textContent"), /smoke-found\/picked/);
+        assert.equal(await focused(), "log-branches-search");
+
+        await browser.keys(Key.Escape);
+        await inPane(picked).waitForDisplayed({ timeout: 30000 });
+        assert.equal(await search.getValue(), "");
+        assert.equal(await inPane(picked).getAttribute("aria-selected"), "true");
+        // The list is one tab stop, at the branch picked, and Enter leaves the focus there.
+        await browser.keys(Key.Tab);
+        await browser.keys(Key.Tab);
+        assert.equal(await focused(), picked, "Tab did not reach the list at the branch picked");
+        await browser.keys(Key.ArrowUp);
+        await browser.keys(Key.Enter);
+        await expectFirst(other);
+        assert.equal(await focused(), other, "the focus did not stay on the row as the pane was drawn again");
+
+        assert.notEqual(await directories(), 0);
+        await toggle.click();
+        await browser.waitUntil(async () => (await directories()) === 0, { timeout: 30000, timeoutMsg: "the pane kept its directories" });
+        assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+        await toggle.click();
+        await browser.waitUntil(async () => (await directories()) !== 0, { timeout: 30000, timeoutMsg: "the directories did not come back" });
+
+        await $('[data-testid="log-filter-clear"]').click();
+        await mark.waitForDisplayed({ timeout: 30000, reverse: true });
+        assert.equal(await $('[data-testid="log-all-branches"]').getAttribute("aria-selected"), "true");
+        assert.equal(await focused(), "log-branches-search", "the focus went with the mark");
+        await untilLogRead();
+      } finally {
+        await $('[data-testid="nav-changes"]').click();
+        await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+        runGit(repository, gitconfig, "branch", "--delete", "--force", ...branches);
+      }
+    });
+
     it("works with the index in Staging mode, and brings the Changelists back", async () => {
       const repository = process.env.GIKLI_E2E_REPOSITORY;
       const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);

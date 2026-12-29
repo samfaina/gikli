@@ -91,6 +91,8 @@ npm run screenshots -- docs/design/after
 | `81-stashes-one-added` | *New.* The first Repository added from the Stashes: they open on it, in the place of that card (#526) |
 | `81-project-one-added` | One added and two still waiting |
 | `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories added: the one the Repository selector chose in view, and the Status area of that one alone. Before the redesign they were stacked in one page that scrolled, which `-full` showed whole; now the page does not scroll, so `-full` is the same as the window |
+| `82-project-log-filtered` | *New.* The Log of the Project of several Repositories with a branch picked: the mark beside the title, after the Repository selector (#548) |
+| `82-project-log-filtered-960` | *New.* The same in a window 960 by 640 (#548) |
 | `82-project-other-repository` | Another Repository of the Project in view: the view header stays where it was |
 | `82-repository-selector-summary` | *New.* Shared-ui runs a long operation (a checkout waiting on its hook), mobile-app has a merge in progress and api, in view, has uncommitted changes: the closed Repository selector shows the spinner of the first of those out of view, after api's name, and says nothing of api's own changes (#294) |
 | `82-repository-selector-counts` | *New.* A Repository found in the Project's folder and one no longer valid, beside the spinner: the two counts, the found one in the accent, the other in the warning tone with its triangle-alert, the same height with their numbers on one line (#294) |
@@ -248,6 +250,16 @@ npm run screenshots -- docs/design/after
 | `36-log-fetch-gone-upstream-tooltip` | *New.* The same branch once its upstream on `origin` is not there, as the Branches pane marks it: the tooltip of Fetch says the upstream is gone from its remote (#421) |
 | `36-log-fetch-long-remote-branch` | *New.* A remote branch with a long name picked: Fetch, an icon, keeps its size, and its tooltip names the branch whole and says it fetches it alone, from its remote (#513) |
 | `36-log-tooltip-over-lead` | *New.* The keyboard's focus on the branch above the one chosen: the ring on its plate, and its tooltip over the ink plate of the chosen one, with an edge of its own (#520) |
+| `36-log-branches-search` | *New.* The Branches pane searched: the first branch found in focus, with the sign of Enter, and All branches gone (#548) |
+| `36-log-branches-search-walked` | *New.* The same once the arrows walked the rows from the search: the row in focus has a ring (#548) |
+| `36-log-branches-search-walked.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the row in focus keeps an edge (#548) |
+| `36-log-branches-search-flat` | *New.* The same search with Group by directory off: whole names, their folders told apart (#548) |
+| `36-log-branches-no-match` | *New.* A search that finds no branch: the pane says so under it (#548) |
+| `36-log-branches-picked-left-out` | *New.* A branch picked that the search leaves out: it stays picked, and the mark beside the title of the log names it (#548) |
+| `36-log-branches-long-name` | *New.* A branch with a long name picked with the branches not grouped: its row and the mark give up folders first (#548) |
+| `36-log-branches-long-name-960` | *New.* The same in a window 960 by 640 (#548) |
+| `36-log-branches-long-name-480` | *New.* The same in a window 480 by 480: the pane scrolls as one, its search at its top (#548) |
+| `36-log-branches-long-name-least-size` | *New.* The same in the window at its least size (#548) |
 | `37-log-text-search` | A text search |
 | `37-log-no-match` | *New.* A text search that nothing matches: the card names the search and says to clear it (#526) |
 | `37-log-no-match-in-branch` | *New.* The same with a branch picked: it names the branch too, and offers All branches (#526) |
@@ -264,6 +276,8 @@ npm run screenshots -- docs/design/after
 | `39-log-tags-alone` | *New.* A commit with two tags and no branch, the release before its candidate (#553) |
 | `39-log-detached-head` | *New.* HEAD detached: a bullet of its own in ink, with the tag beside it (#553) |
 | `74-log-during-merge` | The log with a merge under way, its capsule in the header (#528) |
+| `74-log-during-merge-filtered` | *New.* The same with a branch picked: its mark beside the title, and the capsule of the merge (#548) |
+| `74-log-during-merge-filtered-480` | *New.* The same in a window 480 by 480 (#548) |
 | `98-log-merge-menu-reading` | *New.* The menu of a merge commit while the log is read again, its old commits still on screen: it offers Collapse Merge, as before the read (#545) |
 | `98-log-merge-not-shown` | *New.* Collapse Merge chosen in the menu of a merge that the log, filtered by a branch meanwhile, no longer shows: the log says so over the commits, and nothing collapses (#545) |
 | `98-log-merge-stations` | *New.* The stations of the merges: dots, HEAD on one as a ring around a dot, one of three parents, and two on neighbouring lanes (#547) |

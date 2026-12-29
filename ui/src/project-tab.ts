@@ -397,6 +397,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     }
     noRepository.changes.hidden = inView !== null;
     branchSelector.follow(inView?.root ?? null);
+    logView.follow(inView?.root ?? null);
     statusArea.showOnly(inView?.root ?? null);
     showBanner(taking.operationRead());
     selector.show(current, inView, repositoryStates());
@@ -766,6 +767,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     whenOpen,
     project: shownProject,
     newBranch: (repository) => newBranchDialog.open(repository, { kind: "head" }, "HEAD"),
+    groupingChanged: () => logView.branchGroupingChanged(),
     headMoved: (repository) => headMoved(repository),
     checkoutBlocked: (repository, target, blocked) => blockedCheckoutDialog.open(repository, target, blocked),
     mergeBlocked: (repository, branch, blocked) => blockedMergeDialog.open(repository, branch, blocked),

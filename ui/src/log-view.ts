@@ -5,8 +5,8 @@
 // for the next page as the user nears the end.
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
-import { branchesOf, branchGroup, branchList, sameLabel, type BranchActions, type BranchGroups } from "./branch-tree";
-import { createClosedDirectories } from "./closed-directories";
+import { createBranchesPane } from "./branches-pane";
+import { branchesOf, sameLabel, type BranchGroups } from "./branch-tree";
 import {
   anyCollapsed,
   collapse,
@@ -20,7 +20,6 @@ import {
 } from "./collapsed-merges";
 import { createCommitMenu } from "./commit-menu";
 import {
-  branches as readBranches,
   checkOutRevision,
   checkoutBlocked,
   currentBranch,
@@ -39,8 +38,6 @@ import {
   isFailure,
   settings,
   setShowLongEdges,
-  type BranchNode,
-  type Branches,
   type CollapsedMerges,
   type CurrentBranch,
   type GraphArrow,
@@ -108,6 +105,10 @@ export interface LogView {
   open(repository: Repository): void;
   /** Reads the log of `repository` again, with its branches, when it is the one shown and on screen. */
   refreshIfShown(repository: Repository): void;
+  /** The views show the Repository at `root` now, or none. */
+  follow(root: string | null): void;
+  /** How the branches are grouped changed elsewhere: the Branches pane follows. */
+  branchGroupingChanged(): void;
   /** Closes the log. */
   close(): void;
 }
@@ -184,7 +185,6 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   const searchHistory = makeSelect(element<HTMLButtonElement>("log-search-history"));
   const regexInput = element<HTMLInputElement>("log-search-regex");
   const matchCaseInput = element<HTMLInputElement>("log-search-match-case");
-  const branchesPane = element<HTMLElement>("log-branches-list");
   const goToBranchButton = element<HTMLButtonElement>("log-go-to-branch");
   const newBranchButton = element<HTMLButtonElement>("log-new-branch");
   const renameBranchButton = element<HTMLButtonElement>("log-rename-branch");
@@ -208,10 +208,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   let filter: LogFilter = { branches: [], text: null, collapsed: NONE_COLLAPSED };
   /** The branch the user chose in the branches pane to filter the log by, if any. */
   let chosen: RefLabel | null = null;
-  /** The local and remote branches the branches pane lists, as the core grouped them. */
+  /** Every local and remote branch of the Repository, as the core grouped them. */
   let listed: BranchGroups = { local: [], remote: [] };
-  /** The directories the user closed in the branches pane, kept while the Project tab of this log is open. */
-  const closedDirectoriesOf = createClosedDirectories();
   /** Whether long edges are drawn whole, as the setting is saved. */
   let longEdges = false;
   /** The searches the user ran, newest first, as the recent searches list them. */
@@ -232,6 +230,18 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     currentBranch: () => current,
   });
   const failed = (error: unknown): void => host.whenOpen(() => message.replaceChildren(host.errorView(error)));
+  const branchesPane = createBranchesPane(element, {
+    errorView: (error) => host.errorView(error),
+    chosen: () => chosen,
+    pick: (branch) => chooseBranch(branch),
+    goTo: (branch) => void goToBranchTip(branch),
+    readAgain: async () => {
+      if (repository !== null) {
+        await listBranches(repository);
+      }
+    },
+    failed,
+  });
   const menu = createCommitMenu(view, failed, [
     {
       testId: "commit-check-out",
@@ -415,7 +425,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     chosen = null;
     listed = { local: [], remote: [] };
     current = null;
-    drawBranches();
+    branchesPane.open(toShow);
+    drawBranchActions();
     labelFetchButton();
     searchInput.value = "";
     goToInput.value = "";
@@ -499,31 +510,22 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   async function listBranches(shown: Repository): Promise<void> {
     // Go to has its chevron only while there is a name to suggest.
     goToNames.checkForAny();
-    let read: BranchGroups & Pick<Branches, "current">;
-    try {
-      read = await readBranches(shown, "");
-    } catch (error) {
+    const read = await branchesPane.read();
+    if (read === null || repository !== shown) {
+      return;
+    }
+    if (read.kind === "failed") {
       // Without the branches, the pane offers every branch only, and says why.
-      if (repository === shown) {
-        listed = { local: [], remote: [] };
-        current = null;
-        drawBranches(host.errorView(error));
-        draw();
-      }
+      listed = { local: [], remote: [] };
+      current = null;
+      drawBranches();
+      draw();
       return;
     }
-    if (repository !== shown) {
-      return;
-    }
-    listed = read;
-    current = read.current;
-    // By the names of the branches, not the directories listed, which are none while the branches are not grouped.
-    for (const group of ["local", "remote"] as const) {
-      closedDirectoriesOf(shown.root, group).forgetEmpty(labelsOf(listed[group]).map((label) => label.name));
-    }
-    const labels = [...labelsOf(listed.local), ...labelsOf(listed.remote)];
-    const kept = chosen;
-    const gone = kept !== null && !labels.some((label) => sameLabel(label, kept));
+    listed = read.listed;
+    current = read.listed.current;
+    // Only the whole list tells a branch that is gone from one the search of the pane leaves out.
+    const gone = chosen !== null && branchesPane.isGone(chosen);
     if (gone) {
       chosen = null;
     }
@@ -538,37 +540,13 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
   }
 
-  /** Draws the branches pane: every branch, then the local and remote branches, with the chosen one marked. */
-  function drawBranches(failure?: HTMLElement): void {
-    const shown = repository;
-    if (shown === null) {
-      return;
-    }
-    const actions: BranchActions = {
-      pick: (branch) => chooseBranch(branch.label),
-      open: (branch) => void goToBranchTip(branch.label),
-      chosen,
-    };
-    const every = document.createElement("button");
-    every.type = "button";
-    every.className = "branch-item list-row";
-    every.dataset.testid = "log-all-branches";
-    every.textContent = t("logAllBranches");
-    showPlates([every], () => chosen === null);
-    every.setAttribute("aria-pressed", String(chosen === null));
-    every.addEventListener("click", () => chooseBranch(null));
-    const groups = [
-      { id: "local" as const, heading: t("branchesLocal"), nodes: listed.local },
-      { id: "remote" as const, heading: t("branchesRemote"), nodes: listed.remote },
-    ]
-      .filter((group) => group.nodes.length > 0)
-      .map((group) => {
-        const heading = document.createElement("h4");
-        heading.textContent = group.heading;
-        const closedDirectories = closedDirectoriesOf(shown.root, group.id);
-        return branchGroup(`log-branch-group-${group.id}`, heading, branchList(group.nodes, { ...actions, closedDirectories }));
-      });
-    branchesPane.replaceChildren(every, ...groups, ...(failure === undefined ? [] : [failure]));
+  /** Draws the branches pane, with the chosen branch marked, and the actions on it. */
+  function drawBranches(): void {
+    branchesPane.draw();
+    drawBranchActions();
+  }
+
+  function drawBranchActions(): void {
     goToBranchButton.disabled = chosen === null;
     renameBranchButton.disabled = chosen?.kind !== "local";
   }
@@ -803,6 +781,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     selection = new Set();
     panes.show(null, null);
     rowsView.replaceChildren();
+    branchesPane.close();
     view.hidden = true;
     host.closed();
   }
@@ -1226,7 +1205,13 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
   }
 
-  return { open, refreshIfShown, close };
+  function branchGroupingChanged(): void {
+    if (repository !== null) {
+      void branchesPane.regroup();
+    }
+  }
+
+  return { open, refreshIfShown, follow: (root) => branchesPane.follow(root), branchGroupingChanged, close };
 }
 
 /** Lets the core go of the read that the page at `cursor` goes on with, which the log does not read, if any. Nothing depends on it. */
@@ -1480,9 +1465,4 @@ function cutView(node: NodePlace, reach: number): SVGElement {
 
 function laneColor(column: number): string {
   return `log-lane-${(column % LANE_COLORS) + 1}`;
-}
-
-/** Every branch `nodes` hold, in their directories or not. */
-function labelsOf(nodes: BranchNode[]): RefLabel[] {
-  return nodes.flatMap((node) => (node.kind === "directory" ? labelsOf(node.children) : [node.label]));
 }

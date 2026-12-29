@@ -50,15 +50,43 @@ export function createCapsulePlace(place: HTMLElement): CapsulePlace {
     if (lines.length === 0 || Math.max(...lines.map(({ top }) => top)) >= Math.min(...lines.map(({ bottom }) => bottom))) {
       return 0;
     }
-    const free = title.getBoundingClientRect().right - Math.max(...lines.map(({ right }) => right));
+    const mark = markOf(shown);
+    const free =
+      mark === null ? title.getBoundingClientRect().right - Math.max(...lines.map(({ right }) => right)) : roomBesideMark(shown, mark);
     // One more in the row takes one more gap. The px less is what the title can round up to.
     const gaps = parseFloat(getComputedStyle(shown).columnGap) + parseFloat(getComputedStyle(place).marginLeft);
     return Math.floor(free - gaps) - 1;
   }
 
-  /** Puts the place in the row, after the title, or after all the header holds, where its own line is, so that Tab goes as it reads. */
+  /** The mark of a filter beside the title, while it shows. */
+  function markOf(shown: HTMLElement): HTMLElement | null {
+    return shown.querySelector<HTMLElement>(":scope > .view-title-mark:not([hidden])");
+  }
+
+  /**
+   * The room beside the title and its mark, which shortens to make room, down to what it keeps: from there to the view's actions,
+   * or to the end of the header when they take another line. None when the mark itself takes another line.
+   */
+  function roomBesideMark(shown: HTMLElement, mark: HTMLElement): number {
+    const pill = mark.firstElementChild as HTMLElement;
+    const box = pill.getBoundingClientRect();
+    const title = shown.querySelector<HTMLElement>(":scope > .view-title")!.getBoundingClientRect();
+    if (box.top >= title.bottom) {
+      return 0;
+    }
+    const styles = getComputedStyle(shown);
+    const actions = shown.querySelector<HTMLElement>(":scope > .view-actions")?.getBoundingClientRect();
+    const end =
+      actions !== undefined && actions.top < box.bottom
+        ? actions.left - parseFloat(styles.columnGap)
+        : shown.getBoundingClientRect().right - parseFloat(styles.paddingRight);
+    const keep = parseFloat(getComputedStyle(pill).getPropertyValue("--size-title-mark-keep"));
+    return end - box.left - Math.min(box.width, keep);
+  }
+
+  /** Puts the place in the row, after the title and its mark, or after all the header holds, where its own line is, so that Tab goes as it reads. */
   function order(shown: HTMLElement, at: "beside" | "line"): void {
-    const title = at === "beside" ? shown.querySelector(":scope > .view-title") : null;
+    const title = at === "beside" ? (markOf(shown) ?? shown.querySelector(":scope > .view-title")) : null;
     const before = title ?? [...shown.children].filter((part) => part !== place).at(-1) ?? null;
     if (place.parentElement === shown && place.previousElementSibling === before) {
       return;

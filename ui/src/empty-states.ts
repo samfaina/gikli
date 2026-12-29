@@ -91,6 +91,11 @@ export function branchesEmpty(search: string, showsTags: boolean, current: Curre
     : { fact: { key: "branchesNoMatchesTagsOff", values }, hint: { key: "branchesNoMatchesTagsOffHint" } };
 }
 
+/** The Branches pane with nothing that `search` finds. It lists no tag, so it says nothing of Show tags. */
+export function paneEmpty(search: string): EmptyState {
+  return { fact: { key: "branchesNoMatchesTagsOff", values: { search: search.trim() } }, hint: { key: "branchesNoMatchesHint" } };
+}
+
 /** Push of `branch` to `to` with no commit to send, where the push creates `to` when it is a `newBranch`. */
 export function pushEmpty(branch: string, to: PushTarget, newBranch: boolean): EmptyState {
   const target = `${to.remote}/${to.branch}`;

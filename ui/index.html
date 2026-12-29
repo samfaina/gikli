@@ -263,6 +263,13 @@
           <section id="log" class="log" data-testid="log" aria-labelledby="log-title" hidden>
             <header class="view-header">
               <h2 id="log-title" class="view-title" data-testid="log-title"></h2>
+              <!-- While a branch is picked in the Branches pane: the branch the Log lists the commits of, and the way back to every branch. -->
+              <div id="log-filter-mark" class="view-title-mark" hidden>
+                <div id="log-filter" class="log-filter" role="group" data-testid="log-filter-mark">
+                  <span id="log-filter-name" class="log-filter-name"></span>
+                  <button id="log-filter-clear" type="button" data-testid="log-filter-clear"></button>
+                </div>
+              </div>
               <div class="view-actions">
                 <div class="capsule"><button id="log-fetch" type="button" data-testid="log-fetch"></button></div>
                 <div class="capsule"><button id="log-refresh" type="button" data-testid="log-refresh"></button></div>
@@ -275,7 +282,7 @@
             </header>
             <!-- Three cards: the Branches pane beside the Navigation bar, the graph with the search above it, then the selected commit. -->
             <div class="log-layout">
-              <aside class="log-branches" data-testid="log-branches" aria-labelledby="log-branches-title">
+              <aside id="log-branches" class="log-branches" data-testid="log-branches" aria-labelledby="log-branches-title">
                 <div class="log-pane-header">
                   <h3 id="log-branches-title"></h3>
                   <button id="log-new-branch" type="button" data-testid="log-new-branch"></button>
@@ -283,7 +290,15 @@
                   <button id="log-go-to-branch" type="button" data-testid="log-go-to-branch"></button>
                   <button id="log-delete-branches" class="button-danger" type="button" data-testid="log-delete-branches"></button>
                 </div>
-                <div id="log-branches-list" class="log-branches-list" data-testid="log-branches-list"></div>
+                <div id="log-branches-search-line" class="log-branches-search">
+                  <span id="log-branches-search-field" class="field-with-icon"><input id="log-branches-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="tree" aria-expanded="true" aria-controls="log-branches-tree" autocomplete="off" spellcheck="false" data-testid="log-branches-search" /></span>
+                  <button id="log-branches-group" type="button" data-testid="log-branches-group"></button>
+                </div>
+                <div id="log-branches-list" class="log-branches-list" data-testid="log-branches-list">
+                  <div id="log-branches-tree" class="log-branches-tree" role="tree"></div>
+                  <div id="log-branches-note" class="log-branches-note" role="status"></div>
+                </div>
+                <div id="log-branches-found" class="visually-hidden" role="status"></div>
               </aside>
               <div class="log-main">
                 <div class="log-filters">
