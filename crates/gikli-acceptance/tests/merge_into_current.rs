@@ -717,6 +717,23 @@ fn with_merge_ff_only_a_merge_that_cannot_fast_forward_is_not_blocked_by_files()
     );
 }
 
+/// What `step`, which may bring a stash back, returned. When it failed, panics with the failure and
+/// the latest `git stash apply` of the operation log, if there is one, which tells why git refused
+/// when applying is what failed.
+#[track_caller]
+fn expect_or_show_stash_apply<T>(gikli: &Gikli, result: Result<T, Failure>, step: &str) -> T {
+    match result {
+        Ok(value) => value,
+        Err(failure) => {
+            let apply = gikli
+                .operation_log()
+                .into_iter()
+                .rfind(|entry| entry.args.windows(2).any(|pair| pair == ["stash", "apply"]));
+            panic!("{step}: {failure:?}\nlatest git stash apply: {apply:#?}")
+        }
+    }
+}
+
 #[test]
 fn local_changes_that_conflict_with_the_merge_committed_stay_saved_and_open_conflict_resolution() {
     let sandbox = Sandbox::new();
@@ -724,9 +741,8 @@ fn local_changes_that_conflict_with_the_merge_committed_stay_saved_and_open_conf
     let (work, root) = with_other_branch(&sandbox, &gikli);
     commit_conflicting_notes(&work);
     change_notes_and_todo_in_feature(&gikli, &work, &root);
-    gikli
-        .merge_over_local_changes(work.root(), &root, &local("other"))
-        .expect("save and merge onto a conflict");
+    let merged = gikli.merge_over_local_changes(work.root(), &root, &local("other"));
+    expect_or_show_stash_apply(&gikli, merged, "save and merge onto a conflict");
     gikli
         .accept_side(
             work.root(),
@@ -736,10 +752,8 @@ fn local_changes_that_conflict_with_the_merge_committed_stay_saved_and_open_conf
         )
         .expect("take the notes of other");
     let events = gikli.subscribe();
-
-    gikli
-        .take_operation_action(work.root(), &root, OperationAction::CommitMerge)
-        .expect("commit the merge");
+    let committed = gikli.take_operation_action(work.root(), &root, OperationAction::CommitMerge);
+    expect_or_show_stash_apply(&gikli, committed, "commit the merge");
 
     assert_eq!(
         work.git(&["rev-parse", "HEAD^2"]),
