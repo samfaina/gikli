@@ -100,6 +100,7 @@ const TEXT_ON = {
     "--field-press",
     "--selection",
     "--row-current",
+    "--tooltip-card",
     "--accent-wash",
     // The lines and words a diff tints.
     "--diff-removed",
@@ -107,7 +108,7 @@ const TEXT_ON = {
     "--diff-added",
     "--diff-added-word",
   ],
-  "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--selection", "--row-current"],
+  "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--selection", "--row-current", "--tooltip-card"],
   "--ink-faint": ["--ground", "--panel", "--panel-hover", "--field", "--selection", "--row-current"],
   "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
   "--on-accent": ["--accent", "--accent-hover", "--accent-press"],
@@ -130,8 +131,8 @@ for (const status of ["modified", "added", "deleted", "renamed", "copied", "untr
   TEXT_ON[`--status-${status}`] = [...(TEXT_ON[`--status-${status}`] ?? []), "--panel", "--panel-hover", "--selection", "--row-current"];
 }
 for (const lane of [1, 2, 3, 4, 5, 6, 7]) {
-  // A remote-tracking ref is an outlined bullet with lane-colored text on the card.
-  TEXT_ON[`--lane-${lane}`] = ["--panel", "--row-current", "--selection"];
+  // A remote-tracking ref is an outlined bullet with lane-colored text on the card, and on the card of a tooltip.
+  TEXT_ON[`--lane-${lane}`] = ["--panel", "--row-current", "--selection", "--tooltip-card"];
 }
 
 for (const theme of ["light", "dark"]) {

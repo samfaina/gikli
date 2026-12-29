@@ -1,13 +1,14 @@
 // The bullets of refs in the Log, and what a row of its list draws of them: one bullet, the count of those left out and the
 // subject, and on HEAD's commit its first tag too while there is room. `log-labels.ts` says which bullets a commit has and
-// in what order, and `log-row-fit.ts` what of them fits; this draws them and measures them.
+// in what order, `log-row-fit.ts` what of them fits and `ref-card.ts` what their cards say; this draws them and measures them.
 
 import type { CurrentBranch, LogRow } from "./core";
 import { icon } from "./icons";
 import { shownLabels, tagBesideHead, type ShownLabel } from "./log-labels";
 import { cutForms, fitRow, type RowFit, type RowWidths } from "./log-row-fit";
+import { bulletNote, countCard, type CardWords } from "./ref-card";
 import { t } from "./strings";
-import { retitle } from "./tooltip";
+import { giveCard, retitle, type DrawCard } from "./tooltip";
 
 /** The parts of the summary of a row that has bullets. */
 interface Summary {
@@ -19,6 +20,8 @@ interface Summary {
   tag: HTMLElement | null;
   count: HTMLElement;
   subject: HTMLElement;
+  /** How many of the bullets the row draws, from the first. */
+  drawn: number;
 }
 
 const summaries = new WeakMap<Element, Summary>();
@@ -66,6 +69,63 @@ function saidOf({ label, head, upstream }: ShownLabel): string {
   return upstream === null ? said : t("logRefAlso", { ref: said, upstream });
 }
 
+/** A part of a card, of `className`, that holds `parts`. */
+function cardPart(className: string, ...parts: (Node | string)[]): HTMLElement {
+  const part = document.createElement("div");
+  part.className = className;
+  part.append(...parts);
+  return part;
+}
+
+/** The text of `words` of a card. */
+const cardText = ({ key, values }: CardWords): string => t(key, values);
+
+/** A bullet of a card: its name whole, and no tooltip of its own. */
+function cardBullet(shown: ShownLabel): HTMLElement {
+  const bullet = refBullet(shown, true);
+  bullet.removeAttribute("title");
+  return bullet;
+}
+
+/** Gives `owner`, on a row, a card drawn by `draw`, its bullets in the colour of the lane of that row. */
+function giveRefCard(owner: HTMLElement, draw: DrawCard): void {
+  giveCard(owner, (card, fits) => {
+    // As the row declares it, naming the token, so that the colour follows the theme while the card is up.
+    const lane = owner.closest<HTMLElement>(".log-row")?.style.getPropertyValue("--label-lane") ?? "";
+    card.style.setProperty("--label-lane", lane);
+    draw(card, fits);
+  });
+}
+
+/** The card of a bullet of a row: the bullet with its whole name, and what it is. */
+function giveBulletCard(bullet: HTMLElement, shown: ShownLabel): void {
+  giveRefCard(bullet, (card) => {
+    const note = bulletNote(shown).map(cardText);
+    card.append(cardPart("ref-card-refs", cardBullet(shown)), cardPart("ref-card-note", note.join(" · ")));
+  });
+}
+
+/** Draws in `card` the card of the refs `left` out of a row, listing fewer of them where the window has no room. */
+function drawCountCard(card: HTMLElement, fits: () => boolean, left: ShownLabel[]): void {
+  let content = countCard(left);
+  for (;;) {
+    const groups = content.groups.map(({ heading, refs }) =>
+      cardPart(
+        "ref-card-group",
+        ...(heading === null ? [] : [cardPart("ref-card-heading", t(heading))]),
+        cardPart("ref-card-refs", ...refs.map(cardBullet)),
+      ),
+    );
+    const more = content.more === null ? [] : [cardPart("ref-card-note", cardText(content.more))];
+    card.replaceChildren(cardPart("ref-card-title", cardText(content.title)), ...groups, ...more);
+    const listed = content.groups.reduce((sum, group) => sum + group.refs.length, 0);
+    if (listed === 1 || fits()) {
+      return;
+    }
+    content = countCard(left, listed - 1);
+  }
+}
+
 /** The bullets of the refs on `row`'s commit, with HEAD on `current`, then its subject. {@link fitSummaries} sizes them. */
 export function summaryView(row: LogRow, current: CurrentBranch | null): HTMLElement {
   const view = document.createElement("span");
@@ -86,15 +146,22 @@ export function summaryView(row: LogRow, current: CurrentBranch | null): HTMLEle
   count.className = "log-ref-count";
   count.dataset.testid = "log-ref-count";
   count.setAttribute("role", "img");
-  const summary: Summary = { view, refs, first, tag, count, subject };
+  const summary: Summary = { view, refs, first, tag, count, subject, drawn: 1 };
   countLeftOut(summary, 1);
+  giveBulletCard(first, shown);
+  if (tag !== null) {
+    giveBulletCard(tag, beside!);
+  }
+  giveRefCard(count, (card, fits) => drawCountCard(card, fits, refs.slice(summary.drawn)));
   view.append(first, ...(tag === null ? [] : [tag]), count, subject);
   summaries.set(view, summary);
   return view;
 }
 
 /** Has the count of `summary` say the bullets after the first `drawn`, or not show when there are none. */
-function countLeftOut({ refs, count }: Summary, drawn: number): void {
+function countLeftOut(summary: Summary, drawn: number): void {
+  const { refs, count } = summary;
+  summary.drawn = drawn;
   const left = refs.slice(drawn);
   count.hidden = left.length === 0;
   if (count.hidden) {

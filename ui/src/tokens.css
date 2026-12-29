@@ -41,6 +41,9 @@
   --row-current: #f3f6f5;
   /* A row under the pointer: a step of ink over whatever ground the row has. */
   --row-hover: rgba(29, 35, 40, 0.04);
+  /* A tooltip that is a card, and its edge: in light the card is white and the shadow is edge enough. */
+  --tooltip-card: #ffffff;
+  --tooltip-card-edge: rgba(29, 35, 40, 0);
 
   /* Danger: the confirming button of a destructive action. */
   --danger: #c4262e;
@@ -293,6 +296,8 @@
     --selection: #22332f;
     --row-current: #202528;
     --row-hover: rgba(226, 230, 233, 0.04);
+    --tooltip-card: #24282c;
+    --tooltip-card-edge: #343a3f;
 
     --danger: #ff7b72;
     --danger-hover: #ff958e;

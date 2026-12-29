@@ -272,7 +272,14 @@ npm run screenshots -- docs/design/after
 | `39-log-tag-selected` | *New.* A commit with a tag selected: its bullet and count on the plate, and every ref on it in Refs, over Contained in (#553) |
 | `39-log-tag-selected.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the count has an edge (#553) |
 | `39-log-refs-of-head` | *New.* HEAD's commit selected: the first 6 refs of its Refs, their names whole, then Show all 7 (#553) |
-| `39-log-count-tooltip` | *New.* The tooltip of the count: each ref left out on a line of its own (#553) |
+| `39-log-card-kinds` | *New.* The card of the count: the refs left out as bullets in the colour of the lane, under Tags, Branches and Remote branches (#554) |
+| `39-log-card-kinds.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the card keeps an edge (#554) |
+| `39-log-card-bullet` | *New.* The card of HEAD's bullet: the bullet with its whole name, and under it that it is a branch, that HEAD is there and the remote branch in it (#554) |
+| `39-log-card-one-kind` | *New.* The card of the count with refs of one kind: its title names them, and there are no groups (#554) |
+| `39-log-card-long-name` | *New.* The same with a branch whose name is longer than the card: it breaks into lines inside its bullet (#554) |
+| `39-log-card-many` | *New.* A commit with 40 tags left out: the card lists 12, then how many more are in the commit's details (#554) |
+| `39-log-card-least-size` | *New.* The same commit in a window 480 × 320: the card lists what fits below or above its count, and stays inside the window (#554) |
+| `39-log-card-last-row` | *New.* The card of the count of the last row in view, above it (#554) |
 | `39-log-tags-alone` | *New.* A commit with two tags and no branch, the release before its candidate (#553) |
 | `39-log-detached-head` | *New.* HEAD detached: a bullet of its own in ink, with the tag beside it (#553) |
 | `74-log-during-merge` | The log with a merge under way, its capsule in the header (#528) |

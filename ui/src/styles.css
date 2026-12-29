@@ -673,9 +673,10 @@ input[type="checkbox"]:indeterminate::before {
   display: none;
 }
 
-/* A group heading inside a card. */
+/* A group heading inside a card, and in the card of a tooltip. */
 .group-header,
-.log-parent-title {
+.log-parent-title,
+.ref-card-heading {
   margin: var(--space-4) 0 var(--space-1);
   color: var(--ink-muted);
   font: var(--type-label);
@@ -871,6 +872,50 @@ input[type="checkbox"]:indeterminate::before {
 
 .tooltip[hidden] {
   display: none;
+}
+
+/* A tooltip with content of its own, as the refs of a row of the Log: a card on the ground of the theme. */
+.tooltip-card {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--tooltip-card);
+  color: var(--ink);
+  box-shadow: var(--shadow-overlay);
+  /* In dark the shadow alone does not part it from the rows under it. */
+  outline: var(--line-hairline) solid var(--tooltip-card-edge);
+  white-space: normal;
+}
+
+.tooltip-card-content {
+  display: flex;
+  flex-direction: column;
+  /* What parts a group heading from what is over it, as in any card. */
+  gap: var(--space-4);
+}
+
+.ref-card-title {
+  font-weight: var(--weight-strong);
+}
+
+.ref-card-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* The gaps of the card are the margins of its headings. */
+.ref-card-heading {
+  margin: 0;
+}
+
+.ref-card-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ref-card-note {
+  color: var(--ink-muted);
 }
 
 @keyframes overlay-enter {
@@ -4675,8 +4720,8 @@ details[open] > .branch-directory-name::before {
   color: var(--ink);
 }
 
-/* In the card, a bullet is cut rather than spill out of a list narrower than its name. */
-.log-bullet-list .log-label {
+/* In a list of them, a bullet is cut rather than spill out of one narrower than its name. */
+:is(.log-bullet-list, .ref-card-refs) .log-label {
   flex: 0 1 auto;
   min-width: 0;
   max-width: min(100%, var(--size-log-bullet-max));
@@ -4943,8 +4988,8 @@ details[open] > .branch-directory-name::before {
   gap: var(--space-2);
 }
 
-/* The refs on the commit show their names whole, on as many lines as they take. */
-.log-ref-list .log-label {
+/* The refs on the commit, and those of a card of a row, show their names whole, on as many lines as they take. */
+:is(.log-ref-list, .ref-card-refs) .log-label {
   max-width: 100%;
   height: auto;
   min-height: var(--size-bullet);
@@ -5739,6 +5784,7 @@ li.change:hover > .file-history-button {
   .context-menu,
   .floating-list,
   .modal-dialog,
+  .tooltip-card,
   .welcome-action,
   .welcome-recent-projects,
   .tab-notice-card,

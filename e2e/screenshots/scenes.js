@@ -443,6 +443,44 @@ const MANY_REFS = [
   "refs/tags/v0.4.0",
 ];
 
+/** The refs the scenes of the cards of a row add (#554): branches, one of a long name, and the tags of the packages of a release. */
+const CARD_BRANCHES = ["refs/heads/feature/orders-export", "refs/heads/feature/stock-alerts"];
+const LONG_BRANCH = "refs/heads/feature/PLAT-4821-move-the-session-store-out-of-the-gateway";
+const PACKAGE_TAGS = Array.from({ length: 39 }, (_, at) => `refs/tags/@acme/package-${at + 1}@1.0.0`);
+/** Those on the first commit, the last row of the log. */
+const FIRST_COMMIT_TAGS = ["refs/tags/first-release", "refs/tags/first-demo", "refs/tags/first-build"];
+
+/**
+ * Adds the refs `refs` in acme-web on the commit `commit`, reads the log again, and waits for the row of `subject` to count
+ * `left` refs out.
+ */
+async function addRefsOnRow(page, samples, git, refs, commit, subject, left) {
+  for (const ref of refs) {
+    await git(samples.acmeWeb, "update-ref", ref, commit);
+  }
+  await testId(page, "log-refresh").click();
+  await logRow(page, subject).getByTestId("log-ref-count").filter({ hasText: `+${left}` }).waitFor();
+  await untilLogRead(page);
+}
+
+/**
+ * Brings the card of `target`, a part of a row of the log, with the pointer on it, and checks that it shows whole inside the
+ * window, below `target` or above it and never over it (#554).
+ */
+async function showCard(page, target) {
+  // Scrolled into view first, as a scroll takes the card away.
+  await target.scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await target.hover();
+  const card = page.locator(".tooltip-card");
+  await card.waitFor();
+  const [anchor, box, window] = [await target.boundingBox(), await card.boundingBox(), page.viewportSize()];
+  const outside = box.x < 0 || box.y < 0 || box.x + box.width > window.width || box.y + box.height > window.height;
+  if (outside || (box.y < anchor.y + anchor.height && box.y + box.height > anchor.y)) {
+    throw new Error(`the card is ${outside ? "not inside the window" : "over what it is for"}: ${JSON.stringify({ anchor, box, window })}`);
+  }
+}
+
 /** Writes in acme-web a commit of Marc's on `parents`, with the tree of the first, at `date`, and returns its hash. */
 async function writeCommit(samples, git, parents, date, subject) {
   const tree = (await git(samples.acmeWeb, "rev-parse", `${parents[0]}^{tree}`)).trim();
@@ -2242,13 +2280,92 @@ export const LAUNCHES = [
         },
       },
       {
-        // The tooltip of the count: each ref left out on a line, a branch with its remote one on the same line (#553).
-        shot: "39-log-count-tooltip",
-        run: async ({ page }) => {
-          await logRow(page, MANY_REFS_SUBJECT).getByTestId("log-ref-count").hover();
-          await page.locator(".tooltip", { hasText: "more refs" }).waitFor();
+        // The card of the count: the refs left out as bullets, grouped as they are of several kinds (#554).
+        shot: "39-log-card-kinds",
+        run: ({ page }) => showCard(page, logRow(page, MANY_REFS_SUBJECT).getByTestId("log-ref-count")),
+      },
+      {
+        // The same with forced colors emulated: the card has an edge (#554).
+        shot: "39-log-card-kinds",
+        forcedColors: true,
+        run: async () => {},
+        after: ({ page }) => page.mouse.move(0, 0),
+      },
+      {
+        // The card of a bullet: the bullet with its whole name, and what it is (#554).
+        shot: "39-log-card-bullet",
+        run: ({ page }) => showCard(page, logRow(page, MANY_REFS_SUBJECT).locator(".log-label-on-head")),
+        after: ({ page }) => page.mouse.move(0, 0),
+      },
+      {
+        // Refs of one kind: the title names it, and there are no groups (#554).
+        shot: "39-log-card-one-kind",
+        run: async ({ page, samples, git }) => {
+          const commit = (await git(samples.acmeWeb, "rev-parse", "refs/heads/main")).trim();
+          await addRefsOnRow(page, samples, git, CARD_BRANCHES, commit, LONG_SUBJECT, 3);
+          await showCard(page, logRow(page, LONG_SUBJECT).getByTestId("log-ref-count"));
         },
         after: ({ page }) => page.mouse.move(0, 0),
+      },
+      {
+        // A name longer than the card breaks into lines inside its bullet (#554).
+        shot: "39-log-card-long-name",
+        run: async ({ page, samples, git }) => {
+          const commit = (await git(samples.acmeWeb, "rev-parse", "refs/heads/main")).trim();
+          await addRefsOnRow(page, samples, git, [LONG_BRANCH], commit, LONG_SUBJECT, 4);
+          await showCard(page, logRow(page, LONG_SUBJECT).getByTestId("log-ref-count"));
+        },
+        after: ({ page }) => page.mouse.move(0, 0),
+      },
+      {
+        // More refs than the card lists: 12, then how many more there are (#554).
+        shot: "39-log-card-many",
+        run: async ({ page, samples, git }) => {
+          const commit = (await git(samples.acmeWeb, "rev-parse", "v0.3.0^{commit}")).trim();
+          await addRefsOnRow(page, samples, git, PACKAGE_TAGS, commit, "Bump the version to 0.3.0", 40);
+          await showCard(page, logRow(page, "Bump the version to 0.3.0").getByTestId("log-ref-count"));
+        },
+        after: ({ page }) => page.mouse.move(0, 0),
+      },
+      {
+        // The window at its least size, which has no room for the 12: the card lists what fits, inside the window (#554).
+        shot: "39-log-card-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize({ width: 480, height: 320 });
+          await showCard(page, logRow(page, "Bump the version to 0.3.0").getByTestId("log-ref-count"));
+        },
+        after: ({ page }) => page.mouse.move(0, 0),
+      },
+      {
+        // The card of the last row in view goes above it (#554).
+        shot: "39-log-card-last-row",
+        run: async ({ page, samples, git }) => {
+          await page.setViewportSize(VIEWPORT);
+          const first = (await git(samples.acmeWeb, "rev-list", "--max-parents=0", "HEAD")).trim();
+          const subject = (await git(samples.acmeWeb, "log", "-1", "--format=%s", first)).trim();
+          // Read in the whole window, where the row of the first commit shows.
+          await addRefsOnRow(page, samples, git, FIRST_COMMIT_TAGS, first, subject, 2);
+          await page.setViewportSize({ width: VIEWPORT.width, height: 500 });
+          // To the end of the list, where the first commit is, once the list has the height of the smaller window.
+          await page.waitForFunction(() => {
+            const list = document.querySelector('[data-testid="log-list"]');
+            list.scrollTop = list.scrollHeight;
+            return list.scrollTop > 0;
+          });
+          await logRow(page, subject).waitFor();
+          await untilLogRead(page);
+          await showCard(page, logRow(page, subject).getByTestId("log-ref-count"));
+        },
+        after: async ({ page, samples, git }) => {
+          await page.mouse.move(0, 0);
+          await page.setViewportSize(VIEWPORT);
+          for (const ref of [...CARD_BRANCHES, LONG_BRANCH, ...PACKAGE_TAGS, ...FIRST_COMMIT_TAGS]) {
+            await git(samples.acmeWeb, "update-ref", "-d", ref);
+          }
+          await testId(page, "log-refresh").click();
+          await logRow(page, LONG_SUBJECT).getByTestId("log-ref-count").filter({ hasText: "+1" }).waitFor();
+          await untilLogRead(page);
+        },
       },
       {
         // A commit with tags alone, the higher version first (#553).

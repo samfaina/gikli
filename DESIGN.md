@@ -21,6 +21,8 @@ colors:
   selection: "#e3efea"
   row-current: "#f3f6f5"
   row-hover: "rgba(29, 35, 40, 0.04)"
+  tooltip-card: "#ffffff"
+  tooltip-card-edge: "rgba(29, 35, 40, 0)"
   danger: "#c4262e"
   danger-hover: "#ad1f27"
   on-danger: "#ffffff"
@@ -68,6 +70,8 @@ colors:
   selection-dark: "#22332f"
   row-current-dark: "#202528"
   row-hover-dark: "rgba(226, 230, 233, 0.04)"
+  tooltip-card-dark: "#24282c"
+  tooltip-card-edge-dark: "#343a3f"
   danger-dark: "#ff7b72"
   danger-hover-dark: "#ff958e"
   on-danger-dark: "#2a0d0b"
@@ -394,6 +398,12 @@ components:
     typography: "{typography.small}"
     rounded: "{rounded.sm}"
     padding: "4px 8px"
+  tooltip-card:
+    backgroundColor: "{colors.tooltip-card}"
+    textColor: "{colors.ink}"
+    typography: "{typography.small}"
+    rounded: "{rounded.lg}"
+    padding: "8px 12px"
   modal-dialog:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
@@ -559,7 +569,7 @@ components:
 
 <!-- impeccable:design-map -->
 Name: gikli
-Colors: ground #e9ebee, panel #ffffff, panel-hover #f4f5f7, field #eef0f2, field-hover #e4e7ea, field-press #d9dde1, rule #e3e6e9, row-rule #f2f3f5, ink #1d2328, ink-muted #58616a, ink-faint #5f6770, accent #2f6f5e, accent-hover #285f51 (+81 more in the frontmatter)
+Colors: ground #e9ebee, panel #ffffff, panel-hover #f4f5f7, field #eef0f2, field-hover #e4e7ea, field-press #d9dde1, rule #e3e6e9, row-rule #f2f3f5, ink #1d2328, ink-muted #58616a, ink-faint #5f6770, accent #2f6f5e, accent-hover #285f51 (+85 more in the frontmatter)
 Fonts: Inter (view-title, title, body, body-strong, small, label, bullet); ui-monospace (mono)
 Spacing: 1 2px, 2 4px, 3 6px, 4 8px, 5 12px, 6 16px, 7 20px, 8 24px, 9 32px, indent 16px
 Radius: xs 4px, sm 6px, md 8px, lg 10px, xl 12px, dialog 14px, pill 999px
@@ -573,7 +583,7 @@ Rules:
 - The Four Sizes Rule. Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets).
 - The Tabular Rule. Text uses Inter's proportional figures.
 - The Path Rule. A path the UI shows as a value breaks across lines only after a `\` or a `/`, with the separator staying at the end of the line, so that each line ends on a whole folder name (a drive such as `C:\`, a scheme such as `https://` and the `\\` of a network path st...
-- Refs of a commit. A row of the Log draws one line bullet, the count of the others ("+3", a pill with no lane) and the subject, at any width, and HEAD's commit its first tag too while the subject keeps its room; a remote branch shows as a cloud in the bullet of the local branch that follows it. The count is never cut and no bullet is sliced. The commit details list every ref, with whole names, in Refs.
+- Refs of a commit. A row of the Log draws one line bullet, the count of the others ("+3", a pill with no lane) and the subject, at any width, and HEAD's commit its first tag too while the subject keeps its room; a remote branch shows as a cloud in the bullet of the local branch that follows it. The count is never cut and no bullet is sliced. The commit details list every ref, with whole names, in Refs. The count and a bullet of a row have a card as their tooltip: the refs left out as bullets, grouped by kind, or the bullet with its whole name and what it is.
 - The Density Rule. Lists are 28 px per row with no extra padding; the row of a stash, with its two lines, is 44 px.
 - List rows. Every list shows its selected row as one plate with 6 px corners, drawn behind the row's content and beside the map, never over a lane, a station or a Changelist's line. The lead (the row whose details show and where the arrows start; in the Stashes, the file whose diff shows) is a plate of `ink` with its text in `panel`; the other selected rows, and the open stash, are `selection` blocks with a 1 px `ink-faint` outline; the hover is `row-hover` in the same shape; the keyboard's focus is one 2 px accent ring, on one row.
 - Stations of the Log graph. A commit is a 14 px ring of `--line-graph` filled with `panel`, filled whole where HEAD is. A merge is a smaller stop, an 8 px dot, or where HEAD is a 16 px ring around a 6 px dot. A collapsed merge that hides commits is a 16 px square with a plus, filled in its lane where HEAD is, and a button: 24 × 24 px, with a `field-press` ground behind it on hover (a line in forced colors). One that hides none looks as any other merge. A merge says what it is, or what a click does, in a tooltip.
@@ -585,7 +595,7 @@ Rules:
 - Banners. The banner of an Operation in progress is a capsule in the view header, between the title (and the mark of a filter) and the view's actions: a state, with no dismiss. It holds a bullet with the operation and its step (`warning-ink` while files are in conflict, the accent once none is), the route of its commits, what goes where, the files in conflict and its actions, which never give way; the rest does, by what fits.
 - Messages in place. What a view, a dialog or the window says where it happened (a failure, a warning, how a test went) is one element, `messageInPlace` in `ui/src/message-in-place.ts`: `panel` and `ink` whatever its tone, outlined in `rule` inside a card and a card with `--shadow-card` on the ground of the window. Its tone is in its icon (`info` in the accent, `triangle-alert` in `warning-ink`, `circle-x` in `status-conflicted`), and in a word before the text for a screen reader; what git wrote goes in Mono on `field`, and its actions in a row under the text.
 - Notices. A notification, or why an action with no place of its own failed, is a card on `panel` over the bottom left of the view in view, up to 456 px wide, which moves nothing; its tone is in its icon alone. News folds after 6 s in sight into a count in the foot, which opens their list, and does not count while the Branch selector covers it; warnings and errors stay. A list under a notice can scroll its last row clear of it.
-- Forced colors. A button has an edge in `ButtonText`, a primary one a fill in `Highlight`, and a ghost or icon one its edge only on hover and press. A selected row and the active item of a menu are filled with `Highlight`, their content in `HighlightText`; the lead has a line inside its plate. A ticked or indeterminate checkbox is filled with `Highlight`, its check or dash in `HighlightText`; a disabled one, in any state, has no fill and shows its edge and mark in `GrayText`. The hovered button of a collapsed merge has a line around it. The bands of the branch groups, the searches of the Branch selector and the Branches pane, its Group by directory, the mark of the branch picked and the row the arrow keys are on have an edge, and the chevrons of the directories show.
+- Forced colors. A button has an edge in `ButtonText`, a primary one a fill in `Highlight`, and a ghost or icon one its edge only on hover and press. A selected row and the active item of a menu are filled with `Highlight`, their content in `HighlightText`; the lead has a line inside its plate. A ticked or indeterminate checkbox is filled with `Highlight`, its check or dash in `HighlightText`; a disabled one, in any state, has no fill and shows its edge and mark in `GrayText`. The hovered button of a collapsed merge has a line around it. The bands of the branch groups, the searches of the Branch selector and the Branches pane, its Group by directory, the mark of the branch picked, the card of a tooltip and the row the arrow keys are on have an edge, and the chevrons of the directories show.
 - (+2 more)
 Elevation:
 - Card: --shadow-card
