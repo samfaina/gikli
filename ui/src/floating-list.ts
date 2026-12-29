@@ -436,6 +436,15 @@ export function createFloatingMenu(menu: HTMLElement): FloatingMenu {
       place();
       (first ?? takers()[0] ?? menu).focus();
       window.addEventListener("resize", place, { signal: watching.signal });
+      // The button moved, as in a row that scrolls: the menu goes with it. A scroll of the menu itself moves nothing.
+      if ("button" in anchor) {
+        const follow = (event: Event): void => {
+          if (!(event.target instanceof Node && menu.contains(event.target))) {
+            place();
+          }
+        };
+        document.addEventListener("scroll", follow, { capture: true, signal: watching.signal });
+      }
       // What it holds changed, as items that come or go while it is open: it can need another place.
       const changes = new MutationObserver(place);
       changes.observe(menu, { subtree: true, childList: true, characterData: true });

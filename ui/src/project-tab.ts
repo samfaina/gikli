@@ -1,7 +1,7 @@
 // The views of one open Project, with everything they hold: its changes, its log, its diff and their edits, its stashes, its
 // dialogs, its status area, its notices over the view in view, the banner of an Operation in progress in its header, and the long
 // operations running in its Repositories above its status area. In a Project of several Repositories they show one at a time, the one the Repository
-// selector left of the view title chose. Each Project tab has state and markup of its own, so the window holds several side by side
+// selector in its Project tab chose. Each Project tab has state and markup of its own, so the window holds several side by side
 // and shows one at a time; the window gives each the events from the core that are about it.
 
 import {
@@ -104,6 +104,8 @@ export interface ProjectTab {
   readonly body: HTMLElement;
   /** Its views that go at the foot of the window: its dialogs and its status area, likewise. */
   readonly foot: HTMLElement;
+  /** Its Repository selector: the control, which goes in its tab, and its list, out of the row of tabs. It takes both as it closes. */
+  readonly selector: { readonly view: HTMLElement; readonly menu: HTMLElement };
   /** Which of its views it shows, or would show again once the window shows its views. */
   readonly view: ProjectView;
   /**
@@ -244,7 +246,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
   /**
    * What shows while the Project has no Repository: a card in Changes, and in place of the Log and of the Stashes, which are of a
-   * Repository, a header of theirs with no action, where the Repository selector goes, over the same card.
+   * Repository, a header of theirs with no action, over the same card.
    */
   const noRepository = {
     changes: noRepositoryCard(),
@@ -321,24 +323,11 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     fillHeader();
   }
 
-  /**
-   * Puts the banner in the header of the view in view, or of the screen opened over it, as the diff, and the Repository selector left
-   * of the title there.
-   */
+  /** Puts the banner in the header of the view in view, or of the screen opened over it, as the diff. */
   function fillHeader(): void {
     const container = views[view];
     const header = [...container.querySelectorAll<HTMLElement>(".view-header")].find((found) => shownWithin(found, container));
     if (header !== undefined) {
-      // First in the header, but for the back arrow of a screen opened over a view, which comes before it.
-      const back = header.querySelector(":scope > .view-back");
-      if ((back === null ? header.firstElementChild : back.nextElementSibling) !== selector.view) {
-        selector.close();
-        if (back === null) {
-          header.prepend(selector.view);
-        } else {
-          back.after(selector.view);
-        }
-      }
       capsulePlace.enter(header);
     }
   }
@@ -447,6 +436,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     viewsShown = next !== null;
     if (next === null) {
       branchSelector.close();
+      selector.close();
       layout();
       return;
     }
@@ -1038,6 +1028,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     folder,
     body,
     foot,
+    selector,
     get view() {
       return view;
     },
@@ -1117,6 +1108,9 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     logView.close();
     stashesView.close();
     notices.close();
+    selector.close();
+    selector.view.remove();
+    selector.menu.remove();
     capsulePlace.stop();
     sayBanner(null);
     operationsSlot.stop();

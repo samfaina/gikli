@@ -15,6 +15,7 @@ The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every 
   - `acme-platform`: a branch of 240 commits whose rebase stops at the 87th on two conflicts, with branch names of 80 characters and a file at a long path.
   - `acme-releases`: merges of every kind the graph of the Log draws: HEAD on one, one of three parents and two on neighbouring lanes, of branches deleted since or kept.
   - `acme-orders`: twenty-one stashes, among them one of 45 files, one of a long message and long paths on a branch with a long name, one with no message and one with a file git did not track.
+  - `acme-storefront-web-and-mobile-clients` (`wide names`): a Project of two Repositories, one of a name longer than the Project tab shows, with a branch that conflicts with `main`.
   - `new-app`: a Repository with no commit, no remote and no change, to which the steps add a first commit and then a file still in no commit.
   - `acme-wsl`: a Repository inside the default WSL distribution, made with the git there, whose `post-checkout` hook waits on a file, so that a checkout of `feature/faq` runs until the steps let it go. gikli cannot cancel what git does inside WSL. It lives in `/tmp/gikli-screenshots` of the distribution and is removed at the end of the run.
 - **Not in the screenshots:** the system's native dialogs (Open Folder…, New Repository…, Browse…).
@@ -29,7 +30,7 @@ npm run screenshots -- docs/design/after
 
 - It runs on Windows only. Playwright reaches the app through WebView2's DevTools (CDP).
 - It creates the sample repositories again in `<cargo target dir>/demo`, which is `target/demo` in a plain checkout. It deletes whatever that folder held before.
-- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `acme-platform`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `acme-catalog`, `acme-orders`, `acme-releases`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`). Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
+- It builds the app with `tauri build --debug --no-bundle`. Then it opens the app once for each Project: no Project, `acme-web`, `conflict-demo`, `acme-platform`, `workspace`, `acme-docs`, `acme-wsl`, `long-history`, with no folder given the tabs a last close left open (one of them a folder that is gone), `acme-shop`, `acme-catalog`, `acme-orders`, `acme-releases`, `new-app`, and `acme-shop` again as a folder that belongs to someone else (`untrusted folder`), and `wide names`. Each launch gets its own settings folder and its own WebView2 profile, so a gikli you already have open is left alone.
 - The window is 1440×900 at 1×. The theme is forced with `prefers-color-scheme`.
 - The app takes the window as not in front, whatever it is, so that no news folds between two screenshots. The steps that show it folded bring the window to the front.
 - Pass `--no-build` to reuse the debug build that is already there. This makes it quicker to run again while you change the steps.
@@ -86,12 +87,12 @@ npm run screenshots -- docs/design/after
 | `12-operation-log-filter-list.forced-colors-light`, `.forced-colors-dark` | *New.* The same list with forced colors emulated: it keeps an edge, and the option in focus is filled with `Highlight` (#469) |
 | `80-project-repositories-not-added` | A Project with Repositories found but not added, in the open Repository selector |
 | `80-repository-selector-least-size` | *New.* The list of the Repository selector with the window at its least size: under its button, whole inside the window (#471) |
-| `80-log-no-repository` | *New.* The Log of a Project with no Repository added: the header keeps the Repository selector and the title, and one card as high as the view says to add one from the selector (#526) |
+| `80-log-no-repository` | *New.* The Log of a Project with no Repository added: the header keeps the title, the tab keeps the Repository selector, and one card as high as the view says to add one from the selector (#526) |
 | `80-stashes-no-repository` | *New.* The Stashes of that Project, the same (#526) |
 | `81-stashes-one-added` | *New.* The first Repository added from the Stashes: they open on it, in the place of that card (#526) |
 | `81-project-one-added` | One added and two still waiting |
 | `82-project-several-repositories` (+ `-full`, the whole page) | Several Repositories added: the one the Repository selector chose in view, and the Status area of that one alone. Before the redesign they were stacked in one page that scrolled, which `-full` showed whole; now the page does not scroll, so `-full` is the same as the window |
-| `82-project-log-filtered` | *New.* The Log of the Project of several Repositories with a branch picked: the mark beside the title, after the Repository selector (#548) |
+| `82-project-log-filtered` | *New.* The Log of the Project of several Repositories with a branch picked: the mark beside the title (#548) |
 | `82-project-log-filtered-960` | *New.* The same in a window 960 by 640 (#548) |
 | `82-project-other-repository` | Another Repository of the Project in view: the view header stays where it was |
 | `82-repository-selector-summary` | *New.* Shared-ui runs a long operation (a checkout waiting on its hook), mobile-app has a merge in progress and api, in view, has uncommitted changes: the closed Repository selector shows the spinner of the first of those out of view, after api's name, and says nothing of api's own changes (#294) |
@@ -100,6 +101,14 @@ npm run screenshots -- docs/design/after
 | `82-repository-selector-markers-updated` | *New.* The same list, open, once the operation was cancelled from the core with no click in the list: shared-ui's spinner became its ring and the button's marker the dot of mobile-app's merge, with no reopening (#294) |
 | `82-repository-selector-operation` | *New.* The list closed, with the operation over: the button marks the Operation in progress of mobile-app with a dot (#294) |
 | `82-repository-selector-changes` | *New.* The merge aborted: the button marks shared-ui's uncommitted changes with a ring (#294) |
+| `99-repository-tab-found` | *New.* The Repository selector in the Project tab, between the name of the Project and the close button, after a hairline: both names too long for their most, and the count of the Repository found and not added (#559) |
+| `99-repository-tab-tooltip` | *New.* The tooltip of the selector, which says the whole name of the Repository (#559) |
+| `99-repository-tab-focused`, `.forced-colors-light`, `.forced-colors-dark` | *New.* The keyboard's focus on the selector, a stop of its own after the tab; with forced colors the hairline stays (#559) |
+| `99-repository-tab-merge`, `-log` | *New.* A merge half done at 800 × 520, in Changes and in the Log: no header holds a selector, so the banner fits beside the title (#559) |
+| `99-repository-tab-least-size` | *New.* One tab in the window at its least size: it takes the row, both names cut, the selector and the close button whole (#559) |
+| `99-repository-tab-row-full`, `-least-size` | *New.* The row full, at 800 px and at the least size: the tab in view whole with its selector, the others narrowed before it, and the button of those hidden (#559) |
+| `99-repository-tab-other-in-view` | *New.* Another tab in view: the one with the selector gives it up and shows its Project alone, so the row holds every tab again (#559) |
+| `99-repository-tab-counts-least-size` | *New.* The least room the names get: the row full at the least size, a long name in view and a count of each kind: the name of the Repository keeps a few characters (#559) |
 | `82-project-notification` | *New.* A notification in a Project of several Repositories: it names its Repository, `api`, by its path in the Project's folder, where in a Project of one (`43`, `72`) it names none |
 | `83-git-prompt` | git asking the user something (askpass: a password), its title naming the Project it comes from, as a Repository of the workspace asks |
 | `84-commit-identity-form` | A commit with no name or email configured |
@@ -214,7 +223,7 @@ npm run screenshots -- docs/design/after
 | `24-diff-long-path-least-size` | *New.* The window at its least size (480 × 320) on a file whose path is longer than the header is wide: the path wraps beside the back arrow, which stays whole (#468) |
 | `24-diff-back-focused-least-size` | *New.* The back arrow reached by the keyboard in that wrapped header: its focus ring shows whole above it, and its tooltip reads Back (Esc) (#468) |
 | `25-diff-moved-file` | A moved file, whose title says where it came from, in a Project of several Repositories |
-| `25-diff-moved-file-least-size` | *New.* The same at the least size of the window: the back arrow comes first, before the Repository selector (#468) |
+| `25-diff-moved-file-least-size` | *New.* The same at the least size of the window: the back arrow comes first, before the title (#468) |
 | `26-diff-save-failed` | Edits that could not be saved, as the file changed on disk: the error and Discard My Edits… |
 | `26-discard-edits-question` | *New.* The question Discard My Edits… asks first: what is lost, Cancel with the focus, and the filled danger (#371) |
 | `73-diff-conflicted-file` | A file in conflict, with its conflict blocks outlined |
@@ -422,7 +431,7 @@ npm run screenshots -- docs/design/after
 | `77-long-rebase-log-960` | *New.* The same in the Log (#528) |
 | `77-long-rebase-480` | *New.* The same 480 px wide: a line of its own, with the actions under the words (#528) |
 | `77-long-rebase-diff` | *New.* The same over the diff of a file with a long path, which leaves the capsule a line of its own (#528) |
-| `77-long-rebase-several-repositories` | *New.* The same in a Project of several, after the Repository selector (#528) |
+| `77-long-rebase-several-repositories` | *New.* The same in a Project of several, with the Repository selector in its tab (#528, #559) |
 
 ## Review against the UI before
 

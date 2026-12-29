@@ -1944,9 +1944,9 @@ body {
 /* ------------------------------------------------------------------ View header */
 
 /*
- * The header of a view, on the ground. At the left, the back arrow, the Repository selector, the title and its tag; at the right
- * end, the capsules of its actions, pinned, then its values (what a select or a field chooses). Everything on the first line is
- * as tall as a capsule and starts at the top of it, so the title lines up with the controls and a title of several lines moves
+ * The header of a view, on the ground. At the left, the back arrow, the title and its tag; at the right end, the capsules of
+ * its actions, pinned, then its values (what a select or a field chooses). Everything on the first line is as tall as a
+ * capsule and starts at the top of it, so the title lines up with the controls and a title of several lines moves
  * none of them. When the row has no room for the title and the capsules, the title takes its own line or lines and the capsules
  * stay on one line, right-aligned; the values, with no room, drop to a line of their own, right-aligned too.
  */
@@ -2034,30 +2034,84 @@ body {
   flex-basis: var(--size-view-title-min);
 }
 
-/* A title too long for its line wraps or ends beside the arrow. After a Repository selector it takes a whole line, as in any header. */
+/* A title too long for its line wraps or ends beside the arrow. */
 .view-back ~ .view-title {
   max-width: calc(100% - var(--size-control));
 }
 
-.view-back ~ .repository-selector:not([hidden]) ~ .view-title {
-  max-width: none;
-}
-
-/* The Repository selector: which Repository the views show, and a count of those found and not added. */
+/*
+ * The Repository selector: which Repository the views show, and the counts of those found and not added or no longer valid. It
+ * is in the Project tab in view alone, between the name of the Project and the close button, after a hairline (#559).
+ */
 .repository-selector {
-  display: inline-flex;
-  min-width: 0;
-  margin: var(--space-2) var(--space-2) var(--space-2) 0;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  margin-inline-end: var(--space-2);
 }
 
-/* A default button, as a select is: it opens the list of the Project's Repositories. */
+/* A border, not a fill, so that forced colors keep it. */
+.repository-selector::before {
+  height: var(--size-icon);
+  margin-inline: var(--space-2);
+  border-inline-start: var(--line-hairline) solid var(--rule);
+  content: "";
+}
+
+.project-tab:not(:has([aria-selected="true"])) .repository-selector {
+  display: none;
+}
+
+/*
+ * The tab that holds it is as wide as the two names it shows, each up to its own most, so the other tabs give way before it
+ * does. It only shrinks to fit in the row, clear of the fade at both edges, where each name then ends in an ellipsis.
+ */
+.project-tab:has([aria-selected="true"]):has(.repository-selector:not([hidden])) {
+  flex-shrink: 0;
+  max-width: calc(100% - 2 * var(--size-tab-fade));
+}
+
+/* A row of one tab cuts nothing off, and so fades nowhere. */
+.project-tab:only-child:has([aria-selected="true"]):has(.repository-selector:not([hidden])) {
+  max-width: 100%;
+}
+
+.project-tab:has([aria-selected="true"]):has(.repository-selector:not([hidden])) .project-tab-name {
+  max-width: var(--size-tab-name-max);
+}
+
+/*
+ * A ghost button as high as the close button after it, with the ink of the tab. A grid, so that the name keeps a few characters
+ * however little room there is: the Project's name gives way before the Repository's is gone, which the counts would leave
+ * no room for. A name no longer than those is never cut.
+ */
 .repository-selector-button {
+  display: grid;
+  flex: 0 1 auto;
+  grid-auto-flow: column;
+  /* Only the name's column gives way: the counts and the icons keep their size. */
+  grid-auto-columns: max-content;
+  grid-template-columns: max-content minmax(min-content, max-content);
+  align-items: center;
+  gap: var(--space-2);
   max-width: var(--size-repository-selector-max);
-  min-width: 0;
-  padding: 0 var(--space-4);
+  height: var(--size-tab-close);
+  min-height: var(--size-tab-close);
+  padding: 0 var(--space-3);
+  color: var(--ink);
 }
 
-.repository-selector-button[aria-expanded="true"] {
+.repository-selector-button[data-long-name] {
+  grid-template-columns: max-content minmax(calc(var(--size-repository-name-min) + var(--size-icon-small) + var(--space-3)), max-content);
+}
+
+/* The ring stays inside the tab, clear of the hairline. */
+.repository-selector-button:focus-visible {
+  outline-offset: 0;
+}
+
+.repository-selector-button[aria-expanded="true"],
+.repository-selector-button[aria-expanded="true"]:hover:not(:disabled) {
   background: var(--field-press);
 }
 
@@ -2066,41 +2120,12 @@ body {
   color: var(--ink-muted);
 }
 
-/*
- * The Repository in view, with the names of the Project's other Repositories unseen in the same cell: the button is as wide as
- * the widest of them, up to its most, so what follows it in the header stays where it is when another is chosen.
- */
-.repository-selector-label {
-  display: grid;
-  flex: 0 1 auto;
-  grid-template-columns: minmax(0, max-content);
-  min-width: 0;
-  text-align: start;
-}
-
-.repository-selector-sizers {
-  display: contents;
-}
-
-.repository-selector-shown,
-.repository-selector-sizers > span {
-  grid-area: 1 / 1;
-}
-
 /* The name, and the marker of the Repositories out of view right after it. */
 .repository-selector-shown {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
-}
-
-/* The room of the marker is in every sizer, so that it never cuts the widest name short. */
-.repository-selector-sizers > span {
-  padding-inline-end: calc(var(--size-icon-small) + var(--space-3));
-  overflow: hidden;
-  visibility: hidden;
-  white-space: nowrap;
 }
 
 .repository-selector-name,
@@ -5105,9 +5130,9 @@ li.change:hover > .file-history-button {
   overflow-wrap: anywhere;
 }
 
-/* The Branch of the file history ends in an ellipsis where a name is longer than the Repository selector gets. */
+/* The Branch of the file history ends in an ellipsis where a name is longer than it gets. */
 .file-history-branch {
-  max-width: var(--size-repository-selector-max);
+  max-width: var(--size-branch-select-max);
 }
 
 .file-history-layout {

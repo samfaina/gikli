@@ -82,6 +82,7 @@ export function createSampleRepositories(demo) {
     acmeReleases: createAcmeReleases(path.join(root, "projects", "acme-releases"), gitconfig),
     newApp: repository(path.join(root, "projects", "new-app"), gitconfig).folder,
     acmeOrders: createAcmeOrders(path.join(root, "projects", "acme-orders"), gitconfig),
+    wideNames: createWideNames(path.join(root, "projects", WIDE_PROJECT), gitconfig),
     clones: path.join(root, "clones"),
   };
   installPasswordPrompt(sandbox, path.join(samples.workspace, "api"), gitconfig);
@@ -434,6 +435,29 @@ function createWorkspace(folder, gitconfig) {
   repository(path.join(folder, "shared-ui"), gitconfig).commit("Start the shared components", ANNA, "2026-01-12T11:40", {
     "README.md": readme("shared-ui", "The components the web and the mobile app share."),
   });
+  return folder;
+}
+
+/** A Project folder and a Repository in it whose names are longer than the Project tab shows of them. */
+const WIDE_PROJECT = "acme-storefront-web-and-mobile-clients";
+export const WIDE_REPOSITORY = "recommendation-engine-background-workers";
+
+/**
+ * A folder, no Repository itself, of two: {@link WIDE_REPOSITORY}, whose branch topic conflicts with main, and checkout, with a
+ * local change.
+ */
+function createWideNames(folder, gitconfig) {
+  const wide = repository(path.join(folder, WIDE_REPOSITORY), gitconfig);
+  wide.git("config", "user.name", ANNA.name);
+  wide.git("config", "user.email", ANNA.email);
+  wide.commit("Start the workers", ANNA, "2026-01-19T09:00", { "README.md": "# Workers\n\nThey rank the products.\n" });
+  wide.git("switch", "--quiet", "--create", "topic");
+  wide.commit("Rank by stock", MARC, "2026-01-19T10:00", { "README.md": "# Workers\n\nThey rank the products by stock.\n" });
+  wide.git("switch", "--quiet", "main");
+  wide.commit("Rank by sales", ANNA, "2026-01-19T11:00", { "README.md": "# Workers\n\nThey rank the products by sales.\n" });
+  const checkout = repository(path.join(folder, "checkout"), gitconfig);
+  checkout.commit("Start the checkout", ANNA, "2026-01-19T12:00", { "README.md": "# checkout\n" });
+  write(checkout.folder, { "README.md": "# checkout\n\nPaying for a basket.\n" });
   return folder;
 }
 

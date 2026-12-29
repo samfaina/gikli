@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { before, describe, it } from "node:test";
 
-import { createSampleRepositories, HOLD_CHECKOUT, LONG_HISTORY_COMMITS, PLATFORM_BRANCH, PLATFORM_FILE, PLATFORM_ONTO } from "./sample-repositories.js";
+import { createSampleRepositories, HOLD_CHECKOUT, LONG_HISTORY_COMMITS, PLATFORM_BRANCH, PLATFORM_FILE, PLATFORM_ONTO, WIDE_REPOSITORY } from "./sample-repositories.js";
 import { runGit } from "../sandbox-git.js";
 
 /** The sample repositories, created once in a temporary folder removed when the tests end. */
@@ -172,6 +172,18 @@ describe("workspace", () => {
       const repository = path.join(samples.workspace, name);
       assert.equal(hasConfig(repository, "user.name") || hasConfig(repository, "user.email"), false, `${name} has none`);
     }
+  });
+});
+
+describe("wide names", () => {
+  it("is a folder of two Repositories, one of a long name, whose branch topic conflicts with main", () => {
+    const { wideNames } = samples;
+    assert.equal(fs.existsSync(path.join(wideNames, ".git")), false);
+    assert.deepEqual(fs.readdirSync(wideNames).sort(), ["checkout", WIDE_REPOSITORY]);
+    const wide = path.join(wideNames, WIDE_REPOSITORY);
+    assert.throws(() => git(wide, "merge", "--no-commit", "--no-ff", "topic"), /failed/);
+    assert.deepEqual(sortedLines(git(wide, "diff", "--name-only", "--diff-filter=U")), ["README.md"]);
+    git(wide, "merge", "--abort");
   });
 });
 

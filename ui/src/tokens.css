@@ -165,6 +165,8 @@
   --size-tab: 30px;
   --size-tab-min: 96px;
   --size-tab-max: 200px;
+  /* The widest the name of the Project gets in the tab that holds the Repository selector, which has no other most. */
+  --size-tab-name-max: 180px;
   --size-tab-close: 24px;
   /* How far the row of Project tabs fades at an edge where it cuts a tab off. */
   --size-tab-fade: 24px;
@@ -185,10 +187,15 @@
   --size-view-header: 44px;
   /* The least width a title has in a view header before it takes a line of its own, under the capsules, as a path does. */
   --size-view-title-min: 240px;
-  /* The widest the Repository selector gets in a view header, and the count on it. */
-  --size-repository-selector-max: 240px;
+  /* What the name of the Repository in view keeps however little room the selector has, the marker after it apart. */
+  --size-repository-name-min: 4ch;
+  /* The widest the Repository selector gets in its Project tab. */
+  --size-repository-selector-max: 200px;
+  /* The widest the Branch of a file history gets. */
+  --size-branch-select-max: 240px;
   /* The widest the select that filters what a view shows gets in its header (the Operation Log's), whole paths included. */
   --size-view-filter-max: 560px;
+  /* The counts on the Repository selector. */
   --size-count: 18px;
   /* The sign in the count of Repositories no longer valid. */
   --size-icon-count: 12px;

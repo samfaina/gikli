@@ -478,24 +478,27 @@ async function untilLogShows(subject, timeoutMsg) {
   );
 }
 
-/** Opens the Repository selector of the view in view, and clicks what `selector` finds in it. */
+/** Opens the Repository selector of the Project tab in view, and clicks what `selector` finds in it. */
 async function chooseInRepositorySelector(selector) {
   await (await displayed('[data-testid="repository-selector-button"]')).click();
   await (await displayed(`[data-testid="repository-selector-menu"] ${selector}`)).click();
 }
 
 /**
- * What the Repository selector of the view in view marks, read from the page: the marker its button shows for the Repositories out of
+ * What the Repository selector of the Project tab in view marks, read from the page: the marker its button shows for the Repositories out of
  * view, the button's accessible name, and the marker and the tooltip of each Repository's row, by root.
  */
 function repositorySelectorMarks() {
   return browser.execute(() => {
     const view = [...document.querySelectorAll('[data-testid="repository-selector"]')].find((shown) => shown.checkVisibility());
+    const button = view?.querySelector('[data-testid="repository-selector-button"]');
+    // Its list is out of the row of tabs, which would cut it off.
+    const menu = button && document.getElementById(button.getAttribute("aria-controls"));
     return {
       summary: view?.querySelector('[data-testid="repository-selector-summary"]')?.dataset.marker ?? null,
-      label: view?.querySelector('[data-testid="repository-selector-button"]')?.getAttribute("aria-label") ?? null,
+      label: button?.getAttribute("aria-label") ?? null,
       rows: Object.fromEntries(
-        [...(view?.querySelectorAll('[data-testid="repository-option"]') ?? [])].map((option) => [
+        [...(menu?.querySelectorAll('[data-testid="repository-option"]') ?? [])].map((option) => [
           option.dataset.root,
           { marker: option.querySelector('[data-testid="repository-option-marker"]')?.dataset.marker ?? null, title: option.title },
         ]),
@@ -1745,6 +1748,133 @@ describe("gikli", () => {
           runGit(repository, gitconfig, "branch", "--delete", "--force", target);
         }
       }
+    });
+
+    it("keeps the Repository selector in the Project tab in view, a stop of its own there, which changing tab takes along", async () => {
+      // A second Project with a selector: a folder that is no Repository, with one found in it.
+      const other = path.join(process.env.GIKLI_E2E_SANDBOX, "second workspace");
+      const gamma = path.join(other, "gamma");
+      fs.mkdirSync(gamma, { recursive: true });
+      runGit(gamma, sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX), "init", "--quiet");
+
+      /** The selectors on screen: the folder of the Project tab each is in, and the Repository it names. */
+      const shownSelectors = () =>
+        browser.execute(() =>
+          [...document.querySelectorAll('[data-testid="repository-selector"]')]
+            .filter((selector) => selector.checkVisibility())
+            .map((selector) => [
+              selector.closest('[data-testid="project-tab"]')?.dataset.folder ?? null,
+              selector.querySelector(".repository-selector-name").textContent,
+            ]),
+        );
+      const untilSelectorIn = async (folder, name) => {
+        await browser.waitUntil(async () => isDeepStrictEqual(await shownSelectors(), [[folder, name]]), {
+          timeout: 30000,
+          timeoutMsg: `the one selector on screen is not in the tab of ${folder}, naming ${name}`,
+        });
+      };
+
+      await untilSelectorIn(workspace, "alpha");
+      const restore = await addProjectFromMenu("open-folder", other);
+      await expectTabInView(other);
+      await restore();
+      await untilSelectorIn(other, "No Repository");
+      await chooseTab(workspace);
+      await untilSelectorIn(workspace, "alpha");
+
+      // Tab goes from the tab to its selector, which opens with Enter and is no part of the name of the tab.
+      const focused = () => browser.execute(() => document.activeElement?.dataset.testid ?? null);
+      await browser.execute((strip) => strip.querySelector('[data-testid="project-tab-choose"]').focus(), await projectTab(workspace));
+      await browser.keys([Key.Tab]);
+      assert.equal(await focused(), "repository-selector-button");
+      assert.equal(await projectTab(workspace).$('[data-testid="project-tab-choose"]').getAttribute("aria-label"), path.basename(workspace));
+      await browser.keys([Key.Enter]);
+      await displayed('[data-testid="repository-selector-menu"]');
+      await browser.keys("Escape");
+      assert.equal(await focused(), "repository-selector-button", "Escape gives the focus back to the selector");
+
+      // Neither Delete nor the middle button on the selector closes the tab, as they do on the tab.
+      await browser.keys([Key.Delete]);
+      await browser.execute(() =>
+        document.activeElement.dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true })),
+      );
+      await browser.pause(500);
+      assert.deepEqual(await openTabs(), [startup, workspace, other]);
+
+      // In a narrow window the row is full, and the tab in view still shows whole, clear of the fade, with what it holds: its
+      // name, the name of the Repository and the close button.
+      const untilTabInViewWhole = (when) =>
+        browser.waitUntil(
+          () =>
+            browser.execute(() => {
+              const row = document.querySelector('[data-testid="project-tabs"]');
+              const tab = row.querySelector('[data-testid="project-tab-choose"][aria-selected="true"]').closest('[data-testid="project-tab"]');
+              const fade = (edge) => (row.dataset.fade?.includes(edge) ? 24 : 0);
+              const { left, right } = row.getBoundingClientRect();
+              const inTab = tab.getBoundingClientRect();
+              const inside = ["repository-selector-button", "project-tab-close"].every((testId) => {
+                const part = tab.querySelector(`[data-testid="${testId}"]`).getBoundingClientRect();
+                return part.width > 0 && part.left >= inTab.left - 1 && part.right <= inTab.right + 1;
+              });
+              const named = tab.querySelector(".repository-selector-name").getBoundingClientRect().width > 16;
+              return inside && named && inTab.left >= left + fade("start") - 1 && inTab.right <= right - fade("end") + 1;
+            }),
+          { timeout: 10000, timeoutMsg: `the tab in view does not show whole ${when}` },
+        );
+      const size = await browser.getWindowSize();
+      try {
+        // The window narrows with the last tab in view, to where the row only just no longer holds every tab: the button of the
+        // tabs hidden then comes and takes its room from the row. The width is found from what the narrowest window leaves it.
+        await chooseTab(other);
+        await untilSelectorIn(other, "No Repository");
+        const inViewWidth = () =>
+          browser.execute(
+            () => document.querySelector('[data-testid="project-tab-choose"][aria-selected="true"]').closest('[data-testid="project-tab"]').offsetWidth,
+          );
+        const needed = (await inViewWidth()) + 2 * 96;
+        await browser.setWindowSize(480, size.height);
+        await displayed('[data-testid="tab-overflow"]');
+        const room = await browser.execute(
+          () => document.querySelector('[data-testid="project-tabs"]').clientWidth + document.querySelector('[data-testid="tab-overflow"]').offsetWidth,
+        );
+        await browser.setWindowSize(size.width, size.height);
+        await $('[data-testid="tab-overflow"]').waitForDisplayed({ reverse: true });
+        await browser.setWindowSize(480 + needed - room - 12, size.height);
+        await displayed('[data-testid="tab-overflow"]');
+        await untilTabInViewWhole("once the window narrows");
+
+        // At the least width the row hides the other tabs, so one is chosen as a user would, from the menu of the hidden tabs, once
+        // the window has its width and the row has followed.
+        await browser.setWindowSize(480, size.height);
+        await browser.waitUntil(() => browser.execute(() => window.innerWidth <= 480), { timeout: 10000, timeoutMsg: "the window did not narrow" });
+        await untilTabInViewWhole("at the least width");
+        await $('[data-testid="tab-overflow"]').click();
+        await $(`[data-testid="tab-overflow-menu"] [data-testid="tab-overflow-item"][data-folder="${cssPath(workspace)}"]`).click();
+        await expectTabInView(workspace);
+        await untilSelectorIn(workspace, "alpha");
+        await untilTabInViewWhole("chosen in the narrow window");
+
+        // The open list goes where its button goes as the row scrolls.
+        const button = await projectTab(workspace).$('[data-testid="repository-selector-button"]');
+        await button.click();
+        // The list of this button: each Project has its own.
+        const menuLeft = () =>
+          browser.execute((opener) => document.getElementById(opener.getAttribute("aria-controls")).getBoundingClientRect().left, button);
+        await browser.waitUntil(async () => (await menuLeft()) > 0, { timeout: 10000, timeoutMsg: "the list did not open" });
+        const before = await menuLeft();
+        await browser.execute(() => {
+          const row = document.querySelector('[data-testid="project-tabs"]');
+          row.scrollLeft += row.scrollLeft > 40 ? -40 : 40;
+        });
+        await browser.waitUntil(async () => Math.abs((await menuLeft()) - before) > 20, {
+          timeout: 10000,
+          timeoutMsg: "the open list stayed where it was as the row scrolled",
+        });
+        await browser.keys("Escape");
+      } finally {
+        await browser.setWindowSize(size.width, size.height);
+      }
+      await closeTab(other);
     });
 
     it("shows no selector for a Project of one Repository with nothing found", async () => {
@@ -3405,7 +3535,7 @@ describe("gikli", () => {
       await browser.keys([Key.Shift, Key.Tab]);
       assert.equal(await focusStop(), "head", "Shift+Tab from the local side goes to the HEAD side");
 
-      // The header also holds buttons that do not show, as those of the closed list of a Repository selector.
+      // The header also holds buttons that do not show, which are no stops.
       const buttons = await browser.execute(() =>
         [...document.querySelectorAll('[data-testid="diff"] header button:not(:disabled)')]
           .filter((button) => button.getClientRects().length > 0)
