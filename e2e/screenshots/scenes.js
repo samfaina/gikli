@@ -611,15 +611,18 @@ async function selectCommit(page, subject) {
 async function collapseMergeFromMenu(page, subject) {
   await openContextMenu(page, logRow(page, subject), "commit-menu");
   await testId(page, "commit-collapse").click();
-  await logRow(page, subject).and(page.locator('[aria-expanded="false"]')).waitFor();
+  // The pair of the header waits while the change of the merges is under way, and a merge that hides nothing is drawn as before.
+  await testId(page, "log-collapse-all").and(page.locator(":enabled")).waitFor();
+  // With a merge collapsed, Expand all merges is no longer pressed.
+  await testId(page, "log-expand-all").and(page.locator('[aria-pressed="false"]')).waitFor();
   await untilLogRead(page);
   await page.mouse.move(0, 0);
 }
 
-/** Presses `key` on the list of the log, and waits for the merge whose subject is `subject` to be `expanded` or not. */
-async function pressMergeKey(page, key, subject, expanded) {
+/** Presses `key` on the list of the log, and waits for the merge whose subject is `subject` to come to hide its commits or not. */
+async function pressMergeKey(page, key, subject, hides) {
   await page.keyboard.press(key);
-  await logRow(page, subject).and(page.locator(`[aria-expanded="${expanded}"]`)).waitFor();
+  await logRow(page, subject).locator(".log-collapsed-mark").waitFor({ state: hides ? "attached" : "detached" });
   // The keys do nothing while the change is under way, which the pair of the header waits out too.
   await testId(page, "log-collapse-all").and(page.locator(":enabled")).waitFor();
   await untilLogRead(page);
@@ -5253,13 +5256,13 @@ export const LAUNCHES = [
           await testId(page, "log-expand-all").and(page.locator(":enabled")).click();
           await untilLogRead(page);
           await selectCommit(page, "Merge branch 'feature/login'");
-          await pressMergeKey(page, "-", "Merge branch 'feature/login'", false);
+          await pressMergeKey(page, "-", "Merge branch 'feature/login'", true);
         },
       },
       {
         // + on it then expands it, and its commits come back.
         shot: "98-log-merge-key-expanded",
-        run: ({ page }) => pressMergeKey(page, "+", "Merge branch 'feature/login'", true),
+        run: ({ page }) => pressMergeKey(page, "+", "Merge branch 'feature/login'", false),
       },
     ],
   },

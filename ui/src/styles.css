@@ -4603,6 +4603,11 @@ details[open] > .branch-directory-name::before {
   text-overflow: ellipsis;
 }
 
+/* The words a row has for screen readers alone, which what the user copies leaves out. */
+.log-station-words {
+  user-select: none;
+}
+
 /* The commits HEAD reaches, from edge to edge of the card, under the plate. */
 .log-row.current-branch {
   background: var(--row-current);

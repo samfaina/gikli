@@ -50,6 +50,16 @@ export function refBullet(shown: ShownLabel, whole = false): HTMLElement {
 }
 
 /**
+ * The bullet of `shown` on a row of the Log. The words of the row say where HEAD is, so the name of the bullet does not say
+ * it again; its tooltip still does.
+ */
+function rowBullet(shown: ShownLabel): HTMLElement {
+  const bullet = refBullet(shown);
+  bullet.setAttribute("aria-label", saidOf({ ...shown, head: false }));
+  return bullet;
+}
+
+/**
  * `name` as nodes that may break after each `/`, and where the browser breaks any name, as at a hyphen. A ref is no path: its
  * folders are not kept whole, as the last part of a branch is often wider than the card.
  */
@@ -139,7 +149,7 @@ export function summaryView(row: LogRow, current: CurrentBranch | null): HTMLEle
     view.append(subject);
     return view;
   }
-  const first = refBullet(shown);
+  const first = rowBullet(shown);
   const beside = tagBesideHead(refs);
   const tag = beside === null ? null : refBullet(beside);
   const count = document.createElement("span");
