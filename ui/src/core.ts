@@ -1228,8 +1228,10 @@ export interface LogRow {
   /** When it was committed, in seconds since the epoch. */
   committedAt: number;
   graph: GraphRow;
-  /** The references that point at it, in the order they show. */
+  /** The references that point at it: HEAD, local branches, remote branches and tags, the tags by version. */
   labels: RefLabel[];
+  /** Each local branch among them whose upstream is a remote branch among them too, with the name of that upstream. */
+  upstreams: Record<string, string>;
   /** Whether HEAD reaches it. */
   onCurrentBranch: boolean;
   /** Whether the user wrote it. */
@@ -1659,6 +1661,8 @@ export interface MessagePart {
 
 /** The details of a commit. */
 export interface CommitDetails {
+  /** The references that point at it, in the order of those of a row of the log. */
+  refs: RefLabel[];
   hash: string;
   parents: string[];
   /** Its whole message, in parts, so the hashes of commits it names can lead to them. */

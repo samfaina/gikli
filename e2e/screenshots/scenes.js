@@ -421,6 +421,9 @@ const MANY_REFS_SUBJECT = "Prepare the January release of the storefront, with i
 /** The branch HEAD is on while the commits with long subjects are there. */
 const BRANCH_OF_MANY_REFS = "release/january";
 
+/** The tag {@link addLongSubjects} adds beside one acme-web has, so that a commit has tags alone. */
+const TAG_OF_TAGS_ALONE = "refs/tags/v0.3.0-rc.1";
+
 /** The refs {@link addLongSubjects} adds, on the commit with few refs and on the one with many. */
 const FEW_REFS = ["refs/tags/v1"];
 const MANY_REFS = [
@@ -430,6 +433,7 @@ const MANY_REFS = [
   "refs/remotes/origin/hotfix/cart-totals",
   "refs/heads/feature/wishlist",
   "refs/tags/v0.4.0-rc.1",
+  "refs/tags/v0.4.0",
 ];
 
 /** Writes in acme-web a commit of Marc's on `parents`, with the tree of the first, at `date`, and returns its hash. */
@@ -446,7 +450,8 @@ async function writeCommit(samples, git, parents, date, subject) {
 
 /**
  * Adds two commits with long subjects over main, which moves to the first with origin/main, and returns where both were. HEAD
- * moves to a branch of the second: neither has another tree than main, so no file and no change of acme-web moves.
+ * moves to a branch of the second, which follows its remote one: neither has another tree than main, so no file and no change
+ * of acme-web moves. Where acme-web has the tag v0.3.0, a candidate of it joins it.
  */
 async function addLongSubjects(samples, git) {
   const at = async (ref) => (await git(samples.acmeWeb, "rev-parse", ref)).trim();
@@ -459,6 +464,9 @@ async function addLongSubjects(samples, git) {
   for (const ref of MANY_REFS) {
     await git(samples.acmeWeb, "update-ref", ref, many);
   }
+  await git(samples.acmeWeb, "update-ref", TAG_OF_TAGS_ALONE, await at("v0.3.0^{commit}"));
+  await git(samples.acmeWeb, "config", `branch.${BRANCH_OF_MANY_REFS}.remote`, "origin");
+  await git(samples.acmeWeb, "config", `branch.${BRANCH_OF_MANY_REFS}.merge`, `refs/heads/${BRANCH_OF_MANY_REFS}`);
   await git(samples.acmeWeb, "symbolic-ref", "HEAD", `refs/heads/${BRANCH_OF_MANY_REFS}`);
   return before;
 }
@@ -468,9 +476,10 @@ async function removeLongSubjects(samples, git, before) {
   await git(samples.acmeWeb, "symbolic-ref", "HEAD", "refs/heads/main");
   await git(samples.acmeWeb, "update-ref", "refs/heads/main", before.main);
   await git(samples.acmeWeb, "update-ref", "refs/remotes/origin/main", before.remoteMain);
-  for (const ref of [...FEW_REFS, ...MANY_REFS]) {
+  for (const ref of [...FEW_REFS, ...MANY_REFS, TAG_OF_TAGS_ALONE]) {
     await git(samples.acmeWeb, "update-ref", "-d", ref);
   }
+  await git(samples.acmeWeb, "config", "--remove-section", `branch.${BRANCH_OF_MANY_REFS}`);
 }
 
 /** Opens the log from the Navigation bar, and waits for it to be read. */
@@ -2050,8 +2059,9 @@ export const LAUNCHES = [
         after: ({ page }) => page.setViewportSize(VIEWPORT),
       },
       {
-        // Commits whose subjects are longer than their column (#473): a merge with a local branch, its remote-tracking ref and a short
-        // tag, and over it one with more refs than fit. HEAD is on a branch of the latter, so that main's bullet is not HEAD's.
+        // Commits whose subjects are longer than their column (#473): a merge with a local branch, its remote one and a short tag, and
+        // over it HEAD's, with branches, remote ones and tags. Each row draws one bullet and the count of the rest, and HEAD's its
+        // first tag too (#553).
         shot: "39-log-long-subject",
         run: async ({ page, samples, git }) => {
           refsBefore = await addLongSubjects(samples, git);
@@ -2063,11 +2073,81 @@ export const LAUNCHES = [
       },
       { shot: "39-log-long-subject-narrow", run: ({ page }) => page.setViewportSize(NARROW_VIEWPORT) },
       {
+        // The window at the size it opens at, where the column of the bullets and subject is at its narrowest (#553).
+        shot: "39-log-long-subject-960",
+        run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }),
+      },
+      {
         // The window at its least width (src-tauri/tauri.conf.json), where the columns of the author and the hash are gone.
         shot: "39-log-long-subject-least-width",
         run: ({ page }) => page.setViewportSize({ width: 480, height: VIEWPORT.height }),
-        after: async ({ page, samples, git }) => {
+      },
+      {
+        // A commit with a tag selected: its bullet and count on the plate of the lead, and every ref of it in Refs (#553).
+        shot: "39-log-tag-selected",
+        run: async ({ page }) => {
           await page.setViewportSize(VIEWPORT);
+          await selectCommit(page, LONG_SUBJECT);
+          await testId(page, "log-details-refs").waitFor();
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same with forced colors emulated: the count has an edge, on a row and on the selected one (#553).
+        shot: "39-log-tag-selected",
+        forcedColors: true,
+        run: async () => {},
+      },
+      {
+        // More refs than show at first, in the order of the row, their names whole, over the branches that contain the commit
+        // (#553).
+        shot: "39-log-refs-of-head",
+        run: async ({ page }) => {
+          await selectCommit(page, MANY_REFS_SUBJECT);
+          await testId(page, "log-details-show-all-refs").waitFor();
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The tooltip of the count: each ref left out on a line, a branch with its remote one on the same line (#553).
+        shot: "39-log-count-tooltip",
+        run: async ({ page }) => {
+          await logRow(page, MANY_REFS_SUBJECT).getByTestId("log-ref-count").hover();
+          await page.locator(".tooltip", { hasText: "more refs" }).waitFor();
+        },
+        after: ({ page }) => page.mouse.move(0, 0),
+      },
+      {
+        // A commit with tags alone, the higher version first (#553).
+        shot: "39-log-tags-alone",
+        run: async ({ page }) => {
+          await selectCommit(page, "Bump the version to 0.3.0");
+          await testId(page, "log-details-refs").waitFor();
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // HEAD detached on the commit of many refs: a bullet of its own in ink, with the tag beside it (#553).
+        shot: "39-log-detached-head",
+        run: async ({ page, samples, git }) => {
+          const hash = (await git(samples.acmeWeb, "rev-parse", "HEAD")).trim();
+          await git(samples.acmeWeb, "update-ref", "--no-deref", "HEAD", hash);
+          await testId(page, "log-refresh").click();
+          await logRow(page, MANY_REFS_SUBJECT).locator(".log-label-head").waitFor();
+          await selectCommit(page, MANY_REFS_SUBJECT);
+          await untilLeadDetailsShown(page);
+          await untilLogRead(page);
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples, git }) => {
+          await git(samples.acmeWeb, "symbolic-ref", "HEAD", `refs/heads/${BRANCH_OF_MANY_REFS}`);
+          await testId(page, "log-refresh").click();
+          await logRow(page, MANY_REFS_SUBJECT).locator(".log-label-on-head").waitFor();
+          await untilLogRead(page);
           await removeLongSubjects(samples, git, refsBefore);
           await testId(page, "log-refresh").click();
           await untilCount(page, byTestId("log-row"), 15);
@@ -2075,6 +2155,8 @@ export const LAUNCHES = [
           // main is as far from origin/main as it was.
           await upstreamMark(page, "main").filter({ hasText: /\d/ }).waitFor();
           await untilLogRead(page);
+          // Selected before these commits came, which the selection above does not outlive.
+          await selectCommit(page, "Merge branch 'feature/checkout'");
         },
       },
       {

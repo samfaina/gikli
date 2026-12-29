@@ -1,5 +1,6 @@
 //! The log: the history of a Repository as a commit list with a graph, read a page at a time.
 
+use std::cmp::Ordering;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -42,8 +43,12 @@ pub struct LogRow {
     pub committed_at: i64,
     pub graph: GraphRow,
     /// The references that point at it, HEAD first, then local branches, remote branches and
-    /// tags, each kind by name. Stashes and gikli's own refs are not among them.
+    /// tags, the branches by name and the tags by version, the highest first. Stashes and gikli's
+    /// own refs are not among them.
     pub labels: Vec<RefLabel>,
+    /// Each local branch among [`Self::labels`] whose upstream is a remote branch among them too,
+    /// with the name of that upstream.
+    pub upstreams: BTreeMap<String, String>,
     /// Whether HEAD reaches it, so it is part of the current branch.
     pub on_current_branch: bool,
     /// Whether the user wrote it: its author has the email of their Commit identity.
@@ -514,6 +519,7 @@ impl Walk {
         }
         LogRow {
             labels: references.labels.get(hash).cloned().unwrap_or_default(),
+            upstreams: references.upstreams_on(hash),
             history_cut: references.cut.contains(hash),
             on_current_branch,
             children: children.into_iter().map(|child| child.hash).collect(),
@@ -1034,6 +1040,9 @@ struct References {
     head: Option<String>,
     /// The labels of each commit, in the order they show.
     labels: HashMap<String, Vec<RefLabel>>,
+    /// The remote branch each local branch has as its upstream, by name, whether or not it is
+    /// still there.
+    upstreams: HashMap<String, String>,
     /// The commits where the history is cut, whose parents the Repository does not hold.
     cut: BTreeSet<String>,
     /// A digest of the references, which tells whether the history moved since.
@@ -1070,8 +1079,10 @@ impl RefLabel {
 }
 
 /// What git prints of each reference, a field per NUL: what it points at, what an annotated tag
-/// points at, where a symbolic ref leads, and its full name.
-const REF_FORMAT: &str = "--format=%(objectname)%00%(*objectname)%00%(symref)%00%(refname)";
+/// points at, where a symbolic ref leads, its full name, and that of its upstream, empty for any
+/// but a local branch that has one.
+const REF_FORMAT: &str =
+    "--format=%(objectname)%00%(*objectname)%00%(symref)%00%(refname)%00%(upstream)";
 
 impl References {
     /// Whether the history is cut anywhere.
@@ -1085,6 +1096,25 @@ impl References {
             .iter()
             .find(|(_, labels)| labels.contains(branch))
             .map(|(commit, _)| commit)
+    }
+
+    /// Each local branch on the commit `hash` whose upstream is a remote branch on it too, with
+    /// the name of that upstream.
+    fn upstreams_on(&self, hash: &str) -> BTreeMap<String, String> {
+        let on_commit = self.labels.get(hash).map_or(&[][..], Vec::as_slice);
+        let followed = |remote: &str| {
+            on_commit
+                .iter()
+                .any(|label| label.kind == RefKind::Remote && label.name == remote)
+        };
+        on_commit
+            .iter()
+            .filter(|label| label.kind == RefKind::Local)
+            .filter_map(|label| {
+                let upstream = self.upstreams.get(&label.name)?;
+                followed(upstream).then(|| (label.name.clone(), upstream.clone()))
+            })
+            .collect()
     }
 
     /// The references of `repository` as they are now.
@@ -1117,9 +1147,10 @@ impl References {
                 kind: RefKind::Head,
             });
         }
+        let mut upstreams = HashMap::new();
         for line in String::from_utf8_lossy(listed).lines() {
             let fields: Vec<&str> = line.split('\0').collect();
-            let [object, peeled, symref, name] = fields[..] else {
+            let [object, peeled, symref, name, upstream] = fields[..] else {
                 continue;
             };
             // A symbolic ref, such as `origin/HEAD`, only repeats the branch it leads to.
@@ -1133,13 +1164,25 @@ impl References {
                 continue;
             };
             let commit = if peeled.is_empty() { object } else { peeled };
-            labels.entry(commit.to_owned()).or_default().push(RefLabel {
-                name: name[prefix.len()..].to_owned(),
-                kind: *kind,
-            });
+            let name = name[prefix.len()..].to_owned();
+            if let Some(upstream) = RefLabel::of_ref(upstream)
+                && upstream.kind == RefKind::Remote
+            {
+                upstreams.insert(name.clone(), upstream.name);
+            }
+            labels
+                .entry(commit.to_owned())
+                .or_default()
+                .push(RefLabel { name, kind: *kind });
         }
+        // The tags stay as git listed them, by version; the sort is stable.
         for commit_labels in labels.values_mut() {
-            commit_labels.sort_by(|a, b| (a.kind, &a.name).cmp(&(b.kind, &b.name)));
+            commit_labels.sort_by(|a, b| {
+                a.kind.cmp(&b.kind).then_with(|| match a.kind {
+                    RefKind::Tag => Ordering::Equal,
+                    _ => a.name.cmp(&b.name),
+                })
+            });
         }
 
         // Fetching the rest of a cut history changes it as much as moving a reference does.
@@ -1150,15 +1193,24 @@ impl References {
         Self {
             head,
             labels,
+            upstreams,
             cut,
             tips: format!("{:x}", digest.finish()),
         }
     }
 }
 
-/// The references of `repository` the log shows, as git lists them in [`REF_FORMAT`].
+/// The references of `repository` the log shows, as git lists them in [`REF_FORMAT`]: by version,
+/// the highest first and a release before its candidates, for the order of the tags of a commit.
 fn list_references(runner: &GitRunner, repository: &Repository) -> Result<Vec<u8>, Failure> {
-    let mut args = vec!["for-each-ref", REF_FORMAT];
+    let mut args = vec![
+        "-c",
+        // What follows a `-`, as `rc.1`, comes before the release it leads to.
+        "versionsort.suffix=-",
+        "for-each-ref",
+        "--sort=-version:refname",
+        REF_FORMAT,
+    ];
     args.extend(REF_KINDS.iter().map(|(prefix, _)| *prefix));
     Ok(run_git(runner, repository, &args)?.stdout)
 }
@@ -1182,6 +1234,19 @@ pub(crate) fn branches(
     let mut branches = references(runner, repository)?;
     branches.retain(|label| label.kind.is_branch());
     Ok(branches)
+}
+
+/// The labels the log of `repository` gives the commit `hash`, in its order. It reads them as the
+/// log does, so they are the same ones.
+pub(crate) fn labels_at(
+    runner: &GitRunner,
+    repository: &Repository,
+    hash: &str,
+) -> Result<Vec<RefLabel>, Failure> {
+    let listed = list_references(runner, repository)?;
+    let head = head_commit(runner, repository)?;
+    let mut references = References::new(head, &listed, BTreeSet::new());
+    Ok(references.labels.remove(hash).unwrap_or_default())
 }
 
 /// The local and remote branches of `repository` that contain the commit `hash`, in the order of
@@ -1384,7 +1449,7 @@ fn labels_of(listed: &[u8]) -> Vec<RefLabel> {
         .lines()
         .filter_map(|line| {
             let fields: Vec<&str> = line.split('\0').collect();
-            let [_, _, symref, name] = fields[..] else {
+            let [_, _, symref, name, _] = fields[..] else {
                 return None;
             };
             symref.is_empty().then(|| RefLabel::of_ref(name)).flatten()

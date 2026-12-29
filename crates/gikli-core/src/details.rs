@@ -33,6 +33,8 @@ pub struct CommitDetails {
     pub committed_at: i64,
     /// Whether its author and its committer are not the same name and email.
     pub committer_differs: bool,
+    /// The references that point at it, in the order of [`LogRow::labels`](crate::LogRow::labels).
+    pub refs: Vec<RefLabel>,
     /// The local and remote branches that contain it, local ones first, each kind by name.
     pub branches: Vec<RefLabel>,
 }
@@ -119,6 +121,7 @@ pub(crate) fn read(
         committer_email: committer_email.to_owned(),
         committed_at: committed_at.parse().unwrap_or_default(),
         committer_differs: (author, author_email) != (committer, committer_email),
+        refs: log::labels_at(runner, repository, hash)?,
         branches: log::branches_containing(runner, repository, hash)?,
     })
 }

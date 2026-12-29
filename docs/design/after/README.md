@@ -253,9 +253,16 @@ npm run screenshots -- docs/design/after
 | `37-log-no-match-in-branch` | *New.* The same with a branch picked: it names the branch too, and offers All branches (#526) |
 | `38-log-go-to` | The "Go to hash, branch or tag" field, with the list of the names that hold what was typed and one in focus by the keyboard (#470) |
 | `39-log-narrow` | The log in a window under about 900 px wide: the graph on top, the branches and the selected merge commit under it |
-| `39-log-long-subject` | *New.* Commits whose subjects are longer than their column: the bullets of `main`, `origin/main` and `v1` whole beside the cut subject, and a commit with more refs than fit, HEAD's bullet whole, the others cut to their least width and those that do not fit left out (#473) |
+| `39-log-long-subject` | *New.* Commits whose subjects are longer than their column, each with one bullet, the count of its other refs and the subject: `v1` and `+1`, and HEAD's branch with the cloud of its remote one, its first tag and the count (#473, #553) |
 | `39-log-long-subject-narrow` | *New.* The same commits in a window 860 px wide (#473) |
+| `39-log-long-subject-960` | *New.* The same commits in a window 960 px wide, the size it opens at, where the tag beside HEAD's bullet goes to the count and the subject gives up its room (#553) |
 | `39-log-long-subject-least-width` | *New.* The same commits in a window 480 px wide, the least (#473) |
+| `39-log-tag-selected` | *New.* A commit with a tag selected: its bullet and count on the plate, and every ref on it in Refs, over Contained in (#553) |
+| `39-log-tag-selected.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the count has an edge (#553) |
+| `39-log-refs-of-head` | *New.* HEAD's commit selected: the first 6 refs of its Refs, their names whole, then Show all 7 (#553) |
+| `39-log-count-tooltip` | *New.* The tooltip of the count: each ref left out on a line of its own (#553) |
+| `39-log-tags-alone` | *New.* A commit with two tags and no branch, the release before its candidate (#553) |
+| `39-log-detached-head` | *New.* HEAD detached: a bullet of its own in ink, with the tag beside it (#553) |
 | `74-log-during-merge` | The log with a merge under way, its capsule in the header (#528) |
 | `98-log-merge-menu-reading` | *New.* The menu of a merge commit while the log is read again, its old commits still on screen: it offers Collapse Merge, as before the read (#545) |
 | `98-log-merge-not-shown` | *New.* Collapse Merge chosen in the menu of a merge that the log, filtered by a branch meanwhile, no longer shows: the log says so over the commits, and nothing collapses (#545) |

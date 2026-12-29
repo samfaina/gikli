@@ -140,6 +140,8 @@
   --size-icon: 16px;
   --size-checkbox: 15px;
   --size-bullet: 20px;
+  /* The sign inside a line bullet, as the cloud of a branch with its remote one. */
+  --size-bullet-icon: 12px;
   --size-progress: 4px;
   /* The bar of an operation in the list of running operations, and the shorter one beside its words in the foot. */
   --size-operation-progress: 160px;
@@ -213,8 +215,8 @@
   --size-log-date: 116px;
   --size-log-hash: 72px;
   /*
-   * The bullets and the subject of a commit in the Log: the widest a bullet gets, the least width it is cut down to, and the
-   * least width the subject keeps before the bullets give up any room.
+   * The bullet and the subject of a commit in the Log: the widest a bullet gets, the least width it is cut down to before the
+   * subject gives up the rest, and the least width the subject keeps before the bullet gives up any room.
    */
   --size-log-bullet-max: 160px;
   --size-log-bullet-min: 84px;
