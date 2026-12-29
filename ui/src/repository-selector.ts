@@ -1,7 +1,7 @@
-// The Repository selector: left of the view title in the tab of a Project of several Repositories, it chooses which one the
-// views show. It also lists the Repositories gikli found in the Project's folder and not added, to add or ignore, those no
-// longer valid, to remove, and those the user ignored, to add after all. It reads them from the Project, and its actions call
-// the commands that change which Repositories the Project holds.
+// The Repository selector: in the Project tab in view of a Project of several Repositories, between the name of the Project and
+// the close button, it chooses which one the views show. It also lists the Repositories gikli found in the Project's folder
+// and not added, to add or ignore, those no longer valid, to remove, and those the user ignored, to add after all. It reads
+// them from the Project, and its actions call the commands that change which Repositories the Project holds.
 
 import { addRepository, ignoreRepository, removeRepository, type Project, type Repository } from "./core";
 import { createFloatingMenu } from "./floating-list";
@@ -9,6 +9,7 @@ import { icon } from "./icons";
 import { pathInProject } from "./operations-view";
 import { heldOutOfView, heldStates, markerOf, sameState, type RepositoryMarker, type RepositoryState } from "./repository-state";
 import { t, type StringKey } from "./strings";
+import { retitle } from "./tooltip";
 import { showMarker } from "./tab-overflow-menu";
 
 export interface RepositorySelectorHost {
@@ -21,8 +22,10 @@ export interface RepositorySelectorHost {
 }
 
 export interface RepositorySelector {
-  /** The selector, to put left of the title of the view in view. It hides itself when the Project needs no selector. */
+  /** The selector, to put in the Project tab before its close button. It hides itself when the Project needs no selector. */
   readonly view: HTMLElement;
+  /** Its list, to put out of the row of tabs, which scrolls and fades and would cut it off. */
+  readonly menu: HTMLElement;
   /**
    * Shows the Repositories of `project`, with `inView` as the one the views show and `states` as what happens in each, by root: a
    * Repository with none is calm. An open list stays open, with the focus where it was.
@@ -47,6 +50,9 @@ export function needsSelector(project: Project): boolean {
   );
 }
 
+/** How many characters of the name in view the selector keeps however little room there is: `--size-repository-name-min`. */
+const KEPT_CHARACTERS = 4;
+
 /** How many selectors were created in this page, so the id of each list is its own. */
 let created = 0;
 
@@ -59,27 +65,20 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
 
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "repository-selector-button";
+  button.className = "button-ghost repository-selector-button";
   button.dataset.testid = "repository-selector-button";
-  button.title = t("repositorySelectorTitle");
+  // What it does, for a screen reader: the tooltip says the name too, which the button's own name already has.
+  button.setAttribute("aria-description", t("repositorySelectorTitle"));
   button.setAttribute("aria-haspopup", "dialog");
   button.setAttribute("aria-expanded", "false");
   const name = document.createElement("span");
   name.className = "repository-selector-name";
-  // The names of the Project's other Repositories, unseen in the same place as the one in view: the button is as wide as the
-  // widest, so the title and the actions after it stay where they are when the user chooses another.
-  const sizers = document.createElement("span");
-  sizers.className = "repository-selector-sizers";
-  sizers.setAttribute("aria-hidden", "true");
-  const label = document.createElement("span");
-  label.className = "repository-selector-label";
   // What happens in the Repositories out of view: the first by priority, as a tab marks it, right after the name. The words are in
   // the button's name.
   const summary = marker("repository-selector-summary");
   const shown = document.createElement("span");
   shown.className = "repository-selector-shown";
   shown.append(name, summary.slot);
-  label.append(shown, sizers);
   const count = document.createElement("span");
   count.className = "repository-selector-count";
   count.dataset.testid = "repository-selector-count";
@@ -87,7 +86,7 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
   const invalidCount = document.createElement("span");
   invalidCount.className = "repository-selector-count repository-selector-count-invalid";
   invalidCount.dataset.testid = "repository-selector-invalid-count";
-  button.append(icon("folder-git-2"), label, count, invalidCount, icon("chevron-down"));
+  button.append(icon("folder-git-2"), shown, count, invalidCount, icon("chevron-down"));
 
   const menu = document.createElement("div");
   menu.id = `repository-selector-menu-${created}`;
@@ -96,7 +95,7 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
   menu.setAttribute("role", "dialog");
   menu.setAttribute("aria-label", t("repositorySelectorMenu"));
   button.setAttribute("aria-controls", menu.id);
-  view.append(button, menu);
+  view.append(button);
 
   /** Whether a change of the Repositories the Project holds, which the user chose in the list, is under way. */
   let changing = false;
@@ -139,14 +138,10 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     view.hidden = !needsSelector(project);
     const shownName = inView === null ? t("repositorySelectorNone") : pathInProject(project.folder, inView.root);
     name.textContent = shownName;
-    // No Repository too, which shows while none is in view.
-    sizers.replaceChildren(
-      ...[t("repositorySelectorNone"), ...project.repositories.map((repository) => pathInProject(project.folder, repository.root))].map((text) => {
-        const sizer = document.createElement("span");
-        sizer.textContent = text;
-        return sizer;
-      }),
-    );
+    // Only a longer name than what it keeps however little room there is can be cut; a shorter one takes its own width.
+    button.toggleAttribute("data-long-name", shownName.length > KEPT_CHARACTERS);
+    // The whole name, which the button cuts short past its most.
+    retitle(button, `${shownName}\n${t("repositorySelectorTitle")}`);
     const found = project.unregisteredRepositories.length;
     count.hidden = found === 0;
     count.textContent = String(found);
@@ -343,7 +338,7 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     }
   }
 
-  return { view, show, update, close: floating.close };
+  return { view, menu, show, update, close: floating.close };
 }
 
 /** A Repository where nothing happens. */

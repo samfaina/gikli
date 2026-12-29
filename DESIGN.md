@@ -509,12 +509,15 @@ components:
     padding: "0 6px"
     height: "20px"
   repository-selector:
-    backgroundColor: "{colors.field}"
     textColor: "{colors.ink}"
     typography: "{typography.body}"
     rounded: "{rounded.pill}"
-    padding: "0 8px"
-    height: "28px"
+    padding: "0 6px"
+    height: "24px"
+  repository-selector-hover:
+    backgroundColor: "{colors.field}"
+  repository-selector-open:
+    backgroundColor: "{colors.field-press}"
   tab-overflow:
     textColor: "{colors.ink-muted}"
     typography: "{typography.small}"
@@ -592,6 +595,7 @@ Rules:
 - Group headers. A group of branches, in the Branch selector and the Branches pane, has as title a band one row high, filled with `ground`, its name in `ink` and how many it lists at its right, which stays at the top while the group scrolls; no other group header has one.
 - The Branch selector. A popover over the views, from the branch in the Status area up: 440 px wide and up to 560 px high, a size that never hangs on what it lists. The focus stays in its search while the arrow keys move a row in focus. It closes on Escape, a click outside, a change of view and a pick.
 - The Branches pane. A search on a line under its header finds branches by name, with the toggle Group by directory at its right; the row Enter picks has its sign. While a branch is picked, a mark beside the title of the Log names it and shows every branch again; with little room it shortens, the folders first, before the header wraps. In a window 480 px high or less the pane scrolls as one.
+- The Repository selector. In the Project tab in view, between the name of the Project and the close button, after a hairline; no view header holds it. As wide as the name it shows, up to 200 px, the name of the Project beside it up to 180 px; with no room, both are cut and neither is gone.
 - Banners. The banner of an Operation in progress is a capsule in the view header, between the title (and the mark of a filter) and the view's actions: a state, with no dismiss. It holds a bullet with the operation and its step (`warning-ink` while files are in conflict, the accent once none is), the route of its commits, what goes where, the files in conflict and its actions, which never give way; the rest does, by what fits.
 - Messages in place. What a view, a dialog or the window says where it happened (a failure, a warning, how a test went) is one element, `messageInPlace` in `ui/src/message-in-place.ts`: `panel` and `ink` whatever its tone, outlined in `rule` inside a card and a card with `--shadow-card` on the ground of the window. Its tone is in its icon (`info` in the accent, `triangle-alert` in `warning-ink`, `circle-x` in `status-conflicted`), and in a word before the text for a screen reader; what git wrote goes in Mono on `field`, and its actions in a row under the text.
 - Notices. A notification, or why an action with no place of its own failed, is a card on `panel` over the bottom left of the view in view, up to 456 px wide, which moves nothing; its tone is in its icon alone. News folds after 6 s in sight into a count in the foot, which opens their list, and does not count while the Branch selector covers it; warnings and errors stay. A list under a notice can scroll its last row clear of it.

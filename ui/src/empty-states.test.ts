@@ -203,7 +203,7 @@ describe("the places that always say the same", () => {
   });
 
   it("says where a Repository is added", () => {
-    assert.deepEqual(said(NO_REPOSITORY), ["No Repository added yet.", "Add one from the Repository selector, beside the title."]);
+    assert.deepEqual(said(NO_REPOSITORY), ["No Repository added yet.", "Add one from the Repository selector, in the Project tab."]);
   });
 
   it("names the action that defines a remote, with its icon", () => {

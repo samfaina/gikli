@@ -5,7 +5,7 @@
 import { createFloatingMenu } from "./floating-list";
 import { icon } from "./icons";
 import { t } from "./strings";
-import { fadedEdges, hiddenTabs, rowToFocus } from "./tab-overflow";
+import { createTabKeeper, fadedEdges, hiddenTabs, rowToFocus } from "./tab-overflow";
 
 /** What the menu needs to know about an open tab. */
 export interface OverflowTab<Tab> {
@@ -167,6 +167,20 @@ export function createTabOverflow<Tab>(
     }
   }
 
+  const keeper = createTabKeeper();
+
+  /**
+   * The tabs or a size changed: the row scrolls back to the tab in view first, when it showed it whole, as after its Repository
+   * selector took a longer name or the window narrowed, and then all is drawn again. A scroll of the row only draws.
+   */
+  function refit(): void {
+    const strip = host.tabs().find((tab) => tab.inView)?.strip;
+    if (strip !== undefined && row.getClientRects().length > 0 && keeper.sized(row.clientWidth, strip.offsetWidth)) {
+      strip.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    update();
+  }
+
   /** What the row hides now, and the button, the menu and the fade after it. */
   function update(): void {
     // While the strip gives way to Settings or the Operation Log it has no size: it is as it was when it comes back.
@@ -181,6 +195,10 @@ export function createTabOverflow<Tab>(
       return { start: left, end: right };
     });
     const hidden = hiddenTabs(shown, extents);
+    const place = tabs.findIndex((tab) => tab.inView);
+    if (place >= 0) {
+      keeper.seen(!hidden.includes(place), row.clientWidth, tabs[place]!.strip.offsetWidth);
+    }
     const fade = fadedEdges(shown, extents);
     const edges = [fade.start ? "start" : "", fade.end ? "end" : ""].filter(Boolean).join(" ");
     if (edges === "") {
@@ -224,7 +242,7 @@ export function createTabOverflow<Tab>(
   /** The strips the row's size is watched through, as the tabs change. */
   const watched = new Set<HTMLElement>();
   // Not as the size changes: what update does can change the size of the row, which the observer would take for a loop.
-  const resized = new ResizeObserver(() => requestAnimationFrame(update));
+  const resized = new ResizeObserver(() => requestAnimationFrame(refit));
   resized.observe(row);
   row.addEventListener("scroll", () => update());
 
@@ -253,7 +271,7 @@ export function createTabOverflow<Tab>(
             resized.unobserve(strip);
           }
         }
-        update();
+        refit();
       });
     },
     close: floating.close,

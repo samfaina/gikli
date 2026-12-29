@@ -106,7 +106,7 @@ export const en = {
   repositoryRoot: "Repository: {root}",
   changesTitle: "Changes",
   noRepository: "No Repository added yet.",
-  noRepositoryHint: "Add one from the Repository selector, beside the title.",
+  noRepositoryHint: "Add one from the Repository selector, in the Project tab.",
   refreshChanges: "Refresh",
   fetchAllRemotes: "Fetch all remotes",
   fetchAllRemotesTitle: "Fetch every remote of {repository} and prune the remote branches gone from them",

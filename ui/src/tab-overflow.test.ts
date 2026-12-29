@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { fadedEdges, hiddenTabs, rowToFocus } from "./tab-overflow.ts";
+import { createTabKeeper, fadedEdges, hiddenTabs, rowToFocus } from "./tab-overflow.ts";
 
 describe("which tabs the row hides", () => {
   const row = { start: 0, end: 300 };
@@ -134,5 +134,59 @@ describe("where the focus goes when the menu is drawn again", () => {
 
   it("goes nowhere when no tab is open", () => {
     assert.equal(rowToFocus("a", [], null), null);
+  });
+});
+
+describe("when the row scrolls back to the tab in view", () => {
+  it("does when the row showed it whole and it grows, as with a longer name in its Repository selector", () => {
+    const keeper = createTabKeeper();
+    keeper.sized(500, 200);
+    keeper.seen(true, 500, 200);
+
+    assert.equal(keeper.sized(500, 320), true);
+  });
+
+  it("does when the row showed it whole and narrows, as the window does", () => {
+    const keeper = createTabKeeper();
+    keeper.sized(500, 200);
+    keeper.seen(true, 500, 200);
+
+    assert.equal(keeper.sized(400, 200), true);
+  });
+
+  it("does not while neither changes width", () => {
+    const keeper = createTabKeeper();
+    keeper.sized(500, 200);
+    keeper.seen(true, 500, 200);
+
+    assert.equal(keeper.sized(500, 200), false);
+  });
+
+  it("does not once the wheel turned the tab out, as when the button of the tabs hidden then takes more of the row", () => {
+    const keeper = createTabKeeper();
+    keeper.sized(500, 200);
+    keeper.seen(false, 500, 200);
+
+    assert.equal(keeper.sized(486, 200), false);
+  });
+
+  it("does again once the row shows it whole", () => {
+    const keeper = createTabKeeper();
+    keeper.sized(500, 200);
+    keeper.seen(false, 500, 200);
+    keeper.sized(486, 200);
+    keeper.seen(true, 486, 200);
+
+    assert.equal(keeper.sized(400, 200), true);
+  });
+
+  it("does when the button of the tabs hidden takes its room and the row is looked at before it is sized for it", () => {
+    const keeper = createTabKeeper();
+    keeper.sized(500, 200);
+    keeper.seen(true, 500, 200);
+    // The scroll that brought the tab in sends a look of its own, at the row the button has narrowed by now.
+    keeper.seen(false, 456, 200);
+
+    assert.equal(keeper.sized(456, 200), true);
   });
 });

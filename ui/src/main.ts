@@ -962,6 +962,7 @@ function becomeProjectTab(open: OpenTab, id: number, project: Project, hadFocus:
   before.foot.remove();
   open.id = id;
   open.tab = tab;
+  placeSelector(open, tab);
   // Its folder may differ from the clone's or the one that did not open, and the names of the other tabs follow it.
   renameTabs();
   // What came about the Project meanwhile, as a hook the cancel of its clone stopped, is news unless the tab shows it now.
@@ -1617,6 +1618,9 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab, at?
   tabStrip.insertBefore(strip, openTabs[place]?.strip ?? null);
   const open: OpenTab = { id, tab, strip, choose, name, close, marker, unread: new Set(), lifecycle };
   openTabs.splice(place, 0, open);
+  if (tab.kind === "project") {
+    placeSelector(open, tab);
+  }
   showStripAndWelcome();
   // Its name, and the names of the tabs whose folder name it shares; the title of a prompt from one of its Repositories, and the
   // window title, follow.
@@ -1628,7 +1632,8 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab, at?
   operations.refresh();
   choose.addEventListener("click", () => chooseTab(open));
   close.addEventListener("click", () => void closeTab(open));
-  // The middle button closes a tab, as in other tabbed apps; pressing it does not start the browser's autoscroll.
+  // The middle button closes a tab, as in other tabbed apps, but not on its Repository selector; pressing it does not start the
+  // browser's autoscroll.
   strip.addEventListener("mousedown", (event) => {
     if (event.button === 1) {
       event.preventDefault();
@@ -1637,10 +1642,21 @@ function addTab(id: number | null, tab: ProjectTab | CloneTab | UnopenedTab, at?
   strip.addEventListener("auxclick", (event) => {
     if (event.button === 1) {
       event.preventDefault();
-      void closeTab(open);
+      if (!(event.target instanceof Node && projectOf(open)?.selector.view.contains(event.target))) {
+        void closeTab(open);
+      }
     }
   });
   return open;
+}
+
+/**
+ * Puts the Repository selector of `tab`, the views `open` shows, in its tab, between its name and its close button, and its list
+ * right after the row of tabs, which scrolls and fades and would cut it off.
+ */
+function placeSelector(open: OpenTab, tab: ProjectTab): void {
+  open.strip.insertBefore(tab.selector.view, open.close);
+  tabStrip.after(tab.selector.menu);
 }
 
 /** The name the tab of `open` shows, which the window title, its close button and the question on closing it use too. */
@@ -1878,7 +1894,9 @@ function removeTab(open: OpenTab): void {
   const index = openTabs.indexOf(open);
   const focused = document.activeElement;
   // As from the Close button of a clone that failed.
-  const hadFocus = [open.strip, open.tab.body, open.tab.foot].some((part) => part.contains(focused));
+  const menu = projectOf(open)?.selector.menu;
+  const parts = [open.strip, open.tab.body, open.tab.foot, ...(menu === undefined ? [] : [menu])];
+  const hadFocus = parts.some((part) => part.contains(focused));
   const goesWithStrip = hadFocus || projectStrip.contains(focused);
   openTabs.splice(index, 1);
   showStripAndWelcome();

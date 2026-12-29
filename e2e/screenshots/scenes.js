@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 
 import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT, installHoldingPreCommit } from "../post-checkout.js";
 import { heldMarker, installHoldingPreMergeCommit } from "../pre-merge-commit.js";
-import { ASK_FOR_PASSWORD, CATALOG_LONG_FILE, commitFirstOfNewApp, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, ORDERS_FILE, ORDERS_LOCALES, PLATFORM_FILE, PLATFORM_ONTO, stashOnceMore, switchToDeepFilesBranch } from "./sample-repositories.js";
+import { ASK_FOR_PASSWORD, CATALOG_LONG_FILE, commitFirstOfNewApp, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, ORDERS_FILE, ORDERS_LOCALES, PLATFORM_FILE, PLATFORM_ONTO, stashOnceMore, switchToDeepFilesBranch, WIDE_REPOSITORY } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];
@@ -376,6 +376,11 @@ async function chooseToAddProject(page, item) {
   await testId(page, item).click();
 }
 
+/** Brings the Project tab of the Project at `folder` into view. */
+async function chooseProjectTab(page, folder) {
+  await page.locator(`[data-testid="project-tab"][data-folder="${folder.replaceAll("\\", "\\\\")}"] [data-testid="project-tab-choose"]`).click();
+}
+
 /** Goes to the Changes view from the Navigation bar, and waits for the changes. */
 async function showChanges(page) {
   await testId(page, "nav-changes").click();
@@ -642,7 +647,7 @@ const repositoryView = (page, name) => page.locator("section.repository", { has:
 /** The identity a step commits as, for a Repository whose own configuration has none. */
 const WHO = ["-c", "user.name=Anna Vidal", "-c", "user.email=anna@example.com"];
 
-/** The element with this data-testid that shows: a Project of several Repositories has a Repository selector in each tab. */
+/** The element with this data-testid that shows: only the Project tab in view shows its Repository selector. */
 const shownTestId = (page, id) => testId(page, id).filter({ visible: true });
 
 /** Closes the open list of the Repository selector with Escape, and takes the focus, and the tooltip it brings, from its button. */
@@ -657,7 +662,7 @@ async function selectorSummary(page, marker) {
   await shownTestId(page, "repository-selector-summary").and(page.locator(`[data-marker="${marker}"]`)).waitFor();
 }
 
-/** Opens the Repository selector of the view in view. */
+/** Opens the Repository selector of the Project tab in view. */
 async function openRepositorySelector(page) {
   await testId(page, "repository-selector-button").filter({ visible: true }).click();
   await testId(page, "repository-selector-menu").filter({ visible: true }).waitFor();
@@ -3456,7 +3461,7 @@ export const LAUNCHES = [
         after: ({ page }) => closeDiff(page),
       },
       {
-        // In a Project of several, after the Repository selector.
+        // In a Project of several, whose selector is in its tab, so the banner has the header's room.
         shot: "77-long-rebase-several-repositories",
         run: async ({ page, samples, git, launchAgain }) => {
           const scripts = path.join(samples.acmePlatform, "tools", "deploy-scripts");
@@ -3506,8 +3511,8 @@ export const LAUNCHES = [
         },
       },
       {
-        // The Log of a Project with no Repository added: its header, with the Repository selector that adds one, over a card that
-        // says so (#526).
+        // The Log of a Project with no Repository added: its header over a card that says so, and the Repository selector of the
+        // tab, which adds one (#526).
         shot: "80-log-no-repository",
         run: async ({ page }) => {
           await testId(page, "open-log").click();
@@ -3550,7 +3555,7 @@ export const LAUNCHES = [
       },
       { shot: "82-project-several-repositories-full", oneTheme: "light", fullPage: true, run: async () => {} },
       {
-        // The mark of the branch picked beside the title of a Log with the Repository selector (#548).
+        // The mark of the branch picked beside the title of a Log, in a Project of several Repositories (#548).
         shot: "82-project-log-filtered",
         run: async ({ page }) => {
           await testId(page, "open-log").click();
@@ -3573,7 +3578,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // The header stays in place when another Repository, of a shorter name, comes into view.
+        // Another Repository, of a longer name, comes into view: the tab widens with it and the header stays as it was.
         shot: "82-project-other-repository",
         run: async ({ page }) => {
           await chooseRepository(page, "shared-ui");
@@ -3605,7 +3610,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // A moved file, whose title says where it came from, in a Project of several: the diff's header holds the Repository selector.
+        // A moved file, whose title says where it came from, in a Project of several.
         shot: "25-diff-moved-file",
         run: async ({ page, samples, git }) => {
           await git(path.join(samples.workspace, "api"), "mv", "README.md", "OVERVIEW.md");
@@ -3617,7 +3622,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // The same at the window's least size: the back arrow comes before the Repository selector.
+        // The same at the window's least size: the title follows the back arrow.
         shot: "25-diff-moved-file-least-size",
         run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
         after: async ({ page, samples, git }) => {
@@ -5352,6 +5357,148 @@ export const LAUNCHES = [
           await untilAsked(page, "trustFolder");
         },
         after: ({ page }) => cancelQuestion(page),
+      },
+    ],
+  },
+  {
+    // The Repository selector in the Project tab, with names longer than it shows (#559).
+    name: "wide names",
+    project: (samples) => samples.wideNames,
+    steps: [
+      {
+        // One tab, one Repository added and one found: both names cut, with the count of the one found.
+        shot: "99-repository-tab-found",
+        run: async ({ page }) => {
+          await addRepository(page, WIDE_REPOSITORY);
+          await untilChangesRead(page);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Both added, the one of the long name in view: the tooltip of the selector says it whole.
+        shot: "99-repository-tab-tooltip",
+        run: async ({ page }) => {
+          await addRepository(page, "checkout");
+          await chooseRepository(page, WIDE_REPOSITORY);
+          await untilChangesRead(page);
+          await shownTestId(page, "repository-selector-button").hover();
+          await page.locator(".tooltip-card, .tooltip").filter({ hasText: WIDE_REPOSITORY }).waitFor();
+        },
+        after: ({ page }) => page.mouse.move(0, 0),
+      },
+      {
+        // The keyboard's focus on the selector, a stop after the tab: its ring whole in the row.
+        shot: "99-repository-tab-focused",
+        run: async ({ page }) => {
+          await page.locator('[data-testid="project-tab-choose"][aria-selected="true"]').focus();
+          await page.keyboard.press("Tab");
+        },
+      },
+      {
+        // The same with forced colors: the hairline before the selector stays.
+        shot: "99-repository-tab-focused",
+        forcedColors: true,
+        run: async () => {},
+        after: ({ page }) => page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur()),
+      },
+      {
+        // A merge half done, stopped on a conflict, at 800 x 520: the banner fits beside the title, which no selector pushes.
+        shot: "99-repository-tab-merge",
+        run: async ({ page, samples, git }) => {
+          await page.setViewportSize({ width: 800, height: 520 });
+          // The merge fails on its conflict, which is what leaves it half done.
+          await git(path.join(samples.wideNames, WIDE_REPOSITORY), "merge", "--no-commit", "--no-ff", "topic").catch(() => {});
+          await shownTestId(page, "operation-banner").waitFor();
+          await untilChangesRead(page);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        shot: "99-repository-tab-merge-log",
+        run: async ({ page }) => {
+          await testId(page, "open-log").click();
+          await testId(page, "log-row").filter({ visible: true }).first().waitFor();
+          await untilShownLogRead(page);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples, git }) => {
+          await git(path.join(samples.wideNames, WIDE_REPOSITORY), "merge", "--abort");
+          // The first Repository of the list is out of view, and its changes hidden.
+          await testId(page, "nav-changes").click();
+          await untilCount(page, byTestId("operation-banner"), 0);
+          await untilChangesRead(page);
+          await page.setViewportSize(VIEWPORT);
+        },
+      },
+      {
+        // One tab in the window at its least size: it takes the row, both names cut, the selector and close button whole.
+        shot: "99-repository-tab-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
+        // The row full at 800 px: the tab in view whole at the end, the others narrowed, and the button of those hidden.
+        shot: "99-repository-tab-row-full",
+        run: async ({ page, samples, launchAgain }) => {
+          // Opened one at a time, so that each takes its tab before the next one is asked for.
+          let tabs = 1;
+          for (const folder of [samples.acmeWeb, samples.conflictDemo, samples.newApp, samples.acmeReleases]) {
+            await launchAgain([folder]);
+            tabs += 1;
+            await untilCount(page, byTestId("project-tab"), tabs);
+          }
+          await page.setViewportSize({ width: 800, height: 520 });
+          await chooseProjectTab(page, samples.wideNames);
+          await shownTestId(page, "tab-overflow").waitFor();
+          await untilChangesRead(page);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same at the least size of the window.
+        shot: "99-repository-tab-row-full-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Another tab in view: the one with the selector gives it up and shows its Project alone, so the row holds them all again.
+        shot: "99-repository-tab-other-in-view",
+        run: async ({ page, samples }) => {
+          await page.setViewportSize({ width: 800, height: 520 });
+          await chooseProjectTab(page, samples.acmeReleases);
+          await untilChangesRead(page);
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
+        // The least room the names get: the row full at the least size, with a count of each kind in the selector.
+        shot: "99-repository-tab-counts-least-size",
+        run: async ({ page, samples, git, launchAgain }) => {
+          const found = path.join(samples.wideNames, "reports");
+          const gone = path.join(samples.wideNames, "search");
+          for (const folder of [found, gone]) {
+            fs.mkdirSync(folder);
+            await git(folder, "init", "--quiet");
+          }
+          await git(gone, ...WHO, "commit", "--quiet", "--allow-empty", "--message", "Start the search");
+          await launchAgain([samples.wideNames]);
+          await shownTestId(page, "repository-selector-count").waitFor();
+          await addRepository(page, "search");
+          await chooseRepository(page, WIDE_REPOSITORY);
+          fs.rmSync(path.join(gone, ".git"), { recursive: true, force: true });
+          await launchAgain([samples.wideNames]);
+          await shownTestId(page, "repository-selector-invalid-count").waitFor();
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await untilChangesRead(page);
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
       },
     ],
   },
