@@ -1843,8 +1843,14 @@ describe("gikli", () => {
         await displayed('[data-testid="tab-overflow"]');
         await untilTabInViewWhole("once the window narrows");
 
+        // At the least width the row hides the other tabs, so one is chosen as a user would, from the menu of the hidden tabs, once
+        // the window has its width and the row has followed.
         await browser.setWindowSize(480, size.height);
-        await chooseTab(workspace);
+        await browser.waitUntil(() => browser.execute(() => window.innerWidth <= 480), { timeout: 10000, timeoutMsg: "the window did not narrow" });
+        await untilTabInViewWhole("at the least width");
+        await $('[data-testid="tab-overflow"]').click();
+        await $(`[data-testid="tab-overflow-menu"] [data-testid="tab-overflow-item"][data-folder="${cssPath(workspace)}"]`).click();
+        await expectTabInView(workspace);
         await untilSelectorIn(workspace, "alpha");
         await untilTabInViewWhole("chosen in the narrow window");
 
