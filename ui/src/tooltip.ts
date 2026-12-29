@@ -5,9 +5,13 @@
  * Elements keep saying their tooltip with the title attribute, so it stays their accessible description. While
  * the pointer is on one, its title moves aside so the system's own tooltip does not show over this one, and it
  * comes back when the pointer leaves.
+ *
+ * An element can also give its tooltip content to draw, a card, which shows in place of the title. The title stays its
+ * description.
  */
 
 import { pathNodes } from "./dom";
+import { placeList } from "./list-place";
 import { pathsIn } from "./path-wrap";
 
 /** How long the pointer rests on an element before its tooltip shows. */
@@ -15,6 +19,15 @@ const DELAY_MS = 500;
 
 /** An element with a title: an HTML one, or a part of a drawing, as a merge in the graph of the Log. */
 type Titled = HTMLElement | SVGElement;
+
+/**
+ * Draws the content of a card into `card`. `fits` says whether what it has drawn has room below its element or above it, for
+ * one to draw less where it does not.
+ */
+export type DrawCard = (card: HTMLElement, fits: () => boolean) => void;
+
+/** The elements whose tooltip is a card, each with what draws it. */
+const cards = new WeakMap<Element, DrawCard>();
 
 let tooltip: HTMLDivElement | null = null;
 /** The element the tooltip is for, or will be once the delay ends. */
@@ -92,6 +105,11 @@ export function installTooltips(): void {
   });
 }
 
+/** Gives `element`, which has a title, a card drawn by `draw` as its tooltip. It holds nothing to click. */
+export function giveCard(element: Titled, draw: DrawCard): void {
+  cards.set(element, draw);
+}
+
 /**
  * Whether `event` hid a tooltip on screen, for what would take the same Escape to do more, as leaving a view. The event is not
  * marked as handled, so a modal dialog still closes on it.
@@ -139,8 +157,8 @@ function show(element: Titled): void {
   if (shown.parentElement !== layer) {
     layer.append(shown);
   }
-  // A path in it breaks only after a separator, as a path does wherever the UI shows one (see Typography in DESIGN.md).
-  shown.replaceChildren(...pathNodes(text, pathsIn(text)));
+  const draw = cards.get(element);
+  shown.classList.toggle("tooltip-card", draw !== undefined);
   // Measured where it has the whole window's width, so its size does not depend on where the last one was.
   shown.style.left = "0";
   shown.style.top = "0";
@@ -152,6 +170,12 @@ function show(element: Titled): void {
   // An element may name another to have its tooltip at, as an editor taller than the window names the label over it.
   const anchorId = element.dataset.tooltipAnchor;
   const anchor = ((anchorId === undefined ? null : document.getElementById(anchorId)) ?? element).getBoundingClientRect();
+  if (draw !== undefined) {
+    placeCard(shown, text, draw, anchor, gap);
+    return;
+  }
+  // A path in it breaks only after a separator, as a path does wherever the UI shows one (see Typography in DESIGN.md).
+  shown.replaceChildren(...pathNodes(text, pathsIn(text)));
   const size = shown.getBoundingClientRect();
   // An element at the left edge of the window, as an item of the Navigation bar, has its tooltip at its right.
   if (element.dataset.tooltipSide === "right") {
@@ -170,6 +194,30 @@ function show(element: Titled): void {
   const left = Math.min(Math.max(gap, anchor.left + anchor.width / 2 - size.width / 2), window.innerWidth - size.width - gap);
   shown.style.top = `${top}px`;
   shown.style.left = `${left}px`;
+}
+
+/**
+ * Draws a card in `shown` and places it at the left edge of `anchor`, below it or above it, drawing less where neither side
+ * holds it all. What is drawn is hidden from assistive technology, which gets `text`, the title, instead, so that the title
+ * stays the description of its element.
+ */
+function placeCard(shown: HTMLElement, text: string, draw: DrawCard, anchor: DOMRect, gap: number): void {
+  const description = document.createElement("span");
+  description.className = "visually-hidden";
+  description.textContent = text;
+  const card = document.createElement("div");
+  card.className = "tooltip-card-content";
+  card.setAttribute("aria-hidden", "true");
+  shown.replaceChildren(description, card);
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  // The most room a box that keeps clear of the anchor has, on the side that has more.
+  const room = placeList(anchor, { width: 0, height: Infinity }, viewport, gap, true).maxHeight;
+  draw(card, () => shown.getBoundingClientRect().height <= room);
+  const size = shown.getBoundingClientRect();
+  // One too tall for both sides even so, as a name of many lines, lies over its element to stay whole in the window.
+  const place = placeList(anchor, size, viewport, gap, size.height <= room);
+  shown.style.top = `${place.top}px`;
+  shown.style.left = `${place.left}px`;
 }
 
 /**
@@ -199,6 +247,10 @@ export function dismissTooltip(): void {
   window.clearTimeout(timer);
   if (tooltip !== null) {
     tooltip.hidden = true;
+    // What a card draws does not stay in the page, to be taken for what its element shows.
+    if (tooltip.classList.contains("tooltip-card")) {
+      tooltip.replaceChildren();
+    }
     if (owner !== null && owner.getAttribute("aria-describedby") === tooltip.id) {
       owner.removeAttribute("aria-describedby");
     }
