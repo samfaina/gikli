@@ -696,6 +696,7 @@ export const en = {
   unstashDialogCreateBranch: "Create branch",
   unstashDialogCancel: "Cancel",
   logTitle: "Log",
+  logCommits: "Commits",
   logRefresh: "Refresh",
   logReading: "Reading the log…",
   logEmpty: "No commits yet.",
@@ -705,6 +706,10 @@ export const en = {
   logExpandAll: "Expand all merges",
   logExpandMerge: "Collapsed merge: click to show the commits it hides",
   logMergeCommit: "Merge commit",
+  // What a row of the Log says to assistive technology alone, as only its station shows it.
+  logMergeCommitHidden: "Merge commit, its commits hidden",
+  logWhereHeadIs: "where HEAD is",
+  logRowHistoryCut: "history cut here",
   logCommitterDiffers: "Someone other than the author committed it",
   logGoToChild: "Go to the child commit",
   logGoToParent: "Go to the parent commit",

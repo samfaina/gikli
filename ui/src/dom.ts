@@ -87,6 +87,18 @@ export function line(testId: string, text: string): HTMLParagraphElement {
   return paragraph;
 }
 
+/**
+ * Has `list`, which keeps the focus, point assistive technology at `row`, its selected row, which has an id, so that it is
+ * announced as the arrow keys choose it; at none when `row` is undefined, as while the selected row is not drawn.
+ */
+export function pointAt(list: HTMLElement, row: HTMLElement | undefined): void {
+  if (row === undefined) {
+    list.removeAttribute("aria-activedescendant");
+  } else {
+    list.setAttribute("aria-activedescendant", row.id);
+  }
+}
+
 /** The elements in `root` the Tab key stops at, in the order it does: shown, enabled, and not taken out of the order. */
 export function tabStops(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('a[href], button, input, textarea, [tabindex], [contenteditable="true"]')].filter(

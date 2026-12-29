@@ -21,7 +21,7 @@ import {
 } from "./core";
 import { createDiffPreview } from "./diff-view";
 import { backButton, isBackEscape } from "./back";
-import { folderName, showPaths, type Elements } from "./dom";
+import { folderName, pointAt, showPaths, type Elements } from "./dom";
 import { emptyState, plainFact } from "./empty-state";
 import { fileHistoryEmpty } from "./empty-states";
 import { changedFile, fillFileRow } from "./file-row";
@@ -230,6 +230,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
       row.dataset.testid = "file-history-row";
       row.dataset.index = String(index);
       row.setAttribute("role", "option");
+      row.id = `${list.id}-${revision.hash}`;
       const pathText = revision.originalPath === null ? revision.path : t("logRenamedFrom", { path: revision.path, from: revision.originalPath });
       const pathCell = cell("file-history-path", pathText);
       pathCell.classList.toggle("file-history-path-other", revision.path !== read.path);
@@ -262,6 +263,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     const isShown = (row: HTMLElement): boolean => row.dataset.index === String(index);
     showPlates(rows, isShown);
     leadChanged();
+    pointAt(list, rows.find(isShown));
     for (const row of rows) {
       const isSelected = isShown(row);
       row.setAttribute("aria-selected", String(isSelected));

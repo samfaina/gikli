@@ -558,6 +558,31 @@ async function expectFocus(testId) {
   assert.equal(await browser.execute(() => document.activeElement?.dataset.testid ?? null), testId);
 }
 
+/**
+ * The row the list `testId` points assistive technology at with aria-activedescendant: its commit or its place, and its text.
+ * Waits for it to be the selected row of the list, the lead among several, and for `is` to take it.
+ */
+async function activeRow(testId, is = () => true) {
+  let row = null;
+  await browser.waitUntil(
+    async () => {
+      row = await browser.execute((testId) => {
+        const list = document.querySelector(`[data-testid="${testId}"]`);
+        const id = list.getAttribute("aria-activedescendant");
+        const found = id === null ? null : document.getElementById(id);
+        if (found === null || !list.contains(found) || found.getAttribute("role") !== "option") {
+          return null;
+        }
+        const selected = found.getAttribute("aria-selected") === "true" && found.classList.contains("lead");
+        return selected ? { key: found.dataset.hash ?? found.dataset.index, text: found.textContent } : null;
+      }, testId);
+      return row !== null && is(row);
+    },
+    { timeout: 30000, timeoutMsg: `${testId} does not point at the row expected` },
+  );
+  return row;
+}
+
 /** Where gikli keeps the record of the open Project tabs, which the next start with no folder given opens again. */
 const TAB_RECORD = path.join(process.env.GIKLI_E2E_SANDBOX, "gikli-config", "open-tabs.json");
 
@@ -3097,6 +3122,11 @@ describe("gikli", () => {
       const notice = $('[data-testid="log-history-cut"]');
       await notice.waitForDisplayed({ timeout: 30000 });
       await $('[data-testid="log-history-cut-mark"]').waitForExist({ timeout: 30000 });
+      // The graph is hidden from assistive technology, so the row of the cut says it in words.
+      const cutRow = await browser.execute(
+        () => document.querySelector('[data-testid="log-history-cut-mark"]').closest('[data-testid="log-row"]').textContent,
+      );
+      assert.ok(cutRow.includes("history cut here"), `the row says the history is cut at it: ${cutRow}`);
 
       await $('[data-testid="log-fetch-rest"]').click();
 
@@ -4989,6 +5019,81 @@ exit 1
       }
     });
 
+    it("points the log at the row the arrows choose, which says what its station shows", async () => {
+      try {
+        git("switch", "--quiet", "--create", "smoke/announce-into");
+        // More commits than the log draws beyond its view, so that scrolling to its end takes the newest rows off it.
+        const tree = commitOf("HEAD^{tree}");
+        let tip = commitOf("HEAD");
+        for (let count = 1; count <= 70; count += 1) {
+          tip = git(...FIXTURE_IDENTITY, "commit-tree", tree, "-p", tip, "-m", `Behind the merge to announce ${count}`).trim();
+        }
+        git("reset", "--quiet", "--soft", tip);
+        git("switch", "--quiet", "--create", "smoke/announce-side");
+        git(...FIXTURE_IDENTITY, "commit", "--quiet", "--allow-empty", "--message", "On the side of the merge to announce");
+        git("switch", "--quiet", "smoke/announce-into");
+        git(...FIXTURE_IDENTITY, "merge", "--quiet", "--no-ff", "--message", "Merge to announce", "smoke/announce-side");
+        git("branch", "--quiet", "--delete", "smoke/announce-side");
+        const merge = commitOf("HEAD");
+
+        await $('[data-testid="open-log"]').click();
+        const mergeRow = `[data-testid="log-row"][data-hash="${merge}"]`;
+        await $(mergeRow).waitForDisplayed({ timeout: 30000 });
+        await untilLogDrawn();
+        const list = $('[data-testid="log-list"]');
+        assert.equal(await list.getAttribute("role"), "listbox");
+        assert.equal(await list.getAttribute("aria-multiselectable"), "true");
+        assert.equal(await list.getAttribute("aria-label"), "Commits");
+
+        await $(`${mergeRow} .log-subject`).click();
+        const chosen = await activeRow("log-list", (row) => row.key === merge);
+        assert.ok(chosen.text.includes("Merge commit, where HEAD is"), `the row says it is a merge where HEAD is: ${chosen.text}`);
+        // Once: the words of the row say where HEAD is, so the name of its bullet does not, and its tooltip still does.
+        const bullet = $(`${mergeRow} .log-label`);
+        assert.equal(await bullet.getAttribute("aria-label"), "Branch smoke/announce-into");
+        assert.equal(await bullet.getAttribute("title"), "Branch smoke/announce-into, where HEAD is");
+        await expectFocus("log-list");
+        await browser.keys(["ArrowDown"]);
+        const below = await activeRow("log-list", (row) => row.key !== merge);
+        assert.equal(below.text.includes("Merge commit"), false, `the row below is no merge: ${below.text}`);
+        assert.equal(below.text.includes("where HEAD is"), false, `HEAD is not on the row below: ${below.text}`);
+        await browser.keys(["ArrowUp"]);
+        await activeRow("log-list", (row) => row.key === merge);
+
+        // Nothing in a row is an image with no name, and no row says aria-expanded, which an option does not take.
+        const unnamed = await browser.execute(() =>
+          [...document.querySelectorAll('[data-testid="log-row"] :is(svg, img, [role="img"])')]
+            .filter((image) => image.checkVisibility() && image.closest('[aria-hidden="true"]') === null && !image.getAttribute("aria-label"))
+            .map((image) => image.outerHTML.slice(0, 80)),
+        );
+        assert.deepEqual(unnamed, []);
+        assert.equal(await $('[data-testid="log-row"][aria-expanded]').isExisting(), false);
+
+        await browser.keys(["-"]);
+        await activeRow("log-list", (row) => row.key === merge && row.text.includes("Merge commit, its commits hidden, where HEAD is"));
+        // Both buttons wait while a change of the merges collapsed is under way.
+        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        await browser.keys(["+"]);
+        await activeRow("log-list", (row) => row.key === merge && !row.text.includes("its commits hidden"));
+        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+
+        // Scrolled to the end, the row selected is not drawn, and the list points at none.
+        const scrollTo = (end) =>
+          browser.execute((end) => {
+            const list = document.querySelector('[data-testid="log-list"]');
+            list.scrollTop = end ? list.scrollHeight : 0;
+          }, end);
+        await scrollTo(true);
+        await $(mergeRow).waitForExist({ timeout: 30000, reverse: true });
+        assert.equal(await list.getAttribute("aria-activedescendant"), null);
+        await scrollTo(false);
+        await activeRow("log-list", (row) => row.key === merge);
+      } finally {
+        await leaveLogAndWaitForOperations();
+        await endOperationAndReturnToMain("smoke/announce-into", "smoke/announce-side");
+      }
+    });
+
     it("marks one lead among the commits a Shift+click selects, and keeps a commit an arrow selects whole in view", async () => {
       /** The commits the log draws, in its order: the hash of each, and whether it is selected and the lead. */
       const drawnRows = () =>
@@ -5989,6 +6094,13 @@ exit 1
           await row.waitForDisplayed({ timeout: 30000 });
           await expectCommitRow(row, newestCommit());
 
+          // The dialog opens on the list, which points at the commit the arrows choose.
+          const first = await activeRow("push-commits");
+          await browser.keys(["ArrowDown"]);
+          await activeRow("push-commits", (chosen) => chosen.key !== first.key);
+          await browser.keys(["ArrowUp"]);
+          await activeRow("push-commits", (chosen) => chosen.key === first.key);
+
           await $('[data-testid="push-cancel"]').click();
           await dialog.waitForDisplayed({ timeout: 30000, reverse: true });
           await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
@@ -6059,6 +6171,11 @@ exit 1
         const afterSubject = row.$(".log-subject + .file-history-path");
         assert.ok(await afterSubject.isExisting(), "the path comes right after the subject");
         assert.equal(await afterSubject.getProperty("textContent"), file);
+
+        // The history opens on the list, which points at the revision the arrows choose, the only one here.
+        const chosen = await activeRow("file-history-list");
+        await browser.keys(["ArrowDown", "ArrowUp"]);
+        await activeRow("file-history-list", (still) => still.key === chosen.key);
 
         await $('[data-testid="file-history-close"]').click();
         await view.waitForDisplayed({ timeout: 30000, reverse: true });

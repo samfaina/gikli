@@ -22,7 +22,7 @@ import {
 } from "./core";
 import { createDiffPreview } from "./diff-view";
 import { dialogOpenings, type ClosingTab } from "./tab-lifecycle";
-import { folderName, type Elements } from "./dom";
+import { folderName, pointAt, type Elements } from "./dom";
 import { emptyState, plainFact } from "./empty-state";
 import { pushEmpty } from "./empty-states";
 import { changedFile, fillFileRow } from "./file-row";
@@ -263,6 +263,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
         row.dataset.index = String(index);
         row.dataset.hash = commit.hash;
         row.setAttribute("role", "option");
+        row.id = `${commitList.id}-${commit.hash}`;
         // A commit someone else wrote carries `*`, so the user notices they publish another's work.
         const subject = fillCommitRow(row, commit);
         if (commit.byOtherAuthor) {
@@ -297,6 +298,7 @@ export function createPushDialog(element: Elements, host: PushDialogHost): PushD
     const rows = [...commitList.children] as HTMLElement[];
     const isShown = (row: HTMLElement): boolean => row.dataset.hash === commit?.hash;
     showPlates(rows, isShown);
+    pointAt(commitList, rows.find(isShown));
     for (const row of rows) {
       const isSelected = isShown(row);
       row.setAttribute("aria-selected", String(isSelected));

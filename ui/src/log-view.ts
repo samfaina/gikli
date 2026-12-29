@@ -51,7 +51,7 @@ import {
   type TextSearch,
   type Upstream,
 } from "./core";
-import { type Elements } from "./dom";
+import { pointAt, type Elements } from "./dom";
 import { emptyState } from "./empty-state";
 import { logEmpty } from "./empty-states";
 import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
@@ -311,6 +311,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     return log.areOnScreen([hash], (row) => row.parents.length > 1);
   }
 
+  list.setAttribute("aria-label", t("logCommits"));
   element<HTMLElement>("log-search-regex-label").textContent = t("logSearchRegex");
   element<HTMLElement>("log-search-match-case-label").textContent = t("logSearchMatchCase");
   element<HTMLElement>("log-branches-title").textContent = t("logBranchesTitle");
@@ -416,7 +417,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     repository = toShow;
     // The log can open on another Repository with no close between: the commits of the one before are not acted on in this one.
     log.clear();
-    rowsView.replaceChildren();
+    emptyRows();
     selected = null;
     selection = new Set();
     panes.show(null, null);
@@ -780,7 +781,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     selected = null;
     selection = new Set();
     panes.show(null, null);
-    rowsView.replaceChildren();
+    emptyRows();
     branchesPane.close();
     view.hidden = true;
     host.closed();
@@ -1166,6 +1167,12 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     menu.open([hash], event.clientX, event.clientY, list);
   }
 
+  /** Takes every row off the list, which then points at none. */
+  function emptyRows(): void {
+    rowsView.replaceChildren();
+    pointAt(list, undefined);
+  }
+
   function scheduleDraw(): void {
     if (!drawScheduled) {
       drawScheduled = true;
@@ -1190,13 +1197,21 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     list.style.setProperty("--log-row-height", `${ROW_HEIGHT}px`);
     const drawn = log.read
       .slice(start, end)
-      .map((row, index) => rowView(row, start + index, columns, selection.has(row.hash), current, filter.text === null));
+      .map((row, index) => rowView(row, start + index, columns, selection.has(row.hash), current));
+    // Its place among every commit of the log, not only those drawn: how many there are is unknown while pages are left to read.
+    const count = String(next === null ? log.read.length : -1);
+    drawn.forEach((row, index) => {
+      row.id = `${rowsView.id}-${row.dataset.hash}`;
+      row.setAttribute("aria-posinset", String(start + index + 1));
+      row.setAttribute("aria-setsize", count);
+    });
     showPlates(
       drawn,
       (row) => selection.has(row.dataset.hash as string),
       (row) => row.dataset.hash === selected,
     );
     rowsView.replaceChildren(...drawn);
+    pointAt(list, drawn.find((row) => row.dataset.hash === selected));
     log.drawn();
     leadChanged();
     fitSummaries(rowsView);
@@ -1229,25 +1244,16 @@ function columnsOf(row: LogRow): number {
   return Math.max(graph.column, ...lines, ...arrows) + 1;
 }
 
-/** The row of `row`'s commit; a merge in a log `withGraph`, not a search, says whether it is collapsed. */
-function rowView(
-  row: LogRow,
-  index: number,
-  columns: number,
-  selected: boolean,
-  current: CurrentBranch | null,
-  withGraph: boolean,
-): HTMLElement {
+/** The row of `row`'s commit. */
+function rowView(row: LogRow, index: number, columns: number, selected: boolean, current: CurrentBranch | null): HTMLElement {
   const view = document.createElement("div");
   view.className = "log-row list-row";
   view.classList.toggle("current-branch", row.onCurrentBranch);
   view.classList.toggle("own", row.own);
   view.dataset.testid = "log-row";
   view.dataset.hash = row.hash;
+  view.setAttribute("role", "option");
   view.setAttribute("aria-selected", String(selected));
-  if (withGraph && row.parents.length > 1) {
-    view.setAttribute("aria-expanded", String(!row.collapsed));
-  }
   view.style.top = `${index * ROW_HEIGHT}px`;
   // The refs of the commit are bullets in the color of its lane.
   view.style.setProperty("--label-lane", `var(--${laneColor(row.graph.column).slice("log-".length)})`);
@@ -1255,7 +1261,9 @@ function rowView(
   if (row.committerDiffers) {
     author.title = t("logCommitterDiffers");
   }
+  const words = stationWords(row);
   view.append(
+    ...(words === null ? [] : [cell("log-station-words visually-hidden", words)]),
     graphView(row, columns),
     summaryView(row, current),
     author,
@@ -1263,6 +1271,26 @@ function rowView(
     cell("log-hash", row.hash.slice(0, SHORT_HASH_LENGTH)),
   );
   return view;
+}
+
+/** Whether HEAD is on `row`'s commit. */
+function isHead(row: LogRow): boolean {
+  return row.labels.some((label) => label.kind === "head");
+}
+
+/** What the station of `row` shows, in words for assistive technology, or null for a commit like any other. */
+function stationWords(row: LogRow): string | null {
+  const said: string[] = [];
+  if (row.parents.length > 1) {
+    said.push(t(row.hidesCommits ? "logMergeCommitHidden" : "logMergeCommit"));
+  }
+  if (isHead(row)) {
+    said.push(t("logWhereHeadIs"));
+  }
+  if (row.historyCut) {
+    said.push(t("logRowHistoryCut"));
+  }
+  return said.length === 0 ? null : said.join(", ");
 }
 
 function cell(className: string, text: string): HTMLElement {
@@ -1274,11 +1302,13 @@ function cell(className: string, text: string): HTMLElement {
 
 /**
  * The graph of `row`, as wide as `columns` lanes: its lines, then its station over them. A merge also has a square around its
- * station that takes the pointer, with the heads of the arrows of its cut edges clickable over it.
+ * station that takes the pointer, with the heads of the arrows of its cut edges clickable over it. It is hidden from assistive
+ * technology, which gets what it says from the words of the row.
  */
 function graphView(row: LogRow, columns: number): SVGElement {
   const graph = document.createElementNS(SVG, "svg");
   graph.classList.add("log-graph");
+  graph.setAttribute("aria-hidden", "true");
   graph.setAttribute("width", String(columns * LANE_WIDTH));
   graph.setAttribute("height", String(ROW_HEIGHT));
   const middle = ROW_HEIGHT / 2;
@@ -1319,7 +1349,7 @@ function graphView(row: LogRow, columns: number): SVGElement {
 function stationView(row: LogRow, node: NodePlace): { view: SVGElement; reach: number } {
   const view = document.createElementNS(SVG, "g");
   view.classList.add(laneColor(node.column));
-  const head = row.labels.some((label) => label.kind === "head");
+  const head = isHead(row);
   if (row.hidesCommits) {
     const x = laneCenter(node.column);
     const plus = document.createElementNS(SVG, "path");
