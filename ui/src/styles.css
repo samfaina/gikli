@@ -1925,6 +1925,54 @@ body {
 }
 
 /*
+ * The mark of a filter beside the title of its view: the funnel, what the view is narrowed to and the x that shows everything.
+ * Its place takes the room the title leaves and no more than its pill asks; with little room the pill shortens, the folders of
+ * its name first, before the header wraps.
+ */
+.view-header:has(> .view-title-mark:not([hidden])) > .view-title {
+  flex: none;
+}
+
+.view-title-mark {
+  display: flex;
+  flex: 1 1 var(--size-title-mark-min);
+  min-width: var(--size-title-mark-min);
+  max-width: max-content;
+  margin-top: var(--space-2);
+}
+
+.view-title-mark[hidden] {
+  display: none;
+}
+
+.log-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  height: var(--size-control);
+  padding-left: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--accent-wash);
+  box-shadow: var(--shadow-card);
+}
+
+.log-filter > .icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.log-filter-name {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.log-filter > .button-icon {
+  flex: none;
+}
+
+/*
  * The back arrow, first in the header of a view opened over another. The arrow drawn in it, not its round pill, lines up with the
  * text in the cards under it, where the title starts in a header with none. The margin above and below centres it in the first
  * line and leaves room for its focus ring.
@@ -4243,21 +4291,126 @@ details[open] > .branch-directory-name::before {
   padding-left: var(--space-3);
 }
 
+/* The line of the search, under the header: the field takes the width, and Group by directory is at its right. */
+.log-branches-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.log-branches-search > .field-with-icon {
+  flex: 1;
+}
+
+/* In a narrow pane, as with the scrollbar of a low window, the placeholder ends in an ellipsis, not half a letter. */
+.log-branches-search > .field-with-icon > input {
+  text-overflow: ellipsis;
+}
+
+.log-branches-search > .button-icon {
+  flex: none;
+}
+
 .log-branches-list {
   flex: 1 1 0;
   min-height: 0;
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
   overflow: auto;
   /* A row the focus reaches comes into view under the title of its group. */
   scroll-padding-top: var(--size-row);
 }
 
-.log-branches-list > .message {
+.log-branches-note > .message {
   margin: var(--space-4) var(--space-1) 0;
 }
 
-.log-branches-list > .branch-item {
-  min-height: var(--size-row);
+.log-branches-note > .empty-state {
+  padding: var(--space-2) var(--space-3);
+}
+
+/* A branch by its whole name, whose folders are cut first, from their start (file-row.ts). */
+.log-branches .branch-name:has(> .change-path) {
+  display: flex;
+}
+
+/*
+ * The row Enter picks: the one in focus of the search, while the search has the keys, or the one that has the focus itself. It
+ * says so with its sign, and the one the arrows took the search to has the ring too, as in the Branch selector.
+ */
+.branch-enter {
+  display: none;
+  flex: none;
+  align-self: center;
+}
+
+.log-branches:has(.log-branches-search input:focus) [data-active] > .branch-enter,
+.log-branches-list .branch-item:focus-visible > .branch-enter {
+  display: flex;
+  color: var(--ink-muted);
+}
+
+.log-branches:has(.log-branches-search input:focus) .list-row.lead[data-active] > .branch-enter,
+.log-branches-list .branch-item.lead:focus-visible > .branch-enter {
+  color: inherit;
+}
+
+.log-branches:has(.log-branches-search input:focus) :is(.branch-item:not(.lead), .branch-directory-name)[data-active] {
+  background: var(--field);
+}
+
+.log-branches:has(.log-branches-search input:focus) .branch-item[data-walked]::after {
+  outline: var(--focus-ring) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring));
+  content: "";
+}
+
+.log-branches:has(.log-branches-search input:focus) .branch-item.lead[data-walked]::after {
+  border: calc(2 * var(--focus-ring)) solid var(--panel);
+}
+
+.log-branches:has(.log-branches-search input:focus) .branch-directory-name[data-walked] {
+  outline: var(--focus-ring) solid var(--accent);
+  outline-offset: calc(-1 * var(--focus-ring));
+  color: var(--ink);
+}
+
+/*
+ * In a low window the pane scrolls as one, with the line of the search at its top, and the titles of the groups scroll with their
+ * rows.
+ */
+@media (max-height: 480px) {
+  .log-branches {
+    overflow: auto;
+    padding-top: 0;
+    /* A row the focus reaches comes into view under the line of the search. */
+    scroll-padding-top: calc(var(--size-control) + var(--space-3));
+  }
+
+  .log-branches .log-pane-header {
+    flex: none;
+    margin-top: var(--space-3);
+  }
+
+  .log-branches-search {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    margin-top: 0;
+    padding: var(--space-2) 0 var(--space-1);
+    background: var(--panel);
+  }
+
+  .log-branches-list {
+    flex: none;
+    margin-top: var(--space-2);
+    overflow: visible;
+  }
+
+  .log-branches .branch-group h4 {
+    position: relative;
+  }
 }
 
 /* The graph card: the search, go-to and their options above the commits. */
@@ -5597,6 +5750,7 @@ li.change:hover > .file-history-button {
   .commit-panel,
   .progress-list,
   .branch-selector,
+  .log-filter,
   .notice,
   .notice-list,
   .messages-on-ground > .message,
@@ -5639,7 +5793,8 @@ li.change:hover > .file-history-button {
     border: var(--line-hairline) solid CanvasText;
   }
 
-  .branch-selector-search:not(:focus-visible) {
+  .branch-selector-search:not(:focus-visible),
+  .log-branches-search input:not(:focus-visible) {
     outline: var(--line-hairline) solid CanvasText;
   }
 
@@ -5669,6 +5824,39 @@ li.change:hover > .file-history-button {
 
   .branch-selector .branch-directory-name[data-active]::before {
     background: HighlightText;
+  }
+
+  /* In the Branches pane: Group by directory keeps an edge, and the row in focus of the search is filled, with an edge too. */
+  .log-branches-search > .button-icon:not(:focus-visible) {
+    outline: var(--line-hairline) solid ButtonText;
+    outline-offset: calc(-1 * var(--line-hairline));
+  }
+
+  .log-branches:has(.log-branches-search input:focus) :is(.branch-item, .branch-item.lead, .branch-directory-name)[data-active] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+    outline: var(--line-hairline) solid CanvasText;
+    outline-offset: calc(-1 * var(--line-hairline));
+  }
+
+  .log-branches:has(.log-branches-search input:focus) [data-active] * {
+    color: HighlightText;
+  }
+
+  .log-branches:has(.log-branches-search input:focus) .branch-directory-name[data-active]::before {
+    background: HighlightText;
+  }
+
+  .log-branches:has(.log-branches-search input:focus) .branch-item[data-walked]::after {
+    border-color: Highlight;
+    outline: var(--focus-ring) solid HighlightText;
+    outline-offset: calc(-1 * (var(--focus-ring) + var(--line-hairline)));
+  }
+
+  .log-branches:has(.log-branches-search input:focus) .branch-directory-name[data-walked] {
+    outline: var(--focus-ring) solid HighlightText;
+    outline-offset: calc(-1 * (var(--focus-ring) + var(--line-hairline)));
   }
 
   /* The mode leaves a drawing its colours. The bullet keeps its border, and the station the operation stopped at its size and fill. */

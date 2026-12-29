@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import type { CurrentBranch, LogFilter } from "./core.ts";
 import {
   branchesEmpty,
+  paneEmpty,
   deleteBranchesEmpty,
   fileHistoryEmpty,
   logEmpty,
@@ -104,6 +105,12 @@ describe("the Branch selector with nothing to list", () => {
       "No branches match **“payments”**.",
       "Clear the search to see them all. Show tags is off.",
     ]);
+  });
+});
+
+describe("the Branches pane with no branch a search finds", () => {
+  it("says which search, without the spaces around it, and how to see them all", () => {
+    assert.deepEqual(said(paneEmpty(" payments ")), ["No branches match **“payments”**.", "Clear the search to see them all."]);
   });
 });
 

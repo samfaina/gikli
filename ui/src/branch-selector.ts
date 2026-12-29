@@ -55,6 +55,8 @@ export interface BranchSelectorHost extends ClosingTab {
   project(): string | null;
   /** Opens the new branch dialog on a branch of `repository` that starts from HEAD. */
   newBranch(repository: Repository): void;
+  /** How the branches are grouped, which the Branches pane follows too, changed. */
+  groupingChanged(): void;
   /** HEAD of `repository` moved to another branch or commit. */
   headMoved(repository: Repository): void;
   /** Files block the checkout of `target` in `repository`, as `blocked` lists them, for the user to choose how to go on. */
@@ -414,7 +416,11 @@ export function createBranchSelector(element: Elements, host: BranchSelectorHost
     }
     item.setAttribute("aria-disabled", "true");
     try {
+      const grouped = saved?.groupBranchesByDirectory;
       showOptions(await option.save(item.getAttribute("aria-checked") !== "true"));
+      if (saved?.groupBranchesByDirectory !== grouped) {
+        host.groupingChanged();
+      }
       await listBranches();
     } catch (error) {
       state.optionFailed(error);

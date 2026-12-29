@@ -210,6 +210,10 @@
   /* The side cards of the Log: the Branches pane at its left, the selected commit at its right. */
   --size-log-branches: 220px;
   --size-log-side: 340px;
+  /* The mark of a filter beside a view's title: the least it shortens to, and what it keeps before a capsule of an operation
+     takes its room. */
+  --size-title-mark-min: 128px;
+  --size-title-mark-keep: 220px;
   /* The columns of a commit row, in the Log and the file history. */
   --size-log-author: 120px;
   --size-log-date: 116px;

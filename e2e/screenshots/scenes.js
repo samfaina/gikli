@@ -181,6 +181,13 @@ async function untilLogRead(page) {
   await page.waitForFunction(() => document.querySelector('[data-testid="log-message"]')?.textContent === "");
 }
 
+/** As {@link untilLogRead}, of the log in view, in a Project of several Repositories, which draws a log for each. */
+async function untilShownLogRead(page) {
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('[data-testid="log-message"]:not(.project-tab-part[hidden] *)')].every((message) => message.textContent === ""),
+  );
+}
+
 /** Waits until `selector` finds `count` elements. */
 async function untilCount(page, selector, count) {
   await page.waitForFunction(([css, expected]) => document.querySelectorAll(css).length === expected, [selector, count]);
@@ -504,6 +511,14 @@ async function chooseInBranchesPane(page, name) {
   await untilLogRead(page);
   await page.locator(`[data-testid="log-branches-list"] [data-testid="branch"][data-name="${name}"]`).click();
   await untilLogRead(page);
+}
+
+/** Types `text` in the search of the log's branches pane, and waits for its first match to be in focus. */
+async function searchBranches(page, text) {
+  // Emptied first: the mark of an earlier search stays until this one is answered.
+  await testId(page, "log-branches-search").fill("");
+  await testId(page, "log-branches-search").fill(text);
+  await page.locator(`${byTestId("log-branches-list")} [data-active]`).first().waitFor();
 }
 
 /** The name of the directory at `path` among the local branches of the log's branches pane, which opens and closes it. */
@@ -1915,7 +1930,7 @@ export const LAUNCHES = [
         run: async ({ page }) => {
           await page.mouse.move(0, 0);
           await page.locator('[data-testid="log-branches-list"] [data-testid="branch"].lead').focus();
-          await page.keyboard.press("Shift+Tab");
+          await page.keyboard.press("ArrowUp");
           await page.locator("#tooltip").waitFor({ state: "visible" });
         },
         after: ({ page }) => dismissTooltip(page),
@@ -1992,6 +2007,122 @@ export const LAUNCHES = [
           await testId(page, "log-refresh").click();
           await untilCount(page, byTestId("log-row"), 15);
           await untilLogRead(page);
+        },
+      },
+      {
+        // The Branches pane searched: the first branch found is in focus, with the sign of Enter, and All branches does not show
+        // (#548).
+        shot: "36-log-branches-search",
+        run: async ({ page }) => {
+          await testId(page, "log-all-branches").click();
+          await untilLogRead(page);
+          await searchBranches(page, "fea");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The arrows walk the rows found from the search, which keeps the focus: the row in focus has a ring (#548).
+        shot: "36-log-branches-search-walked",
+        run: async ({ page }) => {
+          await testId(page, "log-branches-search").press("ArrowDown");
+        },
+      },
+      {
+        // The same with forced colors emulated: the row in focus keeps an edge (#548).
+        shot: "36-log-branches-search-walked",
+        forcedColors: true,
+        run: async () => {},
+      },
+      {
+        // The same search with the branches not grouped: whole names, their folders told apart, and the toggle off (#548).
+        shot: "36-log-branches-search-flat",
+        run: async ({ page }) => {
+          await pressToggle(page, "log-branches-group", false);
+          // The text stays, and the list is drawn again once read as the branches are grouped now.
+          await untilCount(page, `${byTestId("log-branches-list")} ${byTestId("branch-directory")}`, 0);
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => pressToggle(page, "log-branches-group", true),
+      },
+      {
+        // A search that finds no branch: the pane says so under it, and the log stays as it was (#548).
+        shot: "36-log-branches-no-match",
+        run: async ({ page }) => {
+          await testId(page, "log-branches-search").fill("payments");
+          await page.locator(`${byTestId("log-branches-list")} .empty-state-fact`).waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // A branch picked that the search then leaves out stays picked: the mark beside the title of the log names it (#548).
+        shot: "36-log-branches-picked-left-out",
+        run: async ({ page }) => {
+          await searchBranches(page, "dark-mode");
+          await testId(page, "log-branches-search").press("Enter");
+          await untilCount(page, byTestId("log-row"), 9);
+          await searchBranches(page, "bugfix");
+          await untilLogRead(page);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "log-branches-search").press("Escape");
+          await testId(page, "log-filter-clear").click();
+          await untilCount(page, byTestId("log-row"), 15);
+          await untilLogRead(page);
+          await page.evaluate(() => document.activeElement?.blur());
+        },
+      },
+      {
+        // A branch with a long name picked from a search with the branches not grouped: its row and the mark give up its folders
+        // first (#548).
+        shot: "36-log-branches-long-name",
+        run: async ({ page, samples, git }) => {
+          await git(samples.acmeWeb, "update-ref", `refs/remotes/origin/${LONG_REMOTE_BRANCH}`, "feature/dark-mode");
+          await testId(page, "log-refresh").click();
+          await untilLogRead(page);
+          await pressToggle(page, "log-branches-group", false);
+          await searchBranches(page, "remember");
+          await testId(page, "log-branches-search").press("Enter");
+          await testId(page, "log-filter-mark").waitFor();
+          await untilLogRead(page);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same at the size gikli opens at.
+        shot: "36-log-branches-long-name-960",
+        run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }),
+      },
+      {
+        // In a low window the pane scrolls as one, its search at its top, and the first match shows whole as the user types (#548).
+        shot: "36-log-branches-long-name-480",
+        run: async ({ page }) => {
+          await page.setViewportSize({ width: 480, height: 480 });
+          await testId(page, "log-branches-search").scrollIntoViewIfNeeded();
+          await searchBranches(page, "rememb");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The window at its least size.
+        shot: "36-log-branches-long-name-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await testId(page, "log-branches-search").scrollIntoViewIfNeeded();
+          await searchBranches(page, "remember");
+          await page.mouse.move(0, 0);
+        },
+        // Every branch shown again, grouped, and the long branch gone from the remote.
+        after: async ({ page, samples, git }) => {
+          await page.setViewportSize(VIEWPORT);
+          await testId(page, "log-branches-search").press("Escape");
+          await testId(page, "log-filter-clear").click();
+          await pressToggle(page, "log-branches-group", true);
+          await git(samples.acmeWeb, "update-ref", "-d", `refs/remotes/origin/${LONG_REMOTE_BRANCH}`);
+          await testId(page, "log-refresh").click();
+          await untilCount(page, byTestId("log-row"), 15);
+          await untilLogRead(page);
+          await page.evaluate(() => document.activeElement?.blur());
         },
       },
       {
@@ -3064,6 +3195,26 @@ export const LAUNCHES = [
         after: ({ page }) => leaveLog(page),
       },
       {
+        // The mark of the branch picked beside what says that a merge is in progress (#548).
+        shot: "74-log-during-merge-filtered",
+        run: async ({ page }) => {
+          await openLog(page);
+          await chooseInBranchesPane(page, "feature/tls");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same with little room: the mark gives up room before the header wraps (#548).
+        shot: "74-log-during-merge-filtered-480",
+        run: ({ page }) => page.setViewportSize({ width: 480, height: 480 }),
+        after: async ({ page }) => {
+          await page.setViewportSize(VIEWPORT);
+          await testId(page, "log-filter-clear").click();
+          await untilLogRead(page);
+          await leaveLog(page);
+        },
+      },
+      {
         // Every file resolved: the banner offers Commit Merge as its primary pill, with no refresh by the user.
         shot: "74-merge-resolved",
         run: async ({ page, samples, git }) => {
@@ -3278,6 +3429,29 @@ export const LAUNCHES = [
         },
       },
       { shot: "82-project-several-repositories-full", oneTheme: "light", fullPage: true, run: async () => {} },
+      {
+        // The mark of the branch picked beside the title of a Log with the Repository selector (#548).
+        shot: "82-project-log-filtered",
+        run: async ({ page }) => {
+          await testId(page, "open-log").click();
+          await testId(page, "log-branches-list").filter({ visible: true }).locator(byTestId("branch")).first().click();
+          await testId(page, "log-filter-mark").filter({ visible: true }).waitFor();
+          await untilShownLogRead(page);
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same at the size gikli opens at.
+        shot: "82-project-log-filtered-960",
+        run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }),
+        after: async ({ page }) => {
+          await page.setViewportSize(VIEWPORT);
+          await testId(page, "log-filter-clear").filter({ visible: true }).click();
+          await untilShownLogRead(page);
+          await showChanges(page);
+          await untilChangesRead(page);
+        },
+      },
       {
         // The header stays in place when another Repository, of a shorter name, comes into view.
         shot: "82-project-other-repository",
