@@ -61,6 +61,21 @@ const CONFLICT_LABELS: Record<ConflictKind, StringKey> = {
 /** The longest folders a line keeps whole, in characters: about the room it keeps for those it cuts (`--size-path-cut`). */
 const SHORT_FOLDERS = 5;
 
+/**
+ * What the row of the folder at `path` shows in a tree of files: a folder where a file has its sign, so the names of a level line
+ * up, then the name of the folder. The icon says nothing the tree does not, so a screen reader does not get it.
+ */
+export function folderLabel(path: string): HTMLElement[] {
+  const sign = document.createElement("span");
+  sign.className = "folder-icon";
+  sign.append(icon("folder"));
+  const name = document.createElement("span");
+  name.className = "folder-name";
+  name.textContent = path.slice(path.lastIndexOf("/") + 1);
+  name.title = path;
+  return [sign, name];
+}
+
 /** What a row says of the file of `change`. */
 export function changedFile(change: Change): ListedFile {
   const details = changeDetails(change);

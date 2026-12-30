@@ -16,3 +16,14 @@ export function splitPath(path: string, folder = ""): PathParts {
   const start = shown.lastIndexOf("/", shown.length - 2) + 1;
   return { folders: shown.slice(0, start), name: shown.slice(start) };
 }
+
+/**
+ * The parts of the path of a Repository, as the system writes it, with `\` or `/`: its folders, and its name, which is the whole
+ * of a root such as `C:\` or `/`.
+ */
+export function splitRepositoryPath(path: string): PathParts {
+  // From before the last character, so that a separator that ends the path stays with the name.
+  const before = path.slice(0, -1);
+  const start = Math.max(before.lastIndexOf("/"), before.lastIndexOf("\\")) + 1;
+  return { folders: path.slice(0, start), name: path.slice(start) };
+}

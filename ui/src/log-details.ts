@@ -16,7 +16,7 @@ import {
 import { type Elements } from "./dom";
 import { emptyState, plainFact } from "./empty-state";
 import { logUnselected } from "./empty-states";
-import { changedFile, fillFileRow } from "./file-row";
+import { changedFile, fillFileRow, folderLabel } from "./file-row";
 import { toggleAction } from "./header-actions";
 import { iconButton, labelWithIcon } from "./icons";
 import { detailsReads, type DetailsRead } from "./log-details-reads";
@@ -340,11 +340,10 @@ function nodesView(nodes: ChangeNode[], showHistory: (path: string) => void, fol
   for (const node of nodes) {
     const item = document.createElement("li");
     if (node.kind === "folder") {
-      const name = document.createElement("span");
-      name.className = "folder-name";
-      name.textContent = node.path.slice(node.path.lastIndexOf("/") + 1);
-      name.title = node.path;
-      item.append(name, nodesView(node.children, showHistory, node.path));
+      const row = document.createElement("div");
+      row.className = "log-folder-row";
+      row.append(...folderLabel(node.path));
+      item.append(row, nodesView(node.children, showHistory, node.path));
     } else {
       fillFileRow(item, changedFile(node), { folder });
       item.append(historyButton(node.path, showHistory));

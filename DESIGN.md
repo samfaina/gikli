@@ -548,6 +548,31 @@ components:
     backgroundColor: "{colors.panel}"
     rounded: "{rounded.pill}"
     size: "11px"
+  change-band:
+    backgroundColor: "{colors.field}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-strong}"
+    rounded: "{rounded.md}"
+    padding: "2px 4px 2px 6px"
+    height: "32px"
+  change-band-active:
+    backgroundColor: "{colors.accent-wash}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-strong}"
+    rounded: "{rounded.md}"
+    padding: "2px 4px 2px 6px"
+    height: "32px"
+  change-band-mark:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.accent}"
+    typography: "{typography.small}"
+    rounded: "{rounded.pill}"
+    padding: "2px 6px"
+    height: "20px"
+  repository-foot:
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.small}"
+    padding: "8px 16px"
   commit-panel:
     backgroundColor: "{colors.panel}"
     rounded: "{rounded.xl}"
@@ -591,7 +616,7 @@ Spacing: 1 2px, 2 4px, 3 6px, 4 8px, 5 12px, 6 16px, 7 20px, 8 24px, 9 32px, ind
 Radius: xs 4px, sm 6px, md 8px, lg 10px, xl 12px, dialog 14px, pill 999px
 North Star: "Line Map"
 Rules:
-- The Lane Rule. A lane colour means a line: a branch, a ref or a Changelist. Any other line, as that of the files of a stash, is neutral (`ink-muted`).
+- The Lane Rule. A lane colour means a branch or a ref. Any other line, as that of the files of a stash, is neutral (`ink-muted`).
 - The One Filled Pill Rule. In any card, at most one control is filled with the accent: the action the place exists for.
 - The Red Means Loss Rule. Red marks only an action that loses the user's work or something on a remote; outside the view headers each role takes one button variant (the table in Buttons), and an action in a message, a notice or the capsule of an Operation in progress is a default button.
 - The Word-Beside-Colour Rule. File status, notifications and conflicts always say what they are in text, a letter or a sign with a shape of its own, whose word is in its tooltip and for a screen reader.
@@ -604,18 +629,18 @@ Rules:
 - The Path Rule. A path the UI shows as a value breaks across lines only after a `\` or a `/`, with the separator staying at the end of the line, so that each line ends on a whole folder name (a drive such as `C:\`, a scheme such as `https://` and the `\\` of a network path st...
 - Refs of a commit. A row of the Log draws one line bullet, the count of the others ("+3", a pill with no lane) and the subject, at any width, and HEAD's commit its first tag too while the subject keeps its room; a remote branch shows as a cloud in the bullet of the local branch that follows it. The count is never cut and no bullet is sliced. The commit details list every ref, with whole names, in Refs. The count and a bullet of a row have a card as their tooltip: the refs left out as bullets, grouped by kind, or the bullet with its whole name and what it is.
 - The Density Rule. Lists are 28 px per row with no extra padding; the row of a stash, with its two lines, is 44 px.
-- List rows. Every list shows its selected row as one plate with 6 px corners, drawn behind the row's content and beside the map, never over a lane, a station or a Changelist's line. The lead (the row whose details show and where the arrows start; in the Stashes, the file whose diff shows) is a plate of `ink` with its text in `panel`; the other selected rows, and the open stash, are `selection` blocks with a 1 px `ink-faint` outline; the hover is `row-hover` in the same shape; the keyboard's focus is one 2 px accent ring, on one row. A list that keeps the focus while the arrow keys move its selection (the Log, a file history, Push) names that row with `aria-activedescendant`.
+- List rows. Every list shows its selected row as one plate with 6 px corners, drawn behind the row's content and beside the map, never over a lane or a station; in Changes, with no map beside it, from side to side of the list. The lead (the row whose details show and where the arrows start; in the Stashes, the file whose diff shows) is a plate of `ink` with its text in `panel`; the other selected rows, and the open stash, are `selection` blocks with a 1 px `ink-faint` outline; the hover is `row-hover` in the same shape; the keyboard's focus is one 2 px accent ring, on one row. A list that keeps the focus while the arrow keys move its selection (the Log, a file history, Push) names that row with `aria-activedescendant`.
 - Stations of the Log graph. A commit is a 14 px ring of `--line-graph` filled with `panel`, filled whole where HEAD is. A merge is a smaller stop, an 8 px dot, or where HEAD is a 16 px ring around a 6 px dot. A collapsed merge that hides commits is a 16 px square with a plus, filled in its lane where HEAD is, and a button: 24 × 24 px, with a `field-press` ground behind it on hover (a line in forced colors). One that hides none looks as any other merge. A merge says what it is, or what a click does, in a tooltip. To assistive technology the graph is hidden and the text of a row says it: "Merge commit", "Merge commit, its commits hidden", "where HEAD is", "history cut here".
 - Empty states. A list or a card with nothing to show says why it is empty, in a fact and, where it helps, a hint under it with the cause or what to do, in one of two sizes: full, in the middle of a card, and compact, at the start of a pane, a dialog's message or the Branch selector. A new list uses that component (`ui/src/empty-state.ts`), never a line of its own; it has no icon of its kind, no colour and no button.
 - The Room That Is There Rule. Anything that shows for a while takes room that is already there, a place kept for it or an overlay, never a row added to the layout; it shows after 400 ms and stays at least 600 ms, but for a notice and an Operation in progress, which show at once. The capsule of an Operation in progress takes the room the title leaves in the view header, and a line of its own only where it does not fit. Why the action of a dialog failed is an exception, as it stays until the user acts: the card grows once for it.
-- Group headers. A group of branches, in the Branch selector and the Branches pane, has as title a band one row high, filled with `ground`, its name in `ink` and how many it lists at its right, which stays at the top while the group scrolls; no other group header has one.
+- Group headers. A group of branches, in the Branch selector and the Branches pane, has as title a band one row high, filled with `ground`, its name in `ink` and how many it lists at its right, which stays at the top while the group scrolls. A group of Changes has a band too, and it stays the same way, but it is 32 px high with 8 px corners, filled with `field`, or `accent-wash` for the Active changelist, and holds a box, the icon of its kind, its name in Body strong, Active, how many files the commit takes, the description, the actions and, under the name, the comment; its rows have no line and no lane colour, and the path of the Repository is at the foot of the card. No other group header has a band.
 - The Branch selector. A popover over the views, from the branch in the Status area up: 440 px wide and up to 560 px high, a size that never hangs on what it lists. The focus stays in its search while the arrow keys move a row in focus. It closes on Escape, a click outside, a change of view and a pick.
 - The Branches pane. A search on a line under its header finds branches by name, with the toggle Group by directory at its right; the row Enter picks has its sign. While a branch is picked, a mark beside the title of the Log names it and shows every branch again; with little room it shortens, the folders first, before the header wraps. In a window 480 px high or less the pane scrolls as one.
 - The Repository selector. In the Project tab in view, between the name of the Project and the close button, after a hairline; no view header holds it. As wide as the name it shows, up to 200 px, the name of the Project beside it up to 180 px; with no room, both are cut and neither is gone.
 - Banners. The banner of an Operation in progress is a capsule in the view header, between the title (and the mark of a filter) and the view's actions: a state, with no dismiss. It holds a bullet with the operation and its step (`warning-ink` while files are in conflict, the accent once none is), the route of its commits, what goes where, the files in conflict and its actions, which never give way; the rest does, by what fits.
 - Messages in place. What a view, a dialog or the window says where it happened (a failure, a warning, how a test went) is one element, `messageInPlace` in `ui/src/message-in-place.ts`: `panel` and `ink` whatever its tone, outlined in `rule` inside a card and a card with `--shadow-card` on the ground of the window. Its tone is in its icon (`info` in the accent, `triangle-alert` in `warning-ink`, `circle-x` in `status-conflicted`), and in a word before the text for a screen reader; what git wrote goes in Mono on `field`, and its actions in a row under the text.
 - Notices. A notification, or why an action with no place of its own failed, is a card on `panel` over the bottom left of the view in view, up to 456 px wide, which moves nothing; its tone is in its icon alone. News folds after 6 s in sight into a count in the foot, which opens their list, and does not count while the Branch selector covers it; warnings and errors stay. A list under a notice can scroll its last row clear of it.
-- Forced colors. A button has an edge in `ButtonText`, a primary one a fill in `Highlight`, and a ghost or icon one its edge only on hover and press. A selected row and the active item of a menu are filled with `Highlight`, their content in `HighlightText`; the lead has a line inside its plate. A ticked or indeterminate checkbox is filled with `Highlight`, its check or dash in `HighlightText`; a disabled one, in any state, has no fill and shows its edge and mark in `GrayText`. The hovered button of a collapsed merge has a line around it. The bands of the branch groups, the searches of the Branch selector and the Branches pane, its Group by directory, the mark of the branch picked, the card of a tooltip and the row the arrow keys are on have an edge, and the chevrons of the directories show.
+- Forced colors. A button has an edge in `ButtonText`, a primary one a fill in `Highlight`, and a ghost or icon one its edge only on hover and press. A selected row and the active item of a menu are filled with `Highlight`, their content in `HighlightText`; the lead has a line inside its plate. A ticked or indeterminate checkbox is filled with `Highlight`, its check or dash in `HighlightText`; a disabled one, in any state, has no fill and shows its edge and mark in `GrayText`. The hovered button of a collapsed merge has a line around it. The bands of the branch groups and of the groups of Changes, the searches of the Branch selector and the Branches pane, its Group by directory, the mark of the branch picked, the card of a tooltip and the row the arrow keys are on have an edge, and the chevrons of the directories show.
 - (+2 more)
 Elevation:
 - Card: --shadow-card

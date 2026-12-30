@@ -2960,120 +2960,213 @@ body {
   box-shadow: var(--shadow-card);
 }
 
+/* The changes scroll in their card, over the path of the Repository. */
 .changes-column {
+  display: flex;
   flex: 1 1 0;
   min-width: 0;
-  padding: var(--space-4) var(--space-2);
+  flex-direction: column;
+  overflow: clip;
+}
+
+.changes-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0 var(--space-4) var(--space-4);
   overflow: auto;
 }
 
-/* Where the Repository is, quiet metadata at the top of its changes, lined up with the names of their groups. */
-.changes-column [data-testid="repository-root"] {
-  margin: 0 0 var(--space-4);
-  padding: 0 var(--space-5);
+/*
+ * Where the Repository is, at the foot of the card and out of what scrolls: its folders, cut from their start where there is no
+ * room, then its name. The line runs from right to left, as that of a path in a row does (`.change-path`).
+ */
+.repository-foot {
+  flex: none;
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  border-top: var(--line-hairline) solid var(--rule);
+  font: var(--type-small);
+}
+
+.repository-path {
+  display: block;
   overflow: clip;
   color: var(--ink-muted);
-  font: var(--type-small);
+  direction: rtl;
+  text-align: left;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre;
 }
 
-.changes-column > div > p[data-testid="message"] {
-  padding: 0 var(--space-5);
+.repository-name {
+  display: inline-block;
+  max-width: 100%;
+  overflow: clip;
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.changes-scroll > div > p[data-testid="message"] {
+  padding: var(--space-4) var(--space-3) 0;
   color: var(--ink-muted);
 }
 
-/* With no changes, what says so sits in the middle of the room left under the headers of the groups. */
-.changes-column:has(.change-list > .empty-state) {
+/* With no changes, what says so sits in the middle of the room left under the bands of the groups. */
+.changes-scroll:has(.change-list > .empty-state) {
   display: flex;
   flex-direction: column;
 }
 
-.changes-column:has(.change-list > .empty-state) > [data-testid="changes"],
+.changes-scroll:has(.change-list > .empty-state) > [data-testid="changes"],
 .change-list:has(> .empty-state) {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
 }
 
-.changes-column > div > .message {
-  margin: 0 var(--space-2) var(--space-4);
+.changes-scroll > div > .message {
+  margin: var(--space-4) 0;
 }
 
-/* A group of changes: a header that names it with a line bullet, then its files as the stations along its line. */
+/*
+ * A group of changes: its band, then its files. The band stays at the top of what scrolls while they do, on the card's colour, so
+ * that nothing shows behind its corners; the room over it is part of what stays, and with the margin it parts two groups.
+ */
+.change-group {
+  position: relative;
+}
+
 .change-group + .change-group {
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
 }
 
-.change-group.drop-target {
-  border-radius: var(--radius-md);
-  outline: var(--focus-ring) dashed var(--accent);
-  outline-offset: calc(-1 * var(--focus-ring));
-}
-
-/* The box of the group, in the column of the stations, then its bullet over the boxes of its files. */
 .change-group-header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding-top: var(--space-4);
+  background: var(--panel);
+}
+
+/* Over the band too, which covers the group's own box. */
+.change-group.drop-target::after {
+  position: absolute;
+  z-index: 2;
+  inset: var(--space-4) 0 0;
+  border: var(--focus-ring) dashed var(--accent);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+  content: "";
+}
+
+/* The top of that outline goes with the band too, which stays in view once the top of the group has scrolled out of it. */
+.change-group.drop-target .change-group-header::after {
+  position: absolute;
+  inset: var(--space-4) 0 auto;
+  height: var(--radius-md);
+  border: var(--focus-ring) dashed var(--accent);
+  border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  pointer-events: none;
+  content: "";
+}
+
+/* The box of the group, over those of its files at the root, then what the band says, on one line and the comment's under it. */
+.change-group-band {
   display: flex;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--size-band);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--field);
+}
+
+.change-group[data-active="true"] .change-group-band {
+  background: var(--accent-wash);
+}
+
+.change-group-band > .change-tick {
+  margin-top: calc((var(--size-control) - var(--size-checkbox)) / 2);
+}
+
+.change-group-about {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* What does not fit is cut from the description first, then from the name. */
+.change-group-line {
+  display: flex;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-3);
   min-height: var(--size-control);
-  padding: 0 var(--space-2) 0 var(--space-5);
 }
 
-.change-tick-space {
+/* As wide as the sign of a file, so the name of a group lines up with those of its files. */
+.change-group-icon,
+.folder-icon {
+  display: inline-flex;
   flex: none;
-  width: var(--size-checkbox);
+  justify-content: center;
+  width: var(--size-icon);
 }
 
-/* The name of a group as a line bullet: filled in its lane for a Changelist, outlined for a line not built yet. */
+.change-group-icon > .icon,
+.folder-icon > .icon,
+.changelist-comment > .icon {
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+}
+
+.change-group-icon {
+  color: var(--ink-muted);
+}
+
+.change-group[data-active="true"] .change-group-icon {
+  color: var(--accent);
+}
+
 .change-group-name {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: var(--size-group-bullet-max);
-  height: var(--size-bullet);
-  padding: 0 var(--space-3);
+  max-width: var(--size-group-name-max);
   overflow: clip;
-  border: var(--line-outline) solid var(--label-lane);
-  border-radius: var(--radius-pill);
-  background: var(--label-lane);
-  color: var(--on-lane);
-  font: var(--type-bullet);
-  line-height: calc(var(--size-bullet) - 2 * var(--line-outline));
+  color: var(--ink);
+  font: var(--type-body-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.change-group[data-bullet="outlined"] .change-group-name {
-  background: var(--panel);
-  color: var(--label-lane);
-}
-
-.change-group[data-bullet="conflicts"] .change-group-name {
-  color: var(--on-danger);
-}
-
-.change-group[data-bullet="neutral"] .change-group-name {
-  color: var(--panel);
-}
-
-.change-group[data-bullet="neutral-outlined"] .change-group-name {
-  background: var(--panel);
-  color: var(--ink);
+[data-testid="conflicts-group"] :is(.change-group-icon, .change-group-name) {
+  color: var(--status-conflicted);
 }
 
 .changelist-active {
-  color: var(--ink-muted);
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--accent);
   font: var(--type-small);
   font-weight: var(--weight-strong);
 }
 
 .change-group-count {
+  flex: none;
   color: var(--ink-faint);
   font: var(--type-small);
 }
 
-.changelist-note {
+.change-group-count.partly {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.changelist-description,
+.changelist-comment > span {
   min-width: 0;
   overflow: clip;
   color: var(--ink-muted);
@@ -3082,87 +3175,77 @@ body {
   white-space: nowrap;
 }
 
-/* The comment, which becomes the commit message: on lines of its own under the bullet. */
+.changelist-description {
+  flex: 0 999999 auto;
+}
+
 .changelist-comment {
-  flex: 1 0 100%;
-  padding: 0 0 var(--space-2) calc(var(--size-checkbox) + var(--space-3));
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  color: var(--ink-muted);
+}
+
+.changelist-comment > .icon {
+  margin: 0 var(--space-1);
 }
 
 .change-group-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   gap: var(--space-1);
   margin-left: auto;
 }
 
-/*
- * The rows of a group. Each is as high as the next, so the line is placed by them: from the middle of the row of the first
- * file to that of the last, under the boxes of the header and the folders. The rows' plates start after it, so they never cover it.
- */
+/* On the fill of the band, the hover and the press of its actions are a step over those of the card. */
+.change-group-actions > :is(.button-ghost, .button-icon):hover:not(:disabled) {
+  background: var(--field-hover);
+}
+
+.change-group-actions > :is(.button-ghost, .button-icon):active:not(:disabled) {
+  background: var(--field-press);
+}
+
+/* The rows of a group, and those of its folders. */
 .change-list .changes {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.change-group > .changes {
-  position: relative;
-  isolation: isolate;
-}
-
-.change-group > .changes.has-line::before {
-  position: absolute;
-  z-index: 1;
-  top: calc((var(--line-from) + 0.5) * var(--size-row));
-  left: calc(var(--space-5) + (var(--size-checkbox) - var(--line-route)) / 2);
-  width: var(--line-route);
-  height: calc((var(--line-to) - var(--line-from)) * var(--size-row));
-  border-radius: var(--radius-pill);
-  background: var(--label-lane);
-  content: "";
-}
-
-/* A line not built yet: Unversioned Files, and the ignored files. */
-.change-group > .changes.has-line.dashed::before {
-  border-radius: 0;
-  background: repeating-linear-gradient(
-    var(--label-lane) 0 var(--route-dash),
-    transparent var(--route-dash) calc(var(--route-dash) + var(--route-gap))
-  );
-}
-
-/* A file and a folder: past the column of the stations, a level of the tree in by each folder above them. */
+/* The box of a file and of a folder, its sign or its folder and its name, a level of the tree in by each folder above them. */
 .change-list li.change,
 .change-folder-row {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   height: var(--size-row);
-  padding: 0 var(--space-5) 0 calc(var(--space-5) + var(--size-checkbox) + var(--space-3) + var(--depth, 0) * var(--space-indent));
+  padding: 0 var(--space-4) 0 calc(var(--space-3) + var(--depth, 0) * var(--space-indent));
 }
 
-/* Over the group's line, which its station covers. */
-.change-list li.change {
-  z-index: 2;
+/*
+ * One the keys reach shows under the band of its group, which stays at the top. A file's row takes the focus itself; a folder's
+ * takes it on its box, which keeps the room of the row over it as well.
+ */
+.change-group li.change {
+  scroll-margin-top: calc(var(--space-4) + var(--size-band));
 }
 
-/* Beside the line: the plate starts after the column of the stations. */
-.change-list li.change::before,
-.change-list li.change::after {
-  left: calc(var(--space-5) + var(--size-checkbox) + var(--space-1));
+.change-group .change-folder-row > .change-tick {
+  scroll-margin-top: calc(var(--space-4) + var(--size-band) + (var(--size-row) - var(--size-checkbox)) / 2);
 }
 
-.change-station {
-  position: absolute;
-  top: calc((var(--size-row) - var(--size-station)) / 2);
-  left: calc(var(--space-5) + (var(--size-checkbox) - var(--size-station)) / 2);
-  width: var(--size-station);
-  height: var(--size-station);
-  border: var(--line-route) solid var(--label-lane);
-  border-radius: var(--radius-pill);
-  background: var(--panel);
+.change-group:has(.changelist-comment) li.change {
+  scroll-margin-top: calc(var(--space-4) + var(--size-band-comment));
+}
+
+.change-group:has(.changelist-comment) .change-folder-row > .change-tick {
+  scroll-margin-top: calc(var(--space-4) + var(--size-band-comment) + (var(--size-row) - var(--size-checkbox)) / 2);
+}
+
+.folder-icon {
+  color: var(--ink-faint);
 }
 
 .folder-name {
@@ -3408,6 +3491,7 @@ body {
   }
 
   .changes-column,
+  .changes-scroll,
   .commit-panel {
     flex: none;
     overflow: visible;
@@ -5100,9 +5184,14 @@ details[open] > .branch-directory-name::before {
   min-height: var(--size-row);
 }
 
-.log-side .log-changes-content .folder-name {
+/* The row of a folder: its icon where a file has its sign. */
+.log-changes-content .log-folder-row {
   display: flex;
   align-items: center;
+  gap: var(--space-3);
+}
+
+.log-side .log-changes-content .log-folder-row {
   min-height: var(--size-row);
 }
 
@@ -5501,7 +5590,7 @@ li.change:hover > .file-history-button {
   font: var(--type-mono);
 }
 
-/* The files of the open stash, along a neutral line with a station each, as the files of a Changelist. */
+/* The files of the open stash, along a neutral line with a station each. */
 .stash-files {
   position: relative;
   isolation: isolate;
@@ -5544,7 +5633,14 @@ li.change:hover > .file-history-button {
 }
 
 .stash-file .change-station {
+  position: absolute;
+  top: calc((var(--size-row) - var(--size-station)) / 2);
+  left: calc(var(--space-5) + (var(--size-checkbox) - var(--size-station)) / 2);
+  width: var(--size-station);
+  height: var(--size-station);
   border: var(--line-route) solid var(--ink-muted);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
 }
 
 .stashes-list:focus-visible {
@@ -6020,6 +6116,12 @@ li.change:hover > .file-history-button {
     outline-offset: var(--focus-offset);
   }
 
+  /* The bands of the groups of changes lose their fill, so they get an edge. */
+  .change-group-band {
+    outline: var(--line-hairline) solid CanvasText;
+    outline-offset: calc(-1 * var(--line-hairline));
+  }
+
   /*
    * In the Branch selector and the Branches pane: the bands of the groups lose their fill, so they get an edge; the search field its
    * own; and the chevron of a directory, a background, is drawn in the colour of the text.
@@ -6160,7 +6262,7 @@ li.change:hover > .file-history-button {
 
   /*
    * A selected row is filled with Highlight, and all it holds on its plate is in HighlightText. The lead has a line inside its plate
-   * too, thicker with the focus. The station of a file, beside the plate, stays as those of the other rows.
+   * too, thicker with the focus. The station of a file of a stash, beside the plate, stays as those of the other rows.
    */
   .list-row.selected {
     background: transparent;

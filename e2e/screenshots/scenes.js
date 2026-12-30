@@ -797,6 +797,9 @@ echo "40 problems (0 errors, 40 warnings)"
 exit 1
 `;
 
+/** What `.git/info/exclude` held before a step added to it, for that step to put back. */
+let keptExclude = "";
+
 /** acme-web, open on the changes, read. */
 async function acmeWebOpen({ page }) {
   await page.locator('[data-testid="repository-root"]').waitFor();
@@ -1160,6 +1163,16 @@ export const LAUNCHES = [
           await page.waitForFunction(() => document.querySelector('[data-testid="status-branch"]')?.textContent === "main");
           await page.evaluate(() => document.activeElement?.blur());
         },
+      },
+      {
+        // One file of the Active changelist unticked: its band says how many of its files the commit takes (#568).
+        shot: "01-changes-partly-ticked",
+        run: async ({ page }) => {
+          await changeRow(page, STYLES).locator(byTestId("commit-tick")).uncheck();
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => changeRow(page, STYLES).locator(byTestId("commit-tick")).check(),
       },
       {
         // Forced colors emulated, with one file of the active Changelist unticked and the keyboard's focus on the box of a ticked
@@ -3496,6 +3509,108 @@ export const LAUNCHES = [
         },
       },
       {
+        // With no changes, every empty Changelist keeps its band and its actions, and says No files; what says there are no
+        // changes is in the middle of the room under them (#568).
+        shot: "70-clean-empty-changelists",
+        run: async ({ page }) => {
+          for (const [name, description] of [["Returns page", "What a customer reads before a return"], ["Glossary", ""]]) {
+            await testId(page, "new-changelist").click();
+            await testId(page, "changelist-form-name").fill(name);
+            await testId(page, "changelist-form-description").fill(description);
+            await testId(page, "changelist-form-submit").click();
+            await page.locator(`[data-testid="changelist"][data-name="${name}"]`).waitFor();
+          }
+          await untilChangesRead(page);
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          for (const name of ["Returns page", "Glossary"]) {
+            const list = page.locator(`[data-testid="changelist"][data-name="${name}"]`);
+            await list.locator(byTestId("delete-changelist")).click();
+            // One with a description asks first.
+            if (name === "Returns page") {
+              await testId(page, "question-confirm").click();
+            }
+            await list.waitFor({ state: "detached" });
+          }
+          await page.evaluate(() => document.activeElement?.blur());
+        },
+      },
+      {
+        // With no changes and the ignored files shown, what says there are none stays, over their group (#568).
+        shot: "70-clean-ignored-files",
+        run: async ({ page, samples }) => {
+          const exclude = path.join(samples.conflictDemo, ".git", "info", "exclude");
+          keptExclude = fs.existsSync(exclude) ? fs.readFileSync(exclude, "utf8") : "";
+          fs.mkdirSync(path.dirname(exclude), { recursive: true });
+          fs.writeFileSync(exclude, `${keptExclude}.env\ndist/\n`);
+          fs.writeFileSync(path.join(samples.conflictDemo, ".env"), "PORT=8080\n");
+          fs.mkdirSync(path.join(samples.conflictDemo, "dist"));
+          fs.writeFileSync(path.join(samples.conflictDemo, "dist", "server.js"), "\n");
+          await pressToggle(page, "show-ignored-files", true);
+          await testId(page, "ignored-files").waitFor();
+          await untilChangesRead(page);
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples }) => {
+          await pressToggle(page, "show-ignored-files", false);
+          await testId(page, "ignored-files").waitFor({ state: "hidden" });
+          fs.rmSync(path.join(samples.conflictDemo, ".env"));
+          fs.rmSync(path.join(samples.conflictDemo, "dist"), { recursive: true });
+          fs.writeFileSync(path.join(samples.conflictDemo, ".git", "info", "exclude"), keptExclude);
+          await page.evaluate(() => document.activeElement?.blur());
+        },
+      },
+      {
+        // Inside a long Changelist with a comment, scrolled: its band stays at the top of the card (#568).
+        shot: "70-long-changelist-scrolled",
+        run: async ({ page, samples, git }) => {
+          fs.mkdirSync(path.join(samples.conflictDemo, "icons"));
+          for (let number = 1; number <= 40; number++) {
+            fs.writeFileSync(path.join(samples.conflictDemo, "icons", `icon-${String(number).padStart(2, "0")}.ts`), "export {};\n");
+          }
+          await git(samples.conflictDemo, "add", "--", "icons");
+          await changeRow(page, "icons/icon-40.ts").waitFor();
+          await untilChangesRead(page);
+          await saveChangelistComment(page, "Draw the icons again");
+          await testId(page, "changelist-comment").waitFor();
+          await untilChangesRead(page);
+          await page.locator(".changes-scroll").filter({ visible: true }).evaluate((scroll) => scroll.scrollTo(0, 420));
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Shift+Tab from the first row under the band: the row it reaches, scrolled past, comes into view under it (#568).
+        shot: "70-long-changelist-row-focused",
+        run: async ({ page }) => {
+          await page.evaluate(() => {
+            const under = document.querySelector('[data-testid="changelist"] .change-group-header').getBoundingClientRect().bottom;
+            const rows = [...document.querySelectorAll('[data-testid="change"]')];
+            rows.find((row) => row.getBoundingClientRect().top >= under).focus({ preventScroll: true });
+          });
+          await page.keyboard.press("Shift+Tab");
+          await page.waitForFunction(() => {
+            const under = document.querySelector('[data-testid="changelist"] .change-group-header').getBoundingClientRect().bottom;
+            return document.activeElement?.dataset.testid === "change" && document.activeElement.getBoundingClientRect().top >= under - 1;
+          });
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page, samples, git }) => {
+          await page.evaluate(() => document.activeElement?.blur());
+          await saveChangelistComment(page, "");
+          await testId(page, "changelist-comment").waitFor({ state: "hidden" });
+          await git(samples.conflictDemo, "reset", "--quiet", "--", "icons");
+          fs.rmSync(path.join(samples.conflictDemo, "icons"), { recursive: true });
+          await untilCount(page, byTestId("change"), 0);
+          await untilChangesRead(page);
+          await page.waitForFunction(() => document.querySelector('[data-testid="commit-message"]')?.value === "");
+          await page.evaluate(() => document.activeElement?.blur());
+        },
+      },
+      {
         // A Repository with no stashes: the list says so, and how to make one.
         shot: "51-stashes-empty",
         run: async ({ page }) => {
@@ -5643,6 +5758,15 @@ export const LAUNCHES = [
           await page.locator(".tooltip-card, .tooltip").filter({ hasText: WIDE_REPOSITORY }).waitFor();
         },
         after: ({ page }) => page.mouse.move(0, 0),
+      },
+      {
+        // A long path at 800 px: its folders are cut from their start and the name of the Repository shows whole (#568).
+        shot: "69-changes-long-path-800",
+        run: async ({ page }) => {
+          await page.setViewportSize({ width: 800, height: 520 });
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
       },
       {
         // The keyboard's focus on the selector, a stop after the tab: its ring whole in the row.

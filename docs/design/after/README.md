@@ -41,6 +41,17 @@ npm run screenshots -- docs/design/after
 - The samples are the same on every run: commits, dates and, in one time zone, hashes, since the dates are written in local time. The paths are those of the checkout where the command ran. The hashes and the stash date differ from the set in `../current/`, most of which was taken before the command existed.
 - `e2e/screenshots/scenes.test.js` checks that the steps take every screenshot of this folder and that this folder holds every screenshot of `../current/`.
 
+## Bands of the changes (#568)
+
+| Screenshot | What it shows |
+|---|---|
+| `01-changes-partly-ticked` | *New.* One file of the Active changelist unticked: its band says how many of its files the commit takes |
+| `69-changes-long-path-800` | *New.* A Repository at a long path in a window 800 px wide: at the foot of the card, its folders are cut from their start and its name shows whole |
+| `70-clean-empty-changelists` | *New.* Three empty Changelists, each with its band, No files and its actions; what says there are no changes is under them |
+| `70-clean-ignored-files` | *New.* No changes, with the ignored files shown: what says there are none stays, over their group |
+| `70-long-changelist-scrolled` | *New.* Inside a long Changelist with a comment, scrolled: its band stays at the top of the card |
+| `70-long-changelist-row-focused` | *New.* The same once Shift+Tab reached a row scrolled past: it came into view under the band |
+
 ## Startup and Project
 
 | Screenshot | What it shows |
@@ -476,7 +487,6 @@ Every pair of `../current/` and this folder was reviewed side by side, light and
 
 - The diff's actions follow its title, so Next File and Save move with the length of the path, and a click on Next File can land on Save (`22`).
 - A lane colour follows the column, not the branch: `main` is green in `30` and orange in `91`, and `feature/dark-mode` changes colour once the Log is filtered by it (`36`).
-- `lane-2`, the second Changelist's colour, is close to `status-untracked`, so its bullet and stations look like those of Unversioned Files (`67`).
 - `ink-faint` is so close to `ink-muted` that a disabled ghost or icon button looks enabled (Previous File in `24` and `73`, the Branches pane's icons).
 - In dark, fields hardly stand out from `panel`, and context menus take the fill of the card under them (`01`, `03`, `34`).
 - The file history's two cards are of equal width, which leaves the revisions half empty and the diff narrow (`45`–`47`); Settings is one card the width of the view whose groups stop at 720 px (`11`).
