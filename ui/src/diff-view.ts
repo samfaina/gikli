@@ -22,8 +22,9 @@ import {
 import { isInView, isShowBesideKey, regionsBesideLine, type FoldedRegion } from "./folded-regions";
 import { diffTheme } from "./diff-theme";
 import { backButton } from "./back";
-import { hasShortcutKey, isMac, pathNodes, type Elements } from "./dom";
+import { hasShortcutKey, isMac, type Elements } from "./dom";
 import { plainFact } from "./empty-state";
+import { showPathTitle } from "./file-row";
 import { headerAction } from "./header-actions";
 import { type IconName, icon } from "./icons";
 import { ask } from "./question-dialog";
@@ -446,18 +447,7 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
 
   /** Titles the diff with the file at `path`, its folder quieter than its name, and where it was moved from. */
   function showTitle(path: string, originalPath: string | null): void {
-    const slash = path.lastIndexOf("/") + 1;
-    const folder = document.createElement("span");
-    folder.className = "diff-title-folder";
-    folder.append(...pathNodes(path.slice(0, slash)));
-    const parts: Node[] = [folder, document.createTextNode(path.slice(slash))];
-    if (originalPath !== null) {
-      const from = document.createElement("span");
-      from.className = "diff-title-from";
-      from.append(...pathNodes(t("diffMovedFrom", { original: originalPath }), [originalPath]));
-      parts.push(document.createTextNode(" "), from);
-    }
-    title.replaceChildren(...parts);
+    showPathTitle(title, path, { after: originalPath === null ? "" : ` ${t("diffMovedFrom", { original: originalPath })}` });
   }
 
   function hasEdits(): boolean {

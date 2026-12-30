@@ -201,7 +201,7 @@ npm run screenshots -- docs/design/after
 | `67-move-to-changelist-list.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated (#469) |
 | `67-delete-changelist-question` | *New.* Delete… on a Changelist with a comment and a change: the question says the comment is lost and the change goes to the Active changelist, with Cancel in focus and a plain primary Delete (#564) |
 | `67-delete-changelist-question-changed` | *New.* The same question shown again, as the comment changed while it was open: it says first that the Changelist changed, over the card drawn with the new comment (#564) |
-| `69-changes-narrow` | A window under 900 px wide: the commit panel below the changes |
+| `69-changes-narrow` | A window of 800 × 520: the commit panel beside the changes, at its narrower width, with Commit in sight (#560) |
 | `69-changes-least-size` | The window at its least size (480 × 320), scrolled to the commit panel |
 | `69-select-list-least-size` | *New.* The previous messages open with the window at its least size: the list stays inside the window, and scrolls when it is taller (#469) |
 | `69-navigation-first-item-least-size` | *New.* The same window with the first item of the Navigation bar, Changes, reached by the keyboard: its focus ring and tooltip show whole, and its capsule sits 8 px from the window edge and from the cards (#465) |
@@ -222,8 +222,9 @@ npm run screenshots -- docs/design/after
 | `21-diff-with-unsaved-edit` | The local side edited and not saved |
 | `22-diff-next-file` | The next file |
 | `23-diff-new-file`, `24-diff-deleted-file` | A new file and a deleted file |
-| `24-diff-long-path-least-size` | *New.* The window at its least size (480 × 320) on a file whose path is longer than the header is wide: the path wraps beside the back arrow, which stays whole (#468) |
-| `24-diff-back-focused-least-size` | *New.* The back arrow reached by the keyboard in that wrapped header: its focus ring shows whole above it, and its tooltip reads Back (Esc) (#468) |
+| `24-diff-long-path-800` | *New.* The diff of a file whose path is longer than the title's room, at 800 × 520: the title keeps to one line, its folders cut from their start (#560) |
+| `24-diff-long-path-least-size` | *New.* The same with the window at its least size (480 × 320): the back arrow stays whole and the title is cut beside it (#468, #560) |
+| `24-diff-back-focused-least-size` | *New.* The back arrow reached by the keyboard in that header: its focus ring shows whole above it, and its tooltip reads Back (Esc) (#468) |
 | `25-diff-moved-file` | A moved file, whose title says where it came from, in a Project of several Repositories |
 | `25-diff-moved-file-least-size` | *New.* The same at the least size of the window: the back arrow comes first, before the title (#468) |
 | `26-diff-save-failed` | Edits that could not be saved, as the file changed on disk: the error and Discard My Edits… |
@@ -238,6 +239,7 @@ npm run screenshots -- docs/design/after
 | `30-log` | The log with its graph, the branches pane, the changed files and the details |
 | `30-log-fetch-tooltip` | *New.* Fetch all remotes in the header of the Log, with no branch picked, and its tooltip |
 | `30-log-least-size` | *New.* The Log's header at the least size: Fetch, Refresh and what the graph shows (Show long edges and the pair of Expand and Collapse all merges, the first pressed) on one line (#513) |
+| `30-log-800` | *New.* The log at 800 × 520: the filters on one line, Recent searches, Regex and Match case at the end of the search field (#560) |
 | `30-log-no-commits` | *New.* The Log of a Repository with no commit: it says so in the middle of its card and that the first one is made in Changes; the card of the selected commit says only that none is selected (#526) |
 | `31-log-merge-commit-selected` | A merge commit selected (the changes against each parent) |
 | `32-log-several-selected` | *New.* Several commits selected, next to each other and apart: one block, with the lead, whose details show, as a plate of its own in it (#520) |
@@ -272,6 +274,8 @@ npm run screenshots -- docs/design/after
 | `36-log-branches-long-name-480` | *New.* The same in a window 480 by 480: the pane scrolls as one, its search at its top (#548) |
 | `36-log-branches-long-name-least-size` | *New.* The same in the window at its least size (#548) |
 | `37-log-text-search` | A text search |
+| `37-log-search-options` | *New.* A search with Regex and Match case on, at 800 × 520: both toggles pressed (#560) |
+| `37-log-recent-searches` | *New.* The recent searches, listed from their button in the search field (#560) |
 | `37-log-no-match` | *New.* A text search that nothing matches: the card names the search and says to clear it (#526) |
 | `37-log-no-match-in-branch` | *New.* The same with a branch picked: it names the branch too, and offers All branches (#526) |
 | `38-log-go-to` | The "Go to hash, branch or tag" field, with the list of the names that hold what was typed and one in focus by the keyboard (#470) |
@@ -363,8 +367,10 @@ npm run screenshots -- docs/design/after
 | `45-file-history-no-commits` | *New.* The history of a file that no commit of the current branch holds: the card of the revision goes, and the list takes the width and says so (#526) |
 | `46-file-history-moved-file` | *New.* The history of a moved file: it at 600 among the files of the commit that moved it, with where it came from (#521) |
 | `46-file-history-long-branch` | *New.* A branch with a long name chosen in the history of a file: the Branch select is capped and ends it in an ellipsis, so the header does not move (#513) |
-| `46-file-history-long-path-least-size` | *New.* The history of a file with a longer path at the least size: the title wraps beside the back arrow, then Refresh in its capsule, then Branch and Rows on a line of their own (#513) |
-| `47-file-history-narrow` | The history of a file in a window under about 900 px wide: the selected revision under the revisions |
+| `46-file-history-long-path-800` | *New.* The history of a file with a longer path at 800 × 520: the title on one line, and Branch and Rows without their visible labels (#560) |
+| `46-file-history-long-path-least-size` | *New.* The same at the least size (#513, #560) |
+| `47-file-history-1200` | *New.* The history of a file in a window of 1200 × 760: the selected revision under the revisions, the files of its commit beside its diff (#560) |
+| `47-file-history-narrow` | The same at 800 × 520, with the files still beside the diff (#560) |
 | `60-blocked-checkout-dialog` | A checkout blocked by local changes |
 | `60-blocked-checkout-dialog.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: each button has an edge, and the filled one a fill in `Highlight` (#523) |
 | `60-discard-and-check-out-question` | *New.* The question Discard and Check Out… asks first, over the dialog it is in, with the files whose changes are lost (#371) |

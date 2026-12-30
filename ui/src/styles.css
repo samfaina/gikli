@@ -2040,6 +2040,57 @@ body {
 }
 
 /*
+ * A title of a path takes one line, the whole in its tooltip. What says more after the path is cut first, then the folders of the
+ * path from their start, and the end of the name last (`.change-path`, as a file row).
+ */
+.path-title {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.path-title-text {
+  display: flex;
+  min-width: 0;
+}
+
+/*
+ * The folders, and the ellipsis that takes them, at a lighter weight than the name, so the cut reads as one of folders and its
+ * slash has room.
+ */
+.path-title .change-path {
+  font-weight: var(--weight-medium);
+}
+
+.path-title .change-name {
+  font: var(--type-view-title);
+}
+
+.path-title .change-folders {
+  font-weight: var(--weight-medium);
+}
+
+.path-title .change-folders + .change-name {
+  max-width: calc(100% - var(--size-path-title-cut));
+}
+
+.path-title-before {
+  flex: none;
+  white-space: pre;
+}
+
+/* Never cut to nothing: at least where it starts stays, to say there is more in the tooltip. */
+.path-title-after {
+  flex: 0 999999 auto;
+  min-width: var(--size-path-after-keep);
+  overflow: clip;
+  color: var(--ink-muted);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/*
  * The Repository selector: which Repository the views show, and the counts of those found and not added or no longer valid. It
  * is in the Project tab in view alone, between the name of the Project and the close button, after a hairline (#559).
  */
@@ -2296,6 +2347,11 @@ body {
 /* The title keeps to its text, so that the capsule comes right after it. */
 .view-header:has(> .banner-place[data-place="beside"]) > .view-title {
   flex: none;
+}
+
+/* A title of a path keeps what it can give up, for a window that narrows before the capsule is placed again. */
+.view-header:has(> .banner-place[data-place="beside"]) > .path-title {
+  flex: 0 1 auto;
 }
 
 /* The tag of a file in conflict stays beside the actions, as in a header with no capsule. */
@@ -2853,7 +2909,9 @@ body {
 
 /*
  * The changes of the Repository in view as a card, and the commit panel as a card beside it, both as high as the window lets
- * them, each scrolling on its own. Below about 900 px the panel goes below the changes, and the view scrolls as a whole.
+ * them, each scrolling on its own. From 800 px of window up the panel is beside the changes, so that Commit is always in sight.
+ * A narrower window, which gikli still allows, has no width for both: the panel goes below the changes, and the view scrolls as
+ * a whole.
  * A name cut with an ellipsis is clipped with `overflow: clip`, not `hidden`: WebKitWebDriver reads no text in an element
  * that is a scroll container, so the smoke test on Linux would find the names empty.
  */
@@ -2940,25 +2998,6 @@ body {
 
 .changes-column > div > .message {
   margin: 0 var(--space-2) var(--space-4);
-}
-
-@media (max-width: 900px) {
-  .project,
-  .repository,
-  .repository-body {
-    flex: 1 0 auto;
-    min-height: 0;
-  }
-
-  .repository-body {
-    flex-direction: column;
-  }
-
-  .changes-column,
-  .commit-panel {
-    flex: none;
-    overflow: visible;
-  }
 }
 
 /* A group of changes: a header that names it with a line bullet, then its files as the stations along its line. */
@@ -3350,6 +3389,31 @@ body {
   overflow: auto;
 }
 
+@media (max-width: 960px) {
+  .commit-panel {
+    flex-basis: var(--size-commit-panel-narrow);
+  }
+}
+
+@media (max-width: 799px) {
+  .project,
+  .repository,
+  .repository-body {
+    flex: 1 0 auto;
+    min-height: 0;
+  }
+
+  .repository-body {
+    flex-direction: column;
+  }
+
+  .changes-column,
+  .commit-panel {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 .commit-heading {
   display: flex;
   flex-wrap: wrap;
@@ -3394,7 +3458,7 @@ body {
   resize: none;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 799px) {
   .commit-panel textarea {
     flex: none;
     resize: vertical;
@@ -3437,18 +3501,6 @@ body {
 
 .diff[hidden] {
   display: none;
-}
-
-/* The file's path: its name in the View title style, its folder and where it was moved from quieter. */
-.diff-title {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.diff-title-folder,
-.diff-title-from {
-  color: var(--ink-muted);
-  font-weight: var(--weight-medium);
 }
 
 /* Says, beside the title, that the file is in conflict. */
@@ -4493,12 +4545,12 @@ details[open] > .branch-directory-name::before {
   container: log-graph / inline-size;
 }
 
+/* One line at every width: the two fields shrink, and their placeholders end in an ellipsis. */
 .log-filters {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-4);
   padding: var(--space-4);
   border-bottom: var(--line-hairline) solid var(--rule);
 }
@@ -4524,24 +4576,58 @@ details[open] > .branch-directory-name::before {
   padding-left: calc(var(--space-4) + var(--size-icon) + var(--space-3));
 }
 
-/* The search takes most of the room the bar has, Go to the rest; they wrap onto two lines in a narrow card. */
+/* The search takes most of the room the bar has, Go to the rest; in a narrow card Go to gives up the more of it. */
 .log-search {
   flex: 3 1 var(--size-log-search);
 }
 
-.log-search-history {
-  flex: none;
-  /* As wide as its label, and no wider for a long search it lists. */
-  max-width: var(--size-log-search-history-max);
-}
-
-.log-search-option {
-  white-space: nowrap;
-}
-
 .log-go-to {
-  flex: 1 1 var(--size-log-go-to);
+  flex: 1 2 var(--size-log-go-to);
   max-width: var(--size-log-go-to-max);
+}
+
+.log-search > input,
+.log-go-to > input {
+  text-overflow: ellipsis;
+}
+
+/* Clear of the buttons at the end of the field. */
+.log-search > input {
+  padding-right: calc(3 * var(--size-field-action) + 4 * var(--space-1));
+}
+
+/* The buttons at the end of a field, over it. Its fill is theirs at rest, so the pointer and a press take the next ones. */
+.field-actions {
+  position: absolute;
+  right: var(--space-1);
+  display: flex;
+  gap: var(--space-1);
+}
+
+.field-actions > .button-icon {
+  width: var(--size-field-action);
+  height: var(--size-field-action);
+  min-height: var(--size-field-action);
+}
+
+.field-actions .icon {
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+}
+
+.field-actions > .button-icon:hover:not(:disabled, [aria-pressed="true"]) {
+  background: var(--field-hover);
+}
+
+.field-actions > .button-icon:active:not(:disabled, [aria-pressed="true"]),
+.field-actions > .button-icon[aria-expanded="true"] {
+  background: var(--field-press);
+  color: var(--ink);
+}
+
+/* The ring stays inside the field. */
+.field-actions > .button-icon:focus-visible {
+  outline-offset: 0;
 }
 
 /* What the log has to say in place of commits, or of a search: that it reads, finds nothing, or failed. */
@@ -4583,7 +4669,7 @@ details[open] > .branch-directory-name::before {
   right: 0;
   left: 0;
   display: grid;
-  grid-template-columns: minmax(0, var(--log-graph-width)) minmax(0, 1fr) var(--size-log-author) var(--size-log-date) var(--size-log-hash);
+  grid-template-columns: minmax(0, var(--log-graph-width)) minmax(0, 1fr) var(--size-log-author) minmax(var(--size-log-date), max-content) var(--size-log-hash);
   align-items: center;
   gap: var(--space-5);
   height: var(--log-row-height);
@@ -4603,9 +4689,9 @@ details[open] > .branch-directory-name::before {
 }
 
 /* A narrow graph card keeps the subject readable: the hash goes first, then the author. */
-@container log-graph (max-width: 640px) {
+@container log-graph (max-width: 860px) {
   .log-row {
-    grid-template-columns: minmax(0, var(--log-graph-width)) minmax(0, 1fr) var(--size-log-author) var(--size-log-date);
+    grid-template-columns: minmax(0, var(--log-graph-width)) minmax(0, 1fr) var(--size-log-author) minmax(var(--size-log-date), max-content);
   }
 
   .log-row > .log-hash {
@@ -4613,9 +4699,9 @@ details[open] > .branch-directory-name::before {
   }
 }
 
-@container log-graph (max-width: 480px) {
+@container log-graph (max-width: 500px) {
   .log-row {
-    grid-template-columns: minmax(0, var(--log-graph-width)) minmax(0, 1fr) var(--size-log-date);
+    grid-template-columns: minmax(0, var(--log-graph-width)) minmax(0, 1fr) minmax(var(--size-log-date), max-content);
   }
 
   .log-row > .log-author {
@@ -4766,6 +4852,18 @@ details[open] > .branch-directory-name::before {
 .log-author,
 .log-date {
   color: var(--ink-muted);
+}
+
+/*
+ * Each row is a grid of its own, so what keeps the dates in one column is in every one: the widest date of the locale, unseen and
+ * with no height (listed-commit.ts). The column is `--size-log-date` wide, or as wide as that date where it is wider.
+ */
+:is(.log-row, .file-history-row) > .log-date::before {
+  display: block;
+  height: 0;
+  content: attr(data-widest);
+  visibility: hidden;
+  white-space: pre;
 }
 
 .log-hash {
@@ -5068,7 +5166,7 @@ details[open] > .branch-directory-name::before {
 .file-history-row {
   display: grid;
   /* The subject takes twice the room of the path, which is the same file on most rows. */
-  grid-template-columns: var(--size-log-hash) minmax(0, 2fr) minmax(0, 1fr) var(--size-log-author) var(--size-log-date);
+  grid-template-columns: var(--size-log-hash) minmax(0, 2fr) minmax(0, 1fr) var(--size-log-author) minmax(var(--size-log-date), max-content);
   align-items: center;
   gap: var(--space-4);
   padding: 0 var(--space-6);
@@ -5122,14 +5220,10 @@ li.change:hover > .file-history-button {
 }
 
 /*
- * A file history, over the view it opened from: its own header on the ground, then the revisions and, beside them, the
- * selected one, each a card. Below about 900 px the selected one goes under the revisions.
+ * A file history, over the view it opened from: its own header on the ground, then the revisions and, under them, the
+ * selected one, each a card, with the files its commit changed beside its diff. From 1280 px the selected one goes beside the
+ * revisions, its diff over those files.
  */
-.file-history-title {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 /* The Branch of the file history ends in an ellipsis where a name is longer than it gets. */
 .file-history-branch {
   max-width: var(--size-branch-select-max);
@@ -5138,19 +5232,11 @@ li.change:hover > .file-history-button {
 .file-history-layout {
   display: grid;
   flex: 1 1 0;
-  /* Halves: the revisions need their five columns, and the diff its two sides. */
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
   gap: var(--space-4);
   min-height: 0;
   padding: 0 var(--space-4) var(--space-4);
-}
-
-@media (max-width: 900px) {
-  .file-history-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
-  }
 }
 
 /* With no revision to show, the card of the one selected goes, and the list takes its room. */
@@ -5171,13 +5257,44 @@ li.change:hover > .file-history-button {
   overflow: hidden;
 }
 
+/* Two columns, each with its header: the diff of the revision, then the files its commit changed. */
 .file-history-detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1fr) var(--size-history-files);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-3) var(--space-5);
   min-width: 0;
   min-height: 0;
   padding: var(--space-4) var(--space-5);
+}
+
+@media (min-width: 1280px) {
+  /* Halves: the revisions need their five columns, and the diff its two sides. */
+  .file-history-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+/* A card as narrow as half the window, or a window under 800 px, has no width for the files beside the diff. */
+@media (min-width: 1280px), (max-width: 799px) {
+  .file-history-detail {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+/* In a window of 1100 px or less the controls of the header say what they are in their tooltips, and to a screen reader. */
+@media (max-width: 1100px) {
+  .file-history-screen .view-values label > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* The preview sits in the card, outlined, never raised as a card of its own. */

@@ -213,6 +213,14 @@ export function fitSummaries(rows: HTMLElement): void {
     }
   });
   cutNames(drawn);
+  titleCutSubjects(rows);
+}
+
+/** Gives each subject of `rows` that is cut all of it as its tooltip, and takes it from one that shows whole. */
+function titleCutSubjects(rows: HTMLElement): void {
+  const subjects = [...rows.querySelectorAll<HTMLElement>(".log-subject")];
+  const cut = subjects.map((subject) => subject.scrollWidth > subject.clientWidth);
+  subjects.forEach((subject, index) => retitle(subject, cut[index] ? subject.textContent : null));
 }
 
 /**

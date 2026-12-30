@@ -3,6 +3,7 @@
 // another, and it is disabled or hidden as any button.
 
 import { createFloatingList, type ListRow } from "./floating-list";
+import { iconButton, type IconName } from "./icons";
 import { choiceKey } from "./list-step";
 
 /** An option of a select: its value, its name, and whether it only shows. */
@@ -27,8 +28,17 @@ function leaveLabelsClosed(): void {
 
 let labelled = false;
 
+/**
+ * Makes `button` a select that is an icon button, for choices that run something and are no value to show, as the searches run
+ * before: it shows the icon `symbol` alone, `name` is its accessible name and its tooltip, and no option of its list is chosen.
+ */
+export function makeIconSelect(button: HTMLButtonElement, symbol: IconName, name: string): Select {
+  iconButton(button, symbol, name);
+  return makeSelect(button, true);
+}
+
 /** Makes `button` a select, with no option until it offers some. Name it as any control: aria-label or aria-labelledby. */
-export function makeSelect(button: HTMLButtonElement): Select {
+export function makeSelect(button: HTMLButtonElement, iconOnly = false): Select {
   if (!labelled) {
     labelled = true;
     leaveLabelsClosed();
@@ -37,7 +47,7 @@ export function makeSelect(button: HTMLButtonElement): Select {
   let chosen = -1;
 
   button.type = "button";
-  button.classList.add("select");
+  button.classList.add(iconOnly ? "select-icon" : "select");
   button.setAttribute("role", "combobox");
   button.setAttribute("aria-haspopup", "listbox");
   button.setAttribute("aria-expanded", "false");
@@ -46,7 +56,9 @@ export function makeSelect(button: HTMLButtonElement): Select {
   const text = document.createElement("span");
   text.className = "select-text";
   text.append(shown);
-  button.replaceChildren(text);
+  if (!iconOnly) {
+    button.replaceChildren(text);
+  }
 
   const list = createFloatingList(button, pick);
 
@@ -135,7 +147,7 @@ export function makeSelect(button: HTMLButtonElement): Select {
   return Object.assign(button as Select, {
     offer(offered: readonly SelectOption[]): void {
       options = offered;
-      chosen = offered.findIndex((option) => option.disabled !== true);
+      chosen = iconOnly ? -1 : offered.findIndex((option) => option.disabled !== true);
       // The names of the others, unseen in the same place as the one chosen: the select is as wide as the longest.
       const room = offered.map((option) => {
         const name = document.createElement("span");

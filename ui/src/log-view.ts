@@ -56,15 +56,16 @@ import { emptyState } from "./empty-state";
 import { logEmpty } from "./empty-states";
 import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
 import { headerAction, renameAction, toggleAction } from "./header-actions";
-import { icon, iconButton } from "./icons";
+import { icon, iconButton, type IconName } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { isLeftOut } from "./left-out";
 import { LANE_WIDTH, laneCenter, linePath, type NodePlace } from "./log-graph";
 import { createLogRows } from "./log-rows";
+import { commitDate, keepRoomForDates } from "./listed-commit";
 import { fitSummaries, summaryView } from "./log-summary";
 import { pathInProject } from "./operations-view";
 import { showPlates, watchLead } from "./row-plate";
-import { makeSelect } from "./select";
+import { makeIconSelect } from "./select";
 import { t } from "./strings";
 import { suggestValues } from "./suggestion-field";
 
@@ -150,8 +151,6 @@ const MERGE_TARGET_SIDE = 24;
 const HAIRLINE = 1;
 const SVG = "http://www.w3.org/2000/svg";
 
-const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" });
-
 /** The merges collapsed in the log of each Repository, by its root, kept while gikli runs: as the log starts over and opens again. */
 const collapsedByRepository = new Map<string, CollapsedMerges>();
 
@@ -182,9 +181,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   const fetchButton = element<HTMLButtonElement>("log-fetch");
   const refreshButton = element<HTMLButtonElement>("log-refresh");
   const searchInput = element<HTMLInputElement>("log-search");
-  const searchHistory = makeSelect(element<HTMLButtonElement>("log-search-history"));
-  const regexInput = element<HTMLInputElement>("log-search-regex");
-  const matchCaseInput = element<HTMLInputElement>("log-search-match-case");
+  const searchHistory = makeIconSelect(element<HTMLButtonElement>("log-search-history"), "history", t("logRecentSearches"));
+  const regexOption = searchOption(element<HTMLButtonElement>("log-search-regex"), "regex", t("logSearchRegex"));
+  const matchCaseOption = searchOption(element<HTMLButtonElement>("log-search-match-case"), "case-sensitive", t("logSearchMatchCase"));
   const goToBranchButton = element<HTMLButtonElement>("log-go-to-branch");
   const newBranchButton = element<HTMLButtonElement>("log-new-branch");
   const renameBranchButton = element<HTMLButtonElement>("log-rename-branch");
@@ -306,14 +305,29 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     },
   ]);
 
+  /** Makes `button` the toggle of an option of the search, which a click turns on or off and searches again with. */
+  function searchOption(button: HTMLButtonElement, symbol: IconName, name: string): { isOn(): boolean; set(on: boolean): void } {
+    let on = false;
+    const show = toggleAction(button, symbol, name);
+    const set = (next: boolean): void => {
+      on = next;
+      show(on);
+    };
+    button.addEventListener("click", () => {
+      set(!on);
+      if (searchInput.value !== "") {
+        applyFilter();
+      }
+    });
+    return { isOn: () => on, set };
+  }
+
   /** Whether the commit `hash` on screen is a merge. */
   function isMerge(hash: string): boolean {
     return log.areOnScreen([hash], (row) => row.parents.length > 1);
   }
 
   list.setAttribute("aria-label", t("logCommits"));
-  element<HTMLElement>("log-search-regex-label").textContent = t("logSearchRegex");
-  element<HTMLElement>("log-search-match-case-label").textContent = t("logSearchMatchCase");
   element<HTMLElement>("log-branches-title").textContent = t("logBranchesTitle");
   // Icon buttons in the narrow pane: the action in their name, what it acts on in their tooltip.
   iconButton(newBranchButton, "plus", t("logNewBranch"));
@@ -347,10 +361,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   });
   element<HTMLElement>("log-search-field").prepend(icon("search"));
   element<HTMLElement>("log-go-to-field").prepend(icon("locate"));
-  // The placeholder is short, so it fits beside the options; the field's name says it all.
+  // The placeholder is short, so more of it shows before the options; the field's name says it all.
   searchInput.placeholder = t("logSearchPlaceholder");
   searchInput.setAttribute("aria-label", t("logSearch"));
-  searchHistory.setAttribute("aria-label", t("logRecentSearches"));
   goToInput.placeholder = t("logGoToPlaceholder");
   goToInput.setAttribute("aria-label", t("logGoTo"));
   element<HTMLElement>("log-history-cut-text").textContent = t("logHistoryCut");
@@ -387,8 +400,6 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       applyFilter();
     }
   });
-  regexInput.addEventListener("change", () => searchInput.value !== "" && applyFilter());
-  matchCaseInput.addEventListener("change", () => searchInput.value !== "" && applyFilter());
   searchHistory.addEventListener("change", runRecentSearch);
   // The branches and tags whose name holds what the user typed to go to. Before the listener below, so that the Enter that takes a
   // suggestion goes nowhere.
@@ -663,9 +674,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   /** Offers the searches the user ran, newest first, with their options, beside the search field. */
   async function listSearches(): Promise<void> {
     searches = await logSearchHistory().catch(() => [] as TextSearch[]);
-    const prompt = { value: "", label: t("logRecentSearches"), disabled: true };
-    searchHistory.offer([prompt, ...searches.map((search) => ({ value: recentSearchValue(search), label: recentSearchLabel(search) }))]);
-    searchHistory.value = "";
+    searchHistory.offer(searches.map((search) => ({ value: recentSearchValue(search), label: recentSearchLabel(search) })));
     searchHistory.disabled = searches.length === 0;
   }
 
@@ -694,8 +703,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       return;
     }
     searchInput.value = picked.text;
-    regexInput.checked = picked.regex;
-    matchCaseInput.checked = picked.matchCase;
+    regexOption.set(picked.regex);
+    matchCaseOption.set(picked.matchCase);
     applyFilter();
   }
 
@@ -704,7 +713,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     const text = searchInput.value;
     filter = {
       branches: chosen === null ? [] : [chosen],
-      text: text === "" ? null : { text, regex: regexInput.checked, matchCase: matchCaseInput.checked },
+      text: text === "" ? null : { text, regex: regexOption.isOn(), matchCase: matchCaseOption.isOn() },
       collapsed: filter.collapsed,
     };
     list.scrollTop = 0;
@@ -1267,7 +1276,7 @@ function rowView(row: LogRow, index: number, columns: number, selected: boolean,
     graphView(row, columns),
     summaryView(row, current),
     author,
-    cell("log-date", dates.format(new Date(row.committedAt * 1000))),
+    keepRoomForDates(cell("log-date", commitDate(row.committedAt))),
     cell("log-hash", row.hash.slice(0, SHORT_HASH_LENGTH)),
   );
   return view;
