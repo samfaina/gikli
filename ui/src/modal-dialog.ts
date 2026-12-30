@@ -8,6 +8,7 @@
 
 import { announcePrimaryActionShortcut, isPrimaryActionShortcut } from "./dom";
 import { shortcutRuns, startingField, startingSelection, takesShortcut } from "./modal-form";
+import { paneButtonFor } from "./side-pane";
 import { modalShowing } from "./tab-lifecycle";
 
 /** A modal dialog open, on screen or waiting for its Project tab to come into view. */
@@ -186,7 +187,8 @@ export function modalDialog(dialog: HTMLDialogElement, closed: (returnValue: str
     const { before, returnTo } = opener;
     opener = null;
     openDialogs.delete(dialog);
-    if (!focusOn(before)) {
+    // What had it can be in a side pane put away meanwhile, as a narrower window does: its button then takes it.
+    if (!focusOn(before) && !focusOn(paneButtonFor(before))) {
       focusOn(returnTo?.() ?? null);
     }
     closed(dialog.returnValue);

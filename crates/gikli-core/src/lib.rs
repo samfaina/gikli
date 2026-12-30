@@ -103,7 +103,7 @@ pub use revert::PreparedRevert;
 pub use rollback::RollbackPlan;
 use saved_local_changes::AwaitingMergeStore;
 pub use saved_local_changes::{RestoredLocalChanges, SavedLocalChanges};
-pub use settings::Settings;
+pub use settings::{Settings, SidePane};
 pub use stash::{
     Stash, StashDiffBase, StashFileDiff, StashOptions, StashUnavailable, Stashes, UnstashOptions,
     UnstashPlan, Unstashed,
@@ -1032,6 +1032,19 @@ impl Gikli {
     /// the log.
     pub fn set_show_long_edges(&self, show: bool) -> Result<Settings, Failure> {
         self.change_settings(|settings| settings.show_long_edges = show)
+    }
+
+    /// Shows the side pane `pane` of the log or the stashes tab, or puts it away, for every
+    /// Project.
+    pub fn set_side_pane_shown(&self, pane: SidePane, shown: bool) -> Result<Settings, Failure> {
+        self.change_settings(|settings| {
+            let kept = match pane {
+                SidePane::Branches => &mut settings.show_branches_pane,
+                SidePane::CommitDetails => &mut settings.show_commit_details_pane,
+                SidePane::Stashes => &mut settings.show_stashes_pane,
+            };
+            *kept = shown;
+        })
     }
 
     /// Arranges the files a commit changed, in the log, as a tree of folders or as a flat list.

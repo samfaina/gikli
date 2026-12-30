@@ -1,10 +1,12 @@
 // The log: the commit list with its graph, the search, filter and go-to above it, the branches
-// pane before it, and what the selected commit changed and its details beside it. Ctrl or Shift
+// pane before it, and what the selected commit changed and its details beside it. The user can put away
+// either pane, and with little room they float over the graph, as `log-panes.ts` decides. Ctrl or Shift
 // and a click select several commits, for an action on all of them such as cherry-pick or revert. The core reads
 // the commits and lays out the graph a page at a time; this draws only the rows in view, and asks
 // for the next page as the user nears the end.
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
+import { isBackEscape } from "./back";
 import { createBranchesPane } from "./branches-pane";
 import { branchesOf, sameLabel, type BranchGroups } from "./branch-tree";
 import {
@@ -56,8 +58,10 @@ import { emptyState } from "./empty-state";
 import { logEmpty } from "./empty-states";
 import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
 import { headerAction, renameAction, toggleAction } from "./header-actions";
+import { keepPane, keptPanes } from "./kept-panes";
 import { icon, iconButton, type IconName } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
+import { createLogPanes, type Drawing, type LogPane } from "./log-panes";
 import { isLeftOut } from "./left-out";
 import { LANE_WIDTH, laneCenter, linePath, type NodePlace } from "./log-graph";
 import { createLogRows } from "./log-rows";
@@ -66,6 +70,7 @@ import { fitSummaries, summaryView } from "./log-summary";
 import { pathInProject } from "./operations-view";
 import { showPlates, watchLead } from "./row-plate";
 import { makeIconSelect } from "./select";
+import { createSidePane } from "./side-pane";
 import { t } from "./strings";
 import { suggestValues } from "./suggestion-field";
 
@@ -189,6 +194,33 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   const renameBranchButton = element<HTMLButtonElement>("log-rename-branch");
   const deleteBranchesButton = element<HTMLButtonElement>("log-delete-branches");
   const goToInput = element<HTMLInputElement>("log-go-to");
+  const branchesPaneButton = element<HTMLButtonElement>("log-branches-pane");
+  const detailsPaneButton = element<HTMLButtonElement>("log-details-pane");
+  // Read from the root, which holds the tokens: the body of a tab is not always in the page.
+  const sizes = getComputedStyle(document.documentElement);
+  const size = (token: string): number => parseFloat(sizes.getPropertyValue(token));
+  const paneLayout = createLogPanes({
+    graphMin: size("--size-log-graph-min"),
+    branches: size("--size-log-branches"),
+    commitDetails: size("--size-log-side"),
+    gap: size("--space-4"),
+  });
+  const sidePanes = {
+    branches: createSidePane(element("log-branches"), branchesPaneButton, "panel-left", t("logBranchesPane")),
+    commitDetails: createSidePane(element("log-side"), detailsPaneButton, "panel-right", t("logCommitDetailsPane")),
+  };
+  drawPanes({ panes: paneLayout.shown(), animate: false });
+  branchesPaneButton.addEventListener("click", () => togglePane("branches"));
+  detailsPaneButton.addEventListener("click", () => togglePane("commitDetails"));
+  // The room of the cards says which panes have a column. A view out of view has none, and as it comes back it draws what was
+  // kept meanwhile, as in another Project tab.
+  new ResizeObserver(([entry]) => {
+    const room = entry?.contentRect.width ?? 0;
+    if (room > 0) {
+      drawPanes(paneLayout.setKept(keptPanes()));
+      drawPanes(paneLayout.resized(room));
+    }
+  }).observe(element<HTMLElement>("log-layout"));
 
   let repository: Repository | null = null;
   const log = createLogRows<LogRow>();
@@ -240,6 +272,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       }
     },
     failed,
+    standIn: () => sidePanes.branches.standIn(),
   });
   const menu = createCommitMenu(view, failed, [
     {
@@ -447,6 +480,10 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     historyCut.hidden = true;
     view.hidden = false;
     host.opened();
+    drawPanes(paneLayout.opened());
+    drawPanes(paneLayout.setKept(keptPanes()));
+    // Escape is heard on the window, after the tooltips, so that one that hides a tooltip does no more (see back.ts).
+    window.addEventListener("keydown", onEscape);
     list.scrollTop = 0;
     void settings().then((current) => {
       longEdges = current.showLongEdges;
@@ -780,6 +817,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       return;
     }
     window.removeEventListener("resize", scheduleDraw);
+    window.removeEventListener("keydown", onEscape);
     document.fonts.removeEventListener("loadingdone", fitRows);
     repository = null;
     latestRead += 1;
@@ -804,6 +842,41 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
     fetchRestButton.disabled = true;
     await fetched(fetchRestButton, shown, () => fetchRestOfHistory(shown));
+  }
+
+  function drawPanes(drawing: Drawing | null): void {
+    if (drawing !== null) {
+      sidePanes.branches.draw(drawing.panes.branches, drawing.animate);
+      sidePanes.commitDetails.draw(drawing.panes.commitDetails, drawing.animate);
+    }
+  }
+
+  /** Puts `pane` away or brings it back, and keeps it so when it has a column beside the graph. */
+  function togglePane(pane: LogPane): void {
+    const { drawing, keep } = paneLayout.toggle(pane);
+    drawPanes(drawing);
+    if (keep !== null) {
+      void keepPane(keep.pane, keep.shown).catch(failed);
+    }
+  }
+
+  /**
+   * Escape closes the floating panes, from the log or from nowhere, unless something there took it first: a search with text
+   * takes it to empty itself.
+   */
+  function onEscape(event: KeyboardEvent): void {
+    const target = event.target;
+    if (view.getClientRects().length === 0 || !(target === document.body || (target instanceof Node && view.contains(target)))) {
+      return;
+    }
+    if ((target instanceof HTMLInputElement && target.type === "search" && target.value !== "") || !isBackEscape(event)) {
+      return;
+    }
+    const drawing = paneLayout.escaped();
+    if (drawing !== null) {
+      event.preventDefault();
+      drawPanes(drawing);
+    }
   }
 
   /** Saves whether long edges are drawn whole, and reads the log again to draw them so. */
@@ -1116,6 +1189,11 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       }
       return;
     }
+    if (event.key === "Enter" && current !== undefined) {
+      event.preventDefault();
+      drawPanes(paneLayout.commitChosen());
+      return;
+    }
     const change = mergeKey(event, { selection, onScreen: log.onScreen, merges: filter.collapsed, search: filter.text !== null, changing: changing > 0 });
     if (change !== null) {
       event.preventDefault();
@@ -1156,7 +1234,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     } else if (arrow?.dataset.target !== undefined) {
       reveal(arrow.dataset.target);
     } else if (row?.dataset.hash !== undefined) {
-      void select(row.dataset.hash, event.shiftKey ? "range" : event.ctrlKey || event.metaKey ? "toggle" : "only");
+      const how = event.shiftKey ? "range" : event.ctrlKey || event.metaKey ? "toggle" : "only";
+      void select(row.dataset.hash, how);
+      drawPanes(paneLayout.commitChosen(how));
     }
   }
 

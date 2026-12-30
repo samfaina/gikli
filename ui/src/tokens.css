@@ -203,12 +203,11 @@
   --size-pane-min: 240px;
   /* The widest the groups of Settings get, so their lines stay short enough to read. */
   --size-settings: 720px;
-  /* The card of the stashes: its width beside the diff, and its height over the diff in a narrow window. */
-  --size-stash-card: clamp(300px, 26%, 360px);
-  --size-stash-card-narrow: min(300px, 45cqh);
-  /* The row of a stash, of two lines, and the least height of its diff in a narrow window. */
+  /* The card of the stashes: its width beside the diff, and the least height of the two cards. */
+  --size-stash-card: clamp(250px, 26%, 360px);
+  --size-stash-cards-min: 360px;
+  /* The row of a stash, of two lines. */
   --size-stash-row: 44px;
-  --size-stash-diff-min: 280px;
   /* The room the folders of a path keep on a line too narrow for it: an ellipsis and a letter or so. */
   --size-path-cut: 1.8em;
   /* The same in a title of a path, where 1.8em would leave a gap after the ellipsis; and what it keeps of what follows the path. */
@@ -223,6 +222,8 @@
   /* The side cards of the Log: the Branches pane at its left, the selected commit at its right. */
   --size-log-branches: 220px;
   --size-log-side: 340px;
+  /* The least width a side card leaves the graph beside it: with less, it floats over it. */
+  --size-log-graph-min: 540px;
   /* The mark of a filter beside a view's title: the least it shortens to, and what it keeps before a capsule of an operation
      takes its room. */
   --size-title-mark-min: 128px;

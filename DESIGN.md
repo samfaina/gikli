@@ -555,6 +555,9 @@ components:
     width: "360px"
   commit-panel-narrow:
     width: "320px"
+  side-pane-floating:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.xl}"
   button-field-action:
     textColor: "{colors.ink-muted}"
     rounded: "{rounded.pill}"
@@ -595,6 +598,7 @@ Rules:
 - File rows. Every list of files with a status draws them with `ui/src/file-row.ts`: the sign of the status right before the path, the name in `ink`, its folders in `ink-muted`, then the details in Small `ink-faint`. On one line the details are cut first, then the folders from their start, and the name last; in a dialog the path wraps whole.
 - One line from 800 px up. The filters of the Log take one line: Recent searches, Regex and Match case are icon buttons at the end of the search field, and both fields shrink. The title of the diff and of a file history takes one line too: what follows the path is cut first, then the folders from their start, and the name last, the whole in the tooltip.
 - Changes and file history. The commit panel is beside the changes from 800 px up (320 px at 960 px or less), and below them in a narrower window. The selected revision of a file history is under its revisions, its files beside its diff, and beside the revisions from 1280 px; at 1100 px or less the controls of its header lose their visible labels.
+- Side panes. The Branches pane and the commit details of the Log, and the Stashes pane, can be put away, each with a toggle in the view header (panel-left, panel-right). A pane of the Log is beside the graph while that leaves it 540 px (the details first), and else floats over it under the filters, with `--shadow-overlay`; the Stashes pane is always beside the diff. Two that would overlap over the graph do not both show: the one asked for last does. Only the user's action moves one.
 - The Four Sizes Rule. Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets).
 - The Tabular Rule. Text uses Inter's proportional figures.
 - The Path Rule. A path the UI shows as a value breaks across lines only after a `\` or a `/`, with the separator staying at the end of the line, so that each line ends on a whole folder name (a drive such as `C:\`, a scheme such as `https://` and the `\\` of a network path st...

@@ -240,6 +240,14 @@ npm run screenshots -- docs/design/after
 | `30-log-fetch-tooltip` | *New.* Fetch all remotes in the header of the Log, with no branch picked, and its tooltip |
 | `30-log-least-size` | *New.* The Log's header at the least size: Fetch, Refresh and what the graph shows (Show long edges and the pair of Expand and Collapse all merges, the first pressed) on one line (#513) |
 | `30-log-800` | *New.* The log at 800 × 520: the filters on one line, Recent searches, Regex and Match case at the end of the search field (#560) |
+| `30-log-800-panes-open` | *New.* At 800 × 520, a commit selected: the details and the branches both float over the graph, under the filters; also with forced colors, where each keeps an edge (#561) |
+| `30-log-960` | *New.* At 960 × 640: the details beside the graph and the branches put away (#561) |
+| `30-log-960-branches-over` | *New.* The same with the branches brought over the graph (#561) |
+| `30-log-960-details-away` | *New.* The same with the details put away: the branches fit beside the graph (#561) |
+| `30-log-952-filters` | *New.* At 952 × 640, the narrowest graph card beside the details, with text in both fields of the filters (#561) |
+| `30-log-1200` | *New.* At 1200 × 760: both panes beside the graph (#561) |
+| `30-log-1200-panes-away` | *New.* The same with both panes put away: the graph takes the view (#561) |
+| `30-log-panes-away` | *New.* At 1440 × 900 with both panes put away (#561) |
 | `30-log-no-commits` | *New.* The Log of a Repository with no commit: it says so in the middle of its card and that the first one is made in Changes; the card of the selected commit says only that none is selected (#526) |
 | `31-log-merge-commit-selected` | A merge commit selected (the changes against each parent) |
 | `32-log-several-selected` | *New.* Several commits selected, next to each other and apart: one block, with the lead, whose details show, as a plate of its own in it (#520) |
@@ -279,7 +287,7 @@ npm run screenshots -- docs/design/after
 | `37-log-no-match` | *New.* A text search that nothing matches: the card names the search and says to clear it (#526) |
 | `37-log-no-match-in-branch` | *New.* The same with a branch picked: it names the branch too, and offers All branches (#526) |
 | `38-log-go-to` | The "Go to hash, branch or tag" field, with the list of the names that hold what was typed and one in focus by the keyboard (#470) |
-| `39-log-narrow` | The log in a window under about 900 px wide: the graph on top, the branches and the selected merge commit under it |
+| `39-log-narrow` | The log in a window 860 px wide: the branches beside the graph, and the details of the selected merge commit over it (#561) |
 | `39-log-long-subject` | *New.* Commits whose subjects are longer than their column, each with one bullet, the count of its other refs and the subject: `v1` and `+1`, and HEAD's branch with the cloud of its remote one, its first tag and the count (#473, #553) |
 | `39-log-long-subject-narrow` | *New.* The same commits in a window 860 px wide (#473) |
 | `39-log-long-subject-960` | *New.* The same commits in a window 960 px wide, the size it opens at, where the tag beside HEAD's bullet goes to the count and the subject gives up its room (#553) |
@@ -384,10 +392,17 @@ npm run screenshots -- docs/design/after
 |---|---|
 | `50-stash-dialog` | Making a stash |
 | `51-stashes` | The stashes view: the stash with its files under it, and beside them the diff of one, under the name of the stash (#543) |
+| `51-stashes-800` | *New.* The stashes view at 800 × 520: the stashes at 250 px beside the diff (#561) |
+| `51-stashes-800-pane-away` | *New.* The same with the stashes put away: the diff takes the view (#561) |
+| `51-stashes-960` | *New.* The stashes view at 960 × 640 (#561) |
+| `51-stashes-960-pane-away` | *New.* The same with the stashes put away (#561) |
+| `51-stashes-1200` | *New.* The stashes view at 1200 × 760 (#561) |
+| `51-stashes-1200-pane-away` | *New.* The same with the stashes put away (#561) |
+| `51-stashes-pane-away` | *New.* At 1440 × 900 with the stashes put away (#561) |
 | `51-drop-stash-question` | *New.* The question Drop asks first, about the stash selected (#371) |
 | `51-clear-stashes-question` | *New.* The question Clear… asks first, with every stash that goes (#371) |
-| `51-stashes-narrow` | The stashes view in a window 860 px wide: the diff under the stashes (#543) |
-| `51-stashes-least-size` | *New.* The Stashes' header at the least size: its three capsules (Stash… and Refresh; Unstash… and Drop; Clear… alone), then Compare with on a line of its own, right-aligned (#513) |
+| `51-stashes-narrow` | The stashes view in a window 860 px wide: the diff beside the stashes (#561) |
+| `51-stashes-least-size` | *New.* The Stashes' header at the least size: its four capsules (Stash… and Refresh; Unstash… and Drop; Clear… alone; Stashes pane), then Compare with on a line of its own, right-aligned (#513) |
 | `51-stashes-diff-failed` | *New.* A file of a stash whose diff cannot be read: why, as a message in place where the diff goes, with one outline (#530) |
 | `51-stashes-moved-file` | *New.* The files of a stash that moves one, which is the lead, under their stash (#521) |
 | `51-stashes-empty` | The stashes view of a Repository with no stashes: the middle of its card says so and names Stash…, with its icon (#526) |

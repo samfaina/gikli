@@ -45,7 +45,7 @@ const LONG_REMOTE_BRANCH = "feature/remember-the-shipping-address-between-visits
 /** A local branch whose name is wider than the bullet of the Status area, which ends it in an ellipsis. */
 const LONG_LOCAL_BRANCH = "feature/remember-the-shipping-address-between-visits";
 
-/** A window under about 900 px wide, where the side columns of a view go under its main one. */
+/** A window under about 900 px wide, where the side columns of most views go under the main one. */
 const NARROW_VIEWPORT = { width: 860, height: 900 };
 
 /** The window's least size (src-tauri/tauri.conf.json). */
@@ -562,8 +562,15 @@ async function removeLongSubjects(samples, git, before) {
 async function openLog(page) {
   await testId(page, "open-log").click();
   await untilLogRead(page);
-  // The Branches pane is read apart from the commits, and may come after them.
-  await page.locator(`${byTestId("log-branches-list")} ${byTestId("branch")}`).first().waitFor();
+  // The Branches pane is read apart from the commits, and may come after them. In a narrow window it starts put away (#561).
+  await page.locator(`${byTestId("log-branches-list")} ${byTestId("branch")}`).first().waitFor({ state: "attached" });
+}
+
+/** Brings the side pane whose button has this data-testid, or puts it away with `shown` false, if it is not so already (#561). */
+async function showPane(page, id, shown = true) {
+  if ((await testId(page, id).getAttribute("aria-pressed")) !== String(shown)) {
+    await pressToggle(page, id, shown);
+  }
 }
 
 /** Waits until the view with the message `message` says that it has nothing to list, in the words `fact`. */
@@ -1798,6 +1805,98 @@ export const LAUNCHES = [
         },
         after: ({ page }) => page.setViewportSize(VIEWPORT),
       },
+      {
+        // At 800 px both side panes float over the graph: the details open with the commit clicked, the branches with their button (#561).
+        shot: "30-log-800-panes-open",
+        run: async ({ page }) => {
+          await page.setViewportSize(SMALL_VIEWPORT);
+          await selectCommit(page, "Add the header and the cart");
+          await showPane(page, "log-branches-pane");
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same with forced colors emulated: a floating pane keeps an edge.
+        shot: "30-log-800-panes-open",
+        forcedColors: true,
+        run: async () => {},
+      },
+      {
+        // At the size gikli opens at, the details are beside the graph and the branches put away (#561).
+        shot: "30-log-960",
+        run: async ({ page }) => {
+          // Brought over the graph at 800 px, the branches would stay so.
+          await showPane(page, "log-branches-pane", false);
+          await page.setViewportSize({ width: 960, height: 640 });
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The branches brought over the graph, under the filters.
+        shot: "30-log-960-branches-over",
+        run: async ({ page }) => {
+          await showPane(page, "log-branches-pane");
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => showPane(page, "log-branches-pane", false),
+      },
+      {
+        // With the details put away, the branches fit beside the graph.
+        shot: "30-log-960-details-away",
+        run: async ({ page }) => {
+          await showPane(page, "log-details-pane", false);
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => showPane(page, "log-details-pane"),
+      },
+      {
+        // The narrowest graph card beside the details, with text in both fields of the filters.
+        shot: "30-log-952-filters",
+        run: async ({ page }) => {
+          await page.setViewportSize({ width: 952, height: 640 });
+          await testId(page, "log-search").fill("header");
+          await testId(page, "log-go-to").fill("main");
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "log-go-to").fill("");
+          await testId(page, "log-go-to").blur();
+          await testId(page, "select-list").waitFor({ state: "detached" });
+          await testId(page, "log-search").fill("");
+        },
+      },
+      {
+        // From 1180 px both panes are beside the graph.
+        shot: "30-log-1200",
+        run: async ({ page }) => {
+          await page.setViewportSize({ width: 1200, height: 760 });
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Both put away: the graph takes the view, and each button says so.
+        shot: "30-log-1200-panes-away",
+        run: async ({ page }) => {
+          await showPane(page, "log-branches-pane", false);
+          await showPane(page, "log-details-pane", false);
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        shot: "30-log-panes-away",
+        run: ({ page }) => page.setViewportSize(VIEWPORT),
+        after: async ({ page }) => {
+          await showPane(page, "log-branches-pane");
+          await showPane(page, "log-details-pane");
+          await page.evaluate(() => document.activeElement?.blur());
+        },
+      },
       { shot: "31-log-merge-commit-selected", run: ({ page }) => selectCommit(page, "Merge branch 'feature/checkout'") },
       {
         // Several commits selected, next to each other and apart: one block, with the lead in it as a plate of its own (#520).
@@ -2175,15 +2274,20 @@ export const LAUNCHES = [
         },
       },
       {
-        // The same at the size gikli opens at.
+        // The same at the size gikli opens at, where the Branches pane floats over the graph (#561).
         shot: "36-log-branches-long-name-960",
-        run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }),
+        run: async ({ page }) => {
+          await page.setViewportSize({ width: 960, height: 640 });
+          await showPane(page, "log-branches-pane");
+          await page.mouse.move(0, 0);
+        },
       },
       {
         // In a low window the pane scrolls as one, its search at its top, and the first match shows whole as the user types (#548).
         shot: "36-log-branches-long-name-480",
         run: async ({ page }) => {
           await page.setViewportSize({ width: 480, height: 480 });
+          await showPane(page, "log-branches-pane");
           await testId(page, "log-branches-search").scrollIntoViewIfNeeded();
           await searchBranches(page, "rememb");
           await page.mouse.move(0, 0);
@@ -2194,6 +2298,7 @@ export const LAUNCHES = [
         shot: "36-log-branches-long-name-least-size",
         run: async ({ page }) => {
           await page.setViewportSize(LEAST_VIEWPORT);
+          await showPane(page, "log-branches-pane");
           await testId(page, "log-branches-search").scrollIntoViewIfNeeded();
           await searchBranches(page, "remember");
           await page.mouse.move(0, 0);
@@ -2774,6 +2879,46 @@ export const LAUNCHES = [
         },
       },
       {
+        // The stashes beside the diff at 800 px, 250 px wide (#561).
+        shot: "51-stashes-800",
+        run: ({ page }) => page.setViewportSize(SMALL_VIEWPORT),
+      },
+      {
+        // Put away: the diff takes the view, and the button says so.
+        shot: "51-stashes-800-pane-away",
+        run: async ({ page }) => {
+          await showPane(page, "stashes-pane", false);
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      { shot: "51-stashes-960-pane-away", run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }) },
+      {
+        shot: "51-stashes-960",
+        run: async ({ page }) => {
+          await showPane(page, "stashes-pane");
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      { shot: "51-stashes-1200", run: ({ page }) => page.setViewportSize({ width: 1200, height: 760 }) },
+      {
+        shot: "51-stashes-1200-pane-away",
+        run: async ({ page }) => {
+          await showPane(page, "stashes-pane", false);
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        shot: "51-stashes-pane-away",
+        run: ({ page }) => page.setViewportSize(VIEWPORT),
+        after: async ({ page }) => {
+          await showPane(page, "stashes-pane");
+          await page.evaluate(() => document.activeElement?.blur());
+        },
+      },
+      {
         shot: "15-branch-selector-over-stashes",
         run: async ({ page }) => {
           await openBranchSelector(page);
@@ -2798,6 +2943,8 @@ export const LAUNCHES = [
           await testId(page, "stashes-refresh").click();
           await untilCount(page, byTestId("stashes-row"), 2);
           await testId(page, "stashes-file").first().waitFor();
+          // The diff of the file, drawn behind the question.
+          await page.locator('[data-testid="stashes-preview"] .cm-mergeView').waitFor();
           await testId(page, "stashes-clear").click();
           await untilAsked(page, "clearStashes");
         },
@@ -2812,7 +2959,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // In a window narrower than about 900 px, the diff goes under the stashes.
+        // In a window 860 px wide the stashes stay beside the diff (#561).
         shot: "51-stashes-narrow",
         run: async ({ page }) => {
           wideViewport = page.viewportSize();

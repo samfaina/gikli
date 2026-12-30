@@ -278,11 +278,15 @@
                   <button id="log-expand-all" type="button" data-testid="log-expand-all"></button>
                   <button id="log-collapse-all" type="button" data-testid="log-collapse-all"></button>
                 </div>
+                <div class="capsule">
+                  <button id="log-branches-pane" type="button" data-testid="log-branches-pane"></button>
+                  <button id="log-details-pane" type="button" data-testid="log-details-pane"></button>
+                </div>
               </div>
             </header>
             <!-- Three cards: the Branches pane beside the Navigation bar, the graph with the search above it, then the selected commit. -->
-            <div class="log-layout">
-              <aside id="log-branches" class="log-branches" data-testid="log-branches" aria-labelledby="log-branches-title">
+            <div id="log-layout" class="log-layout">
+              <aside id="log-branches" class="log-branches side-pane side-pane-start" data-testid="log-branches" aria-labelledby="log-branches-title">
                 <div class="log-pane-header">
                   <h3 id="log-branches-title"></h3>
                   <button id="log-new-branch" type="button" data-testid="log-new-branch"></button>
@@ -322,7 +326,7 @@
                   <div id="log-rows" class="log-rows" data-testid="log-rows"></div>
                 </div>
               </div>
-              <aside class="log-side" data-testid="log-side">
+              <aside id="log-side" class="log-side side-pane side-pane-end" data-testid="log-side">
                 <div id="log-side-empty" class="log-side-empty" data-testid="log-side-empty"></div>
                 <section id="log-details" class="log-details" data-testid="log-details" hidden></section>
                 <section id="log-changes" class="log-changes" data-testid="log-changes" aria-labelledby="log-changes-title" hidden>
@@ -357,6 +361,7 @@
                   <button id="stashes-drop" class="button-danger" type="button" data-testid="stashes-drop" disabled></button>
                 </div>
                 <div class="capsule"><button id="stashes-clear" class="button-danger" type="button" data-testid="stashes-clear" disabled></button></div>
+                <div class="capsule"><button id="stashes-pane" type="button" data-testid="stashes-pane"></button></div>
               </div>
               <div class="view-values">
                 <label><span id="stashes-against-label"></span><button id="stashes-against" type="button" aria-labelledby="stashes-against-label" data-testid="stashes-against"></button></label>
@@ -367,7 +372,7 @@
               <!-- Why an action on the stashes failed: on the ground, above both cards. -->
               <div id="stashes-message" class="view-messages messages-on-ground" data-testid="stashes-message" role="alert"></div>
               <div class="stashes-cards">
-                <div class="stashes-list-card">
+                <div id="stashes-list-card" class="stashes-list-card side-pane side-pane-start">
                   <div id="stashes-list-message" class="stashes-list-message" data-testid="stashes-list-message" role="status"></div>
                   <div id="stashes-list" class="stashes-list" data-testid="stashes-list" role="tree" tabindex="0"></div>
                 </div>

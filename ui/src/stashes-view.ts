@@ -27,6 +27,7 @@ import { stashesEmpty } from "./empty-states";
 import type { ClosingTab, TabLifecycle } from "./tab-lifecycle";
 import { changedFile, fillFileRow, pathView } from "./file-row";
 import { headerAction, renameAction } from "./header-actions";
+import { keepPane, keptPanes } from "./kept-panes";
 import { note } from "./log-details";
 import { showPlates } from "./row-plate";
 import { isBackEscape } from "./back";
@@ -35,6 +36,7 @@ import { STASH_UNAVAILABLE_LABELS } from "./stash-dialog";
 import { treeKey } from "./list-step";
 import { createChoices, readingLeft, roomForFiles, type Answer } from "./stashes-tree";
 import { makeSelect } from "./select";
+import { createSidePane } from "./side-pane";
 import { t } from "./strings";
 
 /** What the stashes tab needs from the window around it. */
@@ -119,6 +121,8 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   const newerSide = element<HTMLElement>("stashes-side-newer");
   const preview = element<HTMLElement>("stashes-preview");
   const sideLabels: SideLabels = { older: olderSide.id, newer: newerSide.id };
+  const paneButton = element<HTMLButtonElement>("stashes-pane");
+  const listPane = createSidePane(element("stashes-list-card"), paneButton, "panel-left", t("stashesPane"));
 
   let repository: Repository | null = null;
   let listed: Stashes | null = null;
@@ -192,6 +196,18 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     const back = from instanceof HTMLElement && list.contains(from) ? from : focusTarget();
     back.focus({ preventScroll: true });
   });
+  paneButton.addEventListener("click", () => {
+    const shown = !keptPanes().stashes;
+    void keepPane("stashes", shown).catch((error) => message.replaceChildren(host.errorView(error)));
+    drawPane(true);
+  });
+  // As it comes back into view it draws what was kept meanwhile, as in another Project tab.
+  new ResizeObserver(([entry]) => {
+    if ((entry?.contentRect.width ?? 0) > 0) {
+      drawPane(false);
+    }
+  }).observe(view);
+  drawPane(false);
   // What the title cuts past its three lines is in its tooltip.
   new ResizeObserver(titleCutHead).observe(headTitle);
 
@@ -209,6 +225,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
       view.hidden = false;
       host.opened();
     }
+    drawPane(false);
     void settings().then((current) => {
       againstSelect.value = current.stashDiffAgainst;
       nameSides(current.stashDiffAgainst);
@@ -293,6 +310,17 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
    */
   function markEmpty(empty: boolean): void {
     view.toggleAttribute("data-empty", empty);
+    drawPane(false);
+  }
+
+  /**
+   * Draws the card of the stashes as the user keeps it, always beside the diff. With no stash to show it takes the room of the
+   * view, so it shows and its button waits.
+   */
+  function drawPane(animate: boolean): void {
+    const empty = view.hasAttribute("data-empty");
+    paneButton.disabled = empty;
+    listPane.draw({ shown: empty || keptPanes().stashes, floating: false }, animate);
   }
 
   /** The stash actions are there only when the Repository can stash and has something to act on. */
@@ -381,6 +409,11 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   /** The row of the stash selected, or the list while it has none: where the focus goes in the tree. */
   function focusTarget(): HTMLElement {
     return rows[selectedIndex()] ?? list;
+  }
+
+  /** Where the focus goes back to once a dialog closes: the tree, or the button of its card while it is put away. */
+  function returnTarget(): HTMLElement {
+    return listPane.standIn() ?? focusTarget();
   }
 
   /** Scrolls the list to the row of the stash selected, when it is out of view. */
@@ -769,7 +802,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
   /** Opens the unstash dialog on the selected stash. */
   function unstash(): void {
     if (selected !== null && repository !== null && !unstashButton.disabled) {
-      host.unstash(repository, selected, focusTarget);
+      host.unstash(repository, selected, returnTarget);
     }
   }
 
@@ -780,7 +813,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     if (stash === null || shown === null || dropButton.disabled) {
       return;
     }
-    const sure = await ask(view, dropStashQuestion(stash), focusTarget);
+    const sure = await ask(view, dropStashQuestion(stash), returnTarget);
     if (!sure || repository !== shown) {
       return;
     }
@@ -805,7 +838,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
         action: t("stashesClear"),
         loses: true,
       },
-      focusTarget,
+      returnTarget,
     );
     if (!sure || repository !== shown) {
       return;

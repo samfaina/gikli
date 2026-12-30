@@ -80,7 +80,18 @@ async function untilLogRead() {
  */
 async function untilLogDrawn() {
   await untilLogRead();
-  await $('[data-testid="log-branches-list"] [data-testid="branch"]').waitForDisplayed({ timeout: 30000 });
+  // Listed, whether or not the pane shows: at the window's size it may float over the graph, put away.
+  await $('[data-testid="log-branches-list"] [data-testid="branch"]').waitForExist({ timeout: 30000 });
+}
+
+/** Brings the Branches pane of the log when it is put away, as it starts at the window's size, where it floats over the graph. */
+async function showBranchesPane() {
+  const toggle = await $('[data-testid="log-branches-pane"]');
+  await toggle.waitForDisplayed({ timeout: 30000 });
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") {
+    await toggle.click();
+  }
+  await $('[data-testid="log-branches"]').waitForDisplayed({ timeout: 30000 });
 }
 
 /** Chooses `branch`, an element of the log's branches pane, and waits for the log to be read again. */
@@ -1276,6 +1287,87 @@ describe("gikli", () => {
     });
     return (await toggle.getAttribute("aria-pressed")) === "true";
   }
+
+  it("puts away each side pane of the Log and the Stashes and brings it back, and it is still so once gikli opens again (#561)", async () => {
+    const sandbox = process.env.GIKLI_E2E_SANDBOX;
+    const gitconfig = sandboxGitconfig(sandbox);
+    const repository = path.join(sandbox, "side panes");
+    fs.mkdirSync(repository);
+    runGit(repository, gitconfig, "init", "--quiet");
+    fs.writeFileSync(path.join(repository, "kept.txt"), "first\n");
+    runGit(repository, gitconfig, "add", "--all");
+    commitStaged(repository, gitconfig, "First");
+    fs.writeFileSync(path.join(repository, "kept.txt"), "stashed\n");
+    runGit(repository, gitconfig, "stash", "push", "--quiet");
+    // Settings and the clone form, which the cases before left, hold the window.
+    for (const close of ["cancel-clone", "settings-close"]) {
+      const button = await $(`[data-testid="${close}"]`);
+      if (await button.isDisplayed()) {
+        await button.click();
+      }
+    }
+
+    /** Waits for the element `testId` to show, or not to, once a pane has moved. */
+    const untilShown = (testId, shown) => $(`[data-testid="${testId}"]`).waitForDisplayed({ timeout: 30000, reverse: !shown });
+    /** Waits for the button `testId` of a pane to say that its pane shows, or does not. */
+    const untilPressed = (testId, pressed) =>
+      browser.waitUntil(async () => (await $(`[data-testid="${testId}"]`).getAttribute("aria-pressed")) === String(pressed), {
+        timeout: 30000,
+        timeoutMsg: `${testId} did not turn ${pressed ? "on" : "off"}`,
+      });
+    const openView = async (item, view) => {
+      await $(`[data-testid="${item}"]`).click();
+      await $(`[data-testid="${view}"]`).waitForDisplayed({ timeout: 30000 });
+    };
+
+    const restoreMenu = await addProjectFromMenu("open-folder", repository);
+    await inNewTab(repository, async () => {
+      await restoreMenu();
+      await openView("open-log", "log");
+      // At the window's size the commit details have their column, and the branches float, put away.
+      await untilShown("log-side", true);
+      await untilPressed("log-branches-pane", false);
+      await untilShown("log-branches", false);
+      assert.equal(await pressToggle("log-branches-pane"), true);
+      await untilShown("log-branches", true);
+      await browser.keys([Key.Escape]);
+      await untilShown("log-branches", false);
+      await untilPressed("log-branches-pane", false);
+
+      assert.equal(await pressToggle("log-details-pane"), false);
+      await untilShown("log-side", false);
+      // With the details away, the branches have room beside the graph, where they are kept shown.
+      await untilPressed("log-branches-pane", true);
+      await untilShown("log-branches", true);
+      assert.equal(await pressToggle("log-branches-pane"), false);
+      await untilShown("log-branches", false);
+
+      await openView("open-stashes", "stashes");
+      await untilShown("stashes-list", true);
+      assert.equal(await pressToggle("stashes-pane"), false);
+      await untilShown("stashes-list", false);
+      await untilShown("stashes-details", true);
+
+      await loadPageAgain(2);
+      await chooseTab(repository);
+      await openView("open-log", "log");
+      await untilPressed("log-details-pane", false);
+      await untilPressed("log-branches-pane", false);
+      await untilShown("log-side", false);
+      await untilShown("log-branches", false);
+      await openView("open-stashes", "stashes");
+      await untilPressed("stashes-pane", false);
+      await untilShown("stashes-list", false);
+
+      assert.equal(await pressToggle("stashes-pane"), true);
+      await untilShown("stashes-list", true);
+      await openView("open-log", "log");
+      assert.equal(await pressToggle("log-branches-pane"), true);
+      await untilShown("log-branches", true);
+      assert.equal(await pressToggle("log-details-pane"), true);
+      await untilShown("log-side", true);
+    });
+  });
 
   it("turns the options of the headers on and off with toggle buttons that say their state", async () => {
     // The case before left the clone form open, over Settings: each holds the window.
@@ -4527,6 +4619,7 @@ exit 1
         });
 
         // A new branch's name: the dialog stays under Escape and under the Enter that takes a suggestion.
+        await showBranchesPane();
         await $('[data-testid="log-new-branch"]').click();
         const newBranch = $('[data-testid="new-branch"]');
         await newBranch.waitForDisplayed({ timeout: 30000 });
@@ -4692,6 +4785,7 @@ exit 1
 
       await $('[data-testid="open-log"]').click();
       await expectFirst(headSubject);
+      await showBranchesPane();
       await $('[data-testid="log-branches-list"] [data-testid="branch"][data-name="feature/smoke"]').click();
       await expectFirst(latestSubject);
       await $('[data-testid="log-all-branches"]').click();
@@ -5960,6 +6054,7 @@ exit 1
       const inPane = (name) => $(`[data-testid="log-branches-list"] [data-testid="branch"][data-name="${name}"]`);
 
       await $('[data-testid="open-log"]').click();
+      await showBranchesPane();
       await inPane("smoke/rename").waitForDisplayed({ timeout: 30000 });
       await chooseInBranchesPane(inPane("smoke/rename"));
       await $('[data-testid="log-rename-branch"]').click();
@@ -6016,6 +6111,7 @@ exit 1
       const isOpen = () => $(directory).getProperty("open");
 
       await $('[data-testid="open-log"]').click();
+      await showBranchesPane();
       await inPane("smoke-closed/inside").waitForDisplayed({ timeout: 30000 });
       await untilLogRead();
       await $(`${directory} > summary`).click();
@@ -6074,6 +6170,7 @@ exit 1
 
       try {
         await $('[data-testid="open-log"]').click();
+        await showBranchesPane();
         await inPane(picked).waitForDisplayed({ timeout: 30000 });
         await untilLogRead();
 
@@ -6360,6 +6457,7 @@ exit 1
         const inPane = $(`[data-testid="log-branches-list"] [data-testid="branch"][data-name="${branch}"]`);
         try {
           await $('[data-testid="open-log"]').click();
+          await showBranchesPane();
           await inPane.waitForDisplayed({ timeout: 30000 });
           await chooseInBranchesPane(inPane);
           await $('[data-testid="log-delete-branches"]').click();
