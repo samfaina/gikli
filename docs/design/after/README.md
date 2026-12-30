@@ -1,6 +1,6 @@
 # Screenshots of the UI
 
-The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every screen of `../current/`, which holds the UI before it, and over the screens the redesign added (marked *New* below). This is the set that `npm run screenshots` keeps up to date: a change to `ui/` takes it again here. What the review of the pairs found is under [Review against the UI before](#review-against-the-ui-before).
+The UI after the redesign of `../BRIEF.md` (11/12/2026), taken again over every screen of `../current/`, which holds the UI before it, and over the screens the redesign added (marked *New* below). This is the set that `npm run screenshots` keeps up to date: a change to `ui/` takes the screenshots it touches again here, and the full visual review (`/ui-visual-review --full`) takes them all. What the review of the pairs found is under [Review against the UI before](#review-against-the-ui-before).
 
 - **How they were taken:** a debug build (`tauri build --debug --no-bundle`) on Windows 11 (WebView2), driven with Playwright over CDP. The viewport is 1440×900 at 1×.
 - **Themes:** every screen is taken in light (`.light.png`) and in dark (`.dark.png`). The app follows the system theme. Here the theme was forced with `prefers-color-scheme`. A few screens are also taken with Windows' forced-colors mode emulated (`forced-colors: active`), in each theme: `.forced-colors-light.png` and `.forced-colors-dark.png`.
