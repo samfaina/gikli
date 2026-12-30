@@ -7,6 +7,7 @@ import { icon, type IconName } from "./icons";
 import { splitPath } from "./path-parts";
 import type { PathText } from "./path-wrap";
 import { t, type StringKey } from "./strings";
+import { retitle } from "./tooltip";
 
 /** What a row says of a file. {@link changedFile} makes it from a change. */
 export interface ListedFile {
@@ -164,6 +165,33 @@ export function pathView(path: string, folder: string, wraps: boolean): HTMLElem
     text.append(above, named);
   }
   return view;
+}
+
+/**
+ * Titles `heading` with `path` on one line, between what `before` and `after` say of it, with the whole in its tooltip
+ * (`.path-title` in styles.css).
+ */
+export function showPathTitle(heading: HTMLElement, path: string, { before = "", after = "" }: { before?: string; after?: string } = {}): void {
+  const part = (className: string, text: string): HTMLElement[] => {
+    if (text === "") {
+      return [];
+    }
+    const made = document.createElement("span");
+    made.className = className;
+    made.textContent = text;
+    return [made];
+  };
+  heading.classList.add("path-title");
+  // As wide as what it says, so the tooltip comes at the words and not over the blank of the header. It is the same element from
+  // one title to the next, so a tooltip over it says the new one.
+  let text = heading.querySelector<HTMLElement>(":scope > .path-title-text");
+  if (text === null) {
+    text = document.createElement("span");
+    text.className = "path-title-text";
+    heading.replaceChildren(text);
+  }
+  text.replaceChildren(...part("path-title-before", before), pathView(path, "", false), ...part("path-title-after", after));
+  retitle(text, `${before}${path}${after}`);
 }
 
 /** What else a row says about a change: where it came from, the conflict, the submodule. */

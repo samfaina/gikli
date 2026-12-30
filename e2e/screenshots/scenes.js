@@ -51,6 +51,9 @@ const NARROW_VIEWPORT = { width: 860, height: 900 };
 /** The window's least size (src-tauri/tauri.conf.json). */
 const LEAST_VIEWPORT = { width: 480, height: 320 };
 
+/** The smallest window every view is laid out to fit (#560). */
+const SMALL_VIEWPORT = { width: 800, height: 520 };
+
 /** A window 700 px wide, where the paths of the tab of a clone and of the Operation strip break across lines (#287). */
 const PATH_VIEWPORT = { width: 700, height: 900 };
 
@@ -493,9 +496,12 @@ async function addRefsOnRow(page, samples, git, refs, commit, subject, left) {
  * window, below `target` or above it and never over it (#554).
  */
 async function showCard(page, target) {
+  const nextFrames = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  // Past the frame in which the log draws its rows again after a resize, which would take the row from under the scroll.
+  await nextFrames();
   // Scrolled into view first, as a scroll takes the card away.
   await target.scrollIntoViewIfNeeded();
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await nextFrames();
   await target.hover();
   const card = page.locator(".tooltip-card");
   await card.waitFor();
@@ -1698,18 +1704,23 @@ export const LAUNCHES = [
       { shot: "23-diff-new-file", run: ({ page }) => openDiff(page, PRODUCT), after: ({ page }) => closeDiff(page) },
       { shot: "24-diff-deleted-file", run: ({ page }) => openDiff(page, CONTRIBUTING), after: ({ page }) => closeDiff(page) },
       {
-        // A long path at the window's least size: it wraps beside the back arrow, which stays whole.
-        shot: "24-diff-long-path-least-size",
+        // A long path: the title keeps to one line, its folders cut from their start.
+        shot: "24-diff-long-path-800",
         run: async ({ page, samples }) => {
           const file = path.join(samples.acmeWeb, DEEP_FILE);
           fs.mkdirSync(path.dirname(file), { recursive: true });
           fs.writeFileSync(file, 'export const selectors = ["card", "transfer"];\n');
           await openDiff(page, DEEP_FILE);
-          await page.setViewportSize(LEAST_VIEWPORT);
+          await page.setViewportSize(SMALL_VIEWPORT);
         },
       },
       {
-        // The back arrow reached by the keyboard in that wrapped header: its focus ring shows whole, and its tooltip names Esc.
+        // The same at the window's least size: the title is cut beside the back arrow, which stays whole.
+        shot: "24-diff-long-path-least-size",
+        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
+      },
+      {
+        // The back arrow reached by the keyboard in that header: its focus ring shows whole, and its tooltip names Esc.
         shot: "24-diff-back-focused-least-size",
         run: ({ page }) => tooltipBefore(page, "diff-previous-difference"),
         // The file removed, so that the sample stays as it was.
@@ -1774,6 +1785,15 @@ export const LAUNCHES = [
         shot: "30-log-least-size",
         run: async ({ page }) => {
           await page.setViewportSize(LEAST_VIEWPORT);
+          await page.evaluate(() => document.activeElement?.blur());
+        },
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
+        // The filters of the Log keep to one line, with the buttons of the search at the end of its field.
+        shot: "30-log-800",
+        run: async ({ page }) => {
+          await page.setViewportSize(SMALL_VIEWPORT);
           await page.evaluate(() => document.activeElement?.blur());
         },
         after: ({ page }) => page.setViewportSize(VIEWPORT),
@@ -2203,6 +2223,39 @@ export const LAUNCHES = [
         },
         after: async ({ page }) => {
           await testId(page, "log-search").fill("");
+          await untilCount(page, byTestId("log-row"), 15);
+          await untilLogRead(page);
+        },
+      },
+      {
+        // A search with Regex and Match case on, at 800 px: both toggles look pressed at the end of the field.
+        shot: "37-log-search-options",
+        run: async ({ page }) => {
+          await page.setViewportSize(SMALL_VIEWPORT);
+          await testId(page, "log-search").fill("[Ss]earch");
+          await testId(page, "log-search-regex").click();
+          await testId(page, "log-search-match-case").click();
+          await testId(page, "log-search").press("Enter");
+          await untilCount(page, byTestId("log-row"), 3);
+          await untilLogRead(page);
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The recent searches, listed from their button in the field.
+        shot: "37-log-recent-searches",
+        run: async ({ page }) => {
+          await testId(page, "log-search-history").click();
+          await testId(page, "select-list").waitFor();
+        },
+        after: async ({ page }) => {
+          await page.keyboard.press("Escape");
+          await testId(page, "select-list").waitFor({ state: "detached" });
+          await testId(page, "log-search-regex").click();
+          await testId(page, "log-search-match-case").click();
+          await testId(page, "log-search").fill("");
+          await page.setViewportSize(VIEWPORT);
           await untilCount(page, byTestId("log-row"), 15);
           await untilLogRead(page);
         },
@@ -2657,22 +2710,37 @@ export const LAUNCHES = [
         },
       },
       {
-        // The history of a file with a longer path at the least size: the title wraps beside the back arrow, and the capsule and the
-        // values keep to their own lines.
-        shot: "46-file-history-long-path-least-size",
+        // The history of a file with a longer path: the title keeps to one line, and the controls lose their visible labels.
+        shot: "46-file-history-long-path-800",
         run: async ({ page }) => {
           await testId(page, "file-history-close").click();
           await testId(page, "file-history").waitFor({ state: "hidden" });
           await selectCommit(page, "Add the header and the cart");
           await page.locator('[data-testid="log-changes-content"] .change[data-path="src/components/cart.ts"] [data-testid="show-file-history"]').click();
           await testId(page, "file-history-row").first().waitFor();
-          await page.setViewportSize(LEAST_VIEWPORT);
+          await page.locator('[data-testid="file-history-preview"] .cm-mergeView').waitFor();
+          await testId(page, "file-history-affected-file").first().waitFor();
+          await page.setViewportSize(SMALL_VIEWPORT);
         },
-        after: ({ page }) => page.setViewportSize(VIEWPORT),
       },
       {
+        // The same at the least size.
+        shot: "46-file-history-long-path-least-size",
+        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
+      },
+      {
+        // Under 1280 px the revisions are above the selected one.
+        shot: "47-file-history-1200",
+        run: async ({ page }) => {
+          await page.setViewportSize({ width: 1200, height: 760 });
+          await testId(page, "file-history-row").first().click();
+          await page.locator('[data-testid="file-history-preview"] .cm-mergeView').waitFor();
+        },
+      },
+      {
+        // At 800 px the files of the commit are still beside the diff.
         shot: "47-file-history-narrow",
-        run: ({ page }) => page.setViewportSize(NARROW_VIEWPORT),
+        run: ({ page }) => page.setViewportSize(SMALL_VIEWPORT),
         after: async ({ page }) => {
           await page.setViewportSize(VIEWPORT);
           await testId(page, "file-history-close").click();
@@ -2965,11 +3033,11 @@ export const LAUNCHES = [
         },
       },
       {
-        // Below about 900 px the commit panel goes below the changes.
+        // At 800 px the commit panel is beside the changes, at its narrower width, with Commit in sight.
         shot: "69-changes-narrow",
         run: async ({ page }) => {
           shownSize = page.viewportSize();
-          await page.setViewportSize({ width: 860, height: shownSize.height });
+          await page.setViewportSize(SMALL_VIEWPORT);
         },
       },
       {

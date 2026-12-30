@@ -21,10 +21,10 @@ import {
 } from "./core";
 import { createDiffPreview } from "./diff-view";
 import { backButton, isBackEscape } from "./back";
-import { folderName, pointAt, showPaths, type Elements } from "./dom";
+import { folderName, pointAt, type Elements } from "./dom";
 import { emptyState, plainFact } from "./empty-state";
 import { fileHistoryEmpty } from "./empty-states";
-import { changedFile, fillFileRow } from "./file-row";
+import { changedFile, fillFileRow, showPathTitle } from "./file-row";
 import { headerAction } from "./header-actions";
 import { cell, fillCommitRow } from "./listed-commit";
 import { note, SHORT_HASH_LENGTH } from "./log-details";
@@ -32,6 +32,7 @@ import { ask } from "./question-dialog";
 import { showPlates, watchLead } from "./row-plate";
 import { makeSelect } from "./select";
 import { t } from "./strings";
+import { retitle } from "./tooltip";
 
 /** What the file history needs from the window around it. */
 export interface FileHistoryViewHost {
@@ -79,6 +80,12 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
 
   element<HTMLElement>("file-history-branch-label").textContent = t("fileHistoryBranch");
   element<HTMLElement>("file-history-limit-label").textContent = t("fileHistoryRowLimit");
+  // In a narrow window the labels do not show (styles.css), and the tooltips say what each control is.
+  const unlabeled = window.matchMedia("(max-width: 1100px)");
+  const titleControls = (): void => {
+    retitle(branchSelect, unlabeled.matches ? t("fileHistoryBranch") : null);
+    retitle(limitInput, unlabeled.matches ? t("fileHistoryRowLimit") : null);
+  };
   headerAction(refreshButton, "refresh-cw", t("fileHistoryRefresh"));
   backButton(closeButton);
   getButton.textContent = t("fileHistoryGet");
@@ -99,7 +106,8 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     markEmpty(false);
     branches = [];
     branchSelect.offer([{ value: "", label: t("fileHistoryCurrentBranch") }]);
-    showPaths(title, t("fileHistoryTitle", { path: file }), [file]);
+    const [before, after] = t("fileHistoryTitle").split("{path}");
+    showPathTitle(title, file, { before, after });
     view.hidden = false;
     host.opened();
     void settings().then((current) => {
@@ -109,6 +117,9 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     void read();
     list.focus();
     window.addEventListener("keydown", onEscape);
+    // Only while the screen is open, as the window outlives the view of a closed Project tab.
+    unlabeled.addEventListener("change", titleControls);
+    titleControls();
   }
 
   // Escape goes back from anywhere while the screen is the one on screen, as from Settings.
@@ -122,6 +133,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
 
   function close(): void {
     window.removeEventListener("keydown", onEscape);
+    unlabeled.removeEventListener("change", titleControls);
     repository = null;
     latestRead += 1;
     latestSelection += 1;

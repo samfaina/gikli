@@ -553,6 +553,16 @@ components:
     rounded: "{rounded.xl}"
     padding: "12px 16px"
     width: "360px"
+  commit-panel-narrow:
+    width: "320px"
+  button-field-action:
+    textColor: "{colors.ink-muted}"
+    rounded: "{rounded.pill}"
+    size: "24px"
+  button-field-action-hover:
+    backgroundColor: "{colors.field-hover}"
+  button-field-action-active:
+    backgroundColor: "{colors.field-press}"
   line-bullet-neutral:
     backgroundColor: "{colors.ink-muted}"
     textColor: "{colors.panel}"
@@ -583,6 +593,8 @@ Rules:
 - The Red Means Loss Rule. Red marks only an action that loses the user's work or something on a remote; outside the view headers each role takes one button variant (the table in Buttons), and an action in a message, a notice or the capsule of an Operation in progress is a default button.
 - The Word-Beside-Colour Rule. File status, notifications and conflicts always say what they are in text, a letter or a sign with a shape of its own, whose word is in its tooltip and for a screen reader.
 - File rows. Every list of files with a status draws them with `ui/src/file-row.ts`: the sign of the status right before the path, the name in `ink`, its folders in `ink-muted`, then the details in Small `ink-faint`. On one line the details are cut first, then the folders from their start, and the name last; in a dialog the path wraps whole.
+- One line from 800 px up. The filters of the Log take one line: Recent searches, Regex and Match case are icon buttons at the end of the search field, and both fields shrink. The title of the diff and of a file history takes one line too: what follows the path is cut first, then the folders from their start, and the name last, the whole in the tooltip.
+- Changes and file history. The commit panel is beside the changes from 800 px up (320 px at 960 px or less), and below them in a narrower window. The selected revision of a file history is under its revisions, its files beside its diff, and beside the revisions from 1280 px; at 1100 px or less the controls of its header lose their visible labels.
 - The Four Sizes Rule. Interface text uses 18, 15, 13 and 12 px (11 px only for uppercase labels, 11.5 px only in bullets).
 - The Tabular Rule. Text uses Inter's proportional figures.
 - The Path Rule. A path the UI shows as a value breaks across lines only after a `\` or a `/`, with the separator staying at the end of the line, so that each line ends on a whole folder name (a drive such as `C:\`, a scheme such as `https://` and the `\\` of a network path st...

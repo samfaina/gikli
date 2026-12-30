@@ -3614,8 +3614,8 @@ describe("gikli", () => {
 
     it("names the indent shortcut on the local side, in a tooltip that Tab brings and opening the diff does not", async () => {
       await openDiff(FIRST_FILE);
-      // The pointer may rest on the local side, whose title moves aside while it does.
-      await $('[data-testid="diff-title"]').moveTo();
+      // The pointer may rest on the local side or on the title, which have tooltips of their own.
+      await $('[data-testid="diff-head-label"]').moveTo();
       const shortcuts = "Indent (Ctrl+]) or outdent (Ctrl+[)\nShow the unchanged lines next to the cursor (Ctrl+=)";
       assert.equal(await localAttribute("title"), shortcuts);
       assert.equal(await localAttribute("aria-keyshortcuts"), "Control+] Control+[ Control+=");
@@ -3663,7 +3663,7 @@ describe("gikli", () => {
       fs.writeFileSync(inRepository(FIRST_FILE), latin1);
       await openDiff(FIRST_FILE);
       assert.match(await $('[data-testid="diff-local-label"]').getText(), /read-only/);
-      await $('[data-testid="diff-title"]').moveTo();
+      await $('[data-testid="diff-head-label"]').moveTo();
       assert.equal(await localAttribute("title"), "Show the unchanged lines next to the cursor (Ctrl+=)");
       assert.equal(await localAttribute("aria-keyshortcuts"), "Control+=");
       assert.equal(await focusStop(), "local");
@@ -5195,7 +5195,8 @@ exit 1
         assert.equal(await list.getAttribute("aria-multiselectable"), "true");
         assert.equal(await list.getAttribute("aria-label"), "Commits");
 
-        await $(`${mergeRow} .log-subject`).click();
+        // On its date: the bullet of HEAD stays whole, and may leave the subject no width to click in a narrow card.
+        await $(`${mergeRow} .log-date`).click();
         const chosen = await activeRow("log-list", (row) => row.key === merge);
         assert.ok(chosen.text.includes("Merge commit, where HEAD is"), `the row says it is a merge where HEAD is: ${chosen.text}`);
         // Once: the words of the row say where HEAD is, so the name of its bullet does not, and its tooltip still does.
@@ -6121,6 +6122,96 @@ exit 1
         await $('[data-testid="nav-changes"]').click();
         await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
         runGit(repository, gitconfig, "branch", "--delete", "--force", ...branches);
+      }
+    });
+
+    it("searches the log with Regex, Match case and a recent search, from the end of the search field", async () => {
+      const repository = process.env.GIKLI_E2E_REPOSITORY;
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      const branch = "smoke-search/log";
+      const [capital, small] = ["Searched Needle 42", "searched needle 7"];
+      let tip = "HEAD";
+      for (const subject of [capital, small]) {
+        tip = runGit(repository, gitconfig, ...FIXTURE_IDENTITY, "commit-tree", "HEAD^{tree}", "-p", tip, "-m", subject).trim();
+      }
+      runGit(repository, gitconfig, "branch", branch, tip);
+      const search = $('.log-search [data-testid="log-search"]');
+      const regex = $('.log-search [data-testid="log-search-regex"]');
+      const matchCase = $('.log-search [data-testid="log-search-match-case"]');
+      const recent = $('.log-search [data-testid="log-search-history"]');
+      const subjects = () =>
+        browser.execute(
+          (selector) => [...document.querySelectorAll(selector)].map((subject) => subject.textContent).sort(),
+          inTabInView('[data-testid="log-row"] .log-subject'),
+        );
+      const expectFound = (expected) =>
+        browser.waitUntil(async () => (await subjects()).join() === [...expected].sort().join(), {
+          timeout: 30000,
+          timeoutMsg: `the search did not find ${expected.join()} alone`,
+        });
+
+      /** Empties the search with the keyboard, which tells the page as typing does, and WebDriver's clearing does not. */
+      const emptySearch = async () => {
+        await search.click();
+        await browser.keys([Key.Ctrl, "a"]);
+        await browser.keys([Key.Backspace]);
+      };
+
+      try {
+        await $('[data-testid="open-log"]').click();
+        await search.waitForDisplayed({ timeout: 30000 });
+        await untilLogRead();
+
+        // The date column has room for the widest date of the locale, not only for the dates it happens to show.
+        const cut = await browser.execute(
+          (selector) => [...document.querySelectorAll(selector)].filter((date) => date.scrollWidth > date.clientWidth).map((date) => date.textContent),
+          inTabInView('[data-testid="log-row"] .log-date'),
+        );
+        assert.deepEqual(cut, [], "no date of a commit row is cut");
+
+        const pattern = "needle [0-9]+";
+        await search.setValue(pattern);
+        await browser.keys(Key.Enter);
+        await $('[data-testid="log-message"] .empty-state').waitForDisplayed({ timeout: 30000 });
+        assert.equal(await regex.getAttribute("aria-pressed"), "false");
+        await regex.click();
+        assert.equal(await regex.getAttribute("aria-pressed"), "true");
+        await expectFound([capital, small]);
+        await matchCase.click();
+        assert.equal(await matchCase.getAttribute("aria-pressed"), "true");
+        await expectFound([small]);
+
+        // Both off, and the search cleared: the log is as before.
+        await regex.click();
+        await matchCase.click();
+        await emptySearch();
+        await browser.waitUntil(async () => (await subjects()).length > 2, { timeout: 30000, timeoutMsg: "the log did not come back" });
+
+        await recent.waitForEnabled({ timeout: 30000 });
+        await recent.click();
+        await $('[data-testid="select-list"]').waitForDisplayed({ timeout: 30000 });
+        const options = [...(await $$('[data-testid="select-option"]'))];
+        const labels = await Promise.all(options.map((option) => option.getProperty("textContent")));
+        const picked = labels.indexOf(`${pattern} (Regex, Match case)`);
+        assert.notEqual(picked, -1, `the recent searches offer the search with both options: ${labels.join(" | ")}`);
+        await options[picked].click();
+        await expectSelectClosed();
+        await expectFound([small]);
+        assert.equal(await search.getValue(), pattern);
+        assert.equal(await regex.getAttribute("aria-pressed"), "true");
+        assert.equal(await matchCase.getAttribute("aria-pressed"), "true");
+      } finally {
+        // The log keeps its options while the window runs: off for the cases after this one.
+        for (const toggle of [regex, matchCase]) {
+          if ((await toggle.getAttribute("aria-pressed")) === "true") {
+            await toggle.click();
+          }
+        }
+        await emptySearch();
+        await untilLogRead();
+        await $('[data-testid="nav-changes"]').click();
+        await $('[data-testid="changes"]').waitForDisplayed({ timeout: 30000 });
+        runGit(repository, gitconfig, "branch", "--delete", "--force", branch);
       }
     });
 

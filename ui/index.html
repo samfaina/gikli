@@ -302,10 +302,15 @@
               </aside>
               <div class="log-main">
                 <div class="log-filters">
-                  <span id="log-search-field" class="field-with-icon log-search"><input id="log-search" type="search" data-testid="log-search" /></span>
-                  <button id="log-search-history" class="log-search-history" type="button" data-testid="log-search-history"></button>
-                  <label class="log-search-option"><input id="log-search-regex" type="checkbox" data-testid="log-search-regex" /><span id="log-search-regex-label"></span></label>
-                  <label class="log-search-option"><input id="log-search-match-case" type="checkbox" data-testid="log-search-match-case" /><span id="log-search-match-case-label"></span></label>
+                  <span id="log-search-field" class="field-with-icon log-search">
+                    <input id="log-search" type="search" data-testid="log-search" />
+                    <!-- At the end of the field: the searches run before, and the options of the search. -->
+                    <span class="field-actions">
+                      <button id="log-search-history" type="button" data-testid="log-search-history"></button>
+                      <button id="log-search-regex" type="button" data-testid="log-search-regex"></button>
+                      <button id="log-search-match-case" type="button" data-testid="log-search-match-case"></button>
+                    </span>
+                  </span>
                   <span id="log-go-to-field" class="field-with-icon field-with-suggestions log-go-to"><input id="log-go-to" type="text" autocomplete="off" spellcheck="false" data-testid="log-go-to" /></span>
                 </div>
                 <div id="log-message" class="log-message" data-testid="log-message" role="status"></div>

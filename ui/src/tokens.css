@@ -211,6 +211,9 @@
   --size-stash-diff-min: 280px;
   /* The room the folders of a path keep on a line too narrow for it: an ellipsis and a letter or so. */
   --size-path-cut: 1.8em;
+  /* The same in a title of a path, where 1.8em would leave a gap after the ellipsis; and what it keeps of what follows the path. */
+  --size-path-title-cut: 1.25em;
+  --size-path-after-keep: 4em;
   /* The least width the path of a file in conflict has beside its buttons, before they go under it. */
   --size-conflict-min: 240px;
   /* The least width of the column of a commit's files in Push, beside the diff. */
@@ -225,8 +228,8 @@
   --size-title-mark-min: 128px;
   --size-title-mark-keep: 220px;
   /* The columns of a commit row, in the Log and the file history. */
-  --size-log-author: 120px;
-  --size-log-date: 116px;
+  --size-log-author: 96px;
+  --size-log-date: 100px;
   --size-log-hash: 72px;
   /*
    * The bullet and the subject of a commit in the Log: the widest a bullet gets, the least width it is cut down to before the
@@ -235,13 +238,18 @@
   --size-log-bullet-max: 160px;
   --size-log-bullet-min: 84px;
   --size-log-subject-min: 120px;
-  /* The filters above the Log's graph: the bases the search and Go to grow from, and how wide Go to and Recent searches get. */
+  /* The filters above the Log's graph: the bases the search and Go to grow from, and how wide Go to gets. */
   --size-log-search: 200px;
   --size-log-go-to: 170px;
   --size-log-go-to-max: 240px;
-  --size-log-search-history-max: 180px;
+  /* A button at the end of a field, as those of the Log's search. */
+  --size-field-action: 24px;
   /* The commit panel beside the changes, and its message's least height. */
   --size-commit-panel: 360px;
+  /* The commit panel in a window of 960 px or less. */
+  --size-commit-panel-narrow: 320px;
+  /* The column of the files of a revision, beside its diff while the diff is under the revisions. */
+  --size-history-files: clamp(220px, 30%, 320px);
   --size-commit-message-min: 96px;
   /* The least width of the select of previous messages beside Amend, before it goes on a row of its own. */
   --size-previous-messages-min: 12em;

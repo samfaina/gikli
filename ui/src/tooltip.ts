@@ -147,7 +147,7 @@ function schedule(element: Titled, pointer: boolean): void {
 function show(element: Titled): void {
   // An element that no longer shows, as a button of a modal dialog that closed during the delay, has nowhere to anchor it.
   // Nor does a select with its list open show one, which would cover the list.
-  if (!element.isConnected || element.getClientRects().length === 0 || element.matches('.select[aria-expanded="true"]')) {
+  if (!element.isConnected || element.getClientRects().length === 0 || element.matches('.select[aria-expanded="true"], .select-icon[aria-expanded="true"]')) {
     return;
   }
   const text = movedTitle ?? element.getAttribute("title") ?? "";
