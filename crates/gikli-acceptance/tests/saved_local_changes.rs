@@ -285,7 +285,7 @@ fn a_change_whose_changelist_was_deleted_meanwhile_goes_to_the_active_changelist
         .id
         .clone();
     gikli
-        .delete_changelist(&root, &feature)
+        .delete_changelist(&root, &feature, None, None)
         .expect("delete Feature");
 
     gikli

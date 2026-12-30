@@ -4046,7 +4046,7 @@ describe("gikli", () => {
       await expectChangeIn("Feature", STAGED_FILE);
     });
 
-    it("renames a Changelist, and deleting it moves its changes to the Active changelist", async () => {
+    it("renames a Changelist, and deleting it, once confirmed, moves its changes to the Active changelist", async () => {
       assert.equal(await $(`${changelist("Feature")} [data-testid="delete-changelist"]`).isExisting(), false);
 
       await clickInChangelist("Feature", "rename-changelist");
@@ -4056,7 +4056,27 @@ describe("gikli", () => {
 
       await clickInChangelist("Changes", "set-active-changelist");
       await expectActive("Changes");
+      await clickInChangelist("Renamed", "comment-changelist");
+      await $('[data-testid="changelist-form-comment"]').setValue("Add the renamed feature");
+      await $('[data-testid="changelist-form-submit"]').click();
+      const comment = $(`${changelist("Renamed")} [data-testid="changelist-comment"]`);
+      await comment.waitForDisplayed({ timeout: 30000 });
+
       await clickInChangelist("Renamed", "delete-changelist");
+      await answerQuestion("deleteChangelist", { confirm: false });
+
+      assert.equal(await comment.getText(), "Add the renamed feature");
+      assert.deepEqual(
+        await browser.execute(() => [
+          document.activeElement?.getAttribute("aria-label"),
+          document.activeElement?.closest('[data-testid="changelist"]')?.dataset.name,
+        ]),
+        ["Delete…", "Renamed"],
+        "Cancel leaves the focus on the Delete button",
+      );
+
+      await clickInChangelist("Renamed", "delete-changelist");
+      await answerQuestion("deleteChangelist", { confirm: true });
 
       await $(changelist("Renamed")).waitForDisplayed({ timeout: 30000, reverse: true });
       await expectChangeIn("Changes", STAGED_FILE);

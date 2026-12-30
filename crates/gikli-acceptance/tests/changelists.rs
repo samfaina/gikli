@@ -36,7 +36,7 @@ fn rename(gikli: &Gikli, repository: &TestRepository, id: &str, name: &str) -> C
 fn delete(gikli: &Gikli, repository: &TestRepository, id: &str) -> ChangeSet {
     let project = gikli.open_project(repository.root()).expect("open project");
     gikli
-        .delete_changelist(&project.repositories[0], id)
+        .delete_changelist(&project.repositories[0], id, None, None)
         .expect("delete the Changelist")
 }
 
@@ -335,7 +335,7 @@ fn the_active_changelist_cannot_be_deleted() {
     repository.write("README.md", "hello, world\n");
 
     let failure = gikli
-        .delete_changelist(&project.repositories[0], &feature)
+        .delete_changelist(&project.repositories[0], &feature, None, None)
         .expect_err("new changes would have nowhere to go");
 
     assert_eq!(failure, Failure::ActiveChangelistNotDeletable);
@@ -353,12 +353,48 @@ fn the_last_changelist_cannot_be_deleted() {
     let project = gikli.open_project(repository.root()).expect("open project");
 
     let failure = gikli
-        .delete_changelist(&project.repositories[0], "changes")
+        .delete_changelist(&project.repositories[0], "changes", None, None)
         .expect_err("at least one Changelist always exists");
 
     assert_eq!(failure, Failure::ActiveChangelistNotDeletable);
     assert_eq!(read_changes(&gikli, &repository).changelists.len(), 1);
     assert_eq!(repository.status_by_git(), Vec::<String>::new());
+}
+
+/// What the user wrote goes with a Changelist, so it is deleted only while it holds what they saw.
+#[test]
+fn a_changelist_that_holds_other_words_than_the_user_saw_is_kept() {
+    let sandbox = Sandbox::new();
+    let repository = committed_repository(&sandbox);
+    let gikli = sandbox.gikli();
+    let project = gikli.open_project(repository.root()).expect("open project");
+    let repo = &project.repositories[0];
+    let changes = create(&gikli, &repository, "Feature", Some("Work on it"));
+    let feature = id_of(&changes, "Feature");
+    gikli
+        .set_changelist_comment(repo, &feature, Some("Add the feature"))
+        .expect("comment on the Changelist");
+
+    for (description, comment) in [
+        (None, None),
+        (Some("Work on it"), None),
+        (Some("Work on it"), Some("Add a feature")),
+        (Some("Other work"), Some("Add the feature")),
+    ] {
+        let kept = gikli
+            .delete_changelist(repo, &feature, description, comment)
+            .expect("keep the Changelist");
+
+        let list = changelist(&kept, "Feature");
+        assert_eq!(list.description.as_deref(), Some("Work on it"));
+        assert_eq!(list.comment.as_deref(), Some("Add the feature"));
+    }
+    let deleted = gikli
+        .delete_changelist(repo, &feature, Some("Work on it"), Some("Add the feature"))
+        .expect("delete the Changelist");
+
+    assert_eq!(deleted.changelists.len(), 1);
+    assert_eq!(read_changes(&gikli, &repository).changelists.len(), 1);
 }
 
 /// "Changes" is only the initial Changelist.
@@ -390,7 +426,7 @@ fn deleting_a_changelist_that_does_not_exist_changes_nothing() {
     let project = gikli.open_project(repository.root()).expect("open project");
 
     let failure = gikli
-        .delete_changelist(&project.repositories[0], "gone")
+        .delete_changelist(&project.repositories[0], "gone", None, None)
         .expect_err("there is no such Changelist");
 
     assert_eq!(
@@ -420,7 +456,9 @@ fn managing_changelists_when_they_cannot_be_saved_fails_and_changes_nothing() {
         gikli
             .rename_changelist(repo, &feature, "Other")
             .unwrap_err(),
-        gikli.delete_changelist(repo, &feature).unwrap_err(),
+        gikli
+            .delete_changelist(repo, &feature, None, None)
+            .unwrap_err(),
         gikli
             .set_changelist_comment(repo, &feature, Some("Comment"))
             .unwrap_err(),

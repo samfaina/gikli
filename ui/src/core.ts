@@ -1034,9 +1034,17 @@ export function renameChangelist(repository: Repository, id: string, name: strin
   return invoke("rename_changelist", { repository, id, name });
 }
 
-/** Deletes the Changelist `id` of `repository`, whose changes go to the Active changelist. Rejects with a {@link Failure}. */
-export function deleteChangelist(repository: Repository, id: string): Promise<ChangeSet> {
-  return invoke("delete_changelist", { repository, id });
+/**
+ * Deletes the Changelist `id` of `repository`, whose changes go to the Active changelist. What the user wrote goes with it, so
+ * `description` and `comment` are those they saw: when it holds others by now, it is kept, and the changes returned still have it.
+ * Rejects with a {@link Failure}.
+ */
+export function deleteChangelist(
+  repository: Repository,
+  id: string,
+  { description, comment }: Pick<Changelist, "description" | "comment">,
+): Promise<ChangeSet> {
+  return invoke("delete_changelist", { repository, id, description, comment });
 }
 
 /** Gives the Changelist `id` of `repository` a comment, or takes it away when there is no text. Rejects with a {@link Failure}. */
