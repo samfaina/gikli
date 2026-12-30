@@ -54,6 +54,9 @@ export interface Settings {
   stagingMode: boolean;
   /** Whether the log draws an edge that spans many rows whole, instead of as two arrows. */
   showLongEdges: boolean;
+  showBranchesPane: boolean;
+  showCommitDetailsPane: boolean;
+  showStashesPane: boolean;
   /** How the log arranges the files a commit changed. */
   commitChangesGrouping: ChangeGrouping;
   /** The most revisions a file history lists, newest first. At least 1. */
@@ -786,6 +789,14 @@ export function setCommitChangesGrouping(grouping: ChangeGrouping): Promise<Sett
 /** Sets the most revisions a file history lists; below 1 it is 1. */
 export function setFileHistoryRowLimit(limit: number): Promise<Settings> {
   return invoke("set_file_history_row_limit", { limit });
+}
+
+/** A pane beside the main content of a view, which the user can put away. */
+export type SidePane = "branches" | "commitDetails" | "stashes";
+
+/** Shows the side pane `pane` of the log or the stashes tab, or puts it away, for every Project. Rejects with a {@link Failure}. */
+export function setSidePaneShown(pane: SidePane, shown: boolean): Promise<Settings> {
+  return invoke("set_side_pane_shown", { pane, shown });
 }
 
 /** Draws long edges of the log whole, or as two arrows. Rejects with a {@link Failure}. */

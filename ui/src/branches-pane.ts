@@ -53,6 +53,8 @@ export interface BranchesPaneHost {
   readAgain(): Promise<void>;
   /** Says why the grouping could not be saved. */
   failed(error: unknown): void;
+  /** Where the focus goes in place of the pane while it takes none, as put away, or null while it takes it. */
+  standIn(): HTMLElement | null;
 }
 
 /** What the pane lists, with what HEAD is on. */
@@ -130,7 +132,7 @@ export function createBranchesPane(element: Elements, host: BranchesPaneHost): B
   clearFilter.addEventListener("click", () => {
     host.pick(null);
     // The mark goes, and the button with it.
-    searchInput.focus({ preventScroll: true });
+    (host.standIn() ?? searchInput).focus({ preventScroll: true });
   });
   groupButton.addEventListener("click", () => void changeGrouping());
   searchInput.addEventListener("input", typed);

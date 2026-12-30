@@ -24,9 +24,9 @@ use gikli_core::{
     NewBranchBase, Notification, NotificationAction, NotificationOutcome, OperationAction,
     OperationInProgress, OperationLogEntry, OverLocalChanges, PreparedRevert, Project, ProjectTab,
     Prompt, PullOptions, PullPlan, PullSource, PushAfterCommit, PushPlan, PushTags, PushTarget,
-    RefLabel, Repository, RevisionFileDiff, RollbackPlan, RunningOperation, Settings, StagingSide,
-    StartupTabs, StashDiffBase, StashFileDiff, StashOptions, Stashes, TextSearch, UnstashOptions,
-    UnstashPlan, Unstashed, UpdateMethod, WindowBounds, WindowState, WorkArea,
+    RefLabel, Repository, RevisionFileDiff, RollbackPlan, RunningOperation, Settings, SidePane,
+    StagingSide, StartupTabs, StashDiffBase, StashFileDiff, StashOptions, Stashes, TextSearch,
+    UnstashOptions, UnstashPlan, Unstashed, UpdateMethod, WindowBounds, WindowState, WorkArea,
     answer_askpass_request,
 };
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
@@ -161,6 +161,15 @@ fn set_file_history_row_limit(gikli: State<'_, Gikli>, limit: usize) -> Result<S
 #[tauri::command]
 fn set_show_long_edges(gikli: State<'_, Gikli>, show: bool) -> Result<Settings, Failure> {
     gikli.set_show_long_edges(show)
+}
+
+#[tauri::command]
+fn set_side_pane_shown(
+    gikli: State<'_, Gikli>,
+    pane: SidePane,
+    shown: bool,
+) -> Result<Settings, Failure> {
+    gikli.set_side_pane_shown(pane, shown)
 }
 
 #[tauri::command]
@@ -1563,6 +1572,7 @@ fn main() {
             set_change_grouping,
             set_operation_log_soft_wrap,
             set_show_long_edges,
+            set_side_pane_shown,
             set_group_branches_by_directory,
             set_show_recent_branches,
             set_show_tags_in_branch_selector,

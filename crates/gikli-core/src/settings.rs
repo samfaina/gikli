@@ -71,6 +71,24 @@ pub struct Settings {
     pub show_tags_in_branch_selector: bool,
     /// What the diff of a file in a stash compares the stashed file with.
     pub stash_diff_against: StashDiffBase,
+    /// Whether the log shows the branches pane beside it, when there is room for it.
+    pub show_branches_pane: bool,
+    /// Whether the log shows the commit details pane beside it, when there is room for it.
+    pub show_commit_details_pane: bool,
+    /// Whether the stashes tab shows the list of the stashes beside the diff.
+    pub show_stashes_pane: bool,
+}
+
+/// A pane beside the main content of a view, which the user can put away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SidePane {
+    /// The branches, before the graph of the log.
+    Branches,
+    /// The details and the changed files of the selected commit, after the graph of the log.
+    CommitDetails,
+    /// The stashes and their files, before the diff of the stashes tab.
+    Stashes,
 }
 
 /// How many revisions a file history lists until the user sets another limit.
@@ -102,6 +120,9 @@ impl Default for Settings {
             show_recent_branches: true,
             show_tags_in_branch_selector: true,
             stash_diff_against: StashDiffBase::Local,
+            show_branches_pane: true,
+            show_commit_details_pane: true,
+            show_stashes_pane: true,
         }
     }
 }

@@ -114,6 +114,14 @@ _Avoid_: Recently used, history
 The list of local and remote branches beside the log, with a search by name across them, where the user filters the log by a branch, goes to its latest commit, and renames and deletes branches.
 _Avoid_: Branch tree, sidebar
 
+**Commit details pane**:
+The pane beside the log, after its graph, that shows what the selected commit changed and its details.
+_Avoid_: Commit panel (that is where the user commits, beside the changes), sidebar
+
+**Stashes pane**:
+The list of the stashes of a Repository, with the files of the selected one, beside their diff.
+_Avoid_: Stash list, sidebar
+
 **Collapsed merge**:
 A merge commit whose branch the log hides: the commits it brought in leave the graph, so the user follows the line of its first parent. A commit stays shown while it can be reached other than through the merge, as from a branch, a tag or a merge that is not collapsed, so a commit with a branch or tag is never hidden. A collapsed merge therefore may hide nothing: it **hides commits** only when the log does not show one of its parents other than the first.
 _Avoid_: Collapsed branch, folded merge

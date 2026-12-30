@@ -4355,16 +4355,17 @@ details[open] > .branch-directory-name::before {
 
 /*
  * Three cards side by side: the Branches pane beside the Navigation bar, the graph with the search above it, and the selected
- * commit. Below about 900 px the graph takes the width, and the two side cards go under it.
+ * commit. The two side cards are side panes, which the user can put away and which float over the graph with little room.
  */
 .log-layout {
-  display: grid;
+  position: relative;
+  display: flex;
   flex: 1 1 0;
-  grid-template-columns: var(--size-log-branches) minmax(0, 1fr) var(--size-log-side);
-  grid-template-rows: minmax(0, 1fr);
   gap: var(--space-4);
   min-height: 0;
   padding: 0 var(--space-4) var(--space-4);
+  /* A pane on its way out goes past the edge of the view. */
+  overflow-x: clip;
 }
 
 .log-layout > *,
@@ -4372,15 +4373,82 @@ details[open] > .branch-directory-name::before {
   margin: 0;
 }
 
-@media (max-width: 900px) {
-  .log-layout {
-    grid-template-columns: var(--size-log-branches) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
-  }
+/* ------------------------------------------------------------------ Side panes */
 
-  .log-main {
-    grid-row: 1;
-    grid-column: 1 / -1;
+/*
+ * A pane beside the main card of a view, before it (start) or after it (end), which the user can put away (side-pane.ts). The
+ * card takes what the pane leaves, so its edge goes with the pane as it moves, with no gap; the pane keeps its width meanwhile,
+ * and the view clips what goes past its edge.
+ */
+.side-pane {
+  flex: none;
+}
+
+.side-pane[data-away] {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* Beside the card, one put away is out of the view by its width and the gap: no more, and the card has the whole room. */
+.log-branches[data-away]:not([data-floating]) {
+  margin-left: calc(-1 * (var(--size-log-branches) + var(--space-4)));
+}
+
+.log-side[data-away]:not([data-floating]) {
+  margin-right: calc(-1 * (var(--size-log-side) + var(--space-4)));
+}
+
+.stashes-list-card[data-away]:not([data-floating]) {
+  margin-left: calc(-1 * (var(--size-stash-card) + var(--space-4)));
+}
+
+/* With no room beside it, the pane floats over the main card, at its own edge of the view. */
+.side-pane[data-floating] {
+  position: absolute;
+  z-index: 2;
+  bottom: var(--space-4);
+  max-width: calc(100% - 2 * var(--space-4));
+  box-shadow: var(--shadow-overlay);
+}
+
+/* In the Log, under the bar of the filters: its padding, its fields and its hairline. */
+.log-layout > .side-pane[data-floating] {
+  top: calc(2 * var(--space-4) + var(--size-control) + var(--line-hairline));
+}
+
+.side-pane-start[data-floating] {
+  left: var(--space-4);
+}
+
+.side-pane-end[data-floating] {
+  right: var(--space-4);
+}
+
+.side-pane-start[data-floating][data-away] {
+  translate: calc(-1 * var(--space-6));
+}
+
+.side-pane-end[data-floating][data-away] {
+  translate: var(--space-6);
+}
+
+/* Only what the user does moves a pane: it comes in as an overlay does, and leaves faster. */
+.side-pane[data-motion] {
+  transition:
+    margin var(--duration-enter) var(--ease-enter),
+    translate var(--duration-enter) var(--ease-enter),
+    opacity var(--duration-enter) var(--ease-enter),
+    visibility var(--duration-enter);
+}
+
+.side-pane[data-motion][data-away] {
+  transition-duration: var(--duration-hover);
+  transition-timing-function: var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-pane[data-motion] {
+    transition: none;
   }
 }
 
@@ -4403,6 +4471,7 @@ details[open] > .branch-directory-name::before {
 .log-branches {
   display: flex;
   flex-direction: column;
+  width: var(--size-log-branches);
   min-width: 0;
   min-height: 0;
   padding: var(--space-3) var(--space-3) var(--space-4);
@@ -4538,6 +4607,7 @@ details[open] > .branch-directory-name::before {
 /* The graph card: the search, go-to and their options above the commits. */
 .log-main {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
@@ -4968,6 +5038,7 @@ details[open] > .branch-directory-name::before {
 .log-side {
   display: flex;
   flex-direction: column;
+  width: var(--size-log-side);
   min-width: 0;
   min-height: 0;
   padding: var(--space-5) var(--space-5) var(--space-4);
@@ -5317,29 +5388,38 @@ li.change:hover > .file-history-button {
 
 /*
  * Two cards under the header, as high as the view: the stashes, the files of the one selected under it, and beside them the diff of
- * the file selected, under the name of the stash. Why an action failed goes above both. In a window of about 900 px or less the diff
- * goes under the stashes and the view scrolls whole, its header included.
+ * the file selected, under the name of the stash. Why an action failed goes above both. In a window too low for the diff, the
+ * cards keep their least height and the view scrolls whole, its header included, so that the diff can always be reached.
  */
 .stashes {
-  /* The height of the stashes card in a narrow window is a share of the view's. */
-  container-type: size;
+  overflow: hidden auto;
 }
 
+.stashes > .view-header {
+  flex: none;
+}
+
+/* A least height of its own, so that what the cards hold, scrolled inside them, adds none to the view. */
 .stashes-layout {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 0 var(--size-stash-cards-min);
   flex-direction: column;
   min-height: 0;
 }
 
-.stashes-cards {
-  display: grid;
+/* With no stash, what the card says fits in whatever the view leaves. */
+.stashes[data-empty] .stashes-layout {
   flex: 1 1 0;
-  grid-template-columns: var(--size-stash-card) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+}
+
+.stashes-cards {
+  display: flex;
+  flex: 1 1 0;
   gap: var(--space-4);
   min-height: 0;
   padding: 0 var(--space-4) var(--space-4);
+  /* The card of the stashes on its way out goes past the edge of the view. */
+  overflow-x: clip;
 }
 
 .stashes-cards > * {
@@ -5349,6 +5429,7 @@ li.change:hover > .file-history-button {
 .stashes-list-card {
   display: flex;
   flex-direction: column;
+  width: var(--size-stash-card);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -5484,8 +5565,9 @@ li.change:hover > .file-history-button {
 }
 
 /* With no stash to show, the card of the stashes takes the room, and what it says sits in the middle of it; an error stays at its top. */
-.stashes[data-empty] .stashes-cards {
-  grid-template-columns: minmax(0, 1fr);
+.stashes[data-empty] .stashes-list-card {
+  flex: 1 1 0;
+  width: auto;
 }
 
 .stashes[data-empty] .stashes-details {
@@ -5495,6 +5577,7 @@ li.change:hover > .file-history-button {
 /* The diff of the file selected, edge to edge in its card, under the name of the stash, the path and what each side holds. */
 .stashes-details {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
@@ -5576,47 +5659,6 @@ li.change:hover > .file-history-button {
 @keyframes stash-reading-shows {
   to {
     visibility: visible;
-  }
-}
-
-/* In a narrow window the diff goes under the stashes, and the view scrolls whole, so that the diff can always be reached. */
-@media (max-width: 900px) {
-  .stashes {
-    overflow: hidden auto;
-  }
-
-  .stashes > .view-header {
-    flex: none;
-  }
-
-  .stashes-layout,
-  .stashes-cards {
-    flex: 1 0 auto;
-  }
-
-  .stashes-cards {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .stashes-list-card {
-    flex: none;
-    height: var(--size-stash-card-narrow);
-  }
-
-  .stashes-details {
-    flex: 1 0 auto;
-  }
-
-  /* Its lines scroll inside, and add no height of their own to the view. */
-  .stashes-preview {
-    contain: size;
-    flex: 1 0 var(--size-stash-diff-min);
-  }
-
-  .stashes[data-empty] .stashes-list-card {
-    flex: 1 0 auto;
-    height: auto;
   }
 }
 
@@ -5922,6 +5964,7 @@ li.change:hover > .file-history-button {
   .log-branches,
   .log-main,
   .log-side,
+  .side-pane[data-floating],
   .file-history,
   .stashes-list-card,
   .stashes-details,

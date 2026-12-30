@@ -58,8 +58,8 @@ Settled while grilling this brief. Terms as in `GLOSSARY.md`; lines marked [visu
 - Closing a Project tab while an operation runs in its Project asks whether to cancel the operation and close the tab, or keep the tab.
 - Closing the window does what closing each of its tabs does.
 - Ctrl+Tab and Ctrl+Shift+Tab switch tabs, and Ctrl+W (Cmd+W on macOS) closes the current one.
-- The window keeps its current minimum size. Below about 900 px wide, the side columns of a view go below its main column.
-- Columns are neither resizable nor collapsible.
+- The window keeps its current minimum size. Below about 900 px wide, the side columns of a view go below its main column, except the side panes of the Log and the Stashes (#561): a pane of the Log floats over the graph when it would leave it less than 540 px, and the pane of the Stashes is always beside the diff.
+- Columns are not resizable. The user can put away the side panes of the Log and the Stashes (#561), and no other column.
 
 ### Forms, notifications and operations
 

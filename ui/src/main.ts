@@ -84,6 +84,7 @@ import { createFloatingMenu } from "./floating-list";
 import { createRunningOperations, describeOperation } from "./operations-view";
 import { StartScreen } from "./start-screen";
 import { createProjectTab, type ProjectTab, type ProjectTabStart } from "./project-tab";
+import { takeKeptPanes } from "./kept-panes";
 import { createLogEntries } from "./operation-log-entries";
 import { belongsToProject, projectOptions, type FilterProject, type ProjectOption } from "./operation-log-filter";
 import { makeSelect } from "./select";
@@ -1141,6 +1142,7 @@ async function start(): Promise<void> {
   ]);
   waiting.forEach(showPrompt);
   showSoftWrap(current.operationLogSoftWrap);
+  takeKeptPanes(current);
   mergeLogEntries(logged);
   // No tab is open yet: the notifications wait for the tab of their Project.
   for (const notification of raised) {
