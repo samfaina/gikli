@@ -147,11 +147,22 @@ impl Changelists {
             .ok_or_else(|| Failure::ChangelistGone { id: id.to_owned() })
     }
 
-    /// Removes the Changelist `id`. Its changes go to the Active changelist.
-    pub fn delete(&mut self, id: &str) -> Result<(), Failure> {
+    /// Removes the Changelist `id`. Its changes go to the Active changelist. What the user wrote
+    /// goes with it, so `description` and `comment` are those they saw: when it holds others by
+    /// now, it stays as it is.
+    pub fn delete(
+        &mut self,
+        id: &str,
+        description: Option<&str>,
+        comment: Option<&str>,
+    ) -> Result<(), Failure> {
         let place = self.place_with_id(id)?;
         if id == self.active {
             return Err(Failure::ActiveChangelistNotDeletable);
+        }
+        let list = &self.changelists[place];
+        if list.description.as_deref() != description || list.comment.as_deref() != comment {
+            return Ok(());
         }
         let deleted = self.changelists.remove(place);
         let active = self.active_place();

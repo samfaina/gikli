@@ -44,6 +44,7 @@ import { createAbortOperationDialog } from "./abort-operation-dialog";
 import { createBlockedCheckoutDialog } from "./blocked-checkout-dialog";
 import { createBlockedMergeDialog } from "./blocked-merge-dialog";
 import { createBranchSelector } from "./branch-selector";
+import { changelistDeletion, deletionExplanation } from "./changelist-deletion";
 import { createChangeSelection } from "./change-selection";
 import {
   changeList,
@@ -1413,7 +1414,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
 
     const actions: ChangelistActions = {
       setActive: (list) => void runChangelistAction("set-active", () => setActiveChangelist(repository, list.id)),
-      delete: (list) => void runChangelistAction("delete-changelist", () => deleteChangelist(repository, list.id)),
+      delete: (list) => void runChangelistAction("delete-changelist", () => deleteOnceSure(list)),
       rename: (list) =>
         form.open({
           title: t("changelistFormRenameTitle", { name: list.name }),
@@ -1439,6 +1440,69 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       ticks,
       ticked: () => commitPanel.ticked(),
     };
+    /** Shows `changeSet`, the changes just read. */
+    const draw = (changeSet: ChangeSet): void => {
+      note(uncommitted, repository.root, hasUncommittedChanges(changeSet));
+      // A Repository that left the Project meanwhile holds nothing here.
+      if (roots.has(repository.root)) {
+        countConflicts(repository.root, changeSet.conflicts.changes.length);
+      }
+      const found = JSON.stringify(changeSet);
+      if (found === drawnChanges) {
+        return;
+      }
+      // The row, or the box of a folder or a group, the user was on stays theirs when the rows are drawn again.
+      const focusedBox = changes.contains(document.activeElement) ? tickFocus(document.activeElement as HTMLElement) : null;
+      const focused = changes.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.path : undefined;
+      ticks.drawn(changeSet);
+      changes.replaceChildren(changeList(changeSet, actions));
+      showTicks(changes, ticks);
+      // Changelists are not what Staging mode shows, so there is nothing to add one to.
+      newChangelist.hidden = changeSet.staging !== null;
+      selection.drawn(changeSet);
+      commitPanel.drawn(changeSet);
+      drawnChanges = found;
+      if (focusedBox !== null) {
+        focusTick(changes, focusedBox);
+      } else if (focused !== undefined) {
+        focusChangeRow(changes, focused);
+      }
+    };
+    const deleteOnceSure = changelistDeletion({
+      ask: (list, changed) =>
+        ask(
+          changes,
+          {
+            about: "deleteChangelist",
+            title: t("deleteChangelistTitle", { name: list.name }),
+            explanation: deletionExplanation(list, changed)
+              .map((key) => t(key))
+              .join(" "),
+            action: t("deleteChangelistConfirm"),
+            // It tidies gikli's own lists, which is never red (The Red Means Loss Rule).
+            loses: false,
+          },
+          // The rows can be drawn again while it is open: the focus then goes to the same button, drawn again.
+          () => changes.querySelector<HTMLElement>(`[data-testid="changelist"][data-id="${list.id}"] [data-testid="delete-changelist"]`),
+        ),
+      delete: async (id, seen) => {
+        const changeSet = await deleteChangelist(repository, id, seen);
+        const kept = changeSet.changelists.find((list) => list.id === id);
+        if (kept !== undefined) {
+          // The watcher does not see what gikli keeps, so what the user is asked about next is drawn here. While the tab is
+          // closing, this waits to see whether it stays, as what its actions end with does.
+          await new Promise<void>((drawn) =>
+            whenOpen(() => {
+              draw(changeSet);
+              // A read under way can have started before this one, so it reads once more when it ends.
+              readAgain ||= reading;
+              drawn();
+            }),
+          );
+        }
+        return kept;
+      },
+    });
     // One read at a time: a request while one runs reads once more when it ends, so requests from
     // the watcher and the button never pile up.
     let reading = false;
@@ -1454,31 +1518,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         do {
           readAgain = false;
           try {
-            const changeSet = await readChanges(repository);
-            note(uncommitted, repository.root, hasUncommittedChanges(changeSet));
-            // A Repository that left the Project meanwhile holds nothing here.
-            if (roots.has(repository.root)) {
-              countConflicts(repository.root, changeSet.conflicts.changes.length);
-            }
-            const found = JSON.stringify(changeSet);
-            if (found !== drawnChanges) {
-              // The row, or the box of a folder or a group, the user was on stays theirs when the rows are drawn again.
-              const focusedBox = changes.contains(document.activeElement) ? tickFocus(document.activeElement as HTMLElement) : null;
-              const focused = changes.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.path : undefined;
-              ticks.drawn(changeSet);
-              changes.replaceChildren(changeList(changeSet, actions));
-              showTicks(changes, ticks);
-              // Changelists are not what Staging mode shows, so there is nothing to add one to.
-              newChangelist.hidden = changeSet.staging !== null;
-              selection.drawn(changeSet);
-              commitPanel.drawn(changeSet);
-              drawnChanges = found;
-              if (focusedBox !== null) {
-                focusTick(changes, focusedBox);
-              } else if (focused !== undefined) {
-                focusChangeRow(changes, focused);
-              }
-            }
+            draw(await readChanges(repository));
           } catch (error) {
             changes.replaceChildren(errorView(error, () => void refreshChanges()));
             drawnChanges = null;

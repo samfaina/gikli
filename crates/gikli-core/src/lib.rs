@@ -1892,12 +1892,17 @@ impl Gikli {
     /// Deletes the Changelist `id` of `repository`, whose changes go to the Active changelist, and
     /// returns the changes after that. The Active changelist cannot be deleted, so at least one
     /// Changelist always exists.
+    ///
+    /// What the user wrote goes with it, so `description` and `comment` are those they saw. When
+    /// the Changelist holds others by now, it is kept, and the changes returned show it as it is.
     pub fn delete_changelist(
         &self,
         repository: &Repository,
         id: &str,
+        description: Option<&str>,
+        comment: Option<&str>,
     ) -> Result<ChangeSet, Failure> {
-        self.read_changes_with_choice(repository, |lists| lists.delete(id))
+        self.read_changes_with_choice(repository, |lists| lists.delete(id, description, comment))
     }
 
     /// Gives the Changelist `id` of `repository` the comment `comment`, stored with it, or takes it

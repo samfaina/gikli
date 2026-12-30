@@ -102,6 +102,26 @@ async function pressToggle(page, id, on) {
   );
 }
 
+/** The Changelist the steps make with a change of acme-web, beside the Active changelist. */
+const CART_HEADING = '[data-testid="changelist"][data-name="Cart heading"]';
+
+/** Gives that Changelist a comment, and presses its Delete button, which asks first. */
+async function askToDeleteCommented(page) {
+  await saveChangelistComment(page, CHANGELIST_COMMENT, CART_HEADING);
+  await page.locator(`${CART_HEADING} ${byTestId("changelist-comment")}`).waitFor();
+  await untilChangesRead(page);
+  await page.locator(`${CART_HEADING} ${byTestId("delete-changelist")}`).click();
+  await untilAsked(page, "deleteChangelist");
+}
+
+/** Cancels the question, and takes the comment away again, as the steps that follow found the Changelist. */
+async function keepCommented(page) {
+  await cancelQuestion(page);
+  await saveChangelistComment(page, "", CART_HEADING);
+  await page.locator(`${CART_HEADING} ${byTestId("changelist-comment")}`).waitFor({ state: "hidden" });
+  await untilChangesRead(page);
+}
+
 /** The row of the change at `file`, in the group or Changelist `within` if given. */
 const changeRow = (page, file, within) => page.locator(`${within ?? ""} [data-testid="change"][data-path="${file}"]`.trim());
 
@@ -285,9 +305,9 @@ async function closeBranchSelectorDuringCheckout(page) {
 /** A comment of a Changelist, of more lines than the field of its form shows. */
 const CHANGELIST_COMMENT = "Show the item count in the cart heading.\nThe copy comes from design.\nCheck the empty cart before the commit.";
 
-/** Saves `comment` as the comment of the only Changelist, in the form of Comment on a Changelist. */
-async function saveChangelistComment(page, comment) {
-  await testId(page, "comment-changelist").click();
+/** Saves `comment` as the comment of the only Changelist, or of the one `within` selects, in the form of Comment on a Changelist. */
+async function saveChangelistComment(page, comment, within = "") {
+  await page.locator(`${within} ${byTestId("comment-changelist")}`.trim()).click();
   await testId(page, "changelist-form-comment").fill(comment);
   await testId(page, "changelist-form-submit").click();
   await testId(page, "changelist-form").waitFor({ state: "hidden" });
@@ -3075,6 +3095,29 @@ export const LAUNCHES = [
           await testId(page, "move-form-cancel").click();
           await testId(page, "move-form").waitFor({ state: "hidden" });
         },
+      },
+      {
+        // Delete on a Changelist that has a comment asks first: what is lost, where its changes go, and a plain primary (#564).
+        shot: "67-delete-changelist-question",
+        run: ({ page }) => askToDeleteCommented(page),
+        after: ({ page }) => keepCommented(page),
+      },
+      {
+        // The comment changed while the question was open, as from another gikli on the Repository: it shows again with what the
+        // Changelist is now, and says that it changed (#564).
+        shot: "67-delete-changelist-question-changed",
+        run: async ({ page, samples }) => {
+          await askToDeleteCommented(page);
+          const id = await page.locator(CART_HEADING).getAttribute("data-id");
+          await page.evaluate(
+            ([root, id, comment]) => window.__TAURI_INTERNALS__.invoke("set_changelist_comment", { repository: { root }, id, comment }),
+            [samples.acmeWeb, id, "Show the item count once the cart has loaded."],
+          );
+          await testId(page, "question-confirm").click();
+          await page.locator(byTestId("question-dialog"), { hasText: "It has changed since it was shown." }).waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: ({ page }) => keepCommented(page),
       },
       {
         shot: "68-blocked-merge-dialog",

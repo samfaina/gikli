@@ -2,6 +2,7 @@
 // changes, its Unversioned Files and its ignored files, and the form that creates and edits a Changelist. Each group is drawn as
 // a line, its files the stations along it (the Changelist line of DESIGN.md).
 
+import { deletionAsks } from "./changelist-deletion";
 import { changelistLanes, stationRows } from "./changelist-line";
 import type { CommitTicks } from "./commit-ticks";
 import type { Change, ChangeNode, ChangeSet, Changelist, StagingSide } from "./core";
@@ -175,8 +176,9 @@ function changelistView(list: Changelist, lane: number, actions: ChangelistActio
   buttons.push(changelistIconButton("rename-changelist", "pencil", t("renameChangelist"), () => actions.rename(list)));
   buttons.push(changelistIconButton("comment-changelist", "message-square", t("commentChangelist"), () => actions.comment(list)));
   if (!list.active) {
-    // Not danger: its changes go to the Active changelist, so nothing is lost.
-    buttons.push(changelistIconButton("delete-changelist", "trash-2", t("deleteChangelist"), () => actions.delete(list)));
+    // Not danger: it tidies gikli's own lists (The Red Means Loss Rule). With a description or a comment, it asks first.
+    const name = t(deletionAsks(list) ? "deleteChangelistAsks" : "deleteChangelist");
+    buttons.push(changelistIconButton("delete-changelist", "trash-2", name, () => actions.delete(list)));
   }
   const view = changeGroupView(actions, {
     testId: "changelist",

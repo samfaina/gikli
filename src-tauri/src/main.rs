@@ -491,8 +491,10 @@ fn delete_changelist(
     gikli: State<'_, Gikli>,
     repository: Repository,
     id: String,
+    description: Option<String>,
+    comment: Option<String>,
 ) -> Result<ChangeSet, Failure> {
-    gikli.delete_changelist(&repository, &id)
+    gikli.delete_changelist(&repository, &id, description.as_deref(), comment.as_deref())
 }
 
 #[tauri::command(async)]

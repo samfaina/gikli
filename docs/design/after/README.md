@@ -199,6 +199,8 @@ npm run screenshots -- docs/design/after
 | `67-two-changelists` | Two Changelists |
 | `67-move-to-changelist-list` | *New.* The target of Move to Another Changelist open by the keyboard, inside the dialog, which does not cut it off: the Changelist chosen with the check, the option in focus with the ring (#469) |
 | `67-move-to-changelist-list.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated (#469) |
+| `67-delete-changelist-question` | *New.* Delete… on a Changelist with a comment and a change: the question says the comment is lost and the change goes to the Active changelist, with Cancel in focus and a plain primary Delete (#564) |
+| `67-delete-changelist-question-changed` | *New.* The same question shown again, as the comment changed while it was open: it says first that the Changelist changed, over the card drawn with the new comment (#564) |
 | `69-changes-narrow` | A window under 900 px wide: the commit panel below the changes |
 | `69-changes-least-size` | The window at its least size (480 × 320), scrolled to the commit panel |
 | `69-select-list-least-size` | *New.* The previous messages open with the window at its least size: the list stays inside the window, and scrolls when it is taller (#469) |
