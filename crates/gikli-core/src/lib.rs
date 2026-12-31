@@ -1439,14 +1439,30 @@ impl Gikli {
         })
     }
 
+    /// Offers `repository`, which the user chose to ignore, to the Project at `folder` again, and
+    /// returns the Project.
+    pub fn stop_ignoring_repository(
+        &self,
+        folder: &Path,
+        repository: &Repository,
+    ) -> Result<Project, Failure> {
+        let place = self.project_folder(folder)?;
+        self.change_project(place, |remembered| {
+            remembered.ignored.remove(&repository.root);
+        })
+    }
+
     /// Unregisters `repository` from the Project at `folder`, valid or not, and returns the
-    /// Project. A valid one is offered again.
+    /// Project. A valid one is offered again. Refused while an action holds the Repository, whose
+    /// Long operation the Project would no longer show. It claims nothing, as it changes nothing in
+    /// the Repository: it looks right before it saves, once the git that finds the Project is done.
     pub fn remove_repository(
         &self,
         folder: &Path,
         repository: &Repository,
     ) -> Result<Project, Failure> {
         let place = self.project_folder(folder)?;
+        self.operations.check_free(repository)?;
         self.change_project(place, |remembered| {
             remembered.repositories.remove(&repository.root);
         })

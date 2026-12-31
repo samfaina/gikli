@@ -53,7 +53,7 @@ Settled while grilling this brief. Terms as in `GLOSSARY.md`; lines marked [visu
 - Each Project tab remembers its view and its selection while gikli runs. Nothing of it is saved to disk.
 - The Status area shows the Repository in view.
 - The Repository selector shows only in the tab of a Project with more than one Repository, or with Repositories found in its folder and not added. It is in the Project tab in view, between the name of the Project and the close button.
-- The Repository selector lists the Project's Repositories, those found and not added (Add, Ignore) and those no longer valid (Remove), and they no longer come as notifications. A count on it tells how many were found.
+- The Repository selector lists the Project's Repositories, those found and not added (Add, Ignore), those no longer valid (Remove) and those ignored (Add, Stop ignoring), and they no longer come as notifications. A Repository of the Project can be taken out of it there too, which deletes nothing, and the list stays open through these actions (#580). A count on it tells how many were found.
 - Closing a Project tab saves its diff edits first. When they cannot be saved, the tab stays, with the reason on screen.
 - Closing a Project tab while an operation runs in its Project asks whether to cancel the operation and close the tab, or keep the tab.
 - Closing the window does what closing each of its tabs does.

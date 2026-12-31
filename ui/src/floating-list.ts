@@ -7,7 +7,7 @@
 import { icon } from "./icons";
 import { placeAtPoint, placeList } from "./list-place";
 import { isTyping, stepItem, stepOption, typedOption, typeText, type ListedOption, type Typed } from "./list-step";
-import { dismissTooltip } from "./tooltip";
+import { dismissTooltip, followTooltip } from "./tooltip";
 
 /** An option of a floating list. */
 export interface ListRow extends ListedOption {
@@ -328,7 +328,10 @@ export interface FloatingMenu {
    * menu itself.
    */
   open(anchor: MenuAnchor, first?: HTMLElement | null): void;
-  /** Runs `draw`, which draws the items again: it takes the focus from the menu for a moment without the user leaving it. */
+  /**
+   * Runs `draw`, which draws the items again, or what they changed around the menu: it takes the focus from the menu for a moment
+   * without the user leaving it. One can run inside another.
+   */
   redraw(draw: () => void): void;
   close(): void;
 }
@@ -354,6 +357,7 @@ export function createFloatingMenu(menu: HTMLElement): FloatingMenu {
       return;
     }
     const { anchor } = shown;
+    const before = { left: menu.style.left, top: menu.style.top };
     const gap = parseFloat(getComputedStyle(menu).getPropertyValue("--space-2"));
     const room = { width: window.innerWidth, height: window.innerHeight };
     // Measured where it has the whole window's width, so its size does not depend on where the last one was.
@@ -369,6 +373,9 @@ export function createFloatingMenu(menu: HTMLElement): FloatingMenu {
     const { left, top } = placed();
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
+    if (menu.style.left !== before.left || menu.style.top !== before.top) {
+      followTooltip(menu);
+    }
   }
 
   function close(): void {
@@ -451,11 +458,12 @@ export function createFloatingMenu(menu: HTMLElement): FloatingMenu {
       watching.signal.addEventListener("abort", () => changes.disconnect());
     },
     redraw(draw) {
+      const outer = redrawing;
       redrawing = true;
       try {
         draw();
       } finally {
-        redrawing = false;
+        redrawing = outer;
       }
     },
     close,

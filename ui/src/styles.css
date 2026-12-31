@@ -1457,7 +1457,9 @@ body {
   white-space: nowrap;
 }
 
-.recent-projects .recent-project-remove.button-icon {
+/* The icon buttons at the end of a row, as high as the close button of a tab: here, and in the list of the Repository selector. */
+.recent-projects .recent-project-remove.button-icon,
+.context-menu .repository-icon-action.button-icon {
   flex: none;
   width: var(--size-tab-close);
   height: var(--size-tab-close);
@@ -1465,10 +1467,13 @@ body {
   padding: 0;
   justify-content: center;
   border-radius: var(--radius-pill);
+}
+
+.recent-projects .recent-project-remove.button-icon {
   color: var(--ink-faint);
 }
 
-.recent-project-remove .icon {
+:is(.recent-project-remove, .repository-icon-action) .icon {
   width: var(--size-icon-small);
   height: var(--size-icon-small);
 }
@@ -2243,7 +2248,8 @@ body {
 }
 
 .context-menu .repository-option {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   gap: var(--space-3);
 }
 
@@ -2261,17 +2267,61 @@ body {
   visibility: visible;
 }
 
-/* A Repository to add, ignore or remove: its path, then its actions. */
+/*
+ * The rows of the list (#580): the one that chooses a Repository, and the one that takes it out of the Project beside it; and a
+ * Repository to add, ignore or remove, its path, then its actions. The icon buttons are in one column at the right of the list, and
+ * the default buttons in another before it.
+ */
+.repository-row,
 .repository-choice {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--size-row);
+  padding-right: var(--space-1);
+}
+
+.repository-choice {
   padding-left: calc(var(--space-4) + var(--size-icon) + var(--space-3));
+}
+
+/* With no Repository added there is no check to keep room for: the paths start under their heading. */
+.repository-selector-menu:not(:has(.repository-option)) .repository-choice {
+  padding-left: var(--space-4);
 }
 
 .repository-choice .repository-selector-path {
   flex: 1;
+  margin-right: var(--space-6);
+}
+
+/* A default button and an icon button, as high as the close button of a tab, so that they part from those of the rows beside. */
+.context-menu .repository-action {
+  height: var(--size-tab-close);
+  min-height: var(--size-tab-close);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--field);
+  font-weight: var(--weight-medium);
+}
+
+.context-menu button.repository-action:is(:hover, :focus-visible):not([aria-disabled="true"]) {
+  background: var(--field-hover);
+}
+
+.context-menu button.repository-action:active:hover:not([aria-disabled="true"]) {
+  background: var(--field-press);
+}
+
+/* Remove has no icon button after it, and keeps the room of the column when the list has one. */
+.repository-selector-menu:has(.repository-icon-action) .repository-action:not(:has(+ .repository-icon-action)) {
+  margin-right: calc(var(--space-2) + var(--size-tab-close));
+}
+
+/* While it waits, the pointer changes nothing in it. */
+.context-menu .repository-icon-action[aria-disabled="true"]:hover:not(:focus-visible) {
+  background: transparent;
+  color: var(--ink-muted);
 }
 
 /* The actions of each Repository go in the header of Changes, among the others, while it is the one in view. */
@@ -6112,8 +6162,25 @@ li.change:hover > .file-history-button {
   }
 
   .context-menu button:is(:hover:not(:disabled), :focus-visible) *,
-  .context-menu .recent-project-remove.button-icon:is(:hover, :focus-visible):not(:disabled) {
+  .context-menu :is(.recent-project-remove, .repository-icon-action).button-icon:is(:hover, :focus-visible):not(:disabled) {
     color: HighlightText;
+  }
+
+  /* A default button in the list of the Repository selector keeps the edge of any other, and its fill as the active item. */
+  .context-menu .repository-action:not(:hover, :focus-visible) {
+    outline: var(--line-hairline) solid ButtonText;
+    outline-offset: calc(-1 * var(--line-hairline));
+  }
+
+  .context-menu button.repository-action:is(:hover, :focus-visible):not([aria-disabled="true"]) {
+    background: Highlight;
+  }
+
+  /* One that waits is not the active item under the pointer. */
+  .context-menu button:is(.repository-action, .repository-icon-action)[aria-disabled="true"]:not(:focus-visible),
+  .context-menu button:is(.repository-action, .repository-icon-action)[aria-disabled="true"]:not(:focus-visible) * {
+    background: transparent;
+    color: GrayText;
   }
 
   .context-menu button:is(:hover:not(:disabled), :focus-visible) .project-tab-marker::before {

@@ -496,6 +496,22 @@ async function chooseInRepositorySelector(selector) {
 }
 
 /**
+ * Adds the found Repository at `root` from the Repository selector, whose list stays open, and closes it. The only Repository of its
+ * Project leaves nothing to choose or change, so the selector goes with its list.
+ */
+async function addFromRepositorySelector(root) {
+  const menu = '[data-testid="repository-selector-menu"]';
+  await chooseInRepositorySelector(`[data-testid="found-repository"][data-root="${cssPath(root)}"] [data-testid="add-repository"]`);
+  const added = async () => (await displayedCount(`${menu} [data-testid="repository-option"][data-root="${cssPath(root)}"]`)) === 1;
+  const selectorGone = async () => (await displayedCount('[data-testid="repository-selector-button"]')) === 0;
+  await browser.waitUntil(async () => (await added()) || (await selectorGone()), { timeout: 30000, timeoutMsg: `${root} was not added` });
+  if (!(await selectorGone())) {
+    await browser.keys("Escape");
+  }
+  assert.equal(await displayedCount(menu), 0, "the list closed");
+}
+
+/**
  * What the Repository selector of the Project tab in view marks, read from the page: the marker its button shows for the Repositories out of
  * view, the button's accessible name, and the marker and the tooltip of each Repository's row, by root.
  */
@@ -830,7 +846,7 @@ async function openHeldRepository(name, { localChange, alone = false }) {
     const restore = await addProjectFromMenu("open-folder", workspace);
     await expectTabInView(workspace);
     await restore();
-    await chooseInRepositorySelector(`[data-testid="found-repository"][data-root="${cssPath(held)}"] [data-testid="add-repository"]`);
+    await addFromRepositorySelector(held);
     await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(held), "the added Repository is not in view");
   }
   const restore = await addProjectFromMenu("open-folder", held);
@@ -1713,7 +1729,7 @@ describe("gikli", () => {
 
       const count = await displayed('[data-testid="repository-selector-count"]');
       assert.equal(await count.getText(), "2", "the selector counts the Repositories found");
-      await chooseInRepositorySelector(`[data-testid="found-repository"][data-root="${cssPath(alpha)}"] [data-testid="add-repository"]`);
+      await addFromRepositorySelector(alpha);
 
       await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(alpha), "the added Repository is not in view");
       await untilDisplayedText('[data-testid="repository-selector-count"]', (text) => text === "1", "the count did not go down");
@@ -1726,7 +1742,7 @@ describe("gikli", () => {
     });
 
     it("shows one Repository at a time, chosen in the selector, and every view follows the choice", async () => {
-      await chooseInRepositorySelector(`[data-testid="found-repository"][data-root="${cssPath(beta)}"] [data-testid="add-repository"]`);
+      await addFromRepositorySelector(beta);
 
       await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(beta), "the added Repository is not in view");
       await displayed(`[data-testid="change"][data-path="beta file.txt"]`);
@@ -1786,6 +1802,92 @@ describe("gikli", () => {
       fs.rmSync(path.join(alpha, "alpha file.txt"));
       await chooseInRepositorySelector(`[data-testid="repository-option"][data-root="${cssPath(alpha)}"]`);
       await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(alpha), "alpha did not come back into view");
+    });
+
+    it("takes back each choice of the Repository selector with its list open, and keeps the message typed in a Repository taken out", async () => {
+      const menu = '[data-testid="repository-selector-menu"]';
+      const button = (group, root, action) => `${menu} [data-testid="${group}"] [data-root="${cssPath(root)}"] [data-testid="${action}"]`;
+      const FOUND = "unregistered-repositories";
+      /** The button of the list that has the focus: what it does, and on which Repository. */
+      const focused = () =>
+        browser.execute(() => [document.activeElement?.dataset.testid ?? null, document.activeElement?.closest("li[data-root]")?.dataset.root ?? null]);
+      const messageShown = async () => (await displayed('[data-testid="commit-message"]')).getValue();
+      await (await displayed('[data-testid="commit-message"]')).setValue("Half a message");
+
+      // Out of the Project: the other one comes into view, and the focus goes to the row now in its place.
+      await chooseInRepositorySelector(`[data-testid="repositories"] [data-root="${cssPath(alpha)}"] [data-testid="take-out-repository"]`);
+      await displayed(button(FOUND, alpha, "add-repository"));
+      await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(beta), "the Repository left did not come into view");
+      assert.deepEqual(await focused(), ["take-out-repository", beta]);
+
+      // Ignored, and offered again.
+      await (await displayed(button(FOUND, alpha, "ignore-repository"))).click();
+      await (await displayed(button("ignored-repositories", alpha, "stop-ignoring-repository"))).click();
+
+      // Back in the Project and in view, with what was being typed in it.
+      await (await displayed(button(FOUND, alpha, "add-repository"))).click();
+      await displayed(button("repositories", alpha, "take-out-repository"));
+      await untilDisplayedText('[data-testid="repository-root"]', (text) => text.includes(alpha), "the Repository added back is not in view");
+      assert.equal(await displayedCount(menu), 1, "the list stayed open all along");
+      assert.equal(await messageShown(), "Half a message");
+      await browser.keys("Escape");
+      // WebKitWebDriver refuses to set an empty value.
+      await (await displayed('[data-testid="commit-message"]')).clearValue();
+
+      // It is followed again: a file changed outside gikli shows.
+      fs.writeFileSync(path.join(alpha, "after.txt"), "after\n");
+      await displayed(`[data-testid="change"][data-path="after.txt"]`);
+      fs.rmSync(path.join(alpha, "after.txt"));
+      await untilRepositorySelectorMarks((found) => found.rows[alpha].marker === null, "alpha did not go back to having nothing to mark");
+    });
+
+    it("keeps the list open over the Log and the Stashes as a Repository comes into view", async () => {
+      const menu = '[data-testid="repository-selector-menu"]';
+      for (const view of ["open-log", "open-stashes"]) {
+        await $(`[data-testid="${view}"]`).click();
+        await chooseInRepositorySelector(`[data-testid="repositories"] [data-root="${cssPath(alpha)}"] [data-testid="take-out-repository"]`);
+        await (await displayed(`${menu} [data-testid="found-repository"][data-root="${cssPath(alpha)}"] [data-testid="add-repository"]`)).click();
+        await displayed(`${menu} [data-testid="repository-option"][data-root="${cssPath(alpha)}"][aria-current="true"]`);
+        await browser.pause(500);
+        assert.equal(await displayedCount(menu), 1, `the list stayed open over ${view}`);
+        await browser.keys("Escape");
+      }
+      await showChanges();
+    });
+
+    it("makes every choice of the Repository selector, also those chosen before the first is made, and the Log stays in view", async () => {
+      const menu = '[data-testid="repository-selector-menu"]';
+      /** Presses `action` on each of the Repositories at `roots`, in order, in one go. */
+      const pressEach = (action, roots) =>
+        browser.execute(
+          (selector, wanted) => {
+            const list = [...document.querySelectorAll(selector.menu)].find((shown) => shown.checkVisibility());
+            for (const root of wanted) {
+              [...list.querySelectorAll("li[data-root]")].find((row) => row.dataset.root === root).querySelector(`[data-testid="${selector.action}"]`).click();
+            }
+          },
+          { menu, action },
+          roots,
+        );
+      await $('[data-testid="open-log"]').click();
+      await (await displayed('[data-testid="repository-selector-button"]')).click();
+      await displayed(menu);
+      await pressEach("take-out-repository", [alpha, beta]);
+      await browser.waitUntil(async () => (await displayedCount(`${menu} [data-testid="found-repository"]`)) === 2, {
+        timeout: 30000,
+        timeoutMsg: "both Repositories were not taken out",
+      });
+      // With none left the Log stays in view and says so, and opens again on the one added.
+      await displayed('.no-repository-view [data-testid="no-repository"]');
+      await pressEach("add-repository", [beta, alpha]);
+      await browser.waitUntil(async () => (await displayedCount(`${menu} [data-testid="repository-option"]`)) === 2, {
+        timeout: 30000,
+        timeoutMsg: "both Repositories were not added back",
+      });
+      await displayed(`${menu} [data-testid="repository-option"][data-root="${cssPath(alpha)}"][aria-current="true"]`);
+      await displayed('[data-testid="log"]');
+      await browser.keys("Escape");
+      await showChanges();
     });
 
     it("names the Repository in a notification by its path in the Project, as the Project holds two", async () => {

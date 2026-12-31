@@ -208,6 +208,32 @@ fn an_action_of_several_steps_runs_them_all_and_frees_the_repository_when_it_end
 }
 
 #[test]
+fn a_repository_does_not_leave_its_project_while_an_operation_runs_in_it() {
+    let sandbox = Sandbox::new();
+    let gikli = sandbox.gikli();
+    let (work, root) = with_branches(&sandbox, &gikli);
+    let hook = sandbox.held_hook("pre-commit", "true");
+
+    let (committed, (removed, meanwhile)) = hook.while_held(
+        || gikli.commit_files(&root.root, &root, &["notes.txt".to_owned()], "Add three"),
+        || {
+            (
+                gikli.remove_repository(&root.root, &root),
+                gikli.open_project(work.root()).expect("open project"),
+            )
+        },
+    );
+
+    assert_eq!(removed.expect_err("a commit runs in it"), committing(&root));
+    assert_eq!(meanwhile.repositories, vec![root.clone()]);
+    committed.expect("the commit goes on");
+    let removed = gikli
+        .remove_repository(&root.root, &root)
+        .expect("free once it ended");
+    assert_eq!(removed.unregistered_repositories, vec![root]);
+}
+
+#[test]
 fn an_action_that_fails_frees_the_repository() {
     let sandbox = Sandbox::new();
     let gikli = sandbox.gikli();

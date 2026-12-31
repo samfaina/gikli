@@ -239,6 +239,17 @@ export function retitle(target: HTMLElement, text: string | null): void {
     target.removeAttribute("title");
   } else if (target.title !== text) {
     target.title = text;
+    // One the keyboard focus brought, and still on screen, says the new text.
+    if (target === owner && tooltip !== null && !tooltip.hidden) {
+      show(target);
+    }
+  }
+}
+
+/** Places again the tooltip on screen of an element in `moved`, which went elsewhere, as a menu whose button moved. */
+export function followTooltip(moved: HTMLElement): void {
+  if (owner !== null && tooltip !== null && !tooltip.hidden && moved.contains(owner)) {
+    show(owner);
   }
 }
 
