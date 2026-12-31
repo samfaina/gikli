@@ -6,7 +6,8 @@
 // `prefers-color-scheme`. Windows only: CDP is WebView2's, and gikli runs on WebView2 there alone.
 //
 // With --no-build it uses the debug build already there, to take the set again quickly while
-// changing the steps in scenes.js.
+// changing the steps in scenes.js. With --scenes=<name>[,<name>…] it takes those screenshots alone:
+// run-plan.js says what such a run opens.
 
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -21,6 +22,7 @@ import { chromium } from "@playwright/test";
 import { hasExited, waitForDevTools } from "../attach.js";
 import { runGitPastIndexLock, sandboxGitEnvironment } from "../sandbox-git.js";
 import { targetDirectory } from "../target-directory.js";
+import { planRun } from "./run-plan.js";
 import { createSampleRepositories, removeWslDocs } from "./sample-repositories.js";
 import { LAUNCHES, stepFiles, THEMES, VIEWPORT } from "./scenes.js";
 
@@ -150,9 +152,12 @@ function hiddenHeight(page) {
   });
 }
 
+/** The themes `step` is taken in, in order. */
+const themesOf = (step) => (step.oneTheme === undefined || step.forcedColors ? THEMES : [step.oneTheme]);
+
 /** Writes the screenshots of `step` into `output`, one for each of its themes. */
 async function takeScreenshots(page, step, output) {
-  const themes = step.oneTheme === undefined || step.forcedColors ? THEMES : [step.oneTheme];
+  const themes = themesOf(step);
   const files = stepFiles(step);
   for (const [index, theme] of themes.entries()) {
     await page.emulateMedia({ colorScheme: theme, forcedColors: step.forcedColors ? "active" : "none" });
@@ -173,6 +178,15 @@ async function takeScreenshots(page, step, output) {
   }
 }
 
+/**
+ * Leaves the page as taking the screenshots of `step` does, without writing them: in its last theme, with what its `run` changed
+ * painted. The steps after it were written against that.
+ */
+async function passOver(page, step) {
+  await page.emulateMedia({ colorScheme: themesOf(step).at(-1), forcedColors: "none" });
+  await settle(page);
+}
+
 /** git in the sample repositories, for the steps that change them as the user would outside gikli. */
 function sampleGit(samples) {
   const git = (repository, ...args) => runGitPastIndexLock(repository, samples.gitconfig, ...args);
@@ -188,10 +202,10 @@ function sampleGit(samples) {
 }
 
 /**
- * Runs the steps of `launched`, the launch at `launchIndex` of `application`, and writes their screenshots into `output`; on a failure, a screenshot of
- * where it stopped.
+ * Runs `steps`, those planned of `launched`, the launch at `launchIndex` of `application`, and writes into `output` the screenshots
+ * of the ones that say so; on a failure, a screenshot of where it stopped.
  */
-async function runSteps(application, launched, launchIndex, page, samples, output) {
+async function runSteps(application, launched, launchIndex, steps, page, samples, output) {
   const config = configFolder(samples, launchIndex);
   const context = {
     page,
@@ -200,12 +214,14 @@ async function runSteps(application, launched, launchIndex, page, samples, outpu
     config,
     launchAgain: (args) => launchAgain(application, samples, config, args),
   };
-  for (const [index, step] of launched.steps.entries()) {
+  for (const [index, { step, write }] of steps.entries()) {
     const name = step.shot ?? `step ${index + 1}`;
     try {
       await step.run(context);
-      if (step.shot !== undefined) {
+      if (write) {
         await takeScreenshots(page, step, output);
+      } else if (step.shot !== undefined) {
+        await passOver(page, step);
       }
       await step.after?.(context);
     } catch (error) {
@@ -221,14 +237,20 @@ async function main() {
   const build = !args.includes("--no-build");
   // With --only=<name>, only the launch of that name: the steps of one Project, to change them quickly.
   const only = args.find((arg) => arg.startsWith("--only="))?.slice("--only=".length);
-  const folders = args.filter((arg) => arg !== "--no-build" && !arg.startsWith("--only="));
-  if (folders.length !== 1) {
-    console.error("Usage: npm run screenshots -- <folder> [--no-build] [--only=<launch name>]");
+  // With --scenes=<name>[,<name>…], only the screenshots of those names.
+  // A bare --scenes names none, which is a usage error below.
+  const isScenesArg = (arg) => arg === "--scenes" || arg.startsWith("--scenes=");
+  const scenesArgs = args.filter(isScenesArg);
+  const scenes = scenesArgs.length === 0 ? undefined : scenesArgs.flatMap((arg) => arg.slice("--scenes=".length).split(",")).filter(Boolean);
+  const folders = args.filter((arg) => arg !== "--no-build" && !arg.startsWith("--only=") && !isScenesArg(arg));
+  if (folders.length !== 1 || scenes?.length === 0 || (scenes !== undefined && only !== undefined)) {
+    console.error("Usage: npm run screenshots -- <folder> [--no-build] [--only=<launch name> | --scenes=<name>[,<name>…]]");
     process.exit(2);
   }
   if (only !== undefined && !LAUNCHES.some((launched) => launched.name === only)) {
     throw new Error(`No launch is called ${only}: ${LAUNCHES.map((launched) => launched.name).join(", ")}.`);
   }
+  const plan = planRun(LAUNCHES, scenes);
   if (process.platform !== "win32") {
     throw new Error("The screenshots are taken on Windows, where gikli runs on WebView2 and Playwright reaches it through CDP.");
   }
@@ -249,7 +271,7 @@ async function main() {
   const application = path.join(target, "debug", "gikli.exe");
 
   try {
-    for (const [index, launched] of LAUNCHES.entries()) {
+    for (const { launched, index, steps } of plan) {
       if (only !== undefined && launched.name !== only) {
         continue;
       }
@@ -257,7 +279,7 @@ async function main() {
       launched.prepare?.({ samples, config: configFolder(samples, index) });
       const { app, browser, page } = await launch(application, samples, index, launched.project(samples), launched.env);
       try {
-        await runSteps(application, launched, index, page, samples, output);
+        await runSteps(application, launched, index, steps, page, samples, output);
       } finally {
         await browser.close().catch(() => {});
         await stopApp(app);
