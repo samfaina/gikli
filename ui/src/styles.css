@@ -6176,11 +6176,15 @@ li.change:hover > .file-history-button {
     background: Highlight;
   }
 
-  /* One that waits is not the active item under the pointer. */
-  .context-menu button:is(.repository-action, .repository-icon-action)[aria-disabled="true"]:not(:focus-visible),
-  .context-menu button:is(.repository-action, .repository-icon-action)[aria-disabled="true"]:not(:focus-visible) * {
+  /* One that waits is not the active item, under the pointer nor with the keyboard's focus, whose ring then goes on the list. */
+  .context-menu button:is(.repository-action, .repository-icon-action)[aria-disabled="true"],
+  .context-menu button:is(.repository-action, .repository-icon-action)[aria-disabled="true"] * {
     background: transparent;
     color: GrayText;
+  }
+
+  .context-menu button:is(.repository-action, .repository-icon-action)[aria-disabled="true"]:focus-visible {
+    outline-color: CanvasText;
   }
 
   .context-menu button:is(:hover:not(:disabled), :focus-visible) .project-tab-marker::before {

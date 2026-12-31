@@ -125,7 +125,8 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     options: Map<string, { marker: HTMLElement; option: HTMLButtonElement; takeOut: HTMLButtonElement; path: string; title: string }>;
   } = { roots: [], inView: null, name: "", found: null, invalid: null, states: new Map(), options: new Map() };
 
-  const floating = createFloatingMenu(menu);
+  // Up and Down go from Repository to Repository: with each button a stop, Down and Enter from the one in view would take it out.
+  const floating = createFloatingMenu(menu, "li[data-root]");
   // The focus goes on to another row once a change is made, which an Enter held down would press too.
   menu.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.repeat) {

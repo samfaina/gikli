@@ -6,7 +6,7 @@
 
 import { icon } from "./icons";
 import { placeAtPoint, placeList } from "./list-place";
-import { isTyping, stepItem, stepOption, typedOption, typeText, type ListedOption, type Typed } from "./list-step";
+import { isTyping, stepItem, stepOption, stepRowItem, typedOption, typeText, type ListedOption, type Typed } from "./list-step";
 import { dismissTooltip, followTooltip } from "./tooltip";
 
 /** An option of a floating list. */
@@ -338,9 +338,10 @@ export interface FloatingMenu {
 
 /**
  * Makes `menu`, whose items are its buttons, open and close as every menu of gikli does. What an item does, and whether the menu
- * closes on it, is its owner's to say.
+ * closes on it, is its owner's to say. With `rowSelector`, the items are in rows that match it, each with several: the up and down
+ * keys go from row to row, and the left and right ones along a row.
  */
-export function createFloatingMenu(menu: HTMLElement): FloatingMenu {
+export function createFloatingMenu(menu: HTMLElement, rowSelector?: string): FloatingMenu {
   // So that it takes the focus when no item can, and closes as the focus leaves it.
   menu.tabIndex = -1;
   menu.hidden = true;
@@ -350,6 +351,35 @@ export function createFloatingMenu(menu: HTMLElement): FloatingMenu {
   let redrawing = false;
 
   const takers = (): HTMLButtonElement[] => [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+
+  /** The item a key last took the focus to in a menu of rows, and the column it keeps, which its row may be too short for. */
+  let stepped: { item: HTMLButtonElement; column: number } | null = null;
+
+  /** The item `key` takes the focus to, null for a key that moves nothing. */
+  function step(key: string): HTMLButtonElement | null {
+    const items = takers();
+    const focused = document.activeElement as HTMLButtonElement;
+    if (rowSelector === undefined) {
+      const to = stepItem(items.indexOf(focused), key, items.length);
+      return to === null ? null : items[to]!;
+    }
+    const rows = [...menu.querySelectorAll<HTMLElement>(rowSelector)]
+      .map((row) => items.filter((item) => row.contains(item)))
+      .filter((row) => row.length > 0);
+    const row = rows.findIndex((held) => held.includes(focused));
+    const to = stepRowItem(
+      rows.map((held) => held.length),
+      row === -1 ? null : { row, column: stepped?.item === focused ? stepped.column : rows[row]!.indexOf(focused) },
+      key,
+    );
+    if (to === null) {
+      return null;
+    }
+    const held = rows[to.row]!;
+    const item = held[Math.min(to.column, held.length - 1)]!;
+    stepped = { item, column: to.column };
+    return item;
+  }
 
   /** Puts the menu where it shows whole, or scrolls, at its anchor. */
   function place(): void {
@@ -419,12 +449,11 @@ export function createFloatingMenu(menu: HTMLElement): FloatingMenu {
       back?.focus();
       return;
     }
-    const items = takers();
-    const to = stepItem(items.indexOf(document.activeElement as HTMLButtonElement), event.key, items.length);
+    const to = step(event.key);
     if (to !== null) {
       event.preventDefault();
       event.stopPropagation();
-      items[to]!.focus();
+      to.focus();
     }
   });
 

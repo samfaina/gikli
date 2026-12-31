@@ -1855,6 +1855,23 @@ describe("gikli", () => {
       await showChanges();
     });
 
+    it("goes from Repository to Repository in the list of the selector with Up and Down, and along the buttons of one with Left and Right", async () => {
+      const focused = () =>
+        browser.execute(() => [document.activeElement?.dataset.testid ?? null, document.activeElement?.closest("li[data-root]")?.dataset.root ?? null]);
+      await (await displayed('[data-testid="repository-selector-button"]')).click();
+      assert.deepEqual(await focused(), ["repository-option", alpha], "the list opens on the Repository in view");
+      for (const [key, button, root] of [
+        [Key.ArrowDown, "repository-option", beta],
+        [Key.ArrowRight, "take-out-repository", beta],
+        [Key.ArrowUp, "take-out-repository", alpha],
+        [Key.ArrowLeft, "repository-option", alpha],
+      ]) {
+        await browser.keys([key]);
+        assert.deepEqual(await focused(), [button, root]);
+      }
+      await browser.keys([Key.Escape]);
+    });
+
     it("makes every choice of the Repository selector, also those chosen before the first is made, and the Log stays in view", async () => {
       const menu = '[data-testid="repository-selector-menu"]';
       /** Presses `action` on each of the Repositories at `roots`, in order, in one go. */

@@ -78,6 +78,31 @@ export function stepItem(from: number, key: string, count: number): number | nul
   return stepSelection(from, key, count);
 }
 
+/** A place in a menu whose rows hold several buttons. In a row with fewer than its column, the last button stands for it. */
+export interface RowItem {
+  row: number;
+  column: number;
+}
+
+/**
+ * The place `key` takes the focus to in a menu whose rows hold several buttons, `rows` being how many each does, from the place
+ * `from` (null when the focus is on the menu itself). Up, Down, Home and End go from row to row as {@link stepItem} does and keep the
+ * column, also past a row with fewer buttons. Left and Right go along the row, and stop at its ends. Null for another key, or when no
+ * button takes the focus.
+ */
+export function stepRowItem(rows: readonly number[], from: RowItem | null, key: string): RowItem | null {
+  if (key === "ArrowLeft" || key === "ArrowRight") {
+    if (from === null) {
+      return null;
+    }
+    const last = rows[from.row]! - 1;
+    const to = Math.min(from.column, last) + (key === "ArrowRight" ? 1 : -1);
+    return { row: from.row, column: Math.min(Math.max(to, 0), last) };
+  }
+  const row = stepItem(from?.row ?? -1, key, rows.length);
+  return row === null ? null : { row, column: from?.column ?? 0 };
+}
+
 /** An option of a list of choices, as far as the keys care. */
 export interface ListedOption {
   label: string;
