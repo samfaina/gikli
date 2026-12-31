@@ -621,6 +621,21 @@ async function untilTabRecord(tabs, front) {
     });
 }
 
+/** The least width of gikli's window, in logical pixels, as `src-tauri/tauri.conf.json` sets it. */
+const LEAST_WINDOW_WIDTH = 800;
+
+/** The folder of a Project to fill the row of tabs with: a Repository whose name `number` makes its own. */
+function fillerProject(number) {
+  const sandbox = process.env.GIKLI_E2E_SANDBOX;
+  const folder = path.join(sandbox, "overflow", `overflow project ${number}`);
+  fs.mkdirSync(folder, { recursive: true });
+  runGit(folder, sandboxGitconfig(sandbox), "init", "--quiet");
+  return folder;
+}
+
+/** The folders of the first `count` filler Projects. */
+const fillerProjects = (count) => Array.from({ length: count }, (_, index) => fillerProject(index + 1));
+
 /** Where gikli keeps the record of its window, which the next start opens the window as. */
 const WINDOW_RECORD = path.join(process.env.GIKLI_E2E_SANDBOX, "gikli-config", "window.json");
 
@@ -1914,37 +1929,64 @@ describe("gikli", () => {
           { timeout: 10000, timeoutMsg: `the tab in view does not show whole ${when}` },
         );
       const size = await browser.getWindowSize();
+      const fillers = [];
+      const openFiller = async (folder) => {
+        const restoreRecent = await addProjectFromMenu("open-folder", folder);
+        await expectTabInView(folder);
+        await restoreRecent();
+        fillers.push(folder);
+      };
       try {
-        // The window narrows with the last tab in view, to where the row only just no longer holds every tab: the button of the
-        // tabs hidden then comes and takes its room from the row. The width is found from what the narrowest window leaves it.
+        // As many tabs as it takes to fill the row of a window of the least width, with a tab with a selector in view: it is the widest.
+        const rowOverflows = () =>
+          browser.execute(() => {
+            const row = document.querySelector('[data-testid="project-tabs"]');
+            return row.scrollWidth > row.clientWidth;
+          });
+        await browser.setWindowSize(LEAST_WINDOW_WIDTH, size.height);
         await chooseTab(other);
         await untilSelectorIn(other, "No Repository");
-        const inViewWidth = () =>
-          browser.execute(
-            () => document.querySelector('[data-testid="project-tab-choose"][aria-selected="true"]').closest('[data-testid="project-tab"]').offsetWidth,
-          );
-        const needed = (await inViewWidth()) + 2 * 96;
-        await browser.setWindowSize(480, size.height);
+        for (const folder of fillerProjects(8)) {
+          if (await rowOverflows()) {
+            break;
+          }
+          await openFiller(folder);
+          await chooseTab(other);
+          await untilSelectorIn(other, "No Repository");
+        }
+
+        // The window narrows with that tab in view, to where the row only just no longer holds every tab: the button of the tabs
+        // hidden then comes and takes its room from the row. The width is found from what the least window leaves the row.
         await displayed('[data-testid="tab-overflow"]');
-        const room = await browser.execute(
-          () => document.querySelector('[data-testid="project-tabs"]').clientWidth + document.querySelector('[data-testid="tab-overflow"]').offsetWidth,
-        );
+        const { needed, room } = await browser.execute(() => {
+          const row = document.querySelector('[data-testid="project-tabs"]');
+          return { needed: row.scrollWidth, room: row.clientWidth + document.querySelector('[data-testid="tab-overflow"]').offsetWidth };
+        });
         await browser.setWindowSize(size.width, size.height);
         await $('[data-testid="tab-overflow"]').waitForDisplayed({ reverse: true });
-        await browser.setWindowSize(480 + needed - room - 12, size.height);
+        await browser.setWindowSize(Math.max(LEAST_WINDOW_WIDTH, LEAST_WINDOW_WIDTH + needed - room - 12), size.height);
         await displayed('[data-testid="tab-overflow"]');
         await untilTabInViewWhole("once the window narrows");
 
-        // At the least width the row hides the other tabs, so one is chosen as a user would, from the menu of the hidden tabs, once
-        // the window has its width and the row has followed.
-        await browser.setWindowSize(480, size.height);
-        await browser.waitUntil(() => browser.execute(() => window.innerWidth <= 480), { timeout: 10000, timeoutMsg: "the window did not narrow" });
+        // At the least width the row hides some tabs, so one is chosen as a user would, from the menu of the hidden tabs, once the
+        // window has its width and the row has followed.
+        await browser.setWindowSize(LEAST_WINDOW_WIDTH, size.height);
+        await browser.waitUntil(() => browser.execute((least) => window.innerWidth <= least, LEAST_WINDOW_WIDTH), {
+          timeout: 10000,
+          timeoutMsg: "the window did not narrow",
+        });
         await untilTabInViewWhole("at the least width");
         await $('[data-testid="tab-overflow"]').click();
         await $(`[data-testid="tab-overflow-menu"] [data-testid="tab-overflow-item"][data-folder="${cssPath(workspace)}"]`).click();
         await expectTabInView(workspace);
         await untilSelectorIn(workspace, "alpha");
         await untilTabInViewWhole("chosen in the narrow window");
+
+        // One tab more, so that the row has somewhere to scroll with the narrower tab in view.
+        await openFiller(fillerProject(fillers.length + 1));
+        await chooseTab(workspace);
+        await untilSelectorIn(workspace, "alpha");
+        await untilTabInViewWhole("chosen with one tab more");
 
         // The open list goes where its button goes as the row scrolls.
         const button = await projectTab(workspace).$('[data-testid="repository-selector-button"]');
@@ -1956,7 +1998,7 @@ describe("gikli", () => {
         const before = await menuLeft();
         await browser.execute(() => {
           const row = document.querySelector('[data-testid="project-tabs"]');
-          row.scrollLeft += row.scrollLeft > 40 ? -40 : 40;
+          row.scrollLeft = row.scrollLeft > (row.scrollWidth - row.clientWidth) / 2 ? 0 : row.scrollWidth;
         });
         await browser.waitUntil(async () => Math.abs((await menuLeft()) - before) > 20, {
           timeout: 10000,
@@ -1965,6 +2007,9 @@ describe("gikli", () => {
         await browser.keys("Escape");
       } finally {
         await browser.setWindowSize(size.width, size.height);
+      }
+      for (const folder of fillers) {
+        await closeTab(folder);
       }
       await closeTab(other);
     });
@@ -2071,11 +2116,9 @@ describe("gikli", () => {
   // The cases build on each other: the first narrows the window and opens the tabs the others use, and the last closes them.
   describe("with more Project tabs than fit in the row", () => {
     const startup = process.env.GIKLI_E2E_REPOSITORY;
-    const sandbox = process.env.GIKLI_E2E_SANDBOX;
-    /** The Projects opened to fill the row, each in a folder of its own with a name of its own. */
-    const projects = [1, 2, 3, 4].map((number) => path.join(sandbox, "overflow", `overflow project ${number}`));
-    /** How wide the window is while the cases run: narrow, so a few tabs fill the row. A window's least width is 480. */
-    const NARROW_WINDOW = 520;
+    /** The Projects opened to fill the row: with the startup one, more tabs than a window of the least width holds. */
+    let projects;
+    /** How wide the window is while the cases run: its least width, where the fewest tabs fill the row. */
     /** The size of the window before the cases narrowed it. */
     let wideWindow;
 
@@ -2113,12 +2156,9 @@ describe("gikli", () => {
       );
 
     before(async () => {
-      for (const folder of projects) {
-        fs.mkdirSync(folder, { recursive: true });
-        runGit(folder, sandboxGitconfig(sandbox), "init", "--quiet");
-      }
+      projects = fillerProjects(8);
       wideWindow = await browser.getWindowSize();
-      await browser.setWindowSize(NARROW_WINDOW, wideWindow.height);
+      await browser.setWindowSize(LEAST_WINDOW_WIDTH, wideWindow.height);
     });
 
     after(async () => {

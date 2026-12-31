@@ -45,17 +45,11 @@ const LONG_REMOTE_BRANCH = "feature/remember-the-shipping-address-between-visits
 /** A local branch whose name is wider than the bullet of the Status area, which ends it in an ellipsis. */
 const LONG_LOCAL_BRANCH = "feature/remember-the-shipping-address-between-visits";
 
-/** A window under about 900 px wide, where the side columns of most views go under the main one. */
+/** A window 860 px wide, where the Branches pane of the Log is beside the graph and the commit details float over it. */
 const NARROW_VIEWPORT = { width: 860, height: 900 };
 
-/** The window's least size (src-tauri/tauri.conf.json). */
-const LEAST_VIEWPORT = { width: 480, height: 320 };
-
-/** The smallest window every view is laid out to fit (#560). */
-const SMALL_VIEWPORT = { width: 800, height: 520 };
-
-/** A window 700 px wide, where the paths of the tab of a clone and of the Operation strip break across lines (#287). */
-const PATH_VIEWPORT = { width: 700, height: 900 };
+/** The window's least size (src-tauri/tauri.conf.json), which every view is laid out to fit (#560, #562). */
+const LEAST_VIEWPORT = { width: 800, height: 520 };
 
 /** The files in the sandbox that hold the merge of the rejected push, and have its hook refuse it. */
 const HOLD_MERGE = "hold-merge";
@@ -343,11 +337,8 @@ async function closeProjectTab(page, name) {
 /** The folder a Project's folder is in, with a name too long for the tab that names the Project by it. */
 const LONG_PARENT_FOLDER = "a-parent-folder-whose-name-is-far-too-long-for-its-tab";
 
-/** The Projects that open after the ones the steps before them left, so the tabs do not fit the row of a narrow window. */
-const MORE_PROJECTS = ["orchard", "pier", "quarry", "reef", "silo"];
-
-/** A window narrow enough that the tabs of those Projects do not fit its row. */
-const OVERFLOW_VIEWPORT = { width: 640, height: 900 };
+/** The Projects that open after the ones the steps before them left, so the tabs do not fit the row of the least window. */
+const MORE_PROJECTS = ["orchard", "pier", "quarry", "reef", "silo", "tannery", "umbrella", "vineyard"];
 
 /** Turns the row of Project tabs, as the wheel does, until the tab at `place` is its first: 0 is its start. */
 async function scrollTabRow(page, place) {
@@ -1397,6 +1388,11 @@ export const LAUNCHES = [
       },
       { shot: "11-settings", run: ({ page }) => toggleSettings(page, true) },
       {
+        shot: "11-settings-least-size",
+        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
         // Escape hid the tooltip of the back button of Settings, which the keyboard brought: Settings stay, the focus on the button.
         shot: "11-settings-tooltip-dismissed",
         run: async ({ page }) => {
@@ -1443,7 +1439,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // The Operation Log's header at the least size: the capsules, then the Project filter on a line of its own.
+        // The Operation Log's header at the least size: the capsules and the Project filter, on one line.
         shot: "12-operation-log-least-size",
         run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
         after: async ({ page }) => {
@@ -1731,13 +1727,8 @@ export const LAUNCHES = [
           fs.mkdirSync(path.dirname(file), { recursive: true });
           fs.writeFileSync(file, 'export const selectors = ["card", "transfer"];\n');
           await openDiff(page, DEEP_FILE);
-          await page.setViewportSize(SMALL_VIEWPORT);
+          await page.setViewportSize(LEAST_VIEWPORT);
         },
-      },
-      {
-        // The same at the window's least size: the title is cut beside the back arrow, which stays whole.
-        shot: "24-diff-long-path-least-size",
-        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
       },
       {
         // The back arrow reached by the keyboard in that header: its focus ring shows whole, and its tooltip names Esc.
@@ -1801,19 +1792,10 @@ export const LAUNCHES = [
         after: ({ page }) => dismissTooltip(page),
       },
       {
-        // The Log's header at the least size: Fetch, Refresh and what the graph shows, on one line.
-        shot: "30-log-least-size",
-        run: async ({ page }) => {
-          await page.setViewportSize(LEAST_VIEWPORT);
-          await page.evaluate(() => document.activeElement?.blur());
-        },
-        after: ({ page }) => page.setViewportSize(VIEWPORT),
-      },
-      {
         // The filters of the Log keep to one line, with the buttons of the search at the end of its field.
         shot: "30-log-800",
         run: async ({ page }) => {
-          await page.setViewportSize(SMALL_VIEWPORT);
+          await page.setViewportSize(LEAST_VIEWPORT);
           await page.evaluate(() => document.activeElement?.blur());
         },
         after: ({ page }) => page.setViewportSize(VIEWPORT),
@@ -1822,7 +1804,7 @@ export const LAUNCHES = [
         // At 800 px both side panes float over the graph: the details open with the commit clicked, the branches with their button (#561).
         shot: "30-log-800-panes-open",
         run: async ({ page }) => {
-          await page.setViewportSize(SMALL_VIEWPORT);
+          await page.setViewportSize(LEAST_VIEWPORT);
           await selectCommit(page, "Add the header and the cart");
           await showPane(page, "log-branches-pane");
           await page.evaluate(() => document.activeElement?.blur());
@@ -1836,7 +1818,7 @@ export const LAUNCHES = [
         run: async () => {},
       },
       {
-        // At the size gikli opens at, the details are beside the graph and the branches put away (#561).
+        // At 960 px the details are beside the graph and the branches put away (#561).
         shot: "30-log-960",
         run: async ({ page }) => {
           // Brought over the graph at 800 px, the branches would stay so.
@@ -2287,22 +2269,11 @@ export const LAUNCHES = [
         },
       },
       {
-        // The same at the size gikli opens at, where the Branches pane floats over the graph (#561).
+        // The same at 960 px, where the Branches pane floats over the graph (#561).
         shot: "36-log-branches-long-name-960",
         run: async ({ page }) => {
           await page.setViewportSize({ width: 960, height: 640 });
           await showPane(page, "log-branches-pane");
-          await page.mouse.move(0, 0);
-        },
-      },
-      {
-        // In a low window the pane scrolls as one, its search at its top, and the first match shows whole as the user types (#548).
-        shot: "36-log-branches-long-name-480",
-        run: async ({ page }) => {
-          await page.setViewportSize({ width: 480, height: 480 });
-          await showPane(page, "log-branches-pane");
-          await testId(page, "log-branches-search").scrollIntoViewIfNeeded();
-          await searchBranches(page, "rememb");
           await page.mouse.move(0, 0);
         },
       },
@@ -2324,7 +2295,8 @@ export const LAUNCHES = [
           await pressToggle(page, "log-branches-group", true);
           await git(samples.acmeWeb, "update-ref", "-d", `refs/remotes/origin/${LONG_REMOTE_BRANCH}`);
           await testId(page, "log-refresh").click();
-          await untilCount(page, byTestId("log-row"), 15);
+          // The rows were there before the read: the card says the branch is gone once it has come, and the next step starts another.
+          await testId(page, "log-details").getByText(LONG_REMOTE_BRANCH).first().waitFor({ state: "detached" });
           await untilLogRead(page);
           await page.evaluate(() => document.activeElement?.blur());
         },
@@ -2349,7 +2321,7 @@ export const LAUNCHES = [
         // A search with Regex and Match case on, at 800 px: both toggles look pressed at the end of the field.
         shot: "37-log-search-options",
         run: async ({ page }) => {
-          await page.setViewportSize(SMALL_VIEWPORT);
+          await page.setViewportSize(LEAST_VIEWPORT);
           await testId(page, "log-search").fill("[Ss]earch");
           await testId(page, "log-search-regex").click();
           await testId(page, "log-search-match-case").click();
@@ -2441,14 +2413,14 @@ export const LAUNCHES = [
       },
       { shot: "39-log-long-subject-narrow", run: ({ page }) => page.setViewportSize(NARROW_VIEWPORT) },
       {
-        // The window at the size it opens at, where the column of the bullets and subject is at its narrowest (#553).
+        // A window 960 px wide, the details beside the graph, where the column of the bullets and subject is at its narrowest (#553).
         shot: "39-log-long-subject-960",
         run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }),
       },
       {
-        // The window at its least width (src-tauri/tauri.conf.json), where the columns of the author and the hash are gone.
+        // The window at its least width (src-tauri/tauri.conf.json), where the column of the hash is gone.
         shot: "39-log-long-subject-least-width",
-        run: ({ page }) => page.setViewportSize({ width: 480, height: VIEWPORT.height }),
+        run: ({ page }) => page.setViewportSize({ width: LEAST_VIEWPORT.width, height: VIEWPORT.height }),
       },
       {
         // A commit with a tag selected: its bullet and count on the plate of the lead, and every ref of it in Refs (#553).
@@ -2530,7 +2502,7 @@ export const LAUNCHES = [
         // The window at its least size, which has no room for the 12: the card lists what fits, inside the window (#554).
         shot: "39-log-card-least-size",
         run: async ({ page }) => {
-          await page.setViewportSize({ width: 480, height: 320 });
+          await page.setViewportSize(LEAST_VIEWPORT);
           await showCard(page, logRow(page, "Bump the version to 0.3.0").getByTestId("log-ref-count"));
         },
         after: ({ page }) => page.mouse.move(0, 0),
@@ -2544,7 +2516,7 @@ export const LAUNCHES = [
           const subject = (await git(samples.acmeWeb, "log", "-1", "--format=%s", first)).trim();
           // Read in the whole window, where the row of the first commit shows.
           await addRefsOnRow(page, samples, git, FIRST_COMMIT_TAGS, first, subject, 2);
-          await page.setViewportSize({ width: VIEWPORT.width, height: 500 });
+          await page.setViewportSize({ width: VIEWPORT.width, height: LEAST_VIEWPORT.height });
           // To the end of the list, where the first commit is, once the list has the height of the smaller window.
           await page.waitForFunction(() => {
             const list = document.querySelector('[data-testid="log-list"]');
@@ -2702,7 +2674,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // At the size gikli opens at, in Changes: clear of the commit panel (#529).
+        // At 960 px, in Changes: clear of the commit panel (#529).
         shot: "43-branches-deleted-together-narrow",
         run: async ({ page }) => {
           await showChanges(page);
@@ -2769,7 +2741,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // The count beside a running operation at that size: it says its number alone, and Cancel stays in the window (#529).
+        // The count beside a running operation at that size: Cancel stays in the window (#529).
         shot: "43-notifications-folded-operation-least-size",
         run: async ({ page, samples }) => {
           await startMadeUpOperation(page, { id: PROGRESS_OPERATIONS.folded, root: samples.acmeWeb, percent: 34 });
@@ -2838,13 +2810,8 @@ export const LAUNCHES = [
           await testId(page, "file-history-row").first().waitFor();
           await page.locator('[data-testid="file-history-preview"] .cm-mergeView').waitFor();
           await testId(page, "file-history-affected-file").first().waitFor();
-          await page.setViewportSize(SMALL_VIEWPORT);
+          await page.setViewportSize(LEAST_VIEWPORT);
         },
-      },
-      {
-        // The same at the least size.
-        shot: "46-file-history-long-path-least-size",
-        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
       },
       {
         // Under 1280 px the revisions are above the selected one.
@@ -2858,7 +2825,7 @@ export const LAUNCHES = [
       {
         // At 800 px the files of the commit are still beside the diff.
         shot: "47-file-history-narrow",
-        run: ({ page }) => page.setViewportSize(SMALL_VIEWPORT),
+        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
         after: async ({ page }) => {
           await page.setViewportSize(VIEWPORT);
           await testId(page, "file-history-close").click();
@@ -2894,7 +2861,7 @@ export const LAUNCHES = [
       {
         // The stashes beside the diff at 800 px, 250 px wide (#561).
         shot: "51-stashes-800",
-        run: ({ page }) => page.setViewportSize(SMALL_VIEWPORT),
+        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
       },
       {
         // Put away: the diff takes the view, and the button says so.
@@ -2983,7 +2950,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // The Stashes' header at the least size: three capsules, then Compare with on a line of its own, right-aligned.
+        // The Stashes' header at the least size: its four capsules and Compare with, on one line.
         shot: "51-stashes-least-size",
         run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
         after: ({ page }) => page.setViewportSize(VIEWPORT),
@@ -3193,15 +3160,15 @@ export const LAUNCHES = [
         },
       },
       {
-        // At 800 px the commit panel is beside the changes, at its narrower width, with Commit in sight.
+        // At 960 px the commit panel takes its narrower width.
         shot: "69-changes-narrow",
         run: async ({ page }) => {
           shownSize = page.viewportSize();
-          await page.setViewportSize(SMALL_VIEWPORT);
+          await page.setViewportSize({ width: 960, height: 640 });
         },
       },
       {
-        // The window at its least size, scrolled to the commit panel.
+        // The window at its least size: the commit panel beside the changes, with Commit in sight.
         shot: "69-changes-least-size",
         run: async ({ page }) => {
           await page.setViewportSize(LEAST_VIEWPORT);
@@ -3419,7 +3386,17 @@ export const LAUNCHES = [
           await page.locator('[data-testid="progress-slot"] [data-testid="operation-hook"]').waitFor();
           await page.mouse.move(0, 0);
         },
+      },
+      {
+        // At the window's least size the hook takes the place of the words.
+        shot: "86-progress-hook-least-size",
+        run: async ({ page }) => {
+          shownSize = page.viewportSize();
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await page.mouse.move(0, 0);
+        },
         after: async ({ page }) => {
+          await page.setViewportSize(shownSize);
           await emitCoreEvent(page, "operationFinished", { id: PROGRESS_OPERATIONS.first });
           await untilShown(page, 0);
         },
@@ -3702,9 +3679,9 @@ export const LAUNCHES = [
         },
       },
       {
-        // The same with little room: the mark gives up room before the header wraps (#548).
-        shot: "74-log-during-merge-filtered-480",
-        run: ({ page }) => page.setViewportSize({ width: 480, height: 480 }),
+        // The same at the least size: the mark gives up room before the header wraps (#548).
+        shot: "74-log-during-merge-filtered-least-size",
+        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
         after: async ({ page }) => {
           await page.setViewportSize(VIEWPORT);
           await testId(page, "log-filter-clear").click();
@@ -3806,7 +3783,7 @@ export const LAUNCHES = [
         run: async () => {},
       },
       {
-        // At the width gikli opens at: the capsule in short, beside the title.
+        // At 960 px: the capsule in short, beside the title.
         shot: "77-long-rebase-960",
         run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }),
       },
@@ -3819,9 +3796,12 @@ export const LAUNCHES = [
         after: ({ page }) => leaveLog(page),
       },
       {
-        // The narrowest window: a line of its own, with the actions under the words.
-        shot: "77-long-rebase-480",
-        run: ({ page }) => page.setViewportSize({ width: 480, height: 640 }),
+        // The window at its least size: the capsule on a line of its own, its actions beside its words.
+        shot: "77-long-rebase-least-size",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await page.mouse.move(0, 0);
+        },
         after: ({ page }) => page.setViewportSize(VIEWPORT),
       },
       {
@@ -3939,7 +3919,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // The same at the size gikli opens at.
+        // The same at 960 px.
         shot: "82-project-log-filtered-960",
         run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }),
         after: async ({ page }) => {
@@ -3997,7 +3977,10 @@ export const LAUNCHES = [
       {
         // The same at the window's least size: the title follows the back arrow.
         shot: "25-diff-moved-file-least-size",
-        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await page.mouse.move(0, 0);
+        },
         after: async ({ page, samples, git }) => {
           await page.setViewportSize(VIEWPORT);
           await closeDiff(page);
@@ -4202,11 +4185,11 @@ export const LAUNCHES = [
         },
       },
       {
-        // The same tab in a window 700 px wide: the Folder and the URL break only after a separator, each line ending on a whole
+        // The same tab in a window of the least size: the Folder and the URL break only after a separator, each line ending on a whole
         // folder name (#287).
         shot: "85-clone-failed-narrow",
         run: async ({ page }) => {
-          await page.setViewportSize(PATH_VIEWPORT);
+          await page.setViewportSize(LEAST_VIEWPORT);
           await page.waitForTimeout(QUIET);
         },
         after: ({ page }) => page.setViewportSize(VIEWPORT),
@@ -4326,6 +4309,12 @@ export const LAUNCHES = [
         },
       },
       {
+        // The welcome screen in a window of the least size: its three cards side by side.
+        shot: "94-welcome-least-size",
+        run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
+        after: ({ page }) => page.setViewportSize(VIEWPORT),
+      },
+      {
         // A Recent Project whose folder was deleted: why it does not open, with the offer to take it out of the Recent Projects.
         shot: "95-recent-project-gone",
         run: async ({ page, samples }) => {
@@ -4433,7 +4422,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // More Projects than fit in a narrower window, scrolled to the start of the row: it fades at its end, where it cuts tabs off,
+        // More Projects than fit in a window of the least size, scrolled to the start of the row: it fades at its end, where it cuts tabs off,
         // and the button before the + says how many it hides, with no dot since none of them needs attention.
         shot: "99-project-tabs-overflow",
         run: async ({ page, samples, git, launchAgain }) => {
@@ -4446,7 +4435,7 @@ export const LAUNCHES = [
           await untilCount(page, byTestId("project-tab"), 4 + MORE_PROJECTS.length);
           await untilChangesRead(page);
           shownSize = page.viewportSize();
-          await page.setViewportSize(OVERFLOW_VIEWPORT);
+          await page.setViewportSize(LEAST_VIEWPORT);
           await testId(page, "tab-overflow").waitFor();
           await scrollTabRow(page, 0);
           await page.waitForFunction(() => document.querySelector('[data-testid="project-tabs"]').dataset.fade === "end");
@@ -4471,17 +4460,6 @@ export const LAUNCHES = [
           await testId(page, "tab-overflow").click();
           await testId(page, "tab-overflow-menu").waitFor();
           await untilCount(page, byTestId("tab-overflow-item"), 4 + MORE_PROJECTS.length);
-          await page.mouse.move(0, 0);
-        },
-        after: ({ page }) => closeMenu(page, "tab-overflow-menu"),
-      },
-      {
-        // The menu of every open Project at the window's least size: under its button, whole inside the window (#471).
-        shot: "99-tab-overflow-menu-least-size",
-        run: async ({ page }) => {
-          await page.setViewportSize(LEAST_VIEWPORT);
-          await testId(page, "tab-overflow").click();
-          await testId(page, "tab-overflow-menu").waitFor();
           await page.mouse.move(0, 0);
         },
         after: async ({ page }) => {
@@ -4782,11 +4760,11 @@ export const LAUNCHES = [
         },
       },
       {
-        // The window's own operations in a window 700 px wide, with an operation in a Repository under a long path, which they name by
+        // The window's own operations in a window of the least size, with an operation in a Repository under a long path, which they name by
         // their whole path: the list they open breaks it only after a separator (#287). The operation is made up (see emitCoreEvent).
         shot: "86-progress-window-list-narrow",
         run: async ({ page, samples }) => {
-          await page.setViewportSize(PATH_VIEWPORT);
+          await page.setViewportSize(LEAST_VIEWPORT);
           await emitCoreEvent(page, "operationStarted", {
             id: MADE_UP_OPERATION,
             operation: { kind: "fetchAll", repository: { root: path.join(samples.clones, "acme-web") } },
@@ -4803,7 +4781,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // The question on closing the window, in the same window 700 px wide, which lists the operations of the window's own strip
+        // The question on closing the window, in the same window, which lists the operations of the window's own strip
         // by their whole paths: each breaks only after a separator (#287).
         shot: "86-close-gikli-question-narrow",
         run: async ({ page }) => {
@@ -5353,7 +5331,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // The same at the least width of the window: the buttons go under the path.
+        // The same at the least width of the window.
         shot: "71-conflicts-dialog-narrow",
         run: async ({ page }) => {
           await page.setViewportSize({ width: LEAST_VIEWPORT.width, height: VIEWPORT.height });
@@ -5542,17 +5520,6 @@ export const LAUNCHES = [
         shot: "51-stashes-many",
         forcedColors: true,
         run: ({ page }) => page.mouse.move(0, 0),
-      },
-      {
-        // At the least size the view scrolls whole, its header included, down to the diff.
-        shot: "51-stashes-least-size-diff",
-        run: async ({ page }) => {
-          await page.setViewportSize(LEAST_VIEWPORT);
-          await testId(page, "stashes-title").hover();
-          await page.mouse.wheel(0, 2000);
-          await page.mouse.move(0, 0);
-        },
-        after: ({ page }) => page.setViewportSize(VIEWPORT),
       },
     ],
   },
@@ -5763,7 +5730,7 @@ export const LAUNCHES = [
         // A long path at 800 px: its folders are cut from their start and the name of the Repository shows whole (#568).
         shot: "69-changes-long-path-800",
         run: async ({ page }) => {
-          await page.setViewportSize({ width: 800, height: 520 });
+          await page.setViewportSize(LEAST_VIEWPORT);
           await page.mouse.move(0, 0);
         },
         after: ({ page }) => page.setViewportSize(VIEWPORT),
@@ -5787,7 +5754,7 @@ export const LAUNCHES = [
         // A merge half done, stopped on a conflict, at 800 x 520: the banner fits beside the title, which no selector pushes.
         shot: "99-repository-tab-merge",
         run: async ({ page, samples, git }) => {
-          await page.setViewportSize({ width: 800, height: 520 });
+          await page.setViewportSize(LEAST_VIEWPORT);
           // The merge fails on its conflict, which is what leaves it half done.
           await git(path.join(samples.wideNames, WIDE_REPOSITORY), "merge", "--no-commit", "--no-ff", "topic").catch(() => {});
           await shownTestId(page, "operation-banner").waitFor();
@@ -5832,7 +5799,7 @@ export const LAUNCHES = [
             tabs += 1;
             await untilCount(page, byTestId("project-tab"), tabs);
           }
-          await page.setViewportSize({ width: 800, height: 520 });
+          await page.setViewportSize(LEAST_VIEWPORT);
           await chooseProjectTab(page, samples.wideNames);
           await shownTestId(page, "tab-overflow").waitFor();
           await untilChangesRead(page);
@@ -5840,18 +5807,10 @@ export const LAUNCHES = [
         },
       },
       {
-        // The same at the least size of the window.
-        shot: "99-repository-tab-row-full-least-size",
-        run: async ({ page }) => {
-          await page.setViewportSize(LEAST_VIEWPORT);
-          await page.mouse.move(0, 0);
-        },
-      },
-      {
         // Another tab in view: the one with the selector gives it up and shows its Project alone, so the row holds them all again.
         shot: "99-repository-tab-other-in-view",
         run: async ({ page, samples }) => {
-          await page.setViewportSize({ width: 800, height: 520 });
+          await page.setViewportSize(LEAST_VIEWPORT);
           await chooseProjectTab(page, samples.acmeReleases);
           await untilChangesRead(page);
           await page.mouse.move(0, 0);

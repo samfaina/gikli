@@ -1309,17 +1309,17 @@ fn open_window(app: &tauri::App) -> tauri::Result<()> {
         })
         .visible(false)
         .build()?;
-    if let Some(geometry) = app.state::<Gikli>().window_geometry() {
-        let placement = geometry.placement(&desktop(&window, &config));
-        // Best-effort: a window that cannot be placed opens where the platform puts it.
-        if let Some(bounds) = placement.bounds {
-            // The position first, so that the size applies at the scale of the monitor it is on.
-            let _ = window.set_position(PhysicalPosition::new(bounds.x, bounds.y));
-            let _ = window.set_size(PhysicalSize::new(bounds.width, bounds.height));
-        }
-        if placement.maximized {
-            let _ = window.maximize();
-        }
+    // With no record, or one gikli cannot read, the window opens as the first time.
+    let geometry = app.state::<Gikli>().window_geometry().unwrap_or_default();
+    let placement = geometry.placement(&desktop(&window, &config));
+    // Best-effort: a window that cannot be placed opens where the platform puts it.
+    if let Some(bounds) = placement.bounds {
+        // The position first, so that the size applies at the scale of the monitor it is on.
+        let _ = window.set_position(PhysicalPosition::new(bounds.x, bounds.y));
+        let _ = window.set_size(PhysicalSize::new(bounds.width, bounds.height));
+    }
+    if placement.maximized {
+        let _ = window.maximize();
     }
     window.show()
 }
@@ -1356,6 +1356,8 @@ fn desktop(window: &tauri::WebviewWindow, config: &tauri::utils::config::WindowC
         primary: window.primary_monitor().ok().flatten().map(monitor),
         minimum_width: config.min_width.unwrap_or(0.0),
         minimum_height: config.min_height.unwrap_or(0.0),
+        default_width: config.width,
+        default_height: config.height,
         frame_width,
         frame_height,
     }

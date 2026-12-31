@@ -3,7 +3,7 @@
 // them. Nothing moves for it: the room is past the end of what scrolls, and once the notices go it stays for as long as the user is
 // scrolled into it.
 
-/** What scrolls in a view and can be under the notices. Where one does not scroll, as in a narrow window, the whole view does. */
+/** What scrolls in a view and can be under the notices. Where one does not scroll, the whole view may. */
 const SCROLLERS = [
   ".changes-scroll",
   ".log-branches-list",

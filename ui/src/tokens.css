@@ -174,7 +174,6 @@
   /* The dot, or ring, a Project tab marks what happens in its Project with. */
   --size-marker: 8px;
   --size-welcome: 600px;
-  --size-welcome-action-min: 160px;
   /*
    * The widest a modal dialog gets; a medium one, for a question whose three actions say much, as the blocked checkout; and a
    * wide one that lists commits or files with what each did, as Push.

@@ -93,7 +93,6 @@ export function operationBannerView(
     view,
     name,
     measure() {
-      view.removeAttribute("data-actions-below");
       // As it shows in short, with neither the route nor the names.
       showParts(false, false, null);
       shorten(true);
@@ -118,7 +117,6 @@ export function operationBannerView(
     show(fit) {
       showParts(fit.route, fit.names !== null, fit.names);
       shorten(fit.short);
-      view.toggleAttribute("data-actions-below", fit.actionsBelow);
       names?.each.forEach((name, place) => retitle(name, asked[place]! > (fit.names ?? 0) ? name.textContent : null));
       retitle(said, fit.short || (names !== null && fit.names === null) ? bannerName(words, null).map(read).join(", ") : null);
     },

@@ -71,17 +71,6 @@ export function createLogPanes(sizes: PaneSizes): LogPanes {
     return { branches: state("branches", branchesBeside), commitDetails: state("commitDetails", detailsBeside) };
   }
 
-  /** Whether both panes can float open with neither over the other. */
-  const bothFit = (): boolean => room >= sizes.branches + sizes.gap + sizes.commitDetails;
-
-  /** Opens `pane` over the graph, closing the other one where they would overlap. */
-  function openFloating(pane: LogPane): void {
-    open[pane] = true;
-    if (!bothFit()) {
-      open[pane === "branches" ? "commitDetails" : "branches"] = false;
-    }
-  }
-
   function closeFloating(): void {
     open.branches = false;
     open.commitDetails = false;
@@ -89,10 +78,6 @@ export function createLogPanes(sizes: PaneSizes): LogPanes {
 
   /** What to draw after a change, which the panes move to when `animate`. */
   function changed(animate: boolean): Drawing | null {
-    // As the window narrows with both open, the commit details stay, as they take their column first.
-    if (open.branches && open.commitDetails && !bothFit()) {
-      open.branches = false;
-    }
     const panes = states();
     for (const pane of ["branches", "commitDetails"] as const) {
       // Beside the graph the setting holds, and what was done with the pane while it floated is forgotten.
@@ -122,7 +107,7 @@ export function createLogPanes(sizes: PaneSizes): LogPanes {
         if (open[pane]) {
           open[pane] = false;
         } else {
-          openFloating(pane);
+          open[pane] = true;
         }
         return { drawing: changed(true), keep: null };
       }
@@ -133,7 +118,7 @@ export function createLogPanes(sizes: PaneSizes): LogPanes {
       if (mode !== "only" || !last.commitDetails.floating) {
         return null;
       }
-      openFloating("commitDetails");
+      open.commitDetails = true;
       return changed(true);
     },
     escaped() {

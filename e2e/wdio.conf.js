@@ -98,9 +98,9 @@ function recordTabsOfALastClose(sandbox) {
 
 /**
  * Records gikli's window as it was when gikli last closed, in the settings folder gikli runs with, so the smoke test sees that the
- * window opens there: a little larger than its default size of 960 by 640, and near the top-left corner, where it fits the
+ * window opens there: not at its default size of 1200 by 760, at least its least size of 800 by 520, and near the top-left corner, where it fits the
  * 1024 by 768 screen of the GitHub-hosted Windows runner. The record holds physical pixels, so on Windows it is scaled as the
- * display is, for the window to keep about its default size in logical pixels.
+ * display is, for the window to keep that size in logical pixels.
  */
 function recordWindowOfALastClose(sandbox) {
   const scale = displayScale();

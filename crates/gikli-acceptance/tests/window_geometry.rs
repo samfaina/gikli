@@ -228,14 +228,16 @@ fn monitor(x: i32, y: i32, width: u32, height: u32, scale_factor: f64) -> Monito
     }
 }
 
-/// The monitors of a desktop, the first one primary, with gikli's window, at least 480 by 320
-/// logical pixels, inside a frame 16 physical pixels wide and 39 high.
+/// The monitors of a desktop, the first one primary, with gikli's window, 1200 by 760 logical
+/// pixels by default and at least 800 by 520, inside a frame 16 physical pixels wide and 39 high.
 fn desktop(monitors: &[Monitor]) -> Desktop {
     Desktop {
         monitors: monitors.to_vec(),
         primary: monitors.first().copied(),
-        minimum_width: 480.0,
-        minimum_height: 320.0,
+        minimum_width: 800.0,
+        minimum_height: 520.0,
+        default_width: 1200.0,
+        default_height: 760.0,
         frame_width: 16,
         frame_height: 39,
     }
@@ -350,21 +352,54 @@ fn a_window_larger_than_the_primary_monitor_it_moves_to_shrinks_to_fit_it() {
 
 #[test]
 fn a_window_shrunk_to_fit_a_monitor_stays_at_least_its_minimum_size_there() {
-    // At a scale of 1.5, the minimum of 480 by 320 logical pixels is 720 by 480 physical ones.
+    // At a scale of 1.5, the minimum of 800 by 520 logical pixels is 1200 by 780 physical ones.
     let tiny = monitor(0, 0, 900, 400, 1.5);
 
     assert_eq!(
         recorded(bounds(2400, 100, 1000, 700), false).placement(&desktop(&[tiny])),
         WindowPlacement {
-            // As wide as fits, 884, and as high as its minimum, from the top of the work area.
-            bounds: Some(bounds(0, 0, 884, 480)),
+            // Its minimum size, larger than the work area, from the top-left corner of it.
+            bounds: Some(bounds(0, 0, 1200, 780)),
             maximized: false,
         }
     );
 }
 
 #[test]
-fn a_window_maximized_before_it_was_ever_normal_opens_maximized_at_its_default_size() {
+fn a_window_with_no_record_opens_at_its_default_size_in_the_middle_of_the_primary_monitor() {
+    let external = monitor(1920, 0, 2560, 1400, 1.0);
+
+    assert_eq!(
+        WindowGeometry::default().placement(&desktop(&[LAPTOP, external])),
+        WindowPlacement {
+            // 1216 by 799 with its frame, in the middle of 1920 by 1040.
+            bounds: Some(bounds(352, 120, 1200, 760)),
+            maximized: false,
+        }
+    );
+}
+
+#[test]
+fn a_window_with_no_record_shrinks_to_fit_a_monitor_too_small_for_its_default_size() {
+    for (primary, expected) in [
+        // A 1920 by 1080 screen at 150 %: 1800 by 1140 physical pixels do not fit in its height.
+        (monitor(0, 0, 1920, 1008, 1.5), bounds(52, 0, 1800, 969)),
+        // A 1366 by 768 screen at 150 %: as wide as fits, and no lower than the least size.
+        (monitor(0, 0, 1366, 720, 1.5), bounds(0, 0, 1350, 780)),
+    ] {
+        assert_eq!(
+            WindowGeometry::default().placement(&desktop(&[primary])),
+            WindowPlacement {
+                bounds: Some(expected),
+                maximized: false,
+            },
+            "{primary:?}"
+        );
+    }
+}
+
+#[test]
+fn a_window_maximized_before_it_was_ever_normal_opens_maximized_as_the_first_time() {
     let geometry = WindowGeometry {
         normal: None,
         maximized: true,
@@ -373,10 +408,45 @@ fn a_window_maximized_before_it_was_ever_normal_opens_maximized_at_its_default_s
     assert_eq!(
         geometry.placement(&desktop(&[LAPTOP])),
         WindowPlacement {
-            bounds: None,
+            bounds: Some(bounds(352, 120, 1200, 760)),
             maximized: true,
         }
     );
+}
+
+#[test]
+fn a_window_with_no_record_keeps_its_defaults_when_the_platform_tells_of_no_monitor() {
+    assert_eq!(
+        WindowGeometry::default().placement(&desktop(&[])),
+        WindowPlacement {
+            bounds: None,
+            maximized: false,
+        }
+    );
+}
+
+#[test]
+fn a_record_smaller_than_the_least_size_opens_at_the_least_size_in_the_same_place() {
+    let external = monitor(1920, -200, 2560, 1400, 1.5);
+    for (recorded_at, opens_at) in [
+        (bounds(120, 80, 480, 320), bounds(120, 80, 800, 520)),
+        (bounds(120, 80, 1100, 400), bounds(120, 80, 1100, 520)),
+        (bounds(120, 80, 640, 700), bounds(120, 80, 800, 700)),
+        // The least size in the physical pixels of the monitor the window is on.
+        (bounds(2400, 100, 720, 480), bounds(2400, 100, 1200, 780)),
+        // Astride two monitors, that of the one most of the window is on.
+        (bounds(1800, 100, 720, 480), bounds(1800, 100, 1200, 780)),
+        (bounds(1400, 100, 720, 480), bounds(1400, 100, 800, 520)),
+    ] {
+        assert_eq!(
+            recorded(recorded_at, false).placement(&desktop(&[LAPTOP, external])),
+            WindowPlacement {
+                bounds: Some(opens_at),
+                maximized: false,
+            },
+            "{recorded_at:?}"
+        );
+    }
 }
 
 #[test]

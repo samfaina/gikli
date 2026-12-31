@@ -87,7 +87,6 @@ const ALL_ROW = "all";
 
 export function createBranchesPane(element: Elements, host: BranchesPaneHost): BranchesPane {
   const pane = element<HTMLElement>("log-branches");
-  const searchLine = element<HTMLElement>("log-branches-search-line");
   const searchInput = element<HTMLInputElement>("log-branches-search");
   const groupButton = element<HTMLButtonElement>("log-branches-group");
   const scroller = element<HTMLElement>("log-branches-list");
@@ -247,7 +246,7 @@ export function createBranchesPane(element: Elements, host: BranchesPaneHost): B
   function typed(): void {
     const searched = reads.searching();
     if (!searched) {
-      scrollBeforeSearch = shownScroller().scrollTop;
+      scrollBeforeSearch = scroller.scrollTop;
     }
     reads.typed(searchInput.value);
     searchFocus = NO_FOCUS;
@@ -267,7 +266,7 @@ export function createBranchesPane(element: Elements, host: BranchesPaneHost): B
       // The branch picked, or where the list was when it is in a closed directory or there is none.
       const picked = host.chosen() === null ? undefined : pickedRow();
       if (picked === undefined) {
-        shownScroller().scrollTop = scrollBeforeSearch;
+        scroller.scrollTop = scrollBeforeSearch;
       } else {
         reveal(picked);
       }
@@ -282,7 +281,7 @@ export function createBranchesPane(element: Elements, host: BranchesPaneHost): B
     const root = repository.root;
     const shown = reads.shown();
     const held = tree.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.row : undefined;
-    const scrolledTo = shownScroller().scrollTop;
+    const scrolledTo = scroller.scrollTop;
     const chosen = host.chosen();
     const actions: BranchActions = {
       pick: (branch) => host.pick(branch.label),
@@ -309,7 +308,7 @@ export function createBranchesPane(element: Elements, host: BranchesPaneHost): B
     drawNote();
     drawing = false;
     markRows();
-    shownScroller().scrollTop = scrolledTo;
+    scroller.scrollTop = scrolledTo;
     if (held !== undefined) {
       const row = visibleRows().find((found) => found.dataset.row === held);
       // A row that went, or that a closed directory hides, leaves the keys to the search.
@@ -317,7 +316,7 @@ export function createBranchesPane(element: Elements, host: BranchesPaneHost): B
     }
     if (showFirstMatch && reads.caughtUp()) {
       showFirstMatch = false;
-      shownScroller().scrollTop = 0;
+      scroller.scrollTop = 0;
       const first = tree.querySelector<HTMLElement>("[data-active]") ?? note.firstElementChild;
       if (first instanceof HTMLElement) {
         reveal(first);
@@ -486,22 +485,15 @@ export function createBranchesPane(element: Elements, host: BranchesPaneHost): B
     return visibleRows().find((row) => row.dataset.row === wanted);
   }
 
-  /** What scrolls: the list, or in a low window the whole pane. */
-  function shownScroller(): HTMLElement {
-    return getComputedStyle(pane).overflowY === "auto" ? pane : scroller;
-  }
-
-  /** Scrolls the list, or the pane, and nothing around it, to show `row` under what stays at its top. */
+  /** Scrolls the list, and nothing around it, to show `row` under the title of its group, which stays at the top. */
   function reveal(row: HTMLElement): void {
-    const scrolls = shownScroller();
     const box = row.getBoundingClientRect();
-    const view = scrolls.getBoundingClientRect();
-    // In a low window the line of the search stays at the top, and elsewhere the title of the group of the row.
-    const covered = scrolls === pane ? searchLine.offsetHeight : (row.closest(".branch-group")?.querySelector("h4")?.offsetHeight ?? 0);
+    const view = scroller.getBoundingClientRect();
+    const covered = row.closest(".branch-group")?.querySelector("h4")?.offsetHeight ?? 0;
     if (box.top < view.top + covered) {
-      scrolls.scrollTop -= view.top + covered - box.top;
+      scroller.scrollTop -= view.top + covered - box.top;
     } else if (box.bottom > view.bottom) {
-      scrolls.scrollTop += box.bottom - view.bottom;
+      scroller.scrollTop += box.bottom - view.bottom;
     }
   }
 
@@ -524,7 +516,7 @@ export function createBranchesPane(element: Elements, host: BranchesPaneHost): B
     markRows();
     const row = rows[done.row];
     if (row === undefined) {
-      shownScroller().scrollTop = 0;
+      scroller.scrollTop = 0;
     } else {
       reveal(row);
     }

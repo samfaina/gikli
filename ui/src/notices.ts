@@ -196,12 +196,8 @@ export function createNotices(element: Elements, host: NoticesHost): Notices {
     if (!count.hidden) {
       const said = folded.length === 1 ? t("notificationsCountOne") : t("notificationsCountMany", { count: String(folded.length) });
       if (count.textContent !== said) {
-        const words = document.createElement("span");
-        words.textContent = said;
-        // In a narrow window the number stands for the words, which still name the button.
-        count.dataset.count = String(folded.length);
         count.setAttribute("aria-label", said);
-        count.replaceChildren(icon("info"), words);
+        count.replaceChildren(icon("info"), said);
       }
     }
     put(stack, views(shown));

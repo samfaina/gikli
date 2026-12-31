@@ -493,7 +493,7 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
       choose(move.stash);
       focusTarget().focus({ preventScroll: true });
       reveal();
-      // In a narrow window the view scrolls too. A read does not move it: the user may be at the diff.
+      // With too little height for its cards the view scrolls too. A read does not move it: the user may be at the diff.
       focusTarget().scrollIntoView({ block: "nearest" });
     }
   }
