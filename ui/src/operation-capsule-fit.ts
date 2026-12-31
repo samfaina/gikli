@@ -36,8 +36,6 @@ export interface CapsuleFit {
   route: boolean;
   /** Whether the words show in short. */
   short: boolean;
-  /** Whether the actions go on a row under the words. */
-  actionsBelow: boolean;
 }
 
 /** The widest a name shows, and the narrowest it is cut down to before something else gives way. */
@@ -81,15 +79,14 @@ function fitWords(widths: PartWidths, room: number): Shown | null {
 
 /**
  * What the capsule shows in `room`. What gives way, in this order: the names shorten, the route goes, the names go, the words get
- * short; then it takes a line of its own and starts again with that room; and at last its actions go under the words, which start
- * again with the whole row.
+ * short; then it takes a line of its own and starts again with that room, which in a window of the least width always holds its
+ * words in short beside its actions.
  */
 export function fitCapsule(widths: PartWidths, room: CapsuleRoom): CapsuleFit {
-  for (const place of ["beside", "line"] as const) {
-    const words = fitWords(widths, room[place] - widths.edges - widths.gap - widths.actions);
-    if (words !== null || widths.short <= room[place]) {
-      return { place, ...(words ?? SHORT), actionsBelow: false };
-    }
+  const around = widths.edges + widths.gap + widths.actions;
+  const beside = fitWords(widths, room.beside - around);
+  if (beside !== null || widths.short <= room.beside) {
+    return { place: "beside", ...(beside ?? SHORT) };
   }
-  return { place: "line", ...(fitWords(widths, room.line - widths.edges) ?? SHORT), actionsBelow: true };
+  return { place: "line", ...(fitWords(widths, room.line - around) ?? SHORT) };
 }

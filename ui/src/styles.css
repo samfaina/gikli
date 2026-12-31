@@ -628,17 +628,6 @@ input[type="checkbox"]:indeterminate::before {
   padding: 0;
 }
 
-/* In a window so short that the Log has room for a row or two, it gives up the room around it and not its first words. */
-.log-main > .log-message:has(> .empty-state-full) {
-  container: log-empty / size;
-}
-
-@container log-empty (max-height: 90px) {
-  .empty-state-full {
-    padding-block: var(--space-2);
-  }
-}
-
 /* The offer to fetch the rest of a cut history stays over it, as it does over the commits. */
 .log-main > .log-message:has(> .empty-state-full),
 .log-main > .log-message:has(> .empty-state-full) ~ .log-list {
@@ -1373,8 +1362,7 @@ body {
 
 .welcome-actions {
   display: grid;
-  /* Side by side, until the window is too narrow for three; then they stack. */
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-welcome-action-min)), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4);
 }
 
@@ -1606,9 +1594,7 @@ body {
   display: grid;
   grid-row: 1 / -1;
   grid-column: 1;
-  /* The foot's row is never shorter than the foot capsule and the room under it, so in a short window the main capsule moves up
-     rather than over it. */
-  grid-template-rows: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  grid-template-rows: 1fr auto 1fr;
   /* At the right end of the column: what is left of it is the capsules' gap to the window edge, and the cards' own margin is
      their gap to the cards. */
   justify-items: end;
@@ -2435,7 +2421,7 @@ body {
   margin-inline-start: var(--space-4);
 }
 
-/* In short its parts are closer too: at the width gikli opens at, it fits beside the title of Changes. */
+/* In short its parts are closer too: in a window of 960 px it fits beside the title of Changes. */
 .operation-capsule[data-short] .operation-said {
   gap: var(--space-3);
 }
@@ -2446,16 +2432,6 @@ body {
 
 .operation-capsule[data-short] .operation-actions > .button-danger:not(:first-child) {
   margin-inline-start: var(--space-3);
-}
-
-/* In the narrowest window the actions go on a row under the words, and the pill becomes a card. */
-.operation-capsule[data-actions-below] {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  width: auto;
-  padding-block: var(--space-4);
-  border-radius: var(--radius-xl);
 }
 
 /* The route: neutral, as what is outside the graph has no lane, but for the station it stopped at, ringed as the bullet is filled. */
@@ -2876,24 +2852,6 @@ body {
   color: var(--accent);
 }
 
-/*
- * Where a long branch, the count and a running operation do not fit in the row, the count says its number alone and the operation
- * its percent without the bar, so Cancel stays in the window.
- */
-@media (max-width: 640px) {
-  .notifications-count > span {
-    display: none;
-  }
-
-  .notifications-count::after {
-    content: attr(data-count);
-  }
-
-  .window-foot:has(.notifications-count:not([hidden])) > .progress-slot .progress-line progress {
-    display: none;
-  }
-}
-
 /* The foot leaves the room of the ring alone under it, not that of its offset too. */
 .notifications-count:focus-visible {
   outline-offset: 0;
@@ -2909,9 +2867,7 @@ body {
 
 /*
  * The changes of the Repository in view as a card, and the commit panel as a card beside it, both as high as the window lets
- * them, each scrolling on its own. From 800 px of window up the panel is beside the changes, so that Commit is always in sight.
- * A narrower window, which gikli still allows, has no width for both: the panel goes below the changes, and the view scrolls as
- * a whole.
+ * them, each scrolling on its own. The panel is beside the changes at every width of the window, so that Commit is always in sight.
  * A name cut with an ellipsis is clipped with `overflow: clip`, not `hidden`: WebKitWebDriver reads no text in an element
  * that is a scroll container, so the smoke test on Linux would find the names empty.
  */
@@ -3478,26 +3434,6 @@ body {
   }
 }
 
-@media (max-width: 799px) {
-  .project,
-  .repository,
-  .repository-body {
-    flex: 1 0 auto;
-    min-height: 0;
-  }
-
-  .repository-body {
-    flex-direction: column;
-  }
-
-  .changes-column,
-  .changes-scroll,
-  .commit-panel {
-    flex: none;
-    overflow: visible;
-  }
-}
-
 .commit-heading {
   display: flex;
   flex-wrap: wrap;
@@ -3540,13 +3476,6 @@ body {
   flex: 1 1 auto;
   min-height: var(--size-commit-message-min);
   resize: none;
-}
-
-@media (max-width: 799px) {
-  .commit-panel textarea {
-    flex: none;
-    resize: vertical;
-  }
 }
 
 /* What came of the last commit, in words of its own, a message in place, or both. */
@@ -3989,7 +3918,8 @@ body {
   flex: 0 0 var(--size-operation-progress);
 }
 
-/* Below about 900 px of window, a hook it waits on takes the place of the words, as the more useful of the two. */
+/* From the least width up to about 900 px of window, a hook it waits on takes the place of the words, as the more useful of
+   the two: with the count of notifications beside them there is room for a few letters of the words. */
 @media (max-width: 900px) {
   .operation-words[data-hooked] .operation-text {
     display: none;
@@ -4133,13 +4063,6 @@ progress[data-held]:indeterminate::-webkit-progress-bar {
   background: var(--panel);
   box-shadow: var(--shadow-overlay);
   animation: overlay-enter var(--duration-enter) var(--ease-enter);
-}
-
-/* A window this low gives it all the height above the foot, over the header of the view. */
-@media (max-height: 480px) {
-  .branch-selector {
-    height: calc(var(--room-above-foot) - var(--space-6));
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4579,7 +4502,7 @@ details[open] > .branch-directory-name::before {
   flex: 1;
 }
 
-/* In a narrow pane, as with the scrollbar of a low window, the placeholder ends in an ellipsis, not half a letter. */
+/* In the narrow pane the placeholder ends in an ellipsis, not half a letter. */
 .log-branches-search > .field-with-icon > input {
   text-overflow: ellipsis;
 }
@@ -4649,43 +4572,6 @@ details[open] > .branch-directory-name::before {
   outline: var(--focus-ring) solid var(--accent);
   outline-offset: calc(-1 * var(--focus-ring));
   color: var(--ink);
-}
-
-/*
- * In a low window the pane scrolls as one, with the line of the search at its top, and the titles of the groups scroll with their
- * rows.
- */
-@media (max-height: 480px) {
-  .log-branches {
-    overflow: auto;
-    padding-top: 0;
-    /* A row the focus reaches comes into view under the line of the search. */
-    scroll-padding-top: calc(var(--size-control) + var(--space-3));
-  }
-
-  .log-branches .log-pane-header {
-    flex: none;
-    margin-top: var(--space-3);
-  }
-
-  .log-branches-search {
-    position: sticky;
-    z-index: 2;
-    top: 0;
-    margin-top: 0;
-    padding: var(--space-2) 0 var(--space-1);
-    background: var(--panel);
-  }
-
-  .log-branches-list {
-    flex: none;
-    margin-top: var(--space-2);
-    overflow: visible;
-  }
-
-  .log-branches .branch-group h4 {
-    position: relative;
-  }
 }
 
 /* The graph card: the search, go-to and their options above the commits. */
@@ -4849,16 +4735,6 @@ details[open] > .branch-directory-name::before {
   }
 
   .log-row > .log-hash {
-    display: none;
-  }
-}
-
-@container log-graph (max-width: 500px) {
-  .log-row {
-    grid-template-columns: minmax(0, var(--log-graph-width)) minmax(0, 1fr) minmax(var(--size-log-date), max-content);
-  }
-
-  .log-row > .log-author {
     display: none;
   }
 }
@@ -5140,7 +5016,6 @@ details[open] > .branch-directory-name::before {
 }
 
 .log-details {
-  container: log-details / inline-size;
   padding: 0 var(--space-1) var(--space-5);
   border-bottom: var(--line-hairline) solid var(--rule);
 }
@@ -5231,17 +5106,6 @@ details[open] > .branch-directory-name::before {
 .log-details dd {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-/* A card too narrow for two columns has each name over its value. */
-@container log-details (max-width: 220px) {
-  .log-details dl {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .log-details dd + dt {
-    margin-top: var(--space-3);
-  }
 }
 
 .log-details .log-hash-value {
@@ -5437,8 +5301,8 @@ li.change:hover > .file-history-button {
   }
 }
 
-/* A card as narrow as half the window, or a window under 800 px, has no width for the files beside the diff. */
-@media (min-width: 1280px), (max-width: 799px) {
+/* A card as narrow as half the window has no width for the files beside the diff. */
+@media (min-width: 1280px) {
   .file-history-detail {
     display: flex;
     flex-direction: column;
@@ -5957,7 +5821,7 @@ li.change:hover > .file-history-button {
 
 /* ------------------------------------------------------------------ Conflicts and blocked operations */
 
-/* A file in conflict: its row, with what each side did as its details, and the ways to resolve it, under it in a narrow window. */
+/* A file in conflict: its row, with what each side did as its details, and the ways to resolve it, under it where the card has no width for both. */
 .conflict {
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-3);

@@ -69,6 +69,9 @@ pub struct Desktop {
     /// The window's minimum inner size, in logical pixels.
     pub minimum_width: f64,
     pub minimum_height: f64,
+    /// The window's default inner size, in logical pixels, which it opens at with no record.
+    pub default_width: f64,
+    pub default_height: f64,
     /// What the window's frame, its title bar and borders, adds to its inner size, in physical
     /// pixels.
     pub frame_width: u32,
@@ -78,8 +81,8 @@ pub struct Desktop {
 /// Where the window opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowPlacement {
-    /// Its normal bounds, which restoring it from maximized also gives. None leaves them to the
-    /// window's defaults.
+    /// Its normal bounds, which restoring it from maximized also gives. None, when the platform
+    /// tells of no monitor to place it on, leaves them to the window's defaults.
     pub bounds: Option<WindowBounds>,
     pub maximized: bool,
 }
@@ -93,22 +96,24 @@ const GRAB_WIDTH: f64 = 40.0;
 
 impl WindowGeometry {
     /// Where the window the record describes opens on `desktop`: where it was, maximized if it
-    /// was, unless its title bar would be on no monitor, as when the monitor it was on is gone.
-    /// Then it opens centered on the primary monitor, at its size, shrunk to fit the monitor's
-    /// work area if it is larger, though never below its minimum size.
+    /// was, and no smaller than its minimum size, unless its title bar would be on no monitor, as
+    /// when the monitor it was on is gone. Then it opens centered on the primary monitor, at its
+    /// size, shrunk to fit the monitor's work area if it is larger, though never below its
+    /// minimum size. A record with no normal bounds, as [`WindowGeometry::default`] stands for no
+    /// record at all, opens so too, at the window's default size.
     pub fn placement(&self, desktop: &Desktop) -> WindowPlacement {
-        let bounds = self.normal.map(|normal| {
-            if desktop.monitors.is_empty() || desktop.title_bar_shows(normal) {
-                return normal;
-            }
-            match desktop
-                .primary
-                .or_else(|| desktop.monitors.first().copied())
-            {
-                Some(primary) => desktop.centered(normal, primary),
-                None => normal,
-            }
-        });
+        let bounds = match self.normal {
+            Some(normal) => Some(desktop.reopened(normal)),
+            None => desktop.primary_monitor().map(|primary| {
+                let default = WindowBounds {
+                    x: 0,
+                    y: 0,
+                    width: physical_size(desktop.default_width, primary),
+                    height: physical_size(desktop.default_height, primary),
+                };
+                desktop.centered(default, primary)
+            }),
+        };
         WindowPlacement {
             bounds,
             maximized: self.maximized,
@@ -117,43 +122,88 @@ impl WindowGeometry {
 }
 
 impl Desktop {
-    /// Whether a monitor shows enough of the title bar of a window at `bounds` to grab it by.
-    fn title_bar_shows(&self, bounds: WindowBounds) -> bool {
+    /// The primary monitor, or the first one when the platform does not say which it is.
+    fn primary_monitor(&self) -> Option<Monitor> {
+        self.primary.or_else(|| self.monitors.first().copied())
+    }
+
+    /// Where a window last at `normal` opens again.
+    fn reopened(&self, normal: WindowBounds) -> WindowBounds {
+        let Some(monitor) = self.monitor_of(normal) else {
+            return normal;
+        };
+        // As it would open in place, no smaller than its minimum size.
+        let (width, height) = self.minimum_size(monitor);
+        let in_place = WindowBounds {
+            width: normal.width.max(width),
+            height: normal.height.max(height),
+            ..normal
+        };
+        if self
+            .monitors
+            .iter()
+            .any(|&monitor| self.title_bar_shows(in_place, monitor))
+        {
+            return in_place;
+        }
+        self.primary_monitor()
+            .map_or(normal, |primary| self.centered(normal, primary))
+    }
+
+    /// The monitor most of a window at `bounds` is on, whose scale the window takes. None when the
+    /// platform tells of no monitor.
+    fn monitor_of(&self, bounds: WindowBounds) -> Option<Monitor> {
+        // How much of the window's side from `start` the area's side from `area_start` covers.
+        let covered = |start: i32, size: u32, area_start: i32, area_size: u32| {
+            let end = i64::from(start) + i64::from(size);
+            let area_end = i64::from(area_start) + i64::from(area_size);
+            (end.min(area_end) - i64::from(start.max(area_start))).max(0)
+        };
+        self.monitors.iter().copied().max_by_key(|monitor| {
+            let area = monitor.work_area;
+            covered(bounds.x, bounds.width, area.x, area.width)
+                * covered(bounds.y, bounds.height, area.y, area.height)
+        })
+    }
+
+    /// The minimum size of the window in the physical pixels of `monitor`, width and height.
+    fn minimum_size(&self, monitor: Monitor) -> (u32, u32) {
+        (
+            physical_size(self.minimum_width, monitor),
+            physical_size(self.minimum_height, monitor),
+        )
+    }
+
+    /// Whether `monitor` shows enough of the title bar of a window at `bounds` to grab it by.
+    fn title_bar_shows(&self, bounds: WindowBounds, monitor: Monitor) -> bool {
         let left = i64::from(bounds.x);
         let right = left + i64::from(bounds.width) + i64::from(self.frame_width);
         let top = i64::from(bounds.y);
-        self.monitors.iter().any(|monitor| {
-            let area = monitor.work_area;
-            let title_bar_bottom = top + physical(TITLE_BAR_HEIGHT, monitor.scale_factor);
-            let shown_width =
-                right.min(i64::from(area.x) + i64::from(area.width)) - left.max(i64::from(area.x));
-            let shown_height = title_bar_bottom.min(i64::from(area.y) + i64::from(area.height))
-                - top.max(i64::from(area.y));
-            shown_width >= physical(GRAB_WIDTH, monitor.scale_factor)
-                && shown_height >= physical(TITLE_BAR_HEIGHT / 2.0, monitor.scale_factor)
-        })
+        let area = monitor.work_area;
+        let title_bar_bottom = top + physical(TITLE_BAR_HEIGHT, monitor.scale_factor);
+        let shown_width =
+            right.min(i64::from(area.x) + i64::from(area.width)) - left.max(i64::from(area.x));
+        let shown_height = title_bar_bottom.min(i64::from(area.y) + i64::from(area.height))
+            - top.max(i64::from(area.y));
+        shown_width >= physical(GRAB_WIDTH, monitor.scale_factor)
+            && shown_height >= physical(TITLE_BAR_HEIGHT / 2.0, monitor.scale_factor)
     }
 
     /// A window at `bounds`, at its size, centered on the work area of `monitor`, shrunk to fit
     /// it, though never below its minimum size.
     fn centered(&self, bounds: WindowBounds, monitor: Monitor) -> WindowBounds {
         let area = monitor.work_area;
-        let fitting = |size: u32, area: u32, frame: u32, minimum: f64| {
-            let minimum = u32::try_from(physical(minimum, monitor.scale_factor)).unwrap_or(0);
+        let (minimum_width, minimum_height) = self.minimum_size(monitor);
+        let fitting = |size: u32, area: u32, frame: u32, minimum: u32| {
             size.min(area.saturating_sub(frame)).max(minimum)
         };
         let bounds = WindowBounds {
-            width: fitting(
-                bounds.width,
-                area.width,
-                self.frame_width,
-                self.minimum_width,
-            ),
+            width: fitting(bounds.width, area.width, self.frame_width, minimum_width),
             height: fitting(
                 bounds.height,
                 area.height,
                 self.frame_height,
-                self.minimum_height,
+                minimum_height,
             ),
             ..bounds
         };
@@ -172,6 +222,11 @@ impl Desktop {
 /// `logical` pixels in physical ones, at `scale_factor`.
 fn physical(logical: f64, scale_factor: f64) -> i64 {
     (logical * scale_factor).round() as i64
+}
+
+/// The size of `logical` pixels in physical ones, on `monitor`.
+fn physical_size(logical: f64, monitor: Monitor) -> u32 {
+    u32::try_from(physical(logical, monitor.scale_factor)).unwrap_or(0)
 }
 
 /// How long the window stays still before the record follows it: a drag or a resize records where

@@ -150,29 +150,12 @@ describe("Escape in the log", () => {
   });
 });
 
-describe("two floating panes with no room for both", () => {
-  // Under 632 px the two would overlap: 220 and 340 px, with 8 px between them, in the 568 px the cards have.
-  it("leaves the one asked for last: the other closes", () => {
-    const panes = panesAt(631);
-    panes.toggle("branches");
-
-    assert.deepEqual(panes.commitChosen()?.panes, { branches: CLOSED_OVER, commitDetails: OPEN_OVER });
-    assert.deepEqual(panes.toggle("branches").drawing?.panes, { branches: OPEN_OVER, commitDetails: CLOSED_OVER });
-  });
-
-  it("keeps both open from 632 px", () => {
-    const panes = panesAt(632);
+describe("two floating panes", () => {
+  it("can both be open in a window of the least width, where neither is over the other", () => {
+    const panes = panesAt(800);
     panes.toggle("branches");
 
     assert.deepEqual(panes.commitChosen()?.panes, { branches: OPEN_OVER, commitDetails: OPEN_OVER });
-  });
-
-  it("keeps the commit details as the window narrows with both open", () => {
-    const panes = panesAt(800);
-    panes.toggle("branches");
-    panes.commitChosen();
-
-    assert.deepEqual(panes.resized(room(480))?.panes, { branches: CLOSED_OVER, commitDetails: OPEN_OVER });
   });
 });
 

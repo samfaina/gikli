@@ -65,6 +65,7 @@ npm run screenshots -- docs/design/after
 | `93-add-project-menu-recent` | *New.* The + once the tabs of the two clones closed: they head the menu as Recent Projects, newest first, above its three actions, the focus on the first; `workspace`, open in its tab, is not among them |
 | `93-add-project-menu-least-size` | *New.* The same menu with the window at its least size: under the + (#471) |
 | `94-welcome-recent-projects` | *New.* The welcome screen once the last tab closed: the three Projects as Recent Projects, in a card above the three ways to open one |
+| `94-welcome-least-size` | *New.* The welcome screen in a window of the least size: its three cards side by side (#562) |
 | `95-recent-project-gone` | *New.* A Recent Project whose folder was deleted, chosen on the welcome screen: why it does not open, with Remove from Recent Projects under it |
 | `96-recent-project-removed` | *New.* The same once Remove from Recent Projects was chosen: a plain note in place of the error, and the entry gone from the list |
 | `97-project-not-opened` | *New.* A start with no folder given, after a close with two tabs open: acme-web, opened at once out of view, marks its changes; the second, in front, a Project whose folder is gone, keeps its tab with the dot, and says why it did not open, with Try Again |
@@ -73,10 +74,9 @@ npm run screenshots -- docs/design/after
 | `98-project-handed-over-not-opened` | *New.* gikli launched again with a folder that is gone, on the same config folder, while the Operation Log shows: the Operation Log gives way, and why the folder does not open shows on the welcome screen, as for Open Folder… |
 | `99-project-tabs-same-name` | *New.* Three Project tabs opened from the welcome screen, two in folders named `acme-web`: both show their parent folder (`mirror\acme-web`, `projects\acme-web`) and `conflict-demo` keeps its folder name alone |
 | `99-project-tabs-long-name` | *New.* A third `acme-web`, under a parent folder whose name is too long for its tab: the parent folders narrow with an ellipsis and the folder name stays whole and in view |
-| `99-project-tabs-overflow` | *New.* Nine Projects open in a window narrower than their tabs, the row scrolled to its start: it fades at its end, where it cuts tabs off, and the button before the + says how many it hides, with no dot since none of them needs attention |
+| `99-project-tabs-overflow` | *New.* Twelve Projects open in a window of the least size, the row scrolled to its start: it fades at its end, where it cuts tabs off, and the button before the + says how many it hides, with no dot since none of them needs attention |
 | `99-project-tabs-overflow-attention` | *New.* The row scrolled between its ends, which hides `conflict-demo`, whose merge is in progress: it fades at both edges, and the button carries the dot of the tab it hides |
 | `99-tab-overflow-menu` | *New.* The menu of every open Project, opened from that button: the tab in view checked and in strong type, each row with the marker of its tab |
-| `99-tab-overflow-menu-least-size` | *New.* The same menu with the window at its least size: under its button, whole inside the window (#471) |
 | `98-project-handed-over` | *New.* gikli launched again with `long-history` on the same config folder, from the welcome screen: the running window opens it in a tab, as Open Folder… does, and the later launch exits |
 | `09-clone-form-empty` | The clone form, empty |
 | `10-clone-form` | The clone form with a URL (HTTPS/SSH) |
@@ -88,9 +88,10 @@ npm run screenshots -- docs/design/after
 | `11-settings-no-project` | Settings with no Project tab open |
 | `11-settings-save-failed` | A setting that could not be saved, as the settings file is read-only: the error under the header of Settings |
 | `11-settings-message-tones.forced-colors-light`, `.forced-colors-dark` | *New.* A message in place of each tone with forced colors emulated: a setting that could not be saved, under the header, and in the card a git that cannot be used and one that can. Each keeps an edge and its icon (#530) |
+| `11-settings-least-size` | *New.* Settings in a window of the least size (#562) |
 | `12-operation-log` | The operation log (the git commands run), over the Project's views |
 | `12-operation-log-no-project` | The operation log with no Project tab open |
-| `12-operation-log-least-size` | *New.* The Operation Log's header at the least size: Clear and Soft wrap as capsules, the Project filter on a line of its own after them, right-aligned (#513) |
+| `12-operation-log-least-size` | *New.* The Operation Log's header at the least size: Clear and Soft wrap as capsules and the Project filter after them, on one line (#513) |
 | `12-operation-log-filtered` | *New.* The operation log over three open Projects, narrowed to `conflict-demo` with the filter after the capsules of its header: only its commands show, the select has the `accent-wash` fill and the accent funnel, and Clear, an eraser, says Clear All in its tooltip (#303, #513) |
 | `12-operation-log-filtered-same-name` | *New.* The same narrowed to the `acme-web` that shares its name with another open Project: its option says its whole path, ending in an ellipsis in the select (#303) |
 | `12-operation-log-filtered-empty` | *New.* Clear All with that Project still chosen: the whole log is empty, and the middle of the card says there are no git commands of the Project, naming it, and to choose All Projects to see every command (#303, #526) |
@@ -116,8 +117,8 @@ npm run screenshots -- docs/design/after
 | `99-repository-tab-tooltip` | *New.* The tooltip of the selector, which says the whole name of the Repository (#559) |
 | `99-repository-tab-focused`, `.forced-colors-light`, `.forced-colors-dark` | *New.* The keyboard's focus on the selector, a stop of its own after the tab; with forced colors the hairline stays (#559) |
 | `99-repository-tab-merge`, `-log` | *New.* A merge half done at 800 × 520, in Changes and in the Log: no header holds a selector, so the banner fits beside the title (#559) |
-| `99-repository-tab-least-size` | *New.* One tab in the window at its least size: it takes the row, both names cut, the selector and the close button whole (#559) |
-| `99-repository-tab-row-full`, `-least-size` | *New.* The row full, at 800 px and at the least size: the tab in view whole with its selector, the others narrowed before it, and the button of those hidden (#559) |
+| `99-repository-tab-least-size` | *New.* One tab in the window at its least size: it takes what the row needs, the name of the Project and that of the Repository cut, the selector and the close button whole (#559) |
+| `99-repository-tab-row-full` | *New.* The row full at the least size: the tab in view whole with its selector, the others narrowed before it, and the button of those hidden (#559) |
 | `99-repository-tab-other-in-view` | *New.* Another tab in view: the one with the selector gives it up and shows its Project alone, so the row holds every tab again (#559) |
 | `99-repository-tab-counts-least-size` | *New.* The least room the names get: the row full at the least size, a long name in view and a count of each kind: the name of the Repository keeps a few characters (#559) |
 | `82-project-notification` | *New.* A notification in a Project of several Repositories: it names its Repository, `api`, by its path in the Project's folder, where in a Project of one (`43`, `72`) it names none |
@@ -126,12 +127,13 @@ npm run screenshots -- docs/design/after
 | `85-clone-running` | A long operation under way (a clone waiting on a hook), with progress and Cancel |
 | `85-clone-prompt` | A clone's hook asking for a passphrase: the Prompt's title names the folder the clone goes into, over its tab |
 | `85-clone-failed` | *New.* The tab of a clone that failed: why, then Close Tab and the filled Edit and Try Again at the bottom right, the focus on it |
-| `85-clone-failed-narrow` | *New.* The same tab in a window 700 px wide: the Folder and the URL break only after a `\` or a `/`, each line ending on a whole folder name (#287) |
+| `85-clone-failed-narrow` | *New.* The same tab in a window of the least size: the Folder and the URL break only after a `\` or a `/`, each line ending on a whole folder name (#287) |
 | `85-clone-edit-form` | *New.* Edit and Try Again chosen: the clone form filled with the failed clone's URL and folder, over its tab |
 | `85-clone-cancelled` | *New.* The tab of a clone the user cancelled before git had anything to check out: no error, the same two actions |
 | `86-progress-no-tab` | *New.* No tab open: the welcome screen, and the row of the foot, kept with only its right part, showing an operation no tab shows (made up, so that it reports a percent) |
 | `86-progress-one-percent` | *New.* One operation at the right end of the Status area's row, with a percent, a phase and a long name: the words end in an ellipsis and are a button, and the percent, the bar and Cancel keep their places. Made up, as no sample operation reports a percent |
 | `86-progress-hook` | *New.* The same operation waiting on a hook, which is part of the words' button |
+| `86-progress-hook-least-size` | *New.* The same at 800 × 520: the hook takes the place of the words (#562) |
 | `86-progress-not-cancellable` | *New.* An operation that cannot be cancelled, as one inside WSL: no Cancel |
 | `86-progress-several-list` | *New.* Three operations, the tab's and the window's: "3 operations running" with one bar, and the list they open over the views, with one row for each. One waits on a hook and one cannot be cancelled, and their bars form one column |
 | `86-progress-ended-held` | *New.* An operation that ended within its least time: "…: ended", its bar standing still and with no Cancel. The step makes the least time longer, so that both themes are taken before it leaves |
@@ -145,9 +147,9 @@ npm run screenshots -- docs/design/after
 | `86-close-tab-question-wsl-mixed` | *New.* The same with an operation that can be cancelled beside it: Close Tab is the filled danger, as it cancels that one, and the list marks the one that cannot be cancelled. No real Project has both, as its git runs all inside WSL or all on this machine, so the step sends the page the event of the second operation |
 | `86-close-window-question-wsl` | *New.* The question while the window closes: it says the checkout goes on inside WSL after gikli closes, and nothing will show when it ends |
 | `86-progress-wsl-checkout-left` | *New.* Close Tab chosen: the welcome screen, and the checkout still running at the right of the row of the foot, which stays with only its right part, with no Cancel and its Repository named by its whole path |
-| `86-progress-window-list-narrow` | *New.* The window's own operations in a window 700 px wide, with an operation in a Repository under a long path, which the list they open names by its whole path: it breaks only after a separator (#287) |
+| `86-progress-window-list-narrow` | *New.* The window's own operations in a window of the least size, with an operation in a Repository under a long path, which the list they open names by its whole path: it breaks only after a separator (#287) |
 | `86-close-gikli-question` | *New.* The window closing with no tab left and the checkout in the window's own operations: Close gikli? asks once more, with Keep Window as the filled primary |
-| `86-close-gikli-question-narrow` | *New.* The question on closing the window, in a window 700 px wide, which lists the window's own operations by their whole paths: each breaks only after a separator (#287) |
+| `86-close-gikli-question-narrow` | *New.* The question on closing the window, in a window of the least size, which lists the window's own operations by their whole paths: each breaks only after a separator (#287) |
 | `87-close-tab-question-again` | The question on closing a tab, back because another checkout started in the closing tab |
 | `88-kept-tab-checkout-cancelled` | The tab kept: its checkout, cancelled in its post-checkout hook once HEAD moved, is done, and a notification says the hook did not finish |
 | `89-hook-failed-notification` | A checkout whose post-checkout hook failed once HEAD moved: done, with a notification that shows what git and the hook wrote |
@@ -171,7 +173,7 @@ npm run screenshots -- docs/design/after
 | `01-changes-ticked.forced-colors-light`, `.forced-colors-dark` | *New.* Changes with forced colors emulated and one file of the active Changelist unticked: the ticked boxes are filled with `Highlight` with their check, the box of the Changelist shows a dash, the unticked ones are empty, and the keyboard's focus ring goes around the box of `cart.ts` (#519) |
 | `01-changes-fetch-tooltip` | *New.* Fetch all remotes in the header of Changes, an icon in the first capsule, focused by the keyboard: its tooltip says it fetches every remote of the Repository and prunes the remote branches gone from them |
 | `01-changes-push-tooltip` | *New.* The pointer on Push…, an icon in the first capsule of Changes: its tooltip is its name, with the ellipsis, as no action in a view header shows a word (#513) |
-| `01-changes-least-size` | *New.* The header of Changes at the window's least size (480 × 320): the title, then its three capsules on one line, pinned at the right end (#513) |
+| `01-changes-least-size` | *New.* The header of Changes at the window's least size (800 × 520): the title and its three capsules on one line, pinned at the right end (#513) |
 | `01-changes-status-detached` | *New.* A detached HEAD: the Status area shows it as a bullet filled with `ink`, as the Log draws it, reading "Detached HEAD at" its short hash (#462) |
 | `01-changes-status-long-branch` | *New.* A branch whose name is too long for its bullet: it ends in an ellipsis, and the line after it, "No upstream", stays in place (#462) |
 | `01-changes-status-hover` | *New.* The bullet of that branch hovered: its fill steps from `ink-muted` to `ink`, and its tooltip names the whole branch (#462) |
@@ -212,8 +214,8 @@ npm run screenshots -- docs/design/after
 | `67-move-to-changelist-list.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated (#469) |
 | `67-delete-changelist-question` | *New.* Delete… on a Changelist with a comment and a change: the question says the comment is lost and the change goes to the Active changelist, with Cancel in focus and a plain primary Delete (#564) |
 | `67-delete-changelist-question-changed` | *New.* The same question shown again, as the comment changed while it was open: it says first that the Changelist changed, over the card drawn with the new comment (#564) |
-| `69-changes-narrow` | A window of 800 × 520: the commit panel beside the changes, at its narrower width, with Commit in sight (#560) |
-| `69-changes-least-size` | The window at its least size (480 × 320), scrolled to the commit panel |
+| `69-changes-narrow` | A window of 960 × 640: the commit panel beside the changes, at its narrower width, with Commit in sight (#560) |
+| `69-changes-least-size` | The window at its least size (800 × 520): the commit panel beside the changes, with Commit in sight |
 | `69-select-list-least-size` | *New.* The previous messages open with the window at its least size: the list stays inside the window, and scrolls when it is taller (#469) |
 | `69-navigation-first-item-least-size` | *New.* The same window with the first item of the Navigation bar, Changes, reached by the keyboard: its focus ring and tooltip show whole, and its capsule sits 8 px from the window edge and from the cards (#465) |
 | `69-navigation-last-item-least-size` | *New.* The same with the last item, Settings, at the foot |
@@ -234,7 +236,6 @@ npm run screenshots -- docs/design/after
 | `22-diff-next-file` | The next file |
 | `23-diff-new-file`, `24-diff-deleted-file` | A new file and a deleted file |
 | `24-diff-long-path-800` | *New.* The diff of a file whose path is longer than the title's room, at 800 × 520: the title keeps to one line, its folders cut from their start (#560) |
-| `24-diff-long-path-least-size` | *New.* The same with the window at its least size (480 × 320): the back arrow stays whole and the title is cut beside it (#468, #560) |
 | `24-diff-back-focused-least-size` | *New.* The back arrow reached by the keyboard in that header: its focus ring shows whole above it, and its tooltip reads Back (Esc) (#468) |
 | `25-diff-moved-file` | A moved file, whose title says where it came from, in a Project of several Repositories |
 | `25-diff-moved-file-least-size` | *New.* The same at the least size of the window: the back arrow comes first, before the title (#468) |
@@ -249,7 +250,6 @@ npm run screenshots -- docs/design/after
 |---|---|
 | `30-log` | The log with its graph, the branches pane, the changed files and the details |
 | `30-log-fetch-tooltip` | *New.* Fetch all remotes in the header of the Log, with no branch picked, and its tooltip |
-| `30-log-least-size` | *New.* The Log's header at the least size: Fetch, Refresh and what the graph shows (Show long edges and the pair of Expand and Collapse all merges, the first pressed) on one line (#513) |
 | `30-log-800` | *New.* The log at 800 × 520: the filters on one line, Recent searches, Regex and Match case at the end of the search field (#560) |
 | `30-log-800-panes-open` | *New.* At 800 × 520, a commit selected: the details and the branches both float over the graph, under the filters; also with forced colors, where each keeps an edge (#561) |
 | `30-log-960` | *New.* At 960 × 640: the details beside the graph and the branches put away (#561) |
@@ -290,7 +290,6 @@ npm run screenshots -- docs/design/after
 | `36-log-branches-picked-left-out` | *New.* A branch picked that the search leaves out: it stays picked, and the mark beside the title of the log names it (#548) |
 | `36-log-branches-long-name` | *New.* A branch with a long name picked with the branches not grouped: its row and the mark give up folders first (#548) |
 | `36-log-branches-long-name-960` | *New.* The same in a window 960 by 640 (#548) |
-| `36-log-branches-long-name-480` | *New.* The same in a window 480 by 480: the pane scrolls as one, its search at its top (#548) |
 | `36-log-branches-long-name-least-size` | *New.* The same in the window at its least size (#548) |
 | `37-log-text-search` | A text search |
 | `37-log-search-options` | *New.* A search with Regex and Match case on, at 800 × 520: both toggles pressed (#560) |
@@ -301,8 +300,8 @@ npm run screenshots -- docs/design/after
 | `39-log-narrow` | The log in a window 860 px wide: the branches beside the graph, and the details of the selected merge commit over it (#561) |
 | `39-log-long-subject` | *New.* Commits whose subjects are longer than their column, each with one bullet, the count of its other refs and the subject: `v1` and `+1`, and HEAD's branch with the cloud of its remote one, its first tag and the count (#473, #553) |
 | `39-log-long-subject-narrow` | *New.* The same commits in a window 860 px wide (#473) |
-| `39-log-long-subject-960` | *New.* The same commits in a window 960 px wide, the size it opens at, where the tag beside HEAD's bullet goes to the count and the subject gives up its room (#553) |
-| `39-log-long-subject-least-width` | *New.* The same commits in a window 480 px wide, the least (#473) |
+| `39-log-long-subject-960` | *New.* The same commits in a window 960 px wide, where the tag beside HEAD's bullet goes to the count and the subject gives up its room (#553) |
+| `39-log-long-subject-least-width` | *New.* The same commits in a window 800 px wide, the least (#473) |
 | `39-log-tag-selected` | *New.* A commit with a tag selected: its bullet and count on the plate, and every ref on it in Refs, over Contained in (#553) |
 | `39-log-tag-selected.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the count has an edge (#553) |
 | `39-log-refs-of-head` | *New.* HEAD's commit selected: the first 6 refs of its Refs, their names whole, then Show all 7 (#553) |
@@ -312,13 +311,13 @@ npm run screenshots -- docs/design/after
 | `39-log-card-one-kind` | *New.* The card of the count with refs of one kind: its title names them, and there are no groups (#554) |
 | `39-log-card-long-name` | *New.* The same with a branch whose name is longer than the card: it breaks into lines inside its bullet (#554) |
 | `39-log-card-many` | *New.* A commit with 40 tags left out: the card lists 12, then how many more are in the commit's details (#554) |
-| `39-log-card-least-size` | *New.* The same commit in a window 480 × 320: the card lists what fits below or above its count, and stays inside the window (#554) |
+| `39-log-card-least-size` | *New.* The same commit in a window 800 × 520: the card lists what fits below or above its count, and stays inside the window (#554) |
 | `39-log-card-last-row` | *New.* The card of the count of the last row in view, above it (#554) |
 | `39-log-tags-alone` | *New.* A commit with two tags and no branch, the release before its candidate (#553) |
 | `39-log-detached-head` | *New.* HEAD detached: a bullet of its own in ink, with the tag beside it (#553) |
 | `74-log-during-merge` | The log with a merge under way, its capsule in the header (#528) |
 | `74-log-during-merge-filtered` | *New.* The same with a branch picked: its mark beside the title, and the capsule of the merge (#548) |
-| `74-log-during-merge-filtered-480` | *New.* The same in a window 480 by 480 (#548) |
+| `74-log-during-merge-filtered-least-size` | *New.* The same in a window of the least size (#548) |
 | `98-log-merge-menu-reading` | *New.* The menu of a merge commit while the log is read again, its old commits still on screen: it offers Collapse Merge, as before the read (#545) |
 | `98-log-merge-not-shown` | *New.* Collapse Merge chosen in the menu of a merge that the log, filtered by a branch meanwhile, no longer shows: the log says so over the commits, and nothing collapses (#545) |
 | `98-log-merge-stations` | *New.* The stations of the merges: dots, HEAD on one as a ring around a dot, one of three parents, and two on neighbouring lanes (#547) |
@@ -378,7 +377,7 @@ npm run screenshots -- docs/design/after
 | `43-notifications-list.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the list has an edge (#529) |
 | `43-notifications-list-least-size` | *New.* The same with the window at its least size: the list scrolls, under a strip of the view (#529) |
 | `43-notifications-list-restore-failed` | *New.* Restore that failed, taken from that list: why, over the list and in view (#529) |
-| `43-notifications-folded-operation-least-size` | *New.* The count beside a running operation at the least size: its number alone, and Cancel in the window (#529) |
+| `43-notifications-folded-operation-least-size` | *New.* The count beside a running operation at the least size: its words, the percent, the bar and Cancel on the row of the foot (#529) |
 | `44-unmerged-commits-dialog` | The commits the deleted branch took with it |
 | `44-unmerged-commits-several-dialog` | *New.* The commits of three branches deleted at once, each branch's under its name (#529) |
 | `45-file-history`, `46-file-history-first-revision` | The history of a file |
@@ -387,7 +386,6 @@ npm run screenshots -- docs/design/after
 | `46-file-history-moved-file` | *New.* The history of a moved file: it at 600 among the files of the commit that moved it, with where it came from (#521) |
 | `46-file-history-long-branch` | *New.* A branch with a long name chosen in the history of a file: the Branch select is capped and ends it in an ellipsis, so the header does not move (#513) |
 | `46-file-history-long-path-800` | *New.* The history of a file with a longer path at 800 × 520: the title on one line, and Branch and Rows without their visible labels (#560) |
-| `46-file-history-long-path-least-size` | *New.* The same at the least size (#513, #560) |
 | `47-file-history-1200` | *New.* The history of a file in a window of 1200 × 760: the selected revision under the revisions, the files of its commit beside its diff (#560) |
 | `47-file-history-narrow` | The same at 800 × 520, with the files still beside the diff (#560) |
 | `60-blocked-checkout-dialog` | A checkout blocked by local changes |
@@ -413,7 +411,7 @@ npm run screenshots -- docs/design/after
 | `51-drop-stash-question` | *New.* The question Drop asks first, about the stash selected (#371) |
 | `51-clear-stashes-question` | *New.* The question Clear… asks first, with every stash that goes (#371) |
 | `51-stashes-narrow` | The stashes view in a window 860 px wide: the diff beside the stashes (#561) |
-| `51-stashes-least-size` | *New.* The Stashes' header at the least size: its four capsules (Stash… and Refresh; Unstash… and Drop; Clear… alone; Stashes pane), then Compare with on a line of its own, right-aligned (#513) |
+| `51-stashes-least-size` | *New.* The Stashes' header at the least size: its four capsules (Stash… and Refresh; Unstash… and Drop; Clear… alone; Stashes pane) and Compare with, on one line (#513) |
 | `51-stashes-diff-failed` | *New.* A file of a stash whose diff cannot be read: why, as a message in place where the diff goes, with one outline (#530) |
 | `51-stashes-moved-file` | *New.* The files of a stash that moves one, which is the lead, under their stash (#521) |
 | `51-stashes-empty` | The stashes view of a Repository with no stashes: the middle of its card says so and names Stash…, with its icon (#526) |
@@ -426,7 +424,6 @@ npm run screenshots -- docs/design/after
 | `51-stashes-action-failed` | *New.* A Drop that git refused: why, as a message on the ground across the view, above both cards (#543) |
 | `51-stashes-focus-stash` | *New.* The keyboard's focus on the row of the open stash (#543) |
 | `51-stashes-focus-file` | *New.* The keyboard's focus on a file of it, reached with Right and then Down (#543) |
-| `51-stashes-least-size-diff` | *New.* At the least size the view scrolls whole, its header included, down to the diff (#543) |
 | `52-unstash-dialog` | Applying or popping a stash |
 | `52-stash-kept-notification` | *New.* A popped stash that stopped on a conflict: the notification says it was kept, with Drop Stash… in red (#522) |
 | `52-drop-kept-stash-question` | *New.* The question Drop Stash… asks first, the same as Drop in the Stashes (#371) |
@@ -449,7 +446,7 @@ npm run screenshots -- docs/design/after
 |---|---|
 | `71-merge-conflicts-dialog` | The conflicts dialog (Accept Yours / Theirs / Mark Resolved) |
 | `71-conflicts-dialog-long-path` | *New.* The conflicts dialog with a long path, whose details go on under it, its buttons on its first line (#521) |
-| `71-conflicts-dialog-narrow` | *New.* The same 480 px wide: the path wraps after a separator, and the buttons go under it (#521) |
+| `71-conflicts-dialog-narrow` | *New.* The same in a window 800 px wide, the least (#521) |
 | `72-merge-in-progress` | A merge left half done: its capsule in the header, with two lines that join, what goes into what, the files in conflict, Resolve as the primary pill and Abort as a danger action (#528), and the Conflicts group |
 | `72-abort-question` | *New.* The question Abort asks first for a merge: what is lost, Cancel with the focus, and the filled danger Abort (#392) |
 | `72-abort-question.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated and the keyboard's focus on Abort: its fill in `Highlight`, and the ring around it (#523) |
@@ -461,9 +458,9 @@ npm run screenshots -- docs/design/after
 | `76-log-abort-failed-least-size` | *New.* The same with the window at its least size: the notice scrolls, with nothing of it cut off (#524, #529) |
 | `77-long-rebase` | *New.* A rebase stopped at the 87th of 240 commits, between branches of 80 characters: the names cut short, and the route in the room of 12 stations, with what it leaves out dashed (#528) |
 | `77-long-rebase.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the bullet keeps its edge, and the station it stopped at is larger, in `Highlight` (#528) |
-| `77-long-rebase-960` | *New.* The same at 960 px, the width gikli opens at: the words in short, beside the title (#528) |
+| `77-long-rebase-960` | *New.* The same at 960 px: the words in short, beside the title (#528) |
 | `77-long-rebase-log-960` | *New.* The same in the Log (#528) |
-| `77-long-rebase-480` | *New.* The same 480 px wide: a line of its own, with the actions under the words (#528) |
+| `77-long-rebase-least-size` | *New.* The same at the least size: a line of its own, with the actions beside the words (#528) |
 | `77-long-rebase-diff` | *New.* The same over the diff of a file with a long path, which leaves the capsule a line of its own (#528) |
 | `77-long-rebase-several-repositories` | *New.* The same in a Project of several, with the Repository selector in its tab (#528, #559) |
 
