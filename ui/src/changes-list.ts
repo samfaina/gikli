@@ -1,18 +1,19 @@
 // The changes of one Repository as the changes view lists them: its files in conflict, its Changelists or its Staged and Unstaged
-// changes, its Unversioned Files and its ignored files, and the form that creates and edits a Changelist. Each group is drawn as
-// a line, its files the stations along it (the Changelist line of DESIGN.md).
+// changes, its Unversioned Files and its ignored files, the form that creates and edits a Changelist, and the path of the
+// Repository under them. Each group opens with a band (Group headers in DESIGN.md).
 
 import { deletionAsks } from "./changelist-deletion";
-import { changelistLanes, stationRows } from "./changelist-line";
 import type { CommitTicks } from "./commit-ticks";
 import type { Change, ChangeNode, ChangeSet, Changelist, StagingSide } from "./core";
 import { hasShortcutKey } from "./dom";
 import { emptyState } from "./empty-state";
 import { NO_CHANGES } from "./empty-states";
 import { errorMessage } from "./failures";
-import { changedFile, fillFileRow } from "./file-row";
-import { iconButton, labelWithIcon, type IconName } from "./icons";
+import { changedFile, fillFileRow, folderLabel } from "./file-row";
+import { commentLine, groupCount } from "./group-band";
+import { icon, iconButton, labelWithIcon, type IconName } from "./icons";
 import { createModalDialog, modalActions, modalError, modalField } from "./modal-dialog";
+import { splitRepositoryPath } from "./path-parts";
 import { t, type StringKey } from "./strings";
 import type { ClosingTab } from "./tab-lifecycle";
 
@@ -44,7 +45,7 @@ export function changeList(changeSet: ChangeSet, actions: ChangelistActions): HT
       changeGroupView(actions, {
         testId: "conflicts-group",
         name: t("conflictsGroup"),
-        line: { color: "status-conflicted", bullet: "conflicts" },
+        symbol: "triangle-alert",
         buttons: [resolve],
         nodes: conflicts.nodes,
         side: staging !== null ? "unstaged" : null,
@@ -64,14 +65,14 @@ export function changeList(changeSet: ChangeSet, actions: ChangelistActions): HT
       changeGroupView(actions, {
         testId: "staged-changes",
         name: t("stagedChanges"),
-        line: { color: "ink-muted", bullet: "neutral" },
+        symbol: "check",
         nodes: staging.staged.nodes,
         side: "staged",
       }),
       changeGroupView(actions, {
         testId: "unstaged-changes",
         name: t("unstagedChanges"),
-        line: { color: "ink-muted", bullet: "neutral-outlined" },
+        symbol: "circle",
         buttons: [
           stageButton("stage-all", "list-plus", "stageAll", canStageAtOnce && (hasTrackedChanges || unversionedFiles.changes.length > 0), actions.stageAll),
           stageButton("stage-tracked", "file-plus", "stageTracked", canStageAtOnce && hasTrackedChanges, actions.stageTracked),
@@ -81,12 +82,12 @@ export function changeList(changeSet: ChangeSet, actions: ChangelistActions): HT
       }),
     );
   } else {
-    const lanes = changelistLanes(changeSet.changelists);
     for (const list of changeSet.changelists) {
-      view.append(changelistView(list, lanes.get(list.id) ?? 1, actions, ticks));
+      view.append(changelistView(list, actions, ticks));
     }
   }
-  if (changeSet.changes.length === 0) {
+  // The ignored files are no change: with them shown and nothing else, what says there are no changes stays over their group.
+  if (!hasUncommittedChanges(changeSet)) {
     view.append(emptyState(NO_CHANGES, "full", "message"));
   }
   if (unversionedFiles.nodes.length > 0) {
@@ -95,7 +96,7 @@ export function changeList(changeSet: ChangeSet, actions: ChangelistActions): HT
       changeGroupView(actions, {
         testId: "unversioned-files",
         name: t("unversionedFiles"),
-        line: { color: "status-untracked", bullet: "outlined", dashed: true },
+        symbol: "circle-dashed",
         nodes: unversionedFiles.nodes,
         side: staging !== null ? "unstaged" : null,
         ticks,
@@ -107,12 +108,45 @@ export function changeList(changeSet: ChangeSet, actions: ChangelistActions): HT
       changeGroupView(actions, {
         testId: "ignored-files",
         name: t("ignoredFiles"),
-        line: { color: "status-ignored", bullet: "outlined", dashed: true },
+        symbol: "circle-slash",
         nodes: ignoredFiles.nodes,
       }),
     );
   }
   return view;
+}
+
+/** Whether `changes` holds anything to commit or to resolve: the files git ignores do not count. */
+export function hasUncommittedChanges(changes: ChangeSet): boolean {
+  return changes.conflicts.changes.length > 0 || changes.changes.some((change) => change.status !== "ignored");
+}
+
+/**
+ * The path of the Repository at `root`, at the foot of the card of its changes: its folders, which are cut from their start where
+ * there is no room, then its name, whole. A screen reader gets what the path is before it.
+ */
+export function repositoryFoot(root: string): HTMLElement {
+  const foot = document.createElement("p");
+  foot.className = "repository-foot";
+  const word = document.createElement("span");
+  word.className = "visually-hidden";
+  word.textContent = `${t("repositoryRoot")} `;
+  const path = document.createElement("span");
+  path.className = "repository-path";
+  path.dataset.testid = "repository-root";
+  path.title = root;
+  const text = document.createElement("bdi");
+  text.dir = "ltr";
+  const { folders, name } = splitRepositoryPath(root);
+  for (const [className, shown] of [["repository-folders", folders], ["repository-name", name]] as const) {
+    const part = document.createElement("span");
+    part.className = className;
+    part.textContent = shown;
+    text.append(part);
+  }
+  path.append(text);
+  foot.append(word, path);
+  return foot;
 }
 
 /** What the user can do in the changes view of a Repository: to its Changelists, its index and its changed files. */
@@ -150,43 +184,52 @@ function cardButton(testId: string, symbol: IconName, text: string, act: () => v
   return button;
 }
 
-/** An action that repeats on each Changelist: an icon button, `name` its accessible name and its tooltip. */
-function changelistIconButton(testId: string, symbol: IconName, name: string, act: () => void): HTMLButtonElement {
+/**
+ * An action that repeats on each Changelist: an icon button, `tooltip` its tooltip. Its accessible name, `name`, says the Changelist
+ * too, which the tooltip need not, as it comes on the button, in sight of the band.
+ */
+function changelistIconButton(testId: string, symbol: IconName, tooltip: string, name: string, act: () => void): HTMLButtonElement {
   const button = actionButton(testId, act);
-  iconButton(button, symbol, name);
+  iconButton(button, symbol, tooltip);
+  button.setAttribute("aria-label", name);
   return button;
 }
 
-/** A Changelist and its changes, on the line of `lane`. Any other than the Active changelist offers to become it, and to be deleted. */
-function changelistView(list: Changelist, lane: number, actions: ChangelistActions, ticks: CommitTicks | null): HTMLElement {
+/** A Changelist and its changes. Any other than the Active changelist offers to become it, and to be deleted. */
+function changelistView(list: Changelist, actions: ChangelistActions, ticks: CommitTicks | null): HTMLElement {
+  const named = { name: list.name };
   const notes: HTMLElement[] = [];
-  if (list.active) {
-    const active = document.createElement("span");
-    active.className = "changelist-active";
-    active.textContent = t("activeChangelist");
-    notes.push(active);
-  }
   if (list.description !== null) {
-    notes.push(changelistNote("changelist-description", list.description));
+    const description = document.createElement("span");
+    description.className = "changelist-description";
+    description.dataset.testid = "changelist-description";
+    description.textContent = list.description;
+    description.title = list.description;
+    notes.push(description);
   }
   const buttons: HTMLElement[] = [];
   if (!list.active) {
-    buttons.push(changelistIconButton("set-active-changelist", "circle-check", t("setActiveChangelist"), () => actions.setActive(list)));
+    const name = t("setActiveChangelistOf", named);
+    buttons.push(changelistIconButton("set-active-changelist", "circle-check", t("setActiveChangelist"), name, () => actions.setActive(list)));
   }
-  buttons.push(changelistIconButton("rename-changelist", "pencil", t("renameChangelist"), () => actions.rename(list)));
-  buttons.push(changelistIconButton("comment-changelist", "message-square", t("commentChangelist"), () => actions.comment(list)));
+  buttons.push(changelistIconButton("rename-changelist", "pencil", t("renameChangelist"), t("renameChangelistOf", named), () => actions.rename(list)));
+  const comment = t("commentChangelistOf", named);
+  buttons.push(changelistIconButton("comment-changelist", "message-square", t("commentChangelist"), comment, () => actions.comment(list)));
   if (!list.active) {
     // Not danger: it tidies gikli's own lists (The Red Means Loss Rule). With a description or a comment, it asks first.
-    const name = t(deletionAsks(list) ? "deleteChangelistAsks" : "deleteChangelist");
-    buttons.push(changelistIconButton("delete-changelist", "trash-2", name, () => actions.delete(list)));
+    const asks = deletionAsks(list);
+    const tooltip = t(asks ? "deleteChangelistAsks" : "deleteChangelist");
+    const name = t(asks ? "deleteChangelistAsksOf" : "deleteChangelistOf", named);
+    buttons.push(changelistIconButton("delete-changelist", "trash-2", tooltip, name, () => actions.delete(list)));
   }
   const view = changeGroupView(actions, {
     testId: "changelist",
     name: list.name,
     nameTestId: "changelist-name",
-    line: { color: `lane-${lane}`, bullet: "filled" },
+    symbol: "list",
+    active: list.active,
     notes,
-    below: list.comment === null ? [] : [changelistNote("changelist-comment", list.comment)],
+    comment: list.comment,
     buttons,
     nodes: list.group.nodes,
     ticks,
@@ -197,13 +240,25 @@ function changelistView(list: Changelist, lane: number, actions: ChangelistActio
   return view;
 }
 
-/** Something the user wrote about a Changelist, shown in its header. `kind` is its test identifier and its class. */
-function changelistNote(kind: string, text: string): HTMLSpanElement {
-  const note = document.createElement("span");
-  note.className = `changelist-note ${kind}`;
-  note.dataset.testid = kind;
-  note.textContent = text;
-  return note;
+/** The mark of the Active changelist, after its name. */
+function activeMark(): HTMLSpanElement {
+  const mark = document.createElement("span");
+  mark.className = "changelist-active";
+  mark.textContent = t("activeChangelist");
+  mark.title = t("activeChangelistTitle");
+  return mark;
+}
+
+/** The comment of a Changelist, on a line under its name: it becomes the commit message, which its tooltip says before it. */
+function commentView(comment: string): HTMLDivElement {
+  const view = document.createElement("div");
+  view.className = "changelist-comment";
+  view.dataset.testid = "changelist-comment";
+  view.title = t("changelistCommentTitle", { comment });
+  const text = document.createElement("span");
+  text.textContent = commentLine(comment);
+  view.append(icon("message-square"), text);
+  return view;
 }
 
 /** What the user wrote in the Changelist form. */
@@ -308,26 +363,19 @@ export function changelistForm(saved: () => void, tab: ClosingTab): { view: HTML
   };
 }
 
-/**
- * How a group draws its line: the colour token of the line, its stations and its bullet; how the bullet is drawn (filled in the
- * colour as a Changelist, outlined as a line not built yet, neutral where the group is no Changelist); and whether it is dashed.
- */
-interface GroupLine {
-  color: string;
-  bullet: "filled" | "outlined" | "conflicts" | "neutral" | "neutral-outlined";
-  dashed?: boolean;
-}
-
-/** A group of changes the view shows together, and what its header holds. */
+/** A group of changes the view shows together, and what its band holds. */
 interface GroupRequest {
   testId: string;
   name: string;
   nameTestId?: string;
-  line: GroupLine;
-  /** What follows the name on its row, and what goes under the header's row. */
+  /** The icon of its kind, before its name. */
+  symbol: IconName;
+  /** Whether it is the Active changelist. */
+  active?: boolean;
+  /** What follows the count on the line of the name, and the comment that goes on a line under it. */
   notes?: HTMLElement[];
-  below?: HTMLElement[];
-  /** The actions of the group, at the right of its header. */
+  comment?: string | null;
+  /** The actions of the group, at the right of its band. */
   buttons?: HTMLElement[];
   nodes: ChangeNode[];
   /** The side of the index the diffs of its files show, or null to compare with HEAD. */
@@ -336,22 +384,34 @@ interface GroupRequest {
   ticks?: CommitTicks | null;
 }
 
-/** Changes the view shows together, under a header that names them with a line bullet, as the stations along their line. */
+/**
+ * Changes the view shows together, under a band that names them, says how many of their files the commit takes and holds their
+ * actions. The band stays at the top of what scrolls while its files do.
+ */
 function changeGroupView(actions: ChangelistActions, request: GroupRequest): HTMLElement {
-  const { nodes, line: groupLine } = request;
+  const { nodes } = request;
   const side = request.side ?? null;
   const ticks = request.ticks ?? null;
   const view = document.createElement("section");
   view.className = "change-group";
   view.dataset.testid = request.testId;
-  view.dataset.bullet = groupLine.bullet;
-  view.style.setProperty("--label-lane", `var(--${groupLine.color})`);
   view.setAttribute("aria-label", request.name);
 
   const header = document.createElement("div");
   header.className = "change-group-header";
+  const band = document.createElement("div");
+  band.className = "change-group-band";
   const files = countFiles(nodes);
-  header.append(ticks !== null && files > 0 ? tickBox(actions, ticks, "group", t("commitTickGroup", { name: request.name })) : tickSpace());
+  if (ticks !== null && files > 0) {
+    band.append(tickBox(actions, ticks, "group", t("commitTickGroup", { name: request.name })));
+  }
+  const about = document.createElement("div");
+  about.className = "change-group-about";
+  const line = document.createElement("div");
+  line.className = "change-group-line";
+  const kind = document.createElement("span");
+  kind.className = "change-group-icon";
+  kind.append(icon(request.symbol));
   const name = document.createElement("span");
   name.className = "change-group-name";
   name.textContent = request.name;
@@ -359,45 +419,43 @@ function changeGroupView(actions: ChangelistActions, request: GroupRequest): HTM
   if (request.nameTestId !== undefined) {
     name.dataset.testid = request.nameTestId;
   }
-  header.append(name, ...(request.notes ?? []));
-  if (files > 0) {
-    const count = document.createElement("span");
-    count.className = "change-group-count";
-    count.textContent = files === 1 ? t("changeCountOne") : t("changeCountMany", { count: String(files) });
-    header.append(count);
-  }
+  const count = document.createElement("span");
+  count.className = "change-group-count";
+  count.dataset.testid = "change-group-count";
+  line.append(kind, name, ...(request.active === true ? [activeMark()] : []), count, ...(request.notes ?? []));
   const buttons = request.buttons ?? [];
   if (buttons.length > 0) {
     const actionsView = document.createElement("div");
     actionsView.className = "change-group-actions";
     actionsView.append(...buttons);
-    header.append(actionsView);
+    line.append(actionsView);
   }
-  header.append(...(request.below ?? []));
+  about.append(line);
+  if (request.comment !== undefined && request.comment !== null) {
+    about.append(commentView(request.comment));
+  }
+  band.append(about);
+  header.append(band);
 
-  const list = nodeList(actions, nodes, "", 0, side, ticks);
-  // The line runs from the station of the first file to that of the last; the rows are all as high, so it is placed by them.
-  const stations = stationRows(nodes);
-  if (stations !== null && stations.last > stations.first) {
-    list.classList.add("has-line");
-    list.classList.toggle("dashed", groupLine.dashed === true);
-    list.style.setProperty("--line-from", String(stations.first));
-    list.style.setProperty("--line-to", String(stations.last));
-  }
-  view.append(header, list);
+  view.append(header, nodeList(actions, nodes, "", 0, side, ticks));
+  showCount(view, files, null);
   return view;
+}
+
+/** Says in the band of the group `view` how many files it has, `ticked` of them ticked, or null where it has no boxes. */
+function showCount(view: HTMLElement, files: number, ticked: number | null): void {
+  const count = view.querySelector<HTMLElement>(".change-group-count");
+  if (count === null) {
+    return;
+  }
+  const said = groupCount(files, ticked);
+  count.textContent = t(said.key, said.values);
+  count.classList.toggle("partly", said.partly);
 }
 
 /** How many files `nodes` hold, in their folders too. */
 function countFiles(nodes: ChangeNode[]): number {
   return nodes.reduce((count, node) => count + (node.kind === "folder" ? countFiles(node.children) : 1), 0);
-}
-
-/** The room of a box that ticks files, where a header or a folder has none, so that what follows lines up. */
-function tickSpace(): HTMLSpanElement {
-  const space = document.createElement("span");
-  space.className = "change-tick-space";
-  return space;
 }
 
 /**
@@ -433,27 +491,62 @@ function tickedPaths(box: HTMLInputElement): string[] {
   return rows.map((row) => (row as HTMLElement).dataset.path as string);
 }
 
-/** Which box of a folder or a group `element` is, to find it again once the rows are drawn again; null for anything else. */
-export function tickFocus(element: HTMLElement): string | null {
-  if (!(element instanceof HTMLInputElement) || !element.classList.contains("change-tick") || element.dataset.tick === "file") {
+/** What of a band or a folder `element` is: a box that ticks several files, or an action of a band. null for anything else. */
+function keptControl(element: Element): { group: HTMLElement; kind: string; which: string } | null {
+  const group = element.closest<HTMLElement>(".change-group");
+  if (group === null) {
     return null;
   }
-  const group = element.closest<HTMLElement>(".change-group");
-  const folder = element.dataset.tick === "folder" ? (element.closest<HTMLElement>(".change-folder")?.dataset.path ?? "") : "";
-  return JSON.stringify([group?.dataset.testid, group?.dataset.id ?? null, element.dataset.tick, folder]);
+  if (element.matches(".change-group-actions button")) {
+    return { group, kind: "action", which: (element as HTMLElement).dataset.testid ?? "" };
+  }
+  const kind = (element as HTMLElement).dataset.tick;
+  if (!element.classList.contains("change-tick") || kind === undefined || kind === "file") {
+    return null;
+  }
+  const which = kind === "folder" ? (element.closest<HTMLElement>(".change-folder")?.dataset.path ?? "") : "";
+  return { group, kind, which };
 }
 
-/** Puts the focus on the box in `container` that {@link tickFocus} gave `key` for, if it is still there. */
-export function focusTick(container: HTMLElement, key: string): void {
-  [...container.querySelectorAll<HTMLInputElement>("input.change-tick")].find((box) => tickFocus(box) === key)?.focus();
+/**
+ * Which box of a folder or a group, or which action of a band, `element` is, to find it again once the rows are drawn again; null
+ * for anything else.
+ */
+export function keptFocus(element: Element): string | null {
+  const found = keptControl(element);
+  return found === null ? null : JSON.stringify([found.group.dataset.testid, found.group.dataset.id ?? null, found.kind, found.which]);
 }
 
-/** Shows in every box of `list` whether its files are ticked, as `ticks` holds them now. */
+/**
+ * Puts the focus on the control in `container` that {@link keptFocus} gave `key` for. An action its band no longer offers, as Set
+ * active once its Changelist is the Active one, leaves it on the first action the same band still has. One that is there and
+ * disabled keeps nothing: the focus of Stage Tracked, once it has staged all it takes, is not moved to Stage All, which would
+ * take the untracked files too at the next Enter. The list stays where
+ * the user scrolled it: a redraw the user did not ask for, as one after a file changes on disk, does not take them back to the
+ * control.
+ */
+export function restoreFocus(container: HTMLElement, key: string): void {
+  const [testId, id, kind] = JSON.parse(key) as [string, string | null, string];
+  const controls = [...container.querySelectorAll<HTMLElement>("input.change-tick, .change-group-actions button")];
+  const sameAction = (control: HTMLElement): boolean => {
+    const other = keptControl(control);
+    const sameBand = other?.group.dataset.testid === testId && (other.group.dataset.id ?? null) === id;
+    return kind === "action" && other?.kind === kind && sameBand && !control.matches(":disabled");
+  };
+  (controls.find((control) => keptFocus(control) === key) ?? controls.find(sameAction))?.focus({ preventScroll: true });
+}
+
+/** Shows in every box of `list` whether its files are ticked, as `ticks` holds them now, and in each band how many are. */
 export function showTicks(list: HTMLElement, ticks: CommitTicks): void {
   for (const box of list.querySelectorAll<HTMLInputElement>("input.change-tick")) {
-    const state = ticks.stateOf(tickedPaths(box));
+    const paths = tickedPaths(box);
+    const state = ticks.stateOf(paths);
     box.checked = state === "all";
     box.indeterminate = state === "some";
+    const group = box.dataset.tick === "group" ? box.closest<HTMLElement>(".change-group") : null;
+    if (group !== null) {
+      showCount(group, paths.length, paths.filter((path) => ticks.has(path)).length);
+    }
   }
 }
 
@@ -490,17 +583,16 @@ function folderItem(
   const row = document.createElement("div");
   row.className = "change-folder-row";
   row.style.setProperty("--depth", String(depth));
-  const name = document.createElement("span");
-  name.className = "folder-name";
-  name.textContent = folder.path.slice(folder.path.lastIndexOf("/") + 1);
-  name.title = folder.path;
-  row.append(ticks !== null ? tickBox(actions, ticks, "folder", t("commitTickFolder", { path: folder.path })) : tickSpace(), name);
+  if (ticks !== null) {
+    row.append(tickBox(actions, ticks, "folder", t("commitTickFolder", { path: folder.path })));
+  }
+  row.append(...folderLabel(folder.path));
   item.append(row, nodeList(actions, folder.children, folder.path, depth + 1, side, ticks));
   return item;
 }
 
 /**
- * A changed file, shown by its path relative to `folder`, `depth` folders down, with its station on the line of its group. A
+ * A changed file, shown by its path relative to `folder`, `depth` folders down. A
  * double-click opens its diff on `side` of the index, as do Enter and Ctrl+D, or Cmd+D on a Mac, on the row; Space on the row
  * ticks it for the commit, or unticks it, where it has a box. An ignored file is no change to review.
  */
@@ -519,9 +611,6 @@ function changeItem(
   if (side !== null) {
     item.dataset.side = side;
   }
-  const station = document.createElement("span");
-  station.className = "change-station";
-  item.append(station);
   let box: HTMLInputElement | null = null;
   if (ticks !== null) {
     box = tickBox(actions, ticks, "file", t("commitTickFile", { path: change.path }));
@@ -533,8 +622,6 @@ function changeItem(
       item.focus();
     });
     item.append(box);
-  } else {
-    item.append(tickSpace());
   }
   if (change.status !== "ignored") {
     item.tabIndex = 0;

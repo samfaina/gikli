@@ -50,7 +50,7 @@
   --danger-hover: #ad1f27;
   --on-danger: #ffffff;
 
-  /* The lanes: one color for each line of the graph, ref and Changelist. */
+  /* The lanes: one color for each line of the graph and each ref. */
   --lane-1: #2f6f5e;
   --lane-2: #a84d18;
   --lane-3: #3262c8;
@@ -254,19 +254,19 @@
   --size-commit-message-min: 96px;
   /* The least width of the select of previous messages beside Amend, before it goes on a row of its own. */
   --size-previous-messages-min: 12em;
-  /* The widest the bullet of a group of changes gets, its name ending in an ellipsis. */
-  --size-group-bullet-max: 240px;
-  /* A station on the line of a group of changes: a ring of the line's colour around the card's. */
+  /* The band of a group of changes, without and with the line of a comment, and the widest its name gets before an ellipsis. */
+  --size-band: 32px;
+  --size-band-comment: 52px;
+  --size-group-name-max: 240px;
+  /* A station on the line of the files of a stash: a ring of the line's colour around the card's. */
   --size-station: 11px;
   --line-hairline: 1px;
   --line-checkbox: 1.5px;
   --line-outline: 2px;
   /* The lines and station rings of the Log graph. */
   --line-graph: 3px;
-  /* The line of a group of changes, its stations' rings, and the dashes of a line not built yet (Unversioned Files). */
+  /* The line of the files of a stash and its stations' rings, and the ring of the station an Operation in progress stopped at. */
   --line-route: 3px;
-  --route-dash: 5px;
-  --route-gap: 4px;
   /* The dash of the stretch that the route of an Operation in progress leaves out, as long as the gap after it. */
   --route-dash-short: 2.5px;
   --focus-ring: 2px;

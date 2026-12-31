@@ -3221,7 +3221,7 @@ describe("gikli", () => {
       }
 
       // A click focuses it too, without the ring.
-      await $('[data-testid="repository-root"]').click();
+      await browser.execute(() => document.activeElement?.blur());
       await output().click();
       assert.equal(await browser.execute(() => document.activeElement?.dataset.testid), "notification-hook-output");
       assert.equal(await output().execute((block) => block.matches(":focus-visible")), false, "a click leaves no focus ring");
@@ -4046,13 +4046,13 @@ describe("gikli", () => {
       await showChanges();
       const row = `[data-testid="change"][data-path="${FIRST_FILE}"]`;
       await $(row).waitForDisplayed({ timeout: 30000 });
-      // A line above the changes taller than the window pushes them below it, whatever the layout caps it at.
+      // Room over the changes taller than the window pushes them below it, whatever the layout caps them at.
       const belowWindow = await browser.execute((selector) => {
-        const above = document.querySelector('[data-testid="repository-root"]');
-        above.style.height = "150vh";
+        const changes = document.querySelector('[data-testid="changes"]');
+        changes.style.marginTop = "150vh";
         document.querySelector(".window-body").scrollTop = 0;
         // The changes scroll in their card too, which an earlier case may have left scrolled.
-        above.closest(".changes-column").scrollTop = 0;
+        changes.closest(".changes-scroll").scrollTop = 0;
         return document.querySelector(selector).getBoundingClientRect().top - window.innerHeight;
       }, row);
       try {
@@ -4063,7 +4063,7 @@ describe("gikli", () => {
         await closeDiff();
       } finally {
         await browser.execute(() => {
-          document.querySelector('[data-testid="repository-root"]').style.removeProperty("height");
+          document.querySelector('[data-testid="changes"]').style.removeProperty("margin-top");
         });
       }
     });
@@ -4163,7 +4163,7 @@ describe("gikli", () => {
           document.activeElement?.getAttribute("aria-label"),
           document.activeElement?.closest('[data-testid="changelist"]')?.dataset.name,
         ]),
-        ["Delete…", "Renamed"],
+        ["Delete Renamed…", "Renamed"],
         "Cancel leaves the focus on the Delete button",
       );
 
@@ -4210,6 +4210,48 @@ describe("gikli", () => {
       );
 
       await expectChangeIn("Changes", STAGED_FILE);
+    });
+
+    it("says in a band how many of its files are ticked, and keeps the focus on a Changelist set active (#568)", async () => {
+      const gitconfig = sandboxGitconfig(process.env.GIKLI_E2E_SANDBOX);
+      const files = ["ticked in the band.txt", "unticked in the band.txt"];
+      for (const file of files) {
+        fs.writeFileSync(inRepository(file), "new\n");
+      }
+      runGit(process.env.GIKLI_E2E_REPOSITORY, gitconfig, "add", "--", ...files);
+      await (await idleRefresh()).click();
+      for (const file of files) {
+        await expectChangeIn("Moved", file);
+      }
+      const count = $(`${changelist("Moved")} [data-testid="change-group-count"]`);
+      assert.equal(await count.getText(), "2 files");
+
+      await $(`${changelist("Moved")} [data-testid="change"][data-path="${files[1]}"] [data-testid="commit-tick"]`).click();
+
+      assert.equal(await count.getText(), "1 of 2 files");
+
+      // By the keyboard, as a click does not focus a button in every WebKit.
+      await idleRefresh();
+      await browser.execute((selector) => document.querySelector(selector).focus(), `${changelist("Changes")} [data-testid="set-active-changelist"]`);
+      await browser.keys([Key.Enter]);
+      await expectActive("Changes");
+      // Set active is gone from its band, so the focus is on the first action it still has.
+      await browser.waitUntil(async () => (await focusedTestId()) === "rename-changelist", {
+        timeout: 30000,
+        timeoutMsg: "the focus did not stay on the actions of the Changelist set active",
+      });
+      assert.equal(await browser.execute(() => document.activeElement.closest('[data-testid="changelist"]')?.dataset.name), "Changes");
+
+      // Back as the cases after this one expect.
+      await clickInChangelist("Moved", "set-active-changelist");
+      await expectActive("Moved");
+      runGit(process.env.GIKLI_E2E_REPOSITORY, gitconfig, "reset", "--quiet", "--", ...files);
+      for (const file of files) {
+        fs.rmSync(inRepository(file));
+      }
+      await (await idleRefresh()).click();
+      await $(`[data-testid="change"][data-path="${files[0]}"]`).waitForExist({ timeout: 30000, reverse: true });
+      await $(`[data-testid="change"][data-path="${files[1]}"]`).waitForExist({ timeout: 30000, reverse: true });
     });
 
     it("gives the focus back to the row as drawn now, when a read drew the rows again under its menu (#471)", async () => {
@@ -6394,6 +6436,25 @@ exit 1
       const inCommit = runGit(repository, gitconfig, "show", "--format=", "--name-only", "HEAD").trim().split("\n");
       assert.ok(inCommit.includes(committed), "the commit holds what was staged");
       assert.ok(!inCommit.includes(kept), "the commit leaves out what was not staged");
+
+      // Stage Tracked leaves itself nothing to do, and the focus it had does not move to Stage All, which would take the untracked
+      // files too at the next Enter (#568).
+      const untracked = "left out of the index.txt";
+      fs.writeFileSync(inRepository(untracked), "new\n");
+      await (await idleRefresh()).click();
+      await expectRow("unversioned-files", untracked);
+      const tracked = runGit(repository, gitconfig, "diff", "--name-only").trim().split("\n");
+      await idleRefresh();
+      // By the keyboard, as a click does not focus a button in every WebKit.
+      await browser.execute(() => document.querySelector('[data-testid="stage-tracked"]').focus());
+      await browser.keys([Key.Enter]);
+      await expectRow("staged-changes", kept);
+      await idleRefresh();
+      assert.notEqual(await focusedTestId(), "stage-all");
+      runGit(repository, gitconfig, "reset", "--quiet", "--", ...tracked);
+      fs.rmSync(inRepository(untracked));
+      await (await idleRefresh()).click();
+      await expectRow("unstaged-changes", kept);
 
       await idleRefresh();
       await toggleSetting("staging-mode");

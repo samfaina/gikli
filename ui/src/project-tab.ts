@@ -50,9 +50,11 @@ import {
   changeList,
   changelistForm,
   focusChangeRow,
-  focusTick,
+  hasUncommittedChanges,
+  keptFocus,
+  repositoryFoot,
+  restoreFocus,
   showTicks,
-  tickFocus,
   type ChangelistActions,
 } from "./changes-list";
 import { createCommitPanel } from "./commit-panel";
@@ -1403,9 +1405,11 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     // The changes as a card, and the commit panel as a card beside it.
     const changesColumn = document.createElement("div");
     changesColumn.className = "changes-column";
-    const root = line("repository-root", t("repositoryRoot", { root: repository.root }));
-    root.title = repository.root;
-    changesColumn.append(form.view, selection.form, selection.rollbackForm, selection.menu, root, watching, changes, features);
+    // The changes scroll in the card, over the path of the Repository, which stays at its foot.
+    const changesScroll = document.createElement("div");
+    changesScroll.className = "changes-scroll";
+    changesScroll.append(watching, changes, features);
+    changesColumn.append(form.view, selection.form, selection.rollbackForm, selection.menu, changesScroll, repositoryFoot(repository.root));
     const body = document.createElement("div");
     body.className = "repository-body";
     body.append(changesColumn, commitPanel.view, ...commitPanel.dialogs);
@@ -1451,8 +1455,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       if (found === drawnChanges) {
         return;
       }
-      // The row, or the box of a folder or a group, the user was on stays theirs when the rows are drawn again.
-      const focusedBox = changes.contains(document.activeElement) ? tickFocus(document.activeElement as HTMLElement) : null;
+      // The row, the box of a folder or a group, or the action of a band the user was on stays theirs when the rows are drawn again.
+      const focusedControl = changes.contains(document.activeElement) ? keptFocus(document.activeElement as HTMLElement) : null;
       const focused = changes.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.path : undefined;
       ticks.drawn(changeSet);
       changes.replaceChildren(changeList(changeSet, actions));
@@ -1462,8 +1466,8 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       selection.drawn(changeSet);
       commitPanel.drawn(changeSet);
       drawnChanges = found;
-      if (focusedBox !== null) {
-        focusTick(changes, focusedBox);
+      if (focusedControl !== null) {
+        restoreFocus(changes, focusedControl);
       } else if (focused !== undefined) {
         focusChangeRow(changes, focused);
       }
@@ -1598,11 +1602,6 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     });
     return button;
   }
-}
-
-/** Whether `changes` holds anything to commit or to resolve: the files git ignores do not count. */
-function hasUncommittedChanges(changes: ChangeSet): boolean {
-  return changes.conflicts.changes.length > 0 || changes.changes.some((change) => change.status !== "ignored");
 }
 
 /** Whether `found`, inside `container`, shows when `container` does: neither it nor what holds it up to `container` is hidden. */

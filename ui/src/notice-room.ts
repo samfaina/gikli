@@ -5,7 +5,7 @@
 
 /** What scrolls in a view and can be under the notices. Where one does not scroll, as in a narrow window, the whole view does. */
 const SCROLLERS = [
-  ".changes-column",
+  ".changes-scroll",
   ".log-branches-list",
   ".log-list",
   ".log-side",

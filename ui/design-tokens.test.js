@@ -108,14 +108,15 @@ const TEXT_ON = {
     "--diff-added",
     "--diff-added-word",
   ],
-  "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--selection", "--row-current", "--tooltip-card"],
-  "--ink-faint": ["--ground", "--panel", "--panel-hover", "--field", "--selection", "--row-current"],
+  // Also on the band of a group of changes, `field` and, of the Active changelist, `accent-wash`, and on the hover and press of
+  // its actions.
+  "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--field-press", "--selection", "--row-current", "--tooltip-card", "--accent-wash"],
+  "--ink-faint": ["--ground", "--panel", "--panel-hover", "--field", "--selection", "--row-current", "--accent-wash"],
   "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
   "--on-accent": ["--accent", "--accent-hover", "--accent-press"],
   // The red of a pressed danger button.
   "--danger-hover": ["--field-press"],
-  // The bullet of the Conflicts group in Changes is filled with the colour of a conflict.
-  "--on-danger": ["--danger", "--danger-hover", "--status-conflicted"],
+  "--on-danger": ["--danger", "--danger-hover"],
   // The markers of a conflict block in a diff sit on the lines it tints as added,
   // and a special character in a diff on the lines it tints (the diff draws no word tints yet).
   "--status-conflicted": ["--panel", "--field", "--field-hover", "--ground", "--diff-added", "--diff-removed"],
@@ -172,7 +173,8 @@ for (const theme of ["light", "dark"]) {
     const marks = {
       // The ring of a row is drawn inside its plate, on the ground of the row.
       "--accent": ["--ground", "--panel", "--field", "--selection", "--row-current"],
-      "--ink-faint": ["--panel", "--field"],
+      // The outline of a box, also on the band of the Active changelist.
+      "--ink-faint": ["--panel", "--field", "--accent-wash"],
       // The dot of a tab whose Project has an Operation in progress or an unread notification, on a tab in view or not, and the same
       // dot on the button of the tabs the row hides, at rest, hovered and while its menu is open.
       "--warning-ink": ["--ground", "--panel", "--field", "--field-hover", "--field-press"],
