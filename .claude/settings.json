@@ -1,4 +1,7 @@
 {
+  "env": {
+    "GIKLI_NO_ACTIVATE": "1"
+  },
   "permissions": {
     "allow": [
       "Bash(gh pr merge * --merge)",

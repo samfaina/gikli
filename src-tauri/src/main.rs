@@ -7,6 +7,7 @@
 // No console window next to the app on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod foreground;
 mod instance;
 mod start_report;
 
@@ -85,9 +86,9 @@ struct HandedOver {
 }
 
 /// Takes what a later launch on the same config folder handed over: its folder, if it was given
-/// one, waits for the window to open it, and the window comes to the front. Returns false, taking
-/// nothing, while the window closes or once it has gone: the launch tries again, and starts as the
-/// first gikli once this one has ended.
+/// one, waits for the window to open it, and the window comes to the front, or stays as it is when
+/// gikli may not take the foreground. Returns false, taking nothing, while the window closes or once it
+/// has gone: the launch tries again, and starts as the first gikli once this one has ended.
 fn take_handover(app: &AppHandle, folder: Option<PathBuf>) -> bool {
     let handed_over = app.state::<HandedOver>();
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
@@ -106,9 +107,11 @@ fn take_handover(app: &AppHandle, folder: Option<PathBuf>) -> bool {
         // over before it listened still opens.
         let _ = app.emit("gikli://handed-over", ());
     }
-    let _ = window.unminimize();
-    let _ = window.show();
-    let _ = window.set_focus();
+    if foreground::may_be_taken() {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
     true
 }
 
@@ -1300,7 +1303,8 @@ const MAIN_WINDOW: &str = "main";
 /// Opens gikli's window as the record of the window says, at the size and position it had when it
 /// last closed, maximized if it was. It is created hidden and shows once placed, so it never shows
 /// at its default size first. Where the platform does not let an app place its window, as on
-/// Wayland, the position is left to the platform.
+/// Wayland, the position is left to the platform. It shows in front if gikli may take the foreground,
+/// and else behind the other windows.
 fn open_window(app: &tauri::App) -> tauri::Result<()> {
     let config = app
         .config()
@@ -1310,6 +1314,7 @@ fn open_window(app: &tauri::App) -> tauri::Result<()> {
         .find(|window| window.label == MAIN_WINDOW)
         .cloned()
         .unwrap_or_default();
+    let may_take_foreground = foreground::may_be_taken();
     let window = WebviewWindowBuilder::from_config(app.handle(), &config)?
         // The UI titles the page after what shows, which Tauri does not carry over to the window.
         .on_document_title_changed(|window, title| {
@@ -1317,6 +1322,8 @@ fn open_window(app: &tauri::App) -> tauri::Result<()> {
             let _ = window.set_title(&title);
         })
         .visible(false)
+        // Without the focus, the webview does not take it as it is made.
+        .focused(may_take_foreground)
         .build()?;
     // With no record, or one gikli cannot read, the window opens as the first time.
     let geometry = app.state::<Gikli>().window_geometry().unwrap_or_default();
@@ -1326,6 +1333,9 @@ fn open_window(app: &tauri::App) -> tauri::Result<()> {
         // The position first, so that the size applies at the scale of the monitor it is on.
         let _ = window.set_position(PhysicalPosition::new(bounds.x, bounds.y));
         let _ = window.set_size(PhysicalSize::new(bounds.width, bounds.height));
+    }
+    if !may_take_foreground {
+        return foreground::show_behind(&window, placement.maximized);
     }
     if placement.maximized {
         let _ = window.maximize();
