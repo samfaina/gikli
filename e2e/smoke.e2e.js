@@ -1304,7 +1304,7 @@ describe("gikli", () => {
   });
 
   /**
-   * Presses the toggle at `testId`, an option of what a view shows, and waits for the setting to be saved: it is disabled while it
+   * Presses the toggle at `testId`, an option of what a view shows, and waits for the setting to be saved: it waits while it
    * is, and then shows the other state in `aria-pressed`. Returns the state it shows now.
    */
   async function pressToggle(testId) {
@@ -1312,7 +1312,9 @@ describe("gikli", () => {
     const before = await toggle.getAttribute("aria-pressed");
     assert.ok(before === "true" || before === "false", `${testId} says whether it is on, in aria-pressed`);
     await toggle.click();
-    await browser.waitUntil(async () => (await toggle.isEnabled()) && (await toggle.getAttribute("aria-pressed")) !== before, {
+    // One that waits for a read stays enabled, not to lose the focus, and says so in aria-disabled.
+    const waits = async () => !(await toggle.isEnabled()) || (await toggle.getAttribute("aria-disabled")) === "true";
+    await browser.waitUntil(async () => !(await waits()) && (await toggle.getAttribute("aria-pressed")) !== before, {
       timeout: 30000,
       timeoutMsg: `${testId} did not change its state`,
     });
@@ -5430,7 +5432,7 @@ exit 1
         await $(mark).waitForExist({ timeout: 30000 });
         await $(hiddenRow).waitForExist({ timeout: 30000, reverse: true });
         // Both buttons wait while a change of the merges collapsed is under way.
-        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        await $('[data-testid="log-collapse-all"]:not([aria-disabled])').waitForExist({ timeout: 30000 });
         // One merge collapsed and the others not: neither of the pair is pressed.
         assert.equal(await $('[data-testid="log-expand-all"]').getAttribute("aria-pressed"), "false", "some merges are collapsed");
         assert.equal(await $('[data-testid="log-collapse-all"]').getAttribute("aria-pressed"), "false", "and some are not");
@@ -5441,7 +5443,7 @@ exit 1
 
         await $(hiddenRow).waitForExist({ timeout: 30000 });
         await $(mark).waitForExist({ timeout: 30000, reverse: true });
-        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        await $('[data-testid="log-collapse-all"]:not([aria-disabled])').waitForExist({ timeout: 30000 });
         assert.equal(await $('[data-testid="log-expand-all"]').getAttribute("aria-pressed"), "true", "no merge is left collapsed");
         assert.equal(await $('[data-testid="log-collapse-all"]').getAttribute("aria-pressed"), "false");
 
@@ -5451,13 +5453,13 @@ exit 1
         await $(mark).waitForExist({ timeout: 30000 });
         await $(hiddenRow).waitForExist({ timeout: 30000, reverse: true });
         // A key does nothing while a change of the merges collapsed is under way.
-        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        await $('[data-testid="log-collapse-all"]:not([aria-disabled])').waitForExist({ timeout: 30000 });
         assert.equal(await $(mergeRow).getAttribute("aria-selected"), "true", "the merge stays selected");
         await expectFocus("log-list");
         await browser.keys(["+"]);
         await $(hiddenRow).waitForExist({ timeout: 30000 });
         await $(mark).waitForExist({ timeout: 30000, reverse: true });
-        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        await $('[data-testid="log-collapse-all"]:not([aria-disabled])').waitForExist({ timeout: 30000 });
         assert.equal(await $(mergeRow).getAttribute("aria-selected"), "true");
 
         // In a field they are characters as any other.
@@ -5467,7 +5469,7 @@ exit 1
         assert.equal(await search.getValue(), "-+");
       } finally {
         // The next cases start from main, with every merge expanded.
-        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        await $('[data-testid="log-collapse-all"]:not([aria-disabled])').waitForExist({ timeout: 30000 });
         if ((await $('[data-testid="log-expand-all"]').getAttribute("aria-pressed")) !== "true") {
           await $('[data-testid="log-expand-all"]').click();
         }
@@ -5530,10 +5532,10 @@ exit 1
         await browser.keys(["-"]);
         await activeRow("log-list", (row) => row.key === merge && row.text.includes("Merge commit, its commits hidden, where HEAD is"));
         // Both buttons wait while a change of the merges collapsed is under way.
-        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        await $('[data-testid="log-collapse-all"]:not([aria-disabled])').waitForExist({ timeout: 30000 });
         await browser.keys(["+"]);
         await activeRow("log-list", (row) => row.key === merge && !row.text.includes("its commits hidden"));
-        await $('[data-testid="log-collapse-all"]').waitForEnabled({ timeout: 30000 });
+        await $('[data-testid="log-collapse-all"]:not([aria-disabled])').waitForExist({ timeout: 30000 });
 
         // Scrolled to the end, the row selected is not drawn, and the list points at none.
         const scrollTo = (end) =>
@@ -5549,6 +5551,46 @@ exit 1
       } finally {
         await leaveLogAndWaitForOperations();
         await endOperationAndReturnToMain("smoke/announce-into", "smoke/announce-side");
+      }
+    });
+
+    it("keeps the same commit at the top of the view on Refresh, with a new one above it (#583)", async () => {
+      try {
+        git("switch", "--quiet", "--create", "smoke/keep-place");
+        const tree = commitOf("HEAD^{tree}");
+        let tip = commitOf("HEAD");
+        for (let count = 1; count <= 70; count += 1) {
+          tip = git(...FIXTURE_IDENTITY, "commit-tree", tree, "-p", tip, "-m", `Around the place to keep ${count}`).trim();
+        }
+        git("reset", "--quiet", "--soft", tip);
+
+        await $('[data-testid="open-log"]').click();
+        await $(`[data-testid="log-row"][data-hash="${tip}"]`).waitForDisplayed({ timeout: 30000 });
+        await untilLogDrawn();
+        /** The commit at the top of the view of the log, and how far below that top its row starts. */
+        const atTheTop = () =>
+          browser.execute(() => {
+            const top = document.querySelector('[data-testid="log-list"]').getBoundingClientRect().top;
+            // The end of a row that shows only in the room above the next one does not count.
+            const row = [...document.querySelectorAll('[data-testid="log-row"]')].find((found) => found.getBoundingClientRect().bottom > top + 8);
+            return { hash: row.dataset.hash, offset: Math.round(row.getBoundingClientRect().top - top) };
+          });
+        await browser.execute(() => {
+          document.querySelector('[data-testid="log-list"]').scrollTop = 20 * 28 + 10;
+        });
+        await browser.waitUntil(async () => (await atTheTop()).hash !== tip, { timeoutMsg: "the log did not scroll" });
+        const before = await atTheTop();
+        git(...FIXTURE_IDENTITY, "commit", "--quiet", "--allow-empty", "--message", "Above the place to keep");
+        const newest = commitOf("HEAD");
+
+        await $('[data-testid="log-refresh"]').click();
+        await $(`[data-testid="log-row"][data-hash="${newest}"]`).waitForExist({ timeout: 30000 });
+        await untilLogRead();
+
+        assert.deepEqual(await atTheTop(), before);
+      } finally {
+        await leaveLogAndWaitForOperations();
+        await endOperationAndReturnToMain("smoke/keep-place");
       }
     });
 

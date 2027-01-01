@@ -307,6 +307,7 @@ npm run screenshots -- docs/design/after
 | `37-log-search-options` | *New.* A search with Regex and Match case on, at 800 × 520: both toggles pressed (#560) |
 | `37-log-recent-searches` | *New.* The recent searches, listed from their button in the search field (#560) |
 | `37-log-no-match` | *New.* A text search that nothing matches: the card names the search and says to clear it (#526) |
+| `37-log-no-match-error` | *New.* Then a Go to that finds nothing: why it failed, over what the search found (#583) |
 | `37-log-no-match-in-branch` | *New.* The same with a branch picked: it names the branch too, and offers All branches (#526) |
 | `38-log-go-to` | The "Go to hash, branch or tag" field, with the list of the names that hold what was typed and one in focus by the keyboard (#470) |
 | `39-log-narrow` | The log in a window 860 px wide: the branches beside the graph, and the details of the selected merge commit over it (#561) |
@@ -332,6 +333,11 @@ npm run screenshots -- docs/design/after
 | `74-log-during-merge-filtered-least-size` | *New.* The same in a window of the least size (#548) |
 | `98-log-merge-menu-reading` | *New.* The menu of a merge commit while the log is read again, its old commits still on screen: it offers Collapse Merge, as before the read (#545) |
 | `98-log-merge-not-shown` | *New.* Collapse Merge chosen in the menu of a merge that the log, filtered by a branch meanwhile, no longer shows: the log says so over the commits, and nothing collapses (#545) |
+| `98-log-reading-again` | *New.* The log read again, the read held once the branches answered: the commits stay, and one clicked is selected (#583) |
+| `98-log-long-edges-waiting` | *New.* Enter on Show long edges, the read held: the button waits and keeps the focus, over the commits still there (#583) |
+| `98-log-read-failed` | *New.* A read that failed: why, over the commits of the read before, which stay (#583) |
+| `98-log-two-errors` | *New.* Then a Go to that finds nothing: why it failed, over why the read did (#583) |
+| `98-log-read-again-after-failure` | *New.* Read again after that, the read held: the error of the read that failed stays, and the log says under it that it reads (#583) |
 | `98-log-merge-stations` | *New.* The stations of the merges: dots, HEAD on one as a ring around a dot, one of three parents, and two on neighbouring lanes (#547) |
 | `98-log-merge-tooltip` | *New.* The pointer on the station of a merge: its tooltip says it is a merge commit (#547) |
 | `98-log-merge-button-hover` | *New.* A collapsed merge that hides commits, the pointer on its button: the `field-press` ground behind it, under the lines, and what a click does (#547) |

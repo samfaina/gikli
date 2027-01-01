@@ -669,6 +669,36 @@ fn going_to_a_commit_no_filtered_branch_reaches_says_it_is_not_shown() {
 }
 
 #[test]
+fn a_commit_no_branch_tag_or_head_holds_any_more_is_not_shown_by_the_whole_log() {
+    let sandbox = Sandbox::new();
+    let repository = sandbox.repository("app");
+    repository.commit_at(1, "Base");
+    repository.commit_at(2, "Before it was rewritten");
+    let gikli = sandbox.gikli();
+    let root = opened(&gikli, &repository);
+    let replaced = gikli.go_to(&root, "main").expect("go to the commit");
+    // As a rebase does: main moves to another commit, and the one it replaced stays in the Repository.
+    repository.git(&["reset", "--quiet", "--hard", "HEAD~1"]);
+    repository.commit_at(3, "Rewritten");
+    let reaches = || gikli.filtered_log_reaches(&root, &LogFilter::default(), &replaced);
+
+    assert_eq!(reaches(), Ok(false));
+    assert!(
+        !filtered_rows(&gikli, &root, &LogFilter::default(), 50)
+            .iter()
+            .any(|row| row.hash == replaced),
+        "the pages of the log do not show it"
+    );
+
+    repository.git(&["tag", "kept", &replaced]);
+    assert_eq!(reaches(), Ok(true), "a tag holds it");
+
+    repository.git(&["tag", "--delete", "kept"]);
+    repository.git(&["switch", "--quiet", "--detach", &replaced]);
+    assert_eq!(reaches(), Ok(true), "HEAD is on it");
+}
+
+#[test]
 fn going_to_a_commit_the_filtered_log_shows_still_goes_to_it() {
     let sandbox = Sandbox::new();
     let remote = sandbox.bare_remote("remote.git");

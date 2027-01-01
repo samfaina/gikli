@@ -94,7 +94,7 @@ async function pressToggle(page, id, on) {
   await page.waitForFunction(
     ([selector, pressed]) => {
       const toggle = document.querySelector(selector);
-      return toggle !== null && !toggle.disabled && toggle.getAttribute("aria-pressed") === String(pressed);
+      return toggle !== null && !toggle.matches(":disabled, [aria-disabled]") && toggle.getAttribute("aria-pressed") === String(pressed);
     },
     [byTestId(id), on],
   );
@@ -652,7 +652,7 @@ async function collapseMergeFromMenu(page, subject) {
   await openContextMenu(page, logRow(page, subject), "commit-menu");
   await testId(page, "commit-collapse").click();
   // The pair of the header waits while the change of the merges is under way, and a merge that hides nothing is drawn as before.
-  await testId(page, "log-collapse-all").and(page.locator(":enabled")).waitFor();
+  await testId(page, "log-collapse-all").and(page.locator(":not([aria-disabled])")).waitFor();
   // With a merge collapsed, Expand all merges is no longer pressed.
   await testId(page, "log-expand-all").and(page.locator('[aria-pressed="false"]')).waitFor();
   await untilLogRead(page);
@@ -664,7 +664,7 @@ async function pressMergeKey(page, key, subject, hides) {
   await page.keyboard.press(key);
   await logRow(page, subject).locator(".log-collapsed-mark").waitFor({ state: hides ? "attached" : "detached" });
   // The keys do nothing while the change is under way, which the pair of the header waits out too.
-  await testId(page, "log-collapse-all").and(page.locator(":enabled")).waitFor();
+  await testId(page, "log-collapse-all").and(page.locator(":not([aria-disabled])")).waitFor();
   await untilLogRead(page);
   await page.mouse.move(0, 0);
 }
@@ -870,6 +870,33 @@ function holdCall(page, command) {
       });
     };
   }, command);
+}
+
+/** Has the page's next call of `command` fail with `failure`, without reaching the core. */
+function failCall(page, command, failure) {
+  return page.evaluate(
+    ([command, failure]) => {
+      const realFetch = window.fetch;
+      window.fetch = (input, init) => {
+        if (!String(input).endsWith(`/${command}`)) {
+          return realFetch(input, init);
+        }
+        window.fetch = realFetch;
+        const headers = { "content-type": "application/json", "Tauri-Response": "error" };
+        return Promise.resolve(new Response(JSON.stringify(failure), { headers }));
+      };
+    },
+    [command, failure],
+  );
+}
+
+/** Asks Go to for a revision the Repository lacks, and leaves the field without its suggestions. */
+async function goToNothing(page) {
+  await testId(page, "log-go-to").fill("no-such-branch");
+  await testId(page, "log-go-to").press("Enter");
+  await page.locator(`${byTestId("log-message")} > .message`).first().waitFor();
+  await testId(page, "log-go-to").blur();
+  await page.mouse.move(0, 0);
 }
 
 /**
@@ -2142,6 +2169,83 @@ export const LAUNCHES = [
         },
       },
       {
+        // The log read again, the read held once the branches answered: the commits stay, and a click selects one at once (#583).
+        shot: "98-log-reading-again",
+        run: async ({ page }) => {
+          await page.evaluate(() => {
+            const realFetch = window.fetch;
+            window.__screenshotsBranchesAnswered = false;
+            window.fetch = (input, init) => {
+              const answer = realFetch(input, init);
+              if (String(input).endsWith("/branches")) {
+                void answer.finally(() => (window.__screenshotsBranchesAnswered = true));
+              }
+              return answer;
+            };
+          });
+          await holdCall(page, "read_log");
+          await testId(page, "log-refresh").click();
+          await page.waitForFunction(() => window.__screenshotsSendHeld !== null && window.__screenshotsBranchesAnswered);
+          await selectCommit(page, "Add the header and the cart");
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          await untilLogRead(page);
+        },
+      },
+      {
+        // Enter on Show long edges, the read held: the button waits and keeps the focus, over the commits still there (#583).
+        shot: "98-log-long-edges-waiting",
+        run: async ({ page }) => {
+          await holdCall(page, "read_log");
+          await testId(page, "log-long-edges").focus();
+          await page.keyboard.press("Enter");
+          await page.waitForFunction(() => window.__screenshotsSendHeld !== null);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          await untilLogRead(page);
+          await pressToggle(page, "log-long-edges", false);
+          await untilLogRead(page);
+        },
+      },
+      {
+        // A read that fails: why, over the commits of the read before, which stay (#583).
+        shot: "98-log-read-failed",
+        run: async ({ page, samples }) => {
+          await failCall(page, "read_log", { kind: "logUnreadable", folder: samples.acmeWeb });
+          await testId(page, "log-refresh").click();
+          await page.locator(`${byTestId("log-message")} .message`).waitFor();
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // Then a Go to that finds nothing: why it failed, over why the read did, which stays until a read ends well (#583).
+        shot: "98-log-two-errors",
+        run: async ({ page }) => {
+          await goToNothing(page);
+          await untilCount(page, `${byTestId("log-message")} > .message`, 2);
+        },
+        after: ({ page }) => testId(page, "log-go-to").fill(""),
+      },
+      {
+        // Read again after that, the read held: the error of the one that failed stays, and the log says under it that it reads (#583).
+        shot: "98-log-read-again-after-failure",
+        run: async ({ page }) => {
+          await holdCall(page, "read_log");
+          await testId(page, "log-refresh").click();
+          await page.waitForFunction(() => window.__screenshotsSendHeld !== null);
+          await page.locator(`${byTestId("log-message")} > .log-note`).waitFor();
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          await untilLogRead(page);
+        },
+      },
+      {
         // feature/checkout deleted here and on the remote, its merge collapsed from its menu: the commit it brought in leaves the
         // graph, and the merge's station is a square with a plus.
         shot: "98-log-merge-collapsed",
@@ -2469,6 +2573,16 @@ export const LAUNCHES = [
           await testId(page, "log-search").fill("payments");
           await testId(page, "log-search").press("Enter");
           await untilEmpty(page, "log-message", "No commits match");
+        },
+      },
+      {
+        // Then a Go to that finds nothing: why it failed, over what the search found (#583).
+        shot: "37-log-no-match-error",
+        run: async ({ page }) => {
+          await goToNothing(page);
+        },
+        after: async ({ page }) => {
+          await testId(page, "log-go-to").fill("");
         },
       },
       {
@@ -5831,7 +5945,7 @@ export const LAUNCHES = [
         shot: "98-log-merge-key-collapsed",
         run: async ({ page }) => {
           await testId(page, "log-search").fill("");
-          await testId(page, "log-expand-all").and(page.locator(":enabled")).click();
+          await testId(page, "log-expand-all").and(page.locator(":not([aria-disabled])")).click();
           await untilLogRead(page);
           await selectCommit(page, "Merge branch 'feature/login'");
           await pressMergeKey(page, "-", "Merge branch 'feature/login'", true);
