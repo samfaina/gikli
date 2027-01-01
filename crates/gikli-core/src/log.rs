@@ -1289,9 +1289,9 @@ fn branches_kept_by(
 }
 
 /// Whether the log of `repository` filtered by `filter` can show the commit `hash`: its search, if
-/// any, matches the commit, and the branches it keeps to reach it. Without a branch filter, the log
-/// can show every commit. It reads the one commit and asks git of each branch, and reads no page of
-/// the log. A regular expression gikli cannot read fails as the search does.
+/// any, matches the commit, and the branches it keeps to reach it. Without a branch filter, a
+/// branch, a tag or HEAD must reach it. It reads the one commit and asks git of the references, and
+/// reads no page of the log. A regular expression gikli cannot read fails as the search does.
 pub(crate) fn filtered_log_reaches(
     runner: &GitRunner,
     repository: &Repository,
@@ -1395,10 +1395,10 @@ fn branches_reach(
     filter: &LogFilter,
     hash: &str,
 ) -> Result<bool, Failure> {
-    if filter.branches.is_empty() {
-        return Ok(true);
-    }
     let references = References::read(runner, repository)?;
+    if filter.branches.is_empty() {
+        return listed_by_whole_log(runner, repository, filter, &references, hash);
+    }
     for branch in &filter.branches {
         let Some(commit) = references.commit_of(branch) else {
             continue;
@@ -1423,6 +1423,26 @@ fn branches_reach(
         }
     }
     Ok(false)
+}
+
+/// Whether the log of `repository` with no branch filter lists the commit `hash`: a branch, local or
+/// remote, a tag or HEAD reaches it. One a rebase replaced, as any other that none of them holds,
+/// stays in the Repository and is in no log.
+fn listed_by_whole_log(
+    runner: &GitRunner,
+    repository: &Repository,
+    filter: &LogFilter,
+    references: &References,
+    hash: &str,
+) -> Result<bool, Failure> {
+    let Some(revisions) = filter.revisions(references) else {
+        return Ok(false);
+    };
+    // git lists the commit only when none of the revisions reaches it.
+    let mut args = vec!["rev-list", "--max-count=1", "--not"];
+    args.extend(revisions.iter().map(String::as_str));
+    args.extend(["--not", "--end-of-options", hash]);
+    Ok(run_git(runner, repository, &args)?.stdout.is_empty())
 }
 
 /// The local branches, remote branches and tags of `repository` the user can go to when they have

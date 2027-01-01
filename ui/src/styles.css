@@ -4778,6 +4778,40 @@ details[open] > .branch-directory-name::before {
   padding: var(--space-4);
 }
 
+.log-note {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+/* Beside a message, as far from the edge as its words. */
+.log-message:has(> .message) > .log-note {
+  padding: 0 var(--space-5);
+}
+
+/* Why an action failed, over why a read did, or over what it found. */
+.log-message > * + :not(.empty-state) {
+  margin-top: var(--space-4);
+}
+
+.log-message:has(> .empty-state-full) {
+  flex-direction: column;
+}
+
+/* Over a full empty state, which takes the padding of its room, each keeps its own distance from the edges of the card. */
+.log-message:has(> .empty-state-full):has(> .message) {
+  padding: 0;
+}
+
+.log-message:has(> .empty-state-full) > .message {
+  flex: none;
+  margin: var(--space-4) var(--space-4) 0;
+}
+
+.log-message:has(> .empty-state-full) > .log-note {
+  flex: none;
+  padding: var(--space-4) var(--space-6) 0;
+}
+
 /* The offer to fetch the rest of a cut history. */
 .log-history-cut:not([hidden]) {
   display: flex;
