@@ -3187,6 +3187,12 @@ describe("gikli", () => {
         "the output is taller than the block, which scrolls",
       );
 
+      // A checkout slow enough to show its progress leaves it there for a moment once it ends, its Cancel unseen but with its room:
+      // it would be taken for what comes before the block, and it takes no focus.
+      await browser.waitUntil(async () => (await displayedCount('[data-testid="operation"]')) === 0, {
+        timeout: 30000,
+        timeoutMsg: "the checkout stayed once it ended",
+      });
       // Tab from what comes before it reaches the block, with the focus ring, and Page Down scrolls it.
       await output().execute((block) => {
         const tabbable = [...document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")].filter(
