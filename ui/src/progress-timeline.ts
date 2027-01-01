@@ -3,6 +3,8 @@
 // nothing, and one that ends within the hold says how it ended for the time that is left. No DOM and no clock of its own: the
 // times come in, so the rules are tested on their own (ADR-0014).
 
+import type { Clock } from "./notice-folding";
+
 /** What a shown operation says it does: it runs, or it ended, or the user cancelled it, within its hold. */
 export type ProgressPhase = "running" | "ended" | "cancelled";
 
@@ -110,6 +112,24 @@ export function createProgressTimeline(times: ProgressTimes | (() => ProgressTim
       }
       return next;
     },
+  };
+}
+
+/**
+ * Keeps what `draw` draws in step with `timeline`. Returns what draws it now, and again each time what shows changes by itself: call
+ * it whenever anything else changed.
+ */
+export function followTimeline(timeline: Pick<ProgressTimeline, "nextChange">, clock: Clock, draw: () => void): () => void {
+  /** Gives up the draw to come, while there is one. */
+  let giveUp: (() => void) | null = null;
+  return function redraw() {
+    giveUp?.();
+    // Before drawing, which takes a while: an operation that shows or leaves meanwhile may be drawn as it was, in one slot or in all,
+    // and the timeline may have forgotten it by the end.
+    const next = timeline.nextChange(clock.now());
+    // A moment after, so that a timer that fires early does not find the time still to come.
+    giveUp = next === null ? null : clock.after(next + 1, redraw);
+    draw();
   };
 }
 

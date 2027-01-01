@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { createProgressTimeline, summaryBar, type ProgressTimeline } from "./progress-timeline.ts";
+import { createProgressTimeline, followTimeline, summaryBar, type ProgressTimeline, type ShownProgress } from "./progress-timeline.ts";
 
 const REVEAL = 400;
 const HOLD = 600;
@@ -177,6 +177,98 @@ describe("times given as a function", () => {
       { id: 1, phase: "running" },
       { id: 2, phase: "running" },
     ]);
+  });
+});
+
+/**
+ * Two slots that follow a timeline, with a clock the test moves. To draw each takes `drawing` ms, as it does in the page, and each
+ * asks the timeline when its turn comes. `drawn` gives what each shows.
+ */
+function followed(drawing: number): { operations: ProgressTimeline; redraw: () => void; pass: (ms: number) => void; drawn: () => ShownProgress[][] } {
+  let now = 0;
+  let drawn: ShownProgress[][] = [[], []];
+  let timers: { at: number; run: () => void }[] = [];
+  const operations = timeline();
+  const redraw = followTimeline(
+    operations,
+    {
+      now: () => now,
+      after: (ms, run) => {
+        const timer = { at: now + ms, run };
+        timers.push(timer);
+        return () => {
+          timers = timers.filter((other) => other !== timer);
+        };
+      },
+    },
+    () => {
+      drawn = drawn.map(() => {
+        const shown = operations.shown(now);
+        now += drawing;
+        return shown;
+      });
+    },
+  );
+  const pass = (ms: number): void => {
+    const end = now + ms;
+    for (;;) {
+      const next = timers.filter(({ at }) => at <= end).sort((first, second) => first.at - second.at)[0];
+      if (next === undefined) {
+        break;
+      }
+      timers = timers.filter((other) => other !== next);
+      now = Math.max(now, next.at);
+      next.run();
+    }
+    now = Math.max(now, end);
+  };
+  return { operations, redraw, pass, drawn: () => drawn };
+}
+
+describe("what follows the timeline", () => {
+  it("draws an operation as it shows and as it leaves, with no event to say so", () => {
+    const { operations, redraw, pass, drawn } = followed(0);
+    operations.started(1, 0);
+    redraw();
+    assert.deepEqual(drawn(), [[], []]);
+    pass(401);
+    assert.deepEqual(drawn(), [[{ id: 1, phase: "running" }], [{ id: 1, phase: "running" }]]);
+    operations.ended(1, 401, false);
+    redraw();
+    assert.deepEqual(drawn(), [[{ id: 1, phase: "ended" }], [{ id: 1, phase: "ended" }]]);
+    pass(600);
+    assert.deepEqual(drawn(), [[], []]);
+  });
+
+  it("takes away an operation whose least time ends while the leaving of another is drawn", () => {
+    // Every gap between the two, so that the second leaves before, during and after each slot draws that the first did.
+    for (let gap = 0; gap <= 40; gap += 1) {
+      const { operations, redraw, pass, drawn } = followed(10);
+      operations.started(1, 0);
+      operations.started(2, gap);
+      operations.ended(1, 500, true);
+      operations.ended(2, 500, true);
+      pass(500);
+      redraw();
+      const both = [
+        { id: 1, phase: "cancelled" },
+        { id: 2, phase: "cancelled" },
+      ];
+      assert.deepEqual(drawn(), [both, both]);
+      pass(1000);
+      assert.deepEqual(drawn(), [[], []], `the second started ${gap} ms after the first`);
+    }
+  });
+
+  it("shows an operation whose reveal comes while something else is drawn", () => {
+    const { operations, redraw, pass, drawn } = followed(10);
+    operations.started(1, 0);
+    pass(395);
+    redraw();
+    // It shows at 400, once the first slot is drawn and before the second is.
+    assert.deepEqual(drawn(), [[], [{ id: 1, phase: "running" }]]);
+    pass(1000);
+    assert.deepEqual(drawn(), [[{ id: 1, phase: "running" }], [{ id: 1, phase: "running" }]]);
   });
 });
 
