@@ -3,7 +3,7 @@
 
 import type { Change, ChangeStatus, ConflictKind } from "./core";
 import { pathNodes } from "./dom";
-import { icon, type IconName } from "./icons";
+import { icon, STATUS_SIGNS } from "./icons";
 import { splitPath } from "./path-parts";
 import type { PathText } from "./path-wrap";
 import { t, type StringKey } from "./strings";
@@ -36,18 +36,6 @@ const STATUS_LABELS: Record<ChangeStatus, StringKey> = {
   conflicted: "statusConflicted",
 };
 
-/** The sign of each status, told apart by its shape: the colour, which styles.css gives it, only confirms it. */
-const STATUS_SIGNS: Record<ChangeStatus, IconName> = {
-  modified: "dot",
-  added: "plus",
-  deleted: "minus",
-  renamed: "arrow-right",
-  copied: "copy",
-  untracked: "circle-dashed",
-  ignored: "circle-slash",
-  conflicted: "triangle-alert",
-};
-
 const CONFLICT_LABELS: Record<ConflictKind, StringKey> = {
   bothModified: "conflictBothModified",
   bothAdded: "conflictBothAdded",
@@ -72,6 +60,7 @@ export function folderLabel(path: string): HTMLElement[] {
   const name = document.createElement("span");
   name.className = "folder-name";
   name.textContent = path.slice(path.lastIndexOf("/") + 1);
+  name.dataset.tooltipPath = path;
   name.title = path;
   return [sign, name];
 }
@@ -119,6 +108,10 @@ export function fillFileRow(item: HTMLElement, file: ListedFile, { folder = "", 
     // A line breaks at a `<wbr>` even where it may not wrap, so one that is cut holds none.
     details.append(...(wraps ? pathNodes(text, paths) : [text]));
     details.title = text;
+    // The tooltip keeps whole the path a file came from, which may hold spaces.
+    if (paths[0] !== undefined) {
+      details.dataset.tooltipNamed = paths[0];
+    }
     parts.push(details);
   }
   if (wraps) {
@@ -186,7 +179,11 @@ export function pathView(path: string, folder: string, wraps: boolean): HTMLElem
  * Titles `heading` with `path` on one line, between what `before` and `after` say of it, with the whole in its tooltip
  * (`.path-title` in styles.css).
  */
-export function showPathTitle(heading: HTMLElement, path: string, { before = "", after = "" }: { before?: string; after?: string } = {}): void {
+export function showPathTitle(
+  heading: HTMLElement,
+  path: string,
+  { before = "", after = "", original }: { before?: string; after?: string; original?: string } = {},
+): void {
   const part = (className: string, text: string): HTMLElement[] => {
     if (text === "") {
       return [];
@@ -206,6 +203,13 @@ export function showPathTitle(heading: HTMLElement, path: string, { before = "",
     heading.replaceChildren(text);
   }
   text.replaceChildren(...part("path-title-before", before), pathView(path, "", false), ...part("path-title-after", after));
+  // What its tooltip takes for paths, whole: the path of the title and, where `after` names it, the one the file came from.
+  text.dataset.tooltipPath = path;
+  if (original === undefined) {
+    delete text.dataset.tooltipNamed;
+  } else {
+    text.dataset.tooltipNamed = original;
+  }
   retitle(text, `${before}${path}${after}`);
 }
 

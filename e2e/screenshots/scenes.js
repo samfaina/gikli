@@ -624,6 +624,28 @@ async function chooseHistoryBranch(page, name) {
   await page.locator('[data-testid="file-history-preview"] .cm-mergeView').waitFor();
 }
 
+/**
+ * Puts the pointer on `over` and waits for its tooltip: for one the keyboard does not reach, or whose place the pointer is
+ * what tells.
+ */
+async function hoverTooltip(page, over) {
+  await page.mouse.move(0, 0);
+  await over.hover();
+  await page.locator("#tooltip").waitFor({ state: "visible" });
+}
+
+/** Takes the pointer off what {@link hoverTooltip} put it on, and with it the tooltip. */
+async function leaveTooltip(page) {
+  await page.mouse.move(0, 0);
+  await page.locator("#tooltip").waitFor({ state: "hidden" });
+}
+
+/** A comment of thirty lines, more than a tooltip shows. */
+const THIRTY_LINES = [
+  "Rework the cart heading and its totals.",
+  ...Array.from({ length: 29 }, (_, line) => `${line + 1}. Check that the count of items in the heading matches the rows below it.`),
+].join("\n");
+
 /** Takes the tooltip away with Escape. */
 async function dismissTooltip(page) {
   await page.keyboard.press("Escape");
@@ -1353,6 +1375,30 @@ export const LAUNCHES = [
           await testId(page, "ignored-files").waitFor({ state: "hidden" });
           await page.mouse.move(0, 0);
         },
+      },
+      {
+        // A comment of thirty lines at the least size: its first lines, and how many are left out, clear of its element.
+        shot: "08-changes-comment-tooltip-least-size",
+        run: async ({ page }) => {
+          await saveChangelistComment(page, THIRTY_LINES);
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await hoverTooltip(page, testId(page, "changelist-comment"));
+        },
+        // With no comment again, as the steps that follow found the Changelist.
+        after: async ({ page }) => {
+          await leaveTooltip(page);
+          await page.setViewportSize(VIEWPORT);
+          await saveChangelistComment(page, "");
+          await testId(page, "changelist-comment").waitFor({ state: "hidden" });
+          await page.waitForFunction(() => document.querySelector('[data-testid="commit-message"]')?.value === "");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The tab of a Project: its name, its folders under it, and its state at the foot.
+        shot: "08-project-tab-tooltip",
+        run: ({ page }) => hoverTooltip(page, testId(page, "project-tab-choose").first()),
+        after: ({ page }) => leaveTooltip(page),
       },
       {
         shot: "10-clone-form",
@@ -2105,7 +2151,7 @@ export const LAUNCHES = [
         },
       },
       {
-        // The keyboard on the branch above the one chosen: its tooltip, of ink as the plate under it, keeps an edge there (#520).
+        // The keyboard on the branch above the one chosen: its tooltip, over the plate of ink, keeps its ground and edge (#520).
         shot: "36-log-tooltip-over-lead",
         run: async ({ page }) => {
           await page.mouse.move(0, 0);
@@ -3000,6 +3046,21 @@ export const LAUNCHES = [
           await page.waitForFunction(() => !document.querySelector('[data-testid="pull-start"]')?.disabled);
         },
         after: async ({ page }) => {
+          await testId(page, "pull-cancel").click();
+          await testId(page, "pull-dialog").waitFor({ state: "hidden" });
+        },
+      },
+      {
+        // An option of Pull hovered: its tooltip goes under all the options, and hides none.
+        shot: "53-pull-option-tooltip",
+        run: async ({ page }) => {
+          await testId(page, "open-pull").first().click();
+          await testId(page, "pull-dialog").waitFor();
+          await page.waitForFunction(() => !document.querySelector('[data-testid="pull-start"]')?.disabled);
+          await hoverTooltip(page, testId(page, "pull-options").locator(".pull-option").first());
+        },
+        after: async ({ page }) => {
+          await leaveTooltip(page);
           await testId(page, "pull-cancel").click();
           await testId(page, "pull-dialog").waitFor({ state: "hidden" });
         },
@@ -4284,6 +4345,36 @@ export const LAUNCHES = [
         after: ({ page }) => closeMenu(page, "add-project-menu"),
       },
       {
+        // A Recent Project hovered: its path goes beside the whole menu.
+        shot: "93-add-project-menu-recent-tooltip",
+        run: async ({ page }) => {
+          await testId(page, "add-project").click();
+          await testId(page, "add-project-menu").waitFor();
+          await untilCount(page, `${byTestId("recent-projects-menu")} ${byTestId("recent-project")}`, 2);
+          await hoverTooltip(page, testId(page, "recent-project-open").first());
+        },
+        after: async ({ page }) => {
+          await leaveTooltip(page);
+          await closeMenu(page, "add-project-menu");
+        },
+      },
+      {
+        // The same at the least size, with no room at either side of the menu: under the whole menu.
+        shot: "93-add-project-menu-least-size-tooltip",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await testId(page, "add-project").click();
+          await testId(page, "add-project-menu").waitFor();
+          await untilCount(page, `${byTestId("recent-projects-menu")} ${byTestId("recent-project")}`, 2);
+          await hoverTooltip(page, testId(page, "recent-project-open").first());
+        },
+        after: async ({ page }) => {
+          await leaveTooltip(page);
+          await closeMenu(page, "add-project-menu");
+          await page.setViewportSize(VIEWPORT);
+        },
+      },
+      {
         // The menu of the + with its Recent Projects at the window's least size: under the +, whole inside the window (#471).
         shot: "93-add-project-menu-least-size",
         run: async ({ page }) => {
@@ -4840,6 +4931,21 @@ export const LAUNCHES = [
         },
       },
       {
+        // The arrow of a cut edge hovered: gikli's tooltip says where it goes, not the system's.
+        shot: "90-log-arrow-tooltip",
+        run: async ({ page }) => {
+          // The arrow is a stroke with no fill, with nothing at the centre of its box: the pointer goes to the tip of its head.
+          const tip = await page.locator(`${byTestId("log-rows")} .log-arrow polyline`).first().evaluate((head) => {
+            const { x, y } = head.points.getItem(1).matrixTransform(head.getScreenCTM());
+            return { x, y };
+          });
+          await page.mouse.move(0, 0);
+          await page.mouse.move(tip.x, tip.y);
+          await page.locator("#tooltip").waitFor({ state: "visible" });
+        },
+        after: ({ page }) => leaveTooltip(page),
+      },
+      {
         // The other end of the same edge, at the bottom of the log: its arrow comes down into the commit it forked from.
         shot: "90-log-long-edge-cut-end",
         run: async ({ page }) => {
@@ -4950,6 +5056,12 @@ export const LAUNCHES = [
           await testId(page, "log-history-cut-mark").first().waitFor();
           await untilLogRead(page);
         },
+      },
+      {
+        // The mark of the cut hovered: what it says, in gikli's tooltip.
+        shot: "91-log-history-cut-mark-tooltip",
+        run: ({ page }) => hoverTooltip(page, testId(page, "log-history-cut-mark").first()),
+        after: ({ page }) => leaveTooltip(page),
       },
       {
         // A search that nothing matches in that part of the history: the offer to fetch the rest stays over what the log says (#526).
@@ -5234,6 +5346,24 @@ export const LAUNCHES = [
         shot: "01-changes-every-status",
         forcedColors: true,
         run: async () => {},
+      },
+      {
+        // A long path with its status: its name, its folders under it, and its status at the foot.
+        shot: "01-changes-long-path-tooltip",
+        run: ({ page }) => hoverTooltip(page, changeRow(page, CATALOG_LONG_FILE).locator(".change-path")),
+      },
+      {
+        // The same with forced colors emulated: the tooltip keeps an edge.
+        shot: "01-changes-long-path-tooltip",
+        forcedColors: true,
+        run: async () => {},
+        after: ({ page }) => leaveTooltip(page),
+      },
+      {
+        // A renamed file: where it came from, after its status.
+        shot: "01-changes-renamed-tooltip",
+        run: ({ page }) => hoverTooltip(page, page.locator('[data-testid="change"][data-status="renamed"] .change-path').first()),
+        after: ({ page }) => leaveTooltip(page),
       },
       {
         // A moved file as the lead, and a deleted one selected with it: their signs, paths and details in the colour of each plate.

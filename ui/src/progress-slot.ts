@@ -40,13 +40,21 @@ export interface ProgressSlot {
 /** How many slots were made, so that each has ids of its own. */
 let slotsMade = 0;
 
-/** Names `button`, the Cancel of the operation `name`, and shows it waits while `cancelling`. */
-export function showCancel(button: HTMLButtonElement, name: string, cancelling: boolean): void {
+/** Keeps whole in the tooltip of `button` the path its operation names, which may hold spaces. */
+function nameWhole(button: HTMLButtonElement, path: string | undefined): void {
+  if (path !== undefined) {
+    button.dataset.tooltipNamed = path;
+  }
+}
+
+/** Names `button`, the Cancel of the operation `name` of `paths`, and shows it waits while `cancelling`. */
+export function showCancel(button: HTMLButtonElement, name: string, paths: readonly string[], cancelling: boolean): void {
   // Named after its operation, so it is not taken for the Cancel of a dialog it shows in. Set only when the name changes,
   // as the tooltip moves the title aside while the pointer rests on the button.
   const named = t("operationCancelNamed", { operation: name });
   if (button.getAttribute("aria-label") !== named) {
     button.setAttribute("aria-label", named);
+    nameWhole(button, paths[0]);
     button.title = named;
   }
   // Not `disabled`, which would take the focus from the button the user just pressed.
@@ -134,6 +142,7 @@ function createSlotRow(layout: Layout, { cancellable }: RunningOperation, textId
       }
       // The tooltip of the words says them whole, as the line cuts them with an ellipsis.
       if (opener !== null && opener.title !== name) {
+        nameWhole(opener, words.paths[0]);
         opener.title = name;
       }
       percent.hidden = !running || progress === null;
@@ -182,7 +191,7 @@ function createSlotRow(layout: Layout, { cancellable }: RunningOperation, textId
         }
         return;
       }
-      showCancel(cancelButton, name, cancelling);
+      showCancel(cancelButton, name, words.paths, cancelling);
     },
   };
 }

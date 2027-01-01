@@ -394,7 +394,7 @@ function createRow({ cancellable }: RunningOperation, textId: string, onCancel: 
       if (cancelButton === null) {
         return;
       }
-      showCancel(cancelButton, name, cancelling);
+      showCancel(cancelButton, name, described.paths, cancelling);
     },
   };
 }

@@ -397,6 +397,9 @@ export const en = {
   statusUntracked: "Untracked",
   statusIgnored: "Ignored",
   statusConflicted: "Conflicted",
+  // Under the first lines of a tooltip too long to show whole.
+  tooltipMoreLineOne: "1 more line",
+  tooltipMoreLineMany: "{count} more lines",
   // The tooltip of the path of a file in a list: "Renamed: src/new.ts from src/old.ts".
   fileTooltip: "{status}: {path}",
   fileTooltipWithDetails: "{status}: {path} {details}",

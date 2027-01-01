@@ -246,6 +246,10 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
       const pathText = revision.originalPath === null ? revision.path : t("logRenamedFrom", { path: revision.path, from: revision.originalPath });
       const pathCell = cell("file-history-path", pathText);
       pathCell.classList.toggle("file-history-path-other", revision.path !== read.path);
+      pathCell.dataset.tooltipPath = revision.path;
+      if (revision.originalPath !== null) {
+        pathCell.dataset.tooltipNamed = revision.originalPath;
+      }
       fillCommitRow(row, revision).after(pathCell);
       row.addEventListener("click", () => {
         select(revision);
