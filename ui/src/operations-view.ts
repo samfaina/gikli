@@ -12,11 +12,12 @@ import { tokenMs } from "./dom";
 import { cancelOperation, type CoreEvent, type LongOperation, type RunningOperation } from "./core";
 import { folderName, pathNodes } from "./dom";
 import { SHORT_HASH_LENGTH } from "./log-details";
+import type { Clock } from "./notice-folding";
 import { announcedChange, type AnnouncedChange } from "./operation-announcements";
 import { describeOperationAction, describeOperationKind } from "./operation-in-progress";
 import type { PathText } from "./path-wrap";
 import { createProgressSlot, showCancel, type SlotEntry, type SlotGroupSpec } from "./progress-slot";
-import { createProgressTimeline, type ProgressTimeline } from "./progress-timeline";
+import { createProgressTimeline, followTimeline, type ProgressTimeline } from "./progress-timeline";
 import { t, type StringKey } from "./strings";
 
 /** A group of the operations a slot shows: which ones, and how it says what each does. */
@@ -119,20 +120,18 @@ export function createRunningOperations(report: (error: unknown) => void, now: (
     reveal: tokenMs("--delay-progress-reveal"),
     hold: tokenMs("--duration-progress-min"),
   }));
-  /** The timer that shows the slots again when an operation shows or leaves by itself. */
-  let wake: number | undefined;
-
-  function show(): void {
+  const clock: Clock = {
+    now,
+    after: (ms, run) => {
+      const timer = window.setTimeout(run, ms);
+      return () => window.clearTimeout(timer);
+    },
+  };
+  /** Shows each surface as it stands, and again when an operation shows or leaves by itself. */
+  const show = followTimeline(timeline, clock, () => {
     surfaces.forEach((surface) => surface.render());
     listeners.forEach((listener) => listener());
-    window.clearTimeout(wake);
-    wake = undefined;
-    const next = timeline.nextChange(now());
-    if (next !== null) {
-      // A moment after, so that a timer that fires early does not find the time still to come.
-      wake = window.setTimeout(show, next + 1);
-    }
-  }
+  });
 
   /** The operations a slot of `groups` shows now, and how each stands. */
   function slotEntries(groups: Surface["groups"]): SlotEntry[] {
