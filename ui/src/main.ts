@@ -1720,6 +1720,7 @@ function nameTab(open: OpenTab, name: DisplayName): void {
   open.name.replaceChildren(...parts);
   // The two parts are blocks of a row, which a screen reader would read apart.
   open.choose.setAttribute("aria-label", text);
+  open.close.dataset.tooltipNamed = text;
   iconButton(open.close, "x", t("closeProjectTab", { name: text }));
 }
 

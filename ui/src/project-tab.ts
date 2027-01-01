@@ -1329,9 +1329,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     const fetchButton = document.createElement("button");
     fetchButton.type = "button";
     fetchButton.dataset.testid = "fetch-all";
-    headerAction(fetchButton, "cloud-download", t("fetchAllRemotes"), {
-      title: t("fetchAllRemotesTitle", { repository: pathInProject(folder, repository.root) }),
-    });
+    const fetchedPath = pathInProject(folder, repository.root);
+    // A Repository's path the tooltip names may hold spaces.
+    fetchButton.dataset.tooltipNamed = fetchedPath;
+    headerAction(fetchButton, "cloud-download", t("fetchAllRemotes"), { title: t("fetchAllRemotesTitle", { repository: fetchedPath }) });
     fetchButton.addEventListener("click", async () => {
       fetchButton.disabled = true;
       const fetching = `fetch ${repository.root}`;

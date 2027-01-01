@@ -4,6 +4,8 @@
  * with the app in licenses/Lucide-LICENSE.txt. https://lucide.dev
  */
 
+import type { ChangeStatus } from "./core";
+
 /** The content of each icon, drawn on Lucide's 24 × 24 grid. */
 const ICONS = {
   archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
@@ -103,6 +105,18 @@ const OWN_ICONS = {
 const ALL_ICONS = { ...ICONS, ...OWN_ICONS };
 
 export type IconName = keyof typeof ALL_ICONS;
+
+/** The sign of each status, told apart by its shape: the colour, which styles.css gives it, only confirms it. */
+export const STATUS_SIGNS: Record<ChangeStatus, IconName> = {
+  modified: "dot",
+  added: "plus",
+  deleted: "minus",
+  renamed: "arrow-right",
+  copied: "copy",
+  untracked: "circle-dashed",
+  ignored: "circle-slash",
+  conflicted: "triangle-alert",
+};
 
 const SVG = "http://www.w3.org/2000/svg";
 

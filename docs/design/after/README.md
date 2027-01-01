@@ -64,7 +64,9 @@ npm run screenshots -- docs/design/after
 | `92-project-log.forced-colors-light`, `.forced-colors-dark` | *New.* The Log of that Project in the same mode: its three cards keep their edge and the Log item is the one filled (#424) |
 | `92-add-project-menu` | *New.* The + at the end of the tabs, open: Open Folder…, Clone… and New Repository… |
 | `93-add-project-menu-recent` | *New.* The + once the tabs of the two clones closed: they head the menu as Recent Projects, newest first, above its three actions, the focus on the first; `workspace`, open in its tab, is not among them |
+| `93-add-project-menu-recent-tooltip` | *New.* The pointer on a Recent Project of that menu, its path cut: the tooltip goes beside the whole menu, not over it, with the name of the Project first and its folders under it (#576) |
 | `93-add-project-menu-least-size` | *New.* The same menu with the window at its least size: under the + (#471) |
+| `93-add-project-menu-least-size-tooltip` | *New.* The same at the least size, with no room beside the menu: the tooltip goes under the whole menu (#576) |
 | `94-welcome-recent-projects` | *New.* The welcome screen once the last tab closed: the three Projects as Recent Projects, in a card above the three ways to open one |
 | `94-welcome-least-size` | *New.* The welcome screen in a window of the least size: its three cards side by side (#562) |
 | `95-recent-project-gone` | *New.* A Recent Project whose folder was deleted, chosen on the welcome screen: why it does not open, with Remove from Recent Projects under it |
@@ -183,6 +185,9 @@ npm run screenshots -- docs/design/after
 | `02-changes-flat` | The same list, not grouped by folder |
 | `02-changes-every-status-flat` | *New.* The files of every status not grouped by folder: the folders of each path in the muted ink, its name in ink, and both in the colour of the card on the lead, a deleted file (#521) |
 | `02-changes-every-status-least-size` | *New.* The same at the least size: the details are cut first, then the folders from their start, and the name last (#521) |
+| `01-changes-long-path-tooltip` | *New.* The pointer on a file with a long path: its name in Body strong, which may break at a hyphen, its folders under it and its status at the foot (#576) |
+| `01-changes-long-path-tooltip.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the tooltip keeps an edge (#576) |
+| `01-changes-renamed-tooltip` | *New.* The pointer on a renamed file: under its folders, its status and where it came from (#576) |
 | `02-changes-multiple-selection` | *New.* Several changes selected at once, with one left out between them: the lead, the last one clicked, on a plate of ink (#520) |
 | `02-changes-multiple-selection.forced-colors-light`, `.forced-colors-dark` | *New.* The same with Windows' forced-colors mode emulated: the selected rows filled with `Highlight`, their boxes and text in `HighlightText`, and a line inside the lead (#520) |
 | `02-changes-block-across-folders` | *New.* Two files next to each other in different folders, selected: one block, the lead in it (#520) |
@@ -200,7 +205,9 @@ npm run screenshots -- docs/design/after
 | `07-rename-changelist-form` | *New.* Rename Changelist, open on Name with all its text selected (#347) |
 | `07-comment-changelist-form` | *New.* Comment on a Changelist that has a comment of more lines than the field shows: nothing selected, the text scrolled to its end, where the caret is (the screenshots hide it) (#347) |
 | `08-changes-ignored-files` | With the ignored files shown: Show ignored files, a toggle in the last capsule, pressed |
-| `08-changes-toggle-pressed-tooltip` | *New.* The pointer on that pressed toggle: its tooltip says its name and that it is on, "Show ignored files (on)" (#513) |
+| `08-changes-toggle-pressed-tooltip` | *New.* The pointer on that pressed toggle: its tooltip says its name and that it is on, "Show ignored files on", as a pressed toggle says it without brackets (#513, #576) |
+| `08-changes-comment-tooltip-least-size` | *New.* The pointer on a Changelist comment of 30 lines at the least size: the tooltip shows its first lines and how many are left out, inside the window (#576) |
+| `08-project-tab-tooltip` | *New.* The pointer on a Project tab: the name of the folder first, the folders it is in under it, and what its marker says at the foot (#576) |
 | `62-commit-warning-detached` | *New.* The warning before a commit on a detached HEAD: a message in place with the warning tone, with Cancel, then Commit Anyway, in a row under its text (#530), both default buttons (#522) |
 | `62-commit-merge-leaves-out` | *New.* The files a merge commit would leave out, with their signs, a moved one among them (#521) |
 | `62-commit-panel-message` | The commit panel with a message |
@@ -238,7 +245,7 @@ npm run screenshots -- docs/design/after
 | `22-diff-next-file` | The next file |
 | `23-diff-new-file`, `24-diff-deleted-file` | A new file and a deleted file |
 | `24-diff-long-path-800` | *New.* The diff of a file whose path is longer than the title's room, at 800 × 520: the title keeps to one line, its folders cut from their start (#560) |
-| `24-diff-back-focused-least-size` | *New.* The back arrow reached by the keyboard in that header: its focus ring shows whole above it, and its tooltip reads Back (Esc) (#468) |
+| `24-diff-back-focused-least-size` | *New.* The back arrow reached by the keyboard in that header: its focus ring shows whole above it, and its tooltip reads Back, with Esc in a chip (#468, #576) |
 | `25-diff-moved-file` | A moved file, whose title says where it came from, in a Project of several Repositories |
 | `25-diff-moved-file-least-size` | *New.* The same at the least size of the window: the back arrow comes first, before the title (#468) |
 | `26-diff-save-failed` | Edits that could not be saved, as the file changed on disk: the error and Discard My Edits… |
@@ -336,8 +343,10 @@ npm run screenshots -- docs/design/after
 | `90-log-long-edge-cut` | An edge longer than the log draws whole, cut short: the arrow where it leaves its commit |
 | `90-log-long-edge-cut-end` | The other end of that edge, at the bottom of the log: the arrow into the commit it forked from |
 | `90-log-last-row-selected` | *New.* The last commit of a scrolled log, selected by the arrow key: its plate whole, clear of the edge of the card (#520) |
+| `90-log-arrow-tooltip` | *New.* The pointer on the arrow of an edge cut short: its tooltip says it goes to the parent commit (#576) |
 | `91-log-history-cut` | A shallow Repository: where its history is cut, and Fetch the rest |
 | `91-log-history-cut-no-match` | *New.* A search that nothing matches in that Repository: the offer to fetch the rest stays over what the log says (#526) |
+| `91-log-history-cut-mark-tooltip` | *New.* The pointer on the mark where the history is cut: its tooltip, and none of the system's (#576) |
 
 ## Branches
 
@@ -432,6 +441,7 @@ npm run screenshots -- docs/design/after
 | `53-pull-dialog` | Pull |
 | `53-pull-suggestions` | *New.* The branches of the remote, as the chevron of Pull's Branch opens them all (#470) |
 | `53-pull-dialog-no-remote` | *New.* Pull in a Repository with no remote: under the fields it says so, and that Push… lets the user define one (#526) |
+| `53-pull-option-tooltip` | *New.* The pointer on an option of Pull: its tooltip goes under the whole group of options, so it covers none of them (#576) |
 | `54-push-dialog` | Push: the commits it will send, their files and a diff |
 | `54-push-dialog-moved-file` | *New.* Push of a commit that moves a file: each path whole, its lines lined up after its sign (#521) |
 | `55-rejected-push-dialog` | A rejected push: Merge / Rebase |

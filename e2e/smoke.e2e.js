@@ -1076,7 +1076,7 @@ describe("gikli", () => {
     const tooltip = () =>
       browser.execute(() => {
         const shown = document.getElementById("tooltip");
-        return shown === null || shown.hidden ? null : shown.textContent;
+        return shown === null || shown.hidden ? null : shown.querySelector(".tooltip-text").textContent;
       });
     await browser.waitUntil(async () => (await tooltip()) === "Back (Esc)", {
       timeout: 30000,
@@ -1175,7 +1175,7 @@ describe("gikli", () => {
     await browser.waitUntil(
       () => browser.execute(() => {
         const tooltip = document.getElementById("tooltip");
-        return tooltip !== null && !tooltip.hidden && tooltip.textContent === "Stashes";
+        return tooltip !== null && !tooltip.hidden && tooltip.querySelector(".tooltip-text").textContent === "Stashes";
       }),
       { timeout: 30000, timeoutMsg: "the tooltip of the focused item shows" },
     );
@@ -3508,6 +3508,12 @@ describe("gikli", () => {
         () => document.querySelector('[data-testid="log-history-cut-mark"]').closest('[data-testid="log-row"]').textContent,
       );
       assert.ok(cutRow.includes("history cut here"), `the row says the history is cut at it: ${cutRow}`);
+      // The mark says it in gikli's tooltip, which reads the attribute, and not in the system's, which an SVG title brings.
+      const said = await browser.execute(() => {
+        const mark = document.querySelector('[data-testid="log-history-cut-mark"]');
+        return { title: mark.getAttribute("title"), svgTitles: mark.querySelectorAll("title").length };
+      });
+      assert.deepEqual(said, { title: "The history is cut here: its older commits are not in this Repository.", svgTitles: 0 });
 
       await $('[data-testid="log-fetch-rest"]').click();
 
@@ -3768,7 +3774,7 @@ describe("gikli", () => {
     const tooltipText = () =>
       browser.execute(() => {
         const shown = document.querySelector('[role="tooltip"]');
-        return shown !== null && shown.getClientRects().length > 0 ? shown.textContent : null;
+        return shown !== null && shown.getClientRects().length > 0 ? shown.querySelector(".tooltip-text").textContent : null;
       });
 
     it("moves the focus with Tab and Shift+Tab, through the header, the HEAD side and the local side, and changes nothing", async () => {
@@ -6852,7 +6858,7 @@ exit 1
         const tooltip = () =>
           browser.execute(() => {
             const shown = document.getElementById("tooltip");
-            return shown === null || shown.hidden ? null : shown.textContent;
+            return shown === null || shown.hidden ? null : shown.querySelector(".tooltip-text").textContent;
           });
         await browser.waitUntil(async () => (await tooltip())?.endsWith("Smoke stash") === true, {
           timeout: 30000,

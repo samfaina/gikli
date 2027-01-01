@@ -23,7 +23,7 @@ const SEPARATOR = /[\\/]/;
 const BREAKABLE_RUN = /[^\s-]?[\s-]{1,8}[^\s-]?/g;
 
 /** What starts a path and stays with the name after it: separators alone, or a URL scheme or a drive and then separators. */
-const PREFIX = /^(?:[A-Za-z][\w+.-]*:)?[\\/]+$/;
+export const PATH_PREFIX = /^(?:[A-Za-z][\w+.-]*:)?[\\/]+$/;
 
 /**
  * `text` as pieces, with a break after each separator of each of `paths` that it holds, except one that ends the path. The text of
@@ -70,7 +70,7 @@ export function wrapPaths(text: string, paths: readonly string[]): Piece[] {
     for (let index = next.at; index < end; index += 1) {
       // A break goes after a separator that a name follows: the ones that start a path, as the \\ of a network path, the https:// of
       // a URL or the C:\ of a drive, or come in a row, stay with that name, or a line could end on them alone.
-      if (SEPARATOR.test(text[index]!) && index + 1 < end && !SEPARATOR.test(text[index + 1]!) && !PREFIX.test(text.slice(next.at, index + 1))) {
+      if (SEPARATOR.test(text[index]!) && index + 1 < end && !SEPARATOR.test(text[index + 1]!) && !PATH_PREFIX.test(text.slice(next.at, index + 1))) {
         name(piece, index, true);
         pieces.push({ kind: "break" });
         piece = index + 1;
@@ -94,7 +94,7 @@ function earliest(text: string, paths: readonly string[], from: number): { path:
   return found;
 }
 
-/** The words of `text` that hold a separator, which a tooltip takes for paths: it only has the text, and not which parts are paths. */
+/** The words of `text` that hold a separator, which a tooltip takes for paths where it breaks its lines, whatever else it says of them. */
 export function pathsIn(text: string): string[] {
   return text.split(/\s+/).filter((word) => SEPARATOR.test(word));
 }

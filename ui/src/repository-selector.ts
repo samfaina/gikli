@@ -165,6 +165,7 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     // Only a longer name than what it keeps however little room there is can be cut; a shorter one takes its own width.
     button.toggleAttribute("data-long-name", shownName.length > KEPT_CHARACTERS);
     // The whole name, which the button cuts short past its most.
+    button.dataset.tooltipNamed = shownName;
     retitle(button, `${shownName}\n${t("repositorySelectorTitle")}`);
     const found = project.unregisteredRepositories.length;
     count.hidden = found === 0;
@@ -292,8 +293,11 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     const made = document.createElement("button");
     made.type = "button";
     made.dataset.testid = choice.testId;
+    const path = pathInProject(project.folder, repository.root);
+    // A Repository's path the tooltip names may hold spaces.
+    made.dataset.tooltipNamed = path;
     if (choice.icon !== undefined) {
-      iconButton(made, choice.icon, t(choice.text, { path: pathInProject(project.folder, repository.root) }));
+      iconButton(made, choice.icon, t(choice.text, { path }));
       made.classList.add("repository-icon-action");
     } else {
       made.classList.add("repository-action");
