@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { choiceKey, isTyping, type KeyPress, stepItem, stepOption, stepSelection, treeKey, type TreePlace, typedOption, typeText } from "./list-step.ts";
+import { choiceKey, isTyping, type KeyPress, stepItem, stepOption, stepRowItem, stepSelection, treeKey, type TreePlace, typedOption, typeText } from "./list-step.ts";
 
 describe("where the arrow keys take the selection in a list", () => {
   it("goes to the next row on ArrowDown and to the one before on ArrowUp", () => {
@@ -261,5 +261,52 @@ describe("the keys on a file", () => {
 
   it("do nothing with Right", () => {
     assert.equal(treeKey("ArrowRight", onFile), null);
+  });
+});
+
+describe("where a key takes the focus in a menu whose rows hold several buttons", () => {
+  /** Two rows of two buttons, one of a single button and another of two, as the list of the Repository selector. */
+  const rows = [2, 2, 1, 2];
+
+  it("goes to the next row and to the one before with the up and down keys, on the button in the same place", () => {
+    assert.deepEqual(stepRowItem(rows, { row: 0, column: 0 }, "ArrowDown"), { row: 1, column: 0 });
+    assert.deepEqual(stepRowItem(rows, { row: 0, column: 1 }, "ArrowDown"), { row: 1, column: 1 });
+    assert.deepEqual(stepRowItem(rows, { row: 1, column: 0 }, "ArrowUp"), { row: 0, column: 0 });
+  });
+
+  it("keeps its column past a row that has fewer buttons, whose last one stands for it", () => {
+    const short = stepRowItem(rows, { row: 1, column: 1 }, "ArrowDown");
+    assert.deepEqual(short, { row: 2, column: 1 });
+    assert.deepEqual(stepRowItem(rows, short, "ArrowDown"), { row: 3, column: 1 });
+    assert.deepEqual(stepRowItem(rows, short, "ArrowUp"), { row: 1, column: 1 });
+    assert.deepEqual(stepRowItem(rows, short, "ArrowLeft"), { row: 2, column: 0 });
+  });
+
+  it("goes around the ends from row to row", () => {
+    assert.deepEqual(stepRowItem(rows, { row: 3, column: 1 }, "ArrowDown"), { row: 0, column: 1 });
+    assert.deepEqual(stepRowItem(rows, { row: 0, column: 0 }, "ArrowUp"), { row: 3, column: 0 });
+  });
+
+  it("goes along the buttons of the row with the left and right keys, and stops at its ends", () => {
+    assert.deepEqual(stepRowItem(rows, { row: 0, column: 0 }, "ArrowRight"), { row: 0, column: 1 });
+    assert.deepEqual(stepRowItem(rows, { row: 0, column: 1 }, "ArrowLeft"), { row: 0, column: 0 });
+    assert.deepEqual(stepRowItem(rows, { row: 0, column: 1 }, "ArrowRight"), { row: 0, column: 1 });
+    assert.deepEqual(stepRowItem(rows, { row: 1, column: 0 }, "ArrowLeft"), { row: 1, column: 0 });
+  });
+
+  it("goes to the first and the last row on Home and End", () => {
+    assert.deepEqual(stepRowItem(rows, { row: 2, column: 0 }, "Home"), { row: 0, column: 0 });
+    assert.deepEqual(stepRowItem(rows, { row: 0, column: 1 }, "End"), { row: 3, column: 1 });
+  });
+
+  it("starts on the first button of the first row, or of the last with ArrowUp, from the menu itself", () => {
+    assert.deepEqual(stepRowItem(rows, null, "ArrowDown"), { row: 0, column: 0 });
+    assert.deepEqual(stepRowItem(rows, null, "ArrowUp"), { row: 3, column: 0 });
+    assert.equal(stepRowItem(rows, null, "ArrowRight"), null);
+  });
+
+  it("does nothing for another key, or in a menu with no rows", () => {
+    assert.equal(stepRowItem(rows, { row: 0, column: 0 }, "Enter"), null);
+    assert.equal(stepRowItem([], null, "ArrowDown"), null);
   });
 });

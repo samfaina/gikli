@@ -720,10 +720,12 @@ async function addRepository(page, name) {
   await repositoryView(page, name).waitFor();
 }
 
-/** Adds the found Repository `name` from the Repository selector, in whichever view is in view. */
+/** Adds the found Repository `name` from the Repository selector, in whichever view is in view, and closes its list. */
 async function addFoundRepository(page, name) {
   await openRepositorySelector(page);
   await testId(page, "found-repository").filter({ hasText: name }).locator('[data-testid="add-repository"]').click();
+  await testId(page, "repository-option").filter({ hasText: name, visible: true }).waitFor();
+  await closeRepositorySelector({ page });
 }
 
 /** Makes the Repository `name` the one in view, from the Repository selector. */
@@ -4140,6 +4142,12 @@ export const LAUNCHES = [
           await openRepositorySelector(page);
           await page.mouse.move(0, 0);
         },
+      },
+      {
+        // The same with forced colors: the x that waits for the operation has the color of what is disabled (#580).
+        shot: "82-repository-selector-markers",
+        forcedColors: true,
+        run: ({ page }) => page.mouse.move(0, 0),
         after: closeRepositorySelector,
       },
       {
@@ -4157,6 +4165,35 @@ export const LAUNCHES = [
           await page.mouse.move(0, 0);
         },
         after: closeRepositorySelector,
+      },
+      {
+        // Every group of the list, with the focus on the button that offers an ignored Repository again (#580).
+        shot: "82-repository-selector-groups",
+        run: async ({ page, samples, git, launchAgain }) => {
+          const sandbox = path.join(samples.workspace, "sandbox");
+          fs.mkdirSync(sandbox);
+          await git(sandbox, "init", "--quiet");
+          await launchAgain([samples.workspace]);
+          await selectorSummary(page, "operationInProgress");
+          await untilChangesRead(page);
+          await openRepositorySelector(page);
+          await testId(page, "found-repository").filter({ hasText: "sandbox" }).locator('[data-testid="ignore-repository"]').click();
+          await testId(page, "ignored-repository").filter({ visible: true }).waitFor();
+          // Each choice reads the Status area again.
+          await testId(page, "status-branch").filter({ visible: true, hasText: "main" }).waitFor();
+          await page.keyboard.press("End");
+          await page.mouse.move(0, 0);
+        },
+      },
+      {
+        // The same with forced colors: the default buttons have an edge, and the active item its fill.
+        shot: "82-repository-selector-groups",
+        forcedColors: true,
+        run: ({ page }) => page.mouse.move(0, 0),
+        after: async ({ page, samples }) => {
+          await closeRepositorySelector({ page });
+          fs.rmSync(path.join(samples.workspace, "sandbox"), { recursive: true, force: true });
+        },
       },
       {
         // The Operation in progress, the first of those out of view once the operation ends: a dot.
@@ -4191,6 +4228,7 @@ export const LAUNCHES = [
           await openRepositorySelector(page);
           await testId(page, "invalid-repository").locator('[data-testid="remove-repository"]').click();
           await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="repository-selector-invalid-count"]')].every((count) => !count.checkVisibility()));
+          await closeRepositorySelector({ page });
           fs.rmSync(path.join(samples.workspace, "docs-site"), { recursive: true, force: true });
           fs.rmSync(path.join(samples.workspace, "legacy-tools"), { recursive: true, force: true });
           await launchAgain([samples.workspace]);

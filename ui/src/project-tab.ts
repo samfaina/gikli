@@ -62,7 +62,7 @@ import { createCommitTicks } from "./commit-ticks";
 import { createConflictsDialog } from "./conflicts-dialog";
 import { createDeleteBranchesDialog } from "./delete-branches-dialog";
 import { createDiffView } from "./diff-view";
-import { copyTemplates, line, tabStops } from "./dom";
+import { copyTemplates, line, setChildren, tabStops } from "./dom";
 import { emptyState } from "./empty-state";
 import { NO_REPOSITORY } from "./empty-states";
 import { capsule, headerAction, toggleAction } from "./header-actions";
@@ -97,6 +97,18 @@ import { stripHolder, type TabLifecycle } from "./tab-lifecycle";
 import { createUnmergedCommitsView } from "./unmerged-commits";
 import { createUnstashDialog } from "./unstash-dialog";
 import { t, type StringKey } from "./strings";
+
+/** The changes of a Repository of the Project, as the tab shows them. */
+interface ShownRepository {
+  repository: Repository;
+  section: HTMLElement;
+  /** Its actions in the header of Changes. */
+  actions: HTMLElement;
+  /** Reads its changes again. */
+  refresh: () => void;
+  /** Starts to follow the changes made outside gikli, and resolves once it does, or says why it cannot. */
+  watch: () => Promise<void>;
+}
 
 export interface ProjectTab {
   /** What the tab shows: a Project, where the tab of a clone shows the clone on its way to becoming one. */
@@ -465,7 +477,9 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
    * The Repositories of the Project, by root, each with its changes in `section`, its actions for the header of Changes, and the
    * function that reads its changes again. Only the one in view shows.
    */
-  const shownRepositories = new Map<string, { repository: Repository; section: HTMLElement; actions: HTMLElement; refresh: () => void }>();
+  const shownRepositories = new Map<string, ShownRepository>();
+  /** The views of the Repositories that left the Project, as the user left them, for when they are added back (#580). */
+  const leftRepositories = new Map<string, ShownRepository>();
 
   /** The roots of the Repositories of the Project, as it was last shown. */
   let roots = new Set(project.repositories.map((repository) => repository.root));
@@ -523,7 +537,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     opened: () => cover(diffSection, "changes"),
     closed: (path) => {
       uncover(diffSection);
-      focusChangeRow(projectView, path);
+      // Closed as another Repository came into view from the open list of the selector, where the user still is, it takes no focus.
+      if (!selector.isOpen()) {
+        focusChangeRow(projectView, path);
+      }
     },
   });
 
@@ -683,19 +700,20 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     past: () => tabStops(foot)[0] ?? tabStops(views[view]).at(-1) ?? null,
   });
 
+  /** Takes away why the choices made in the Repository selector failed, as the user makes another. */
+  const clearSelectorFailures = (): void => notices.clear((action) => action.startsWith(SELECTOR));
+
   const selector = createRepositorySelector({
+    changing: clearSelectorFailures,
     chosen: (repository) => {
-      notices.clear(SELECTOR);
+      clearSelectorFailures();
       viewedRoot = repository.root;
       showRepositoryInView();
     },
     // A Repository the user adds comes into view.
-    changed: (changed, added) =>
-      whenOpen(() => {
-        notices.clear(SELECTOR);
-        show(changed, added ?? undefined);
-      }),
-    report: (error) => whenOpen(() => notices.fail(SELECTOR, { error })),
+    changed: (changed, comes) => whenOpen(() => show(changed, changed.repositories.find(({ root }) => root === comes))),
+    // Each in a notice of its own, as several choices can be under way.
+    report: (error, root) => whenOpen(() => notices.fail(`${SELECTOR} ${root}`, { error })),
   });
 
   // The selector marks a Repository where a long operation starts or ends, as the tab marks the Project.
@@ -711,10 +729,11 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     readAgain: (repository, read) => lifecycle.read(repository.root, "log", read),
     project: shownProject,
     opened: () => setView("log"),
-    // As when it closes with Escape, or after a revert, whose commit waits in Changes.
+    // As when it closes with Escape, or after a revert, whose commit waits in Changes. With no Repository left it says so in its
+    // place, and opens again on the next one added.
     closed: () => {
       openOn.log = null;
-      if (view === "log") {
+      if (view === "log" && repositoryInView() !== null) {
         setView("changes");
       }
     },
@@ -891,10 +910,10 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
     whenOpen,
     readAgain: (repository, read) => lifecycle.read(repository.root, "stashes", read),
     opened: () => setView("stashes"),
-    // As when it closes with Escape.
+    // As when it closes with Escape, but with no Repository left, as the Log.
     closed: () => {
       openOn.stashes = null;
-      if (view === "stashes") {
+      if (view === "stashes" && repositoryInView() !== null) {
         setView("changes");
       }
     },
@@ -1125,6 +1144,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
       }
     }
     shownRepositories.clear();
+    leftRepositories.clear();
   }
 
   function handle(event: CoreEvent): void {
@@ -1189,6 +1209,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
           void unwatchChanges(shown.repository);
         }
         shownRepositories.delete(root);
+        leftRepositories.set(root, shown);
       }
     }
     roots = shownRoots;
@@ -1206,20 +1227,28 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         }
       }
     }
-    // The Repositories that stay keep their changes as the user left them, what they were typing included.
+    // The Repositories that stay, and one that comes back, keep their changes as the user left them, what they were typing included.
     for (const repository of project.repositories) {
-      if (!shownRepositories.has(repository.root)) {
-        repositoryView(repository);
+      if (shownRepositories.has(repository.root)) {
+        continue;
+      }
+      const left = leftRepositories.get(repository.root);
+      leftRepositories.delete(repository.root);
+      const comes = left ?? repositoryView(repository);
+      shownRepositories.set(repository.root, comes);
+      if (left === undefined) {
+        comes.refresh();
+        void comes.watch();
+      } else {
+        // It shows what it had. Read once it is followed again, so that nothing changes between the two unseen.
+        void comes.watch().then(() => readChangesOf(repository.root));
       }
     }
     const shown = project.repositories.map((repository) => shownRepositories.get(repository.root)!);
-    projectView.replaceChildren(
-      noRepository.changes,
-      ...shown.map(({ section }) => section),
-    );
+    setChildren(projectView, [noRepository.changes, ...shown.map(({ section }) => section)]);
     // The options of the view end its header, after the actions of the Repository in view; they are read again, as another tab
     // may have changed them.
-    changesActions.replaceChildren(...shown.map(({ actions }) => actions), options);
+    setChildren(changesActions, [...shown.map(({ actions }) => actions), options]);
     void showViewOptions();
     statusArea.show(project.repositories, repositoryInView()?.root ?? null);
     showRepositoryInView();
@@ -1285,7 +1314,7 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
    * Makes the view of `repository` in Changes, which shows while it is the Repository in view: its root and its uncommitted
    * changes, with its actions for the header of Changes.
    */
-  function repositoryView(repository: Repository): void {
+  function repositoryView(repository: Repository): ShownRepository {
     const section = document.createElement("section");
     section.className = "repository";
     const refresh = document.createElement("button");
@@ -1535,14 +1564,27 @@ export function createProjectTab(project: Project, start: ProjectTabStart): Proj
         refresh.disabled = false;
       }
     };
-    shownRepositories.set(repository.root, { repository, section, actions: headerActions, refresh: () => void refreshChanges() });
     refresh.addEventListener("click", () => void refreshChanges());
     changes.replaceChildren(line("message", t("readingChanges")));
-    void refreshChanges();
-    // Without a watcher the view still works, refreshed with the button.
-    watchChanges(repository).catch((error: unknown) => {
-      watching.replaceChildren(errorMessage(error, "warning"));
-    });
+    return {
+      repository,
+      section,
+      actions: headerActions,
+      refresh: () => void refreshChanges(),
+      watch: () => {
+        watching.replaceChildren();
+        return watchChanges(repository).then(
+          () => {
+            // It left the Project, or the tab closed, before it was followed: nothing else would stop it.
+            if (!shownRepositories.has(repository.root) && !start.shownElsewhere(repository.root)) {
+              void unwatchChanges(repository);
+            }
+          },
+          // Without a watcher the view still works, refreshed with the button.
+          (error: unknown) => watching.replaceChildren(errorMessage(error, "warning")),
+        );
+      },
+    };
   }
 
   /** The button that takes `action` of `notification`, in its notice. */

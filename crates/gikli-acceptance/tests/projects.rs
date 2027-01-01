@@ -362,6 +362,63 @@ fn an_ignored_repository_can_be_added_after_all() {
 }
 
 #[test]
+fn an_ignored_repository_that_is_no_longer_ignored_is_offered_again() {
+    let sandbox = Sandbox::new();
+    let app = sandbox.repository("app");
+    let engine = sandbox.repository("app/libs/engine");
+    let gikli = sandbox.gikli();
+    let project = gikli.open_project(app.root()).expect("open project");
+    let project = gikli
+        .ignore_repository(&project.folder, &project.unregistered_repositories[0])
+        .expect("ignore repository");
+
+    let offering = gikli
+        .stop_ignoring_repository(&project.folder, &project.ignored_repositories[0])
+        .expect("stop ignoring repository");
+
+    assert_eq!(registered(&offering), vec![app.toplevel_by_git()]);
+    assert_eq!(offered(&offering), vec![engine.toplevel_by_git()]);
+    assert_eq!(ignored(&offering), Vec::<PathBuf>::new());
+    let reopened = sandbox
+        .gikli()
+        .open_project(app.root())
+        .expect("reopen project");
+    assert_eq!(reopened, offering);
+}
+
+#[test]
+fn a_valid_repository_that_is_removed_is_offered_again() {
+    let sandbox = Sandbox::new();
+    let app = sandbox.repository("app");
+    let engine = sandbox.repository("app/libs/engine");
+    let gikli = sandbox.gikli();
+    let project = gikli.open_project(app.root()).expect("open project");
+    let project = gikli
+        .add_repository(&project.folder, &project.unregistered_repositories[0])
+        .expect("add repository");
+
+    // The one the Project's folder is in can leave too, and does not come back by itself.
+    let mut removed = project;
+    for root in [engine.toplevel_by_git(), app.toplevel_by_git()] {
+        removed = gikli
+            .remove_repository(&removed.folder, &Repository { root })
+            .expect("remove repository");
+    }
+
+    assert_eq!(registered(&removed), Vec::<PathBuf>::new());
+    assert_eq!(
+        offered(&removed),
+        vec![app.toplevel_by_git(), engine.toplevel_by_git()]
+    );
+    assert_eq!(engine.toplevel_by_git(), engine.root());
+    let reopened = sandbox
+        .gikli()
+        .open_project(app.root())
+        .expect("reopen project");
+    assert_eq!(reopened, removed);
+}
+
+#[test]
 fn a_folder_whose_nested_repositories_are_all_ignored_still_opens() {
     let sandbox = Sandbox::new();
     let folder = sandbox.folder("workspace");

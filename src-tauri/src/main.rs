@@ -367,6 +367,15 @@ fn ignore_repository(
 }
 
 #[tauri::command(async)]
+fn stop_ignoring_repository(
+    gikli: State<'_, Gikli>,
+    folder: PathBuf,
+    repository: Repository,
+) -> Result<Project, Failure> {
+    gikli.stop_ignoring_repository(&folder, &repository)
+}
+
+#[tauri::command(async)]
 fn remove_repository(
     gikli: State<'_, Gikli>,
     folder: PathBuf,
@@ -1596,6 +1605,7 @@ fn main() {
             open_project,
             add_repository,
             ignore_repository,
+            stop_ignoring_repository,
             remove_repository,
             create_repository,
             clone_url_forms,

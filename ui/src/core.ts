@@ -974,7 +974,15 @@ export function ignoreRepository(folder: string, repository: Repository): Promis
   return invoke("ignore_repository", { folder, repository });
 }
 
-/** Unregisters `repository`, valid or not, from the Project at `folder`. Rejects with a {@link Failure}. */
+/** Offers `repository`, an ignored one, to the Project at `folder` again. Rejects with a {@link Failure}. */
+export function stopIgnoringRepository(folder: string, repository: Repository): Promise<Project> {
+  return invoke("stop_ignoring_repository", { folder, repository });
+}
+
+/**
+ * Unregisters `repository`, valid or not, from the Project at `folder`, which is offered a valid one again. Rejects with a
+ * {@link Failure}, also while an operation runs in it.
+ */
 export function removeRepository(folder: string, repository: Repository): Promise<Project> {
   return invoke("remove_repository", { folder, repository });
 }

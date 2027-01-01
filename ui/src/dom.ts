@@ -63,8 +63,27 @@ export function pathNodes(text: string, paths: readonly string[] = [text]): Node
 }
 
 /**
- * Shows `button`, the Cancel of a dialog whose action runs, as waiting while `waiting`: it does nothing, as the Cancel of the long
- * operation that runs is the live one, and it keeps the focus it may have, which `disabled` would take.
+ * Has `parent` hold `wanted` and nothing else, in that order. Those it already holds are not moved while their order is the same, so
+ * the one the user is typing in keeps the focus, which `replaceChildren` would take.
+ */
+export function setChildren(parent: Element, wanted: readonly Element[]): void {
+  for (const child of [...parent.children]) {
+    if (!wanted.includes(child)) {
+      child.remove();
+    }
+  }
+  wanted.forEach((child, index) => {
+    const there = parent.children[index] ?? null;
+    if (there !== child) {
+      parent.insertBefore(child, there);
+    }
+  });
+}
+
+/**
+ * Shows `button` as waiting while `waiting`, for whoever presses it to do nothing then, and it keeps the focus it may have, which
+ * `disabled` would take. As the Cancel of a dialog whose action runs, where the Cancel of the long operation is the live one, or a
+ * button of the Repository selector's list whose change is not made yet.
  */
 export function setWaiting(button: HTMLElement, waiting: boolean): void {
   if (waiting) {
