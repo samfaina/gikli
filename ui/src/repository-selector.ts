@@ -141,6 +141,7 @@ export function createRepositorySelector(host: RepositorySelectorHost): Reposito
     // Only a longer name than what it keeps however little room there is can be cut; a shorter one takes its own width.
     button.toggleAttribute("data-long-name", shownName.length > KEPT_CHARACTERS);
     // The whole name, which the button cuts short past its most.
+    button.dataset.tooltipNamed = shownName;
     retitle(button, `${shownName}\n${t("repositorySelectorTitle")}`);
     const found = project.unregisteredRepositories.length;
     count.hidden = found === 0;

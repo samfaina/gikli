@@ -174,6 +174,7 @@ class CollapsedLines extends WidgetType {
     marker.append(icon("chevrons-up-down"), document.createTextNode(t("diffUnchangedLines", { count: String(this.count) })));
     if (this.hint !== null) {
       marker.title = this.hint;
+      marker.setAttribute("aria-keyshortcuts", showBesideKeyshortcut());
     }
     marker.addEventListener("click", this.expand);
     return marker;
@@ -447,7 +448,8 @@ export function createDiffView(element: Elements, host: DiffViewHost): DiffView 
 
   /** Titles the diff with the file at `path`, its folder quieter than its name, and where it was moved from. */
   function showTitle(path: string, originalPath: string | null): void {
-    showPathTitle(title, path, { after: originalPath === null ? "" : ` ${t("diffMovedFrom", { original: originalPath })}` });
+    const after = originalPath === null ? "" : ` ${t("diffMovedFrom", { original: originalPath })}`;
+    showPathTitle(title, path, { after, original: originalPath ?? undefined });
   }
 
   function hasEdits(): boolean {

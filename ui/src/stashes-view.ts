@@ -707,9 +707,11 @@ export function createStashesView(element: Elements, host: StashesViewHost): Sta
     if (path === null) {
       pathLine.replaceChildren();
       pathLine.removeAttribute("title");
+      delete pathLine.dataset.tooltipPath;
       return;
     }
     pathLine.replaceChildren(pathView(path, "", false));
+    pathLine.dataset.tooltipPath = path;
     pathLine.title = path;
   }
 

@@ -159,7 +159,12 @@ export function createFloatingList(control: HTMLElement, picked: (index: number)
   function titleCutNames(): void {
     for (const label of list.querySelectorAll<HTMLElement>(".floating-list-option > span")) {
       if (label.scrollWidth > label.clientWidth) {
-        label.parentElement!.title = label.textContent!;
+        const option = label.parentElement!;
+        // Its tooltip keeps a path whole, and takes any other name for what it says.
+        if (label.classList.contains("floating-list-path")) {
+          option.dataset.tooltipPath = label.textContent!;
+        }
+        option.title = label.textContent!;
       }
     }
   }

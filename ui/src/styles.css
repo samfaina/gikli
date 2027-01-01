@@ -848,13 +848,13 @@ input[type="checkbox"]:indeterminate::before {
   max-width: var(--size-tooltip-max);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm);
-  background: var(--ink);
-  color: var(--panel);
+  background: var(--tooltip-card);
+  color: var(--ink);
   font: var(--type-small);
-  /* Not seen on a card, it parts the tooltip from the plate of a lead, which is of ink too. */
-  outline: var(--line-hairline) solid var(--panel);
+  box-shadow: var(--shadow-overlay);
+  /* In dark the shadow alone does not part it from the rows under it. */
+  outline: var(--line-hairline) solid var(--tooltip-card-edge);
   overflow-wrap: anywhere;
-  white-space: pre-line;
   pointer-events: none;
   animation: overlay-enter var(--duration-enter) var(--ease-enter);
 }
@@ -863,16 +863,64 @@ input[type="checkbox"]:indeterminate::before {
   display: none;
 }
 
-/* A tooltip with content of its own, as the refs of a row of the Log: a card on the ground of the theme. */
-.tooltip-card {
+/* One of several lines, a card among them. */
+.tooltip-lines {
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-lg);
-  background: var(--tooltip-card);
+}
+
+.tooltip-body {
+  overflow: clip;
+}
+
+/* A blank line of a text keeps its height. */
+.tooltip-line:empty::before {
+  content: "\00a0";
+}
+
+/* What is said first of a path, its folders, and what only introduces or counts the rest. */
+.tooltip-folders,
+.tooltip-muted {
+  color: var(--ink-muted);
+}
+
+.tooltip-name {
   color: var(--ink);
-  box-shadow: var(--shadow-overlay);
-  /* In dark the shadow alone does not part it from the rows under it. */
-  outline: var(--line-hairline) solid var(--tooltip-card-edge);
+  font-weight: var(--weight-strong);
+  white-space: nowrap;
+}
+
+/* A name longer than the line breaks at its hyphens, rather than in the middle of a word. */
+.tooltip-breaks {
   white-space: normal;
+}
+
+.tooltip-title {
+  font: var(--type-body-strong);
+}
+
+.tooltip-said:not(:first-child) {
+  margin-top: var(--space-4);
+}
+
+.tooltip-said > .change-sign {
+  margin-right: var(--space-3);
+  vertical-align: top;
+}
+
+/* The keys of a shortcut. */
+.tooltip-chip {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-xs);
+  background: var(--tooltip-chip);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+/* A toggle that is on. */
+.tooltip-on {
+  color: var(--accent);
+  font-weight: var(--weight-strong);
 }
 
 .tooltip-card-content {
@@ -3242,41 +3290,41 @@ body {
   height: var(--size-icon-small);
 }
 
-.change[data-status="modified"] .change-sign {
+:is(.change, .tooltip-said)[data-status="modified"] .change-sign {
   color: var(--status-modified);
 }
 
 /* The dot of a modified file, the most common and so the quietest: a fill, where the others are strokes. */
-.change[data-status="modified"] > .change-sign > .icon {
+:is(.change, .tooltip-said)[data-status="modified"] > .change-sign > .icon {
   fill: currentColor;
   stroke: none;
 }
 
-.change[data-status="added"] .change-sign {
+:is(.change, .tooltip-said)[data-status="added"] .change-sign {
   color: var(--status-added);
 }
 
-.change[data-status="deleted"] .change-sign {
+:is(.change, .tooltip-said)[data-status="deleted"] .change-sign {
   color: var(--status-deleted);
 }
 
-.change[data-status="renamed"] .change-sign {
+:is(.change, .tooltip-said)[data-status="renamed"] .change-sign {
   color: var(--status-renamed);
 }
 
-.change:is([data-status="added"], [data-status="deleted"], [data-status="renamed"]) > .change-sign > .icon {
+:is(.change, .tooltip-said):is([data-status="added"], [data-status="deleted"], [data-status="renamed"]) > .change-sign > .icon {
   stroke-width: 2.5;
 }
 
-.change[data-status="copied"] .change-sign {
+:is(.change, .tooltip-said)[data-status="copied"] .change-sign {
   color: var(--status-copied);
 }
 
-.change[data-status="untracked"] .change-sign {
+:is(.change, .tooltip-said)[data-status="untracked"] .change-sign {
   color: var(--status-untracked);
 }
 
-.change[data-status="ignored"] .change-sign {
+:is(.change, .tooltip-said)[data-status="ignored"] .change-sign {
   color: var(--status-ignored);
 }
 
@@ -5934,7 +5982,7 @@ li.change:hover > .file-history-button {
   .context-menu,
   .floating-list,
   .modal-dialog,
-  .tooltip-card,
+  .tooltip,
   .welcome-action,
   .welcome-recent-projects,
   .tab-notice-card,
@@ -5978,6 +6026,11 @@ li.change:hover > .file-history-button {
   .welcome-action:focus-visible {
     outline: var(--focus-ring) solid var(--accent);
     outline-offset: var(--focus-offset);
+  }
+
+  /* The chip of a shortcut loses its fill, which alone tells its keys apart, so it gets an edge. */
+  .tooltip-chip {
+    outline: var(--line-hairline) solid CanvasText;
   }
 
   /* The bands of the groups of changes lose their fill, so they get an edge. */

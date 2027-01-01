@@ -638,10 +638,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     if (chosen === null) {
       // Before the log opens on a Repository, as when the view is made, the host is not asked for its Project.
       const project = repository === null ? null : host.project();
-      nameFetchButton(
-        t("fetchAllRemotes"),
-        repository === null || project === null ? null : t("fetchAllRemotesTitle", { repository: pathInProject(project, repository.root) }),
-      );
+      const fetched = repository === null || project === null ? null : pathInProject(project, repository.root);
+      nameFetchButton(t("fetchAllRemotes"), fetched === null ? null : t("fetchAllRemotesTitle", { repository: fetched }), fetched);
       return;
     }
     const picked = chosen;
@@ -671,7 +669,13 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
    * Gives the fetch button the accessible name `name` and the tooltip `title`, or `name` when there is none. The branches are read
    * again after each fetch with the pointer still on the button, which is why the tooltip is written with `renameAction`.
    */
-  function nameFetchButton(name: string, title: string | null): void {
+  function nameFetchButton(name: string, title: string | null, named: string | null = null): void {
+    // A Repository's path the tooltip names may hold spaces.
+    if (named === null) {
+      delete fetchButton.dataset.tooltipNamed;
+    } else {
+      fetchButton.dataset.tooltipNamed = named;
+    }
     renameAction(fetchButton, name, title ?? name);
   }
 
@@ -1536,9 +1540,8 @@ function arrowLink(arrow: GraphArrow, className: string, label: string): SVGGEle
   const group = document.createElementNS(SVG, "g") as SVGGElement;
   group.classList.add(className);
   group.dataset.target = arrow.target;
-  const titleView = document.createElementNS(SVG, "title");
-  titleView.textContent = label;
-  group.append(titleView);
+  // As an attribute, which gikli's tooltip reads, and not as an SVG title, which the system would show.
+  group.setAttribute("title", label);
   return group;
 }
 
@@ -1565,8 +1568,7 @@ function cutView(node: NodePlace, reach: number): SVGElement {
   const group = document.createElementNS(SVG, "g");
   group.classList.add("log-cut", laneColor(node.column));
   group.dataset.testid = "log-history-cut-mark";
-  const titleView = document.createElementNS(SVG, "title");
-  titleView.textContent = t("logHistoryCutHere");
+  group.setAttribute("title", t("logHistoryCutHere"));
   const x = laneCenter(node.column);
   // From under the station, which would hide it, to the foot of the row: the column is free below a cut.
   const start = node.y + reach;
@@ -1578,7 +1580,7 @@ function cutView(node: NodePlace, reach: number): SVGElement {
   stub.setAttribute("y2", String(end));
   const cross = document.createElementNS(SVG, "polyline");
   cross.setAttribute("points", `${x - ARROWHEAD},${end + 1} ${x + ARROWHEAD},${end - 1}`);
-  group.append(titleView, stub, cross);
+  group.append(stub, cross);
   return group;
 }
 

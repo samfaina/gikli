@@ -110,9 +110,9 @@ const TEXT_ON = {
   ],
   // Also on the band of a group of changes, `field` and, of the Active changelist, `accent-wash`, and on the hover and press of
   // its actions.
-  "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--field-press", "--selection", "--row-current", "--tooltip-card", "--accent-wash"],
+  "--ink-muted": ["--ground", "--panel", "--panel-hover", "--field", "--field-hover", "--field-press", "--selection", "--row-current", "--tooltip-card", "--tooltip-chip", "--accent-wash"],
   "--ink-faint": ["--ground", "--panel", "--panel-hover", "--field", "--selection", "--row-current", "--accent-wash"],
-  "--accent": ["--panel", "--ground", "--accent-wash", "--selection"],
+  "--accent": ["--panel", "--ground", "--accent-wash", "--selection", "--tooltip-card"],
   "--on-accent": ["--accent", "--accent-hover", "--accent-press"],
   // The red of a pressed danger button.
   "--danger-hover": ["--field-press"],
