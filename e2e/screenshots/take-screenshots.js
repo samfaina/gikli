@@ -287,7 +287,7 @@ async function runSteps(application, launched, launchIndex, steps, page, samples
 async function main() {
   const args = process.argv.slice(2);
   const build = !args.includes("--no-build");
-  // With --only=<name>, only the launch of that name: the steps of one Project, to change them quickly.
+  // With --only=<name>, only the launch of that name, to change its steps quickly.
   const only = args.find((arg) => arg.startsWith("--only="))?.slice("--only=".length);
   // With --scenes=<name>[,<name>…], only the screenshots of those names.
   // A bare --scenes names none, which is a usage error below.
