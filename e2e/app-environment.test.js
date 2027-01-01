@@ -26,6 +26,11 @@ describe("appEnvironment", () => {
     assert.equal(path.dirname(appEnvironment(smokeTestEnvironment).GIT_CONFIG_GLOBAL), sandbox);
   });
 
+  it("has gikli leave the foreground to what the developer is doing, also when their environment says otherwise", () => {
+    assert.equal(appEnvironment(smokeTestEnvironment).GIKLI_NO_ACTIVATE, "1");
+    assert.equal(appEnvironment({ ...smokeTestEnvironment, GIKLI_NO_ACTIVATE: "0" }).GIKLI_NO_ACTIVATE, "1");
+  });
+
   it("keeps the rest of the smoke test's environment", () => {
     assert.equal(appEnvironment(smokeTestEnvironment).PATH, "the path");
   });

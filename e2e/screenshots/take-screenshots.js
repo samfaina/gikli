@@ -59,13 +59,21 @@ function configFolder(samples, index) {
 /** How long a later launch of gikli may run: it waits up to 10 s for the running gikli to answer. */
 const LATER_LAUNCH_TIMEOUT = 30000;
 
+/** What has gikli show without taking the foreground from what the developer is doing meanwhile. */
+const NO_ACTIVATE = { GIKLI_NO_ACTIVATE: "1" };
+
 /**
  * Launches gikli again with `args`, on the config folder `config` of the gikli a launch already
  * runs, and resolves once it exits, having handed its folder over to that gikli. Rejects when it
  * fails, or still runs after {@link LATER_LAUNCH_TIMEOUT}.
  */
 async function launchAgain(application, samples, config, args) {
-  const env = { ...sandboxGitEnvironment(samples.gitconfig), GIKLI_CONFIG_FOLDER: config, GIT_CEILING_DIRECTORIES: samples.demo };
+  const env = {
+    ...sandboxGitEnvironment(samples.gitconfig),
+    ...NO_ACTIVATE,
+    GIKLI_CONFIG_FOLDER: config,
+    GIT_CEILING_DIRECTORIES: samples.demo,
+  };
   delete env.GIKLI_PROJECT_FOLDER;
   const again = spawn(application, args, { env, stdio: "ignore" });
   const code = await Promise.race([once(again, "exit").then(([exit]) => exit), delay(LATER_LAUNCH_TIMEOUT, "running")]);
@@ -87,6 +95,7 @@ async function launch(application, samples, index, project, extraEnv = {}) {
   const env = {
     // The git configuration of the samples alone, so that the developer's does not show.
     ...sandboxGitEnvironment(samples.gitconfig),
+    ...NO_ACTIVATE,
     GIKLI_CONFIG_FOLDER: configFolder(samples, index),
     // The samples sit inside gikli's own checkout, which git would otherwise find above the workspace.
     GIT_CEILING_DIRECTORIES: samples.demo,

@@ -117,6 +117,16 @@ created on the first save. The smoke test sets it to a folder inside its sandbox
 from default settings and no Projects and leaves the developer's own untouched, and runs beside the
 developer's own gikli, as launches on different config folders never meet.
 
+With `GIKLI_NO_ACTIVATE=1`, the window of gikli on Windows never takes the foreground by itself, so
+the keys typed in another application stay there, and a game in full screen does not lose it either:
+the window opens where it would have, behind the others and without being activated, and a later
+launch on the same config folder hands its folder over and leaves the window as it is, also when it
+is minimized. What counts there is the variable of the running gikli. A click, Alt+Tab and the
+taskbar still activate the window. Any other value is as none, and on Linux and macOS it does
+nothing. The dialogs in which a release build says what went wrong as it started can still come to
+the front. The smoke test and `npm run screenshots` set the variable for every gikli they start, and
+`.claude/settings.json` for the ones an agent starts.
+
 ## Releasing
 
 A release is an annotated tag `vX.Y.Z` on a commit of `main`, which CI publishes as a GitHub
