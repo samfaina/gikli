@@ -614,8 +614,11 @@ input[type="checkbox"]:indeterminate::before {
   vertical-align: text-bottom;
 }
 
-/* Where a full one goes takes the room of the list, and the list, with no rows, takes none and keeps the focus. */
-:is(.log-message, .stashes-list-message, .operation-log-status):has(> .empty-state-full) {
+/*
+ * Where a full one goes, or the words of a read over a card with no commits, takes the room of the list, and the list, with no
+ * rows, takes none and keeps the focus.
+ */
+:is(.log-message, .stashes-list-message, .operation-log-status):has(> :is(.empty-state-full, .read-words)) {
   display: flex;
   flex: 1 1 0;
   min-height: 0;
@@ -623,23 +626,23 @@ input[type="checkbox"]:indeterminate::before {
   overflow: auto;
 }
 
-:is(.log-message, .stashes-list-message):has(> .empty-state-full) ~ :is(.log-list, .file-history-list, .stashes-list) {
+:is(.log-message, .stashes-list-message):has(> :is(.empty-state-full, .read-words)) ~ :is(.log-list, .file-history-list, .stashes-list) {
   flex: none;
   padding: 0;
 }
 
 /* The offer to fetch the rest of a cut history stays over it, as it does over the commits. */
-.log-main > .log-message:has(> .empty-state-full),
-.log-main > .log-message:has(> .empty-state-full) ~ .log-list {
+.log-main > .log-message:has(> :is(.empty-state-full, .read-words)),
+.log-main > .log-message:has(> :is(.empty-state-full, .read-words)) ~ .log-list {
   order: 1;
 }
 
 /* The list has no height for the ring of the focus to go around, so it shows on what stands in for it. */
-:is(.log-message, .stashes-list-message):has(> .empty-state-full) ~ :is(.log-list, .file-history-list, .stashes-list):focus-visible {
+:is(.log-message, .stashes-list-message):has(> :is(.empty-state-full, .read-words)) ~ :is(.log-list, .file-history-list, .stashes-list):focus-visible {
   outline: none;
 }
 
-:is(.log-message, .stashes-list-message):has(> .empty-state-full):has(~ :is(.log-list, .file-history-list, .stashes-list):focus-visible) {
+:is(.log-message, .stashes-list-message):has(> :is(.empty-state-full, .read-words)):has(~ :is(.log-list, .file-history-list, .stashes-list):focus-visible) {
   outline: var(--focus-ring) solid var(--accent);
   outline-offset: calc(-1 * var(--focus-ring));
 }
@@ -1293,12 +1296,116 @@ progress:indeterminate::-webkit-progress-bar {
   }
 }
 
+/*
+ * The signal that the commits of a list are being read (read-signal-view.ts): a band over the top edge of the list, in the
+ * padding the list has there, and a sign over its foot. Neither takes room from the layout: they are placed out of an anchor of
+ * no height, the band where the anchor is and the sign at the foot of the card. Above the rows, and under what floats over them.
+ */
+.read-band {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  left: 0;
+  width: 100%;
+  margin: 0;
+  border-radius: 0;
+  background: var(--field-press);
+}
+
+.read-band[hidden] {
+  display: none;
+}
+
+.read-band::-webkit-progress-bar,
+.read-band:indeterminate::-webkit-progress-bar {
+  background-color: var(--field-press);
+}
+
+.read-band::-webkit-progress-value {
+  border-radius: 0;
+}
+
+/* Across the card, so that the sign is centred and never goes past its sides. The pointer goes through both to the rows. */
+.read-sign-place {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: var(--space-5);
+  left: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--space-4);
+  pointer-events: none;
+}
+
+/* Its words keep the spaces at their ends, as they are parts of one sentence. */
+.read-sign {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  height: var(--size-control);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--read-sign);
+  box-shadow: var(--shadow-overlay);
+  color: var(--ink);
+  font: var(--type-small);
+  white-space: pre;
+  animation: overlay-enter var(--duration-enter) var(--ease-enter);
+}
+
+.read-sign[hidden] {
+  display: none;
+}
+
+.read-sign-mark {
+  flex: none;
+  width: var(--size-icon-small);
+  height: var(--size-icon-small);
+  color: var(--accent);
+}
+
+.read-sign-spinner {
+  animation: spinner-turn var(--duration-spinner) linear infinite;
+}
+
+.read-sign-words {
+  display: flex;
+  min-width: 0;
+}
+
+.read-sign-part,
+.read-sign-old {
+  flex: none;
+}
+
+/* A long search or branch is what gives way. */
+.read-sign-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.read-sign-old {
+  color: var(--ink-muted);
+}
+
+/* In the middle of a card with no commits. */
+.read-words {
+  margin: auto;
+  padding: var(--space-8);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .context-menu,
   .floating-list,
   .tooltip,
   .modal[open],
-  .modal-dialog {
+  .modal-dialog,
+  .read-sign {
     animation: none;
   }
 
@@ -1885,7 +1992,8 @@ body {
 
 /* A spinner that does not turn still says that something runs. After the rule that turns it, so that it wins. */
 @media (prefers-reduced-motion: reduce) {
-  .project-tab-marker .icon {
+  .project-tab-marker .icon,
+  .read-sign-spinner {
     animation: spinner-pulse calc(2 * var(--duration-spinner)) ease-in-out infinite;
   }
 }
@@ -4674,6 +4782,7 @@ details[open] > .branch-directory-name::before {
 
 /* The graph card: the search, go-to and their options above the commits. */
 .log-main {
+  position: relative;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -4768,8 +4877,8 @@ details[open] > .branch-directory-name::before {
   outline-offset: 0;
 }
 
-/* What the log has to say in place of commits, or of a search: that it reads, finds nothing, or failed. */
-.log-message:not(:empty, :has(> .empty-state-full)) {
+/* What the log has to say in place of commits, or over them: that it reads, finds nothing, or failed. */
+.log-message:not(:empty, :has(> :is(.empty-state-full, .read-words))) {
   padding: var(--space-4) var(--space-6);
   color: var(--ink-muted);
 }
@@ -4789,25 +4898,28 @@ details[open] > .branch-directory-name::before {
 }
 
 /* Why an action failed, over why a read did, or over what it found. */
-.log-message > * + :not(.empty-state) {
+.log-message > * + :not(.empty-state, .read-words) {
   margin-top: var(--space-4);
 }
 
-.log-message:has(> .empty-state-full) {
+.log-message:has(> :is(.empty-state-full, .read-words)) {
   flex-direction: column;
 }
 
-/* Over a full empty state, which takes the padding of its room, each keeps its own distance from the edges of the card. */
-.log-message:has(> .empty-state-full):has(> .message) {
+/*
+ * Over a full empty state or the words of a read, which take the padding of their room, each keeps its own distance from the
+ * edges of the card.
+ */
+.log-message:has(> :is(.empty-state-full, .read-words)):has(> .message) {
   padding: 0;
 }
 
-.log-message:has(> .empty-state-full) > .message {
+.log-message:has(> :is(.empty-state-full, .read-words)) > .message {
   flex: none;
   margin: var(--space-4) var(--space-4) 0;
 }
 
-.log-message:has(> .empty-state-full) > .log-note {
+.log-message:has(> :is(.empty-state-full, .read-words)) > .log-note {
   flex: none;
   padding: var(--space-4) var(--space-6) 0;
 }
@@ -4833,6 +4945,13 @@ details[open] > .branch-directory-name::before {
 
 .log-rows {
   position: relative;
+}
+
+/* The tail that lets a short list scroll by the height of an error over it (keep-in-place.ts). */
+:is(.log-list, .file-history-list)::after {
+  display: block;
+  height: var(--list-tail, 0px);
+  content: "";
 }
 
 /* A commit: its graph, its bullets and subject, then who wrote it, when, and its hash. */
@@ -5406,6 +5525,7 @@ li.change:hover > .file-history-button {
 }
 
 .file-history-main {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -5998,6 +6118,33 @@ li.change:hover > .file-history-button {
 /* ------------------------------------------------------------------ The lead of a list */
 
 /*
+ * The commits of before, while the signal of a read that asks another question shows (read-signal.ts): lanes, stations and
+ * bullets in ink-faint, and text in ink-muted. The plate of the lead stays. Before the rules of the lead, which keep its text.
+ */
+:is(.log-list, .file-history-list)[data-old] .list-row:not(.lead),
+:is(.log-list, .file-history-list)[data-old] .list-row:not(.lead) :is(.log-hash, .file-history-path, .log-ref-count) {
+  color: var(--ink-muted);
+}
+
+:is(.log-list, .file-history-list)[data-old] .log-graph [class*="log-lane-"] {
+  color: var(--ink-faint);
+}
+
+/* The bullets on the plate of the lead are part of it. In :where, so that those of a selected row still win with forced colors. */
+.log-list[data-old] :where(.list-row:not(.lead)) .log-label {
+  border-color: var(--ink-faint);
+}
+
+.log-list[data-old] :where(.list-row:not(.lead)) .log-label:is(.log-label-local, .log-label-head) {
+  background: var(--ink-faint);
+  color: var(--on-lane);
+}
+
+.log-list[data-old] :where(.list-row:not(.lead)) .log-label:is(.log-label-remote, .log-label-tag) {
+  color: var(--ink-faint);
+}
+
+/*
  * What the ink plate of the lead asks of the row on it: all its text in the card's colour, the muted text and the sign of a file
  * too, a conflict included. The sign keeps its shape, and the path its strike-through and its weight. After the rules that give those
  * texts their colours, which it weighs as much as.
@@ -6079,11 +6226,31 @@ li.change:hover > .file-history-button {
   .progress-list,
   .branch-selector,
   .log-filter,
+  .read-sign,
   .notice,
   .notice-list,
   .messages-on-ground > .message,
   .file-history-preview {
     outline: var(--line-hairline) solid CanvasText;
+  }
+
+  /* The band of a read, whose track and run are backgrounds the mode would replace. */
+  .read-band {
+    background: Canvas;
+    forced-color-adjust: none;
+  }
+
+  .read-band::-webkit-progress-bar,
+  .read-band:indeterminate::-webkit-progress-bar {
+    background-color: Canvas;
+  }
+
+  .read-band:indeterminate::-webkit-progress-bar {
+    background-image: linear-gradient(Highlight, Highlight);
+  }
+
+  .read-band::-webkit-progress-value {
+    background: Highlight;
   }
 
   /* Those in the list are parted by its hairlines. */
@@ -6314,6 +6481,12 @@ li.change:hover > .file-history-button {
   .list-row.selected :is(.log-author, .log-date, .log-hash, .file-history-path, .stash-about, .branch-marks),
   .list-row.selected :is(.change-sign, .change-path, .change-folders, .change-name, .change-detail) {
     color: inherit;
+  }
+
+  /* The grey of the commits of before weighs more than the rules above, and a selected row paints the colors it names. */
+  :is(.log-list, .file-history-list)[data-old] .list-row.selected,
+  :is(.log-list, .file-history-list)[data-old] .list-row.selected :is(.log-hash, .file-history-path, .log-ref-count) {
+    color: HighlightText;
   }
 
   /* The check of a staged file is a background, which the mode would take. */

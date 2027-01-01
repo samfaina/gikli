@@ -1,6 +1,8 @@
 // File history: the revisions of one file, newest first and followed through its renames, with a
 // preview of what the selected one changed in the file and every file its commit changed. From
 // there the user gets the file back as it was in a revision. The core reads all of it; this draws it.
+// While it reads again, the revisions on screen stay until the new ones come, and how the read shows,
+// `read-signal.ts` decides.
 
 import type { MergeView } from "@codemirror/merge";
 
@@ -26,9 +28,12 @@ import { emptyState, plainFact } from "./empty-state";
 import { fileHistoryEmpty } from "./empty-states";
 import { changedFile, fillFileRow, showPathTitle } from "./file-row";
 import { headerAction } from "./header-actions";
+import { keepInPlace } from "./keep-in-place";
 import { cell, fillCommitRow } from "./listed-commit";
 import { note, SHORT_HASH_LENGTH } from "./log-details";
 import { ask } from "./question-dialog";
+import type { Asked } from "./read-signal";
+import { createReadSignalView } from "./read-signal-view";
 import { showPlates, watchLead } from "./row-plate";
 import { makeSelect } from "./select";
 import { t } from "./strings";
@@ -77,6 +82,19 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
   /** Tells the answer to the latest read from one that a later one overtook. */
   let latestRead = 0;
   let latestSelection = 0;
+  /** What the card says above the revisions, or in their place, and the words of a read under way, which stand in for it. */
+  let found: (Node | string)[] = [];
+  let reading: Node | null = null;
+
+  const kept = keepInPlace(message, list);
+  const signal = createReadSignalView({
+    anchor: element<HTMLElement>("file-history-read-signal"),
+    list,
+    showMiddle: (words) => {
+      reading = words;
+      draw();
+    },
+  });
 
   element<HTMLElement>("file-history-branch-label").textContent = t("fileHistoryBranch");
   element<HTMLElement>("file-history-limit-label").textContent = t("fileHistoryRowLimit");
@@ -98,11 +116,30 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
   branchSelect.addEventListener("change", () => void read());
   limitInput.addEventListener("change", () => void changeLimit());
   list.addEventListener("keydown", onKey);
+  list.setAttribute("aria-label", t("fileHistoryRevisions"));
+
+  /** Draws what the card says. */
+  function draw(): void {
+    kept.around(() => message.replaceChildren(...(reading === null ? found : [reading])));
+  }
+
+  /** Says `said` in the card. */
+  function say(...said: (Node | string)[]): void {
+    found = said;
+    draw();
+  }
+
+  /** What a read of the history asks now: another question for another branch. */
+  function askedNow(): Asked {
+    return { question: branchSelect.value, words: { kind: "history" } };
+  }
 
   function open(toShow: Repository, file: string): void {
     repository = toShow;
     path = file;
     history = null;
+    signal.clear();
+    say();
     markEmpty(false);
     branches = [];
     branchSelect.offer([{ value: "", label: t("fileHistoryCurrentBranch") }]);
@@ -137,6 +174,7 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     repository = null;
     latestRead += 1;
     latestSelection += 1;
+    signal.clear();
     select(null);
     list.replaceChildren();
     view.hidden = true;
@@ -144,10 +182,15 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
   }
 
   async function refresh(): Promise<void> {
-    if (repository !== null) {
-      await listBranches(repository);
+    if (repository === null) {
+      return;
     }
-    await read();
+    // The branches are read before the history: the time of the read counts from here.
+    const before = signal.preparing(askedNow());
+    await listBranches(repository);
+    const done = read();
+    signal.dropped(before);
+    await done;
   }
 
   /** Lists the branches of `shown` in the branch filter, after the current branch, keeping the one chosen. */
@@ -186,7 +229,8 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     const shown = repository;
     const thisRead = ++latestRead;
     const chosen = [chosenBranch()].filter((branch) => branch !== undefined);
-    message.textContent = t("fileHistoryReading");
+    const asked = askedNow();
+    const ticket = signal.reading(asked);
     try {
       const read = await fileHistory(shown, path, chosen);
       if (thisRead !== latestRead) {
@@ -194,23 +238,27 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
       }
       history = read;
       const empty = read.revisions.length === 0;
-      message.replaceChildren(
-        empty
-          ? emptyState(fileHistoryEmpty(chosen[0]?.name ?? null), "full")
+      say(
+        ...(empty
+          ? [emptyState(fileHistoryEmpty(chosen[0]?.name ?? null), "full")]
           : read.more
-            ? t("fileHistoryMore", { count: String(read.revisions.length) })
-            : "",
+            ? [t("fileHistoryMore", { count: String(read.revisions.length) })]
+            : []),
       );
       markEmpty(empty);
       drawRows(read);
       const still = read.revisions.find((revision) => revision.hash === selected?.hash) ?? read.revisions[0] ?? null;
       select(still);
+      signal.ended(ticket, empty ? null : asked.question);
     } catch (error) {
       if (thisRead === latestRead) {
-        message.replaceChildren(host.errorView(error));
+        // Emptied first: with no rows, there are none to keep in place under the error.
         list.replaceChildren();
+        say(host.errorView(error));
         markEmpty(false);
         select(null);
+        // No revision is left on screen to turn grey at the next read.
+        signal.ended(ticket, null);
       }
     }
   }
@@ -225,12 +273,17 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     if (Number.isNaN(limit)) {
       return;
     }
+    // The limit is saved before the history is read: the time of the read counts from here.
+    const before = signal.preparing(askedNow());
     try {
       const saved = await setFileHistoryRowLimit(limit);
       limitInput.value = String(saved.fileHistoryRowLimit);
-      await read();
+      const done = read();
+      signal.dropped(before);
+      await done;
     } catch (error) {
-      message.replaceChildren(host.errorView(error));
+      signal.failed(before);
+      say(host.errorView(error));
     }
   }
 
@@ -340,9 +393,9 @@ export function createFileHistoryView(element: Elements, host: FileHistoryViewHo
     }
     try {
       await getFileVersion(shown, revision.hash, revision.path, path);
-      message.textContent = t("fileHistoryGot", { path, hash });
+      say(t("fileHistoryGot", { path, hash }));
     } catch (error) {
-      message.replaceChildren(host.errorView(error));
+      say(host.errorView(error));
     }
   }
 

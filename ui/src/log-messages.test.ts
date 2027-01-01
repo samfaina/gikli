@@ -8,25 +8,27 @@ import { createLogMessages } from "./log-messages.ts";
 const said = () => createLogMessages<string>();
 
 describe("the error of an action", () => {
-  it("stays as a read starts and ends, which is what says then", () => {
+  it("stays as a read goes on and ends, and says that it reads under it", () => {
     const log = said();
 
     log.actionFailed("checkout failed");
-    log.reading("reading");
-    assert.deepEqual(log.shown(), ["checkout failed"]);
+    log.readShows("reading");
+    assert.deepEqual(log.shown(), ["checkout failed", "reading"]);
 
     log.readEnded(null);
+    log.readShows(null);
     assert.deepEqual(log.shown(), ["checkout failed"]);
   });
 
   it("stays when it comes while the log is read", () => {
     const log = said();
 
-    log.reading("reading");
+    log.readShows("reading");
     log.actionFailed("no such commit");
-    assert.deepEqual(log.shown(), ["no such commit"]);
+    assert.deepEqual(log.shown(), ["no such commit", "reading"]);
 
     log.readEnded(null);
+    log.readShows(null);
     assert.deepEqual(log.shown(), ["no such commit"]);
   });
 
@@ -35,7 +37,7 @@ describe("the error of an action", () => {
 
     log.actionFailed("fetch failed");
     log.acted();
-    log.reading("reading");
+    log.readShows("reading");
 
     assert.deepEqual(log.shown(), ["reading"]);
   });
@@ -50,6 +52,22 @@ describe("the error of an action", () => {
     assert.deepEqual(log.shown(), ["no such commit"]);
   });
 
+  it("keeps the words of a read until the signal takes them away, though a read failed or ended meanwhile", () => {
+    const log = said();
+
+    log.readShows("reading");
+    log.readFailed("could not read");
+    assert.deepEqual(log.shown(), ["could not read", "reading"]);
+
+    // A search goes on with nothing found, page after page.
+    log.readEnded(null);
+    log.readEnded(null);
+    assert.deepEqual(log.shown(), ["reading"]);
+
+    log.readShows(null);
+    assert.deepEqual(log.shown(), []);
+  });
+
   it("stays over what a log with no commit to list says, and over a search that goes on", () => {
     const log = said();
 
@@ -57,7 +75,7 @@ describe("the error of an action", () => {
     log.readEnded("no commits match");
     assert.deepEqual(log.shown(), ["no such commit", "no commits match"]);
 
-    log.readEnded("searching");
+    log.readShows("searching");
     assert.deepEqual(log.shown(), ["no such commit", "searching"]);
   });
 });
@@ -66,14 +84,16 @@ describe("the error of a read", () => {
   it("stays through the next read, which says under it that it reads, and goes once that one ends well", () => {
     const log = said();
 
-    log.reading("reading");
+    log.readShows("reading");
     log.readFailed("unreadable");
+    log.readShows(null);
     assert.deepEqual(log.shown(), ["unreadable"]);
 
-    log.reading("reading");
+    log.readShows("reading");
     assert.deepEqual(log.shown(), ["unreadable", "reading"]);
 
     log.readEnded(null);
+    log.readShows(null);
     assert.deepEqual(log.shown(), []);
   });
 
@@ -90,8 +110,9 @@ describe("the error of a read", () => {
     const log = said();
 
     log.actionFailed("checkout failed");
-    log.reading("reading");
+    log.readShows("reading");
     log.readFailed("unreadable");
+    log.readShows(null);
     assert.deepEqual(log.shown(), ["checkout failed", "unreadable"]);
 
     log.acted();
@@ -100,15 +121,28 @@ describe("the error of a read", () => {
 });
 
 describe("what the log says of its read", () => {
-  it("is that it reads, and then what the read found", () => {
+  it("is what the read before found until the words of the next one show, and then what that one found", () => {
     const log = said();
 
     log.readEnded("no commits");
-    log.reading("reading");
+    assert.deepEqual(log.shown(), ["no commits"]);
+
+    log.readShows("reading");
     assert.deepEqual(log.shown(), ["reading"]);
 
     log.readEnded("no commits match");
+    log.readShows(null);
     assert.deepEqual(log.shown(), ["no commits match"]);
+  });
+
+  it("is what the read before found again when the words go with nothing read", () => {
+    const log = said();
+
+    log.readEnded("no commits");
+    log.readShows("reading");
+    log.readShows(null);
+
+    assert.deepEqual(log.shown(), ["no commits"]);
   });
 
   it("is nothing once the log is cleared, with no error left for another Repository", () => {

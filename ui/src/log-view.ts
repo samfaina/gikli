@@ -4,7 +4,8 @@
 // and a click select several commits, for an action on all of them such as cherry-pick or revert. The core reads
 // the commits and lays out the graph a page at a time; this draws only the rows in view, and asks
 // for the next page as the user nears the end. While it reads again, the commits on screen stay until the new ones come, and keep
-// their place, as `log-rows.ts` decides; which error stays meanwhile, `log-messages.ts` decides.
+// their place, as `log-rows.ts` decides; which error stays meanwhile, `log-messages.ts` decides, and how the read shows,
+// `read-signal.ts`.
 
 import type { BlockedCheckout } from "./blocked-checkout-dialog";
 import { isBackEscape } from "./back";
@@ -65,9 +66,12 @@ import { icon, iconButton, type IconName } from "./icons";
 import { createCommitPanes, SHORT_HASH_LENGTH } from "./log-details";
 import { createLogPanes, type Drawing, type LogPane } from "./log-panes";
 import { isLeftOut } from "./left-out";
+import { keepInPlace } from "./keep-in-place";
 import { LANE_WIDTH, laneCenter, linePath, type NodePlace } from "./log-graph";
 import { createLogMessages } from "./log-messages";
 import { createLogRows, findInReads, goToOnceRead, questionOf, readToPlace, type KeptCommit, type Place } from "./log-rows";
+import { askedOfLog, type Ticket } from "./read-signal";
+import { createReadSignalView } from "./read-signal-view";
 import { commitDate, keepRoomForDates } from "./listed-commit";
 import { fitSummaries, summaryView } from "./log-summary";
 import { pathInProject } from "./operations-view";
@@ -228,6 +232,17 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   let repository: Repository | null = null;
   const log = createLogRows<LogRow>();
   const messages = createLogMessages<Node>();
+  const kept = keepInPlace(message, list);
+  const signal = createReadSignalView({
+    anchor: element<HTMLElement>("log-read-signal"),
+    list,
+    showMiddle: (words) => {
+      messages.readShows(words);
+      say();
+    },
+  });
+  /** The read of the commits the signal follows: the latest started from the top of the log. */
+  let following: Ticket = 0;
   /** Where the latest read goes on, once its first page came. */
   let next: LogCursor | null = null;
   /** Whether the commits on screen go on past the last of them, also while the log is read again, when `next` is null. */
@@ -493,7 +508,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   function say(): void {
     const said = messages.shown();
     if (said.length !== message.childNodes.length || said.some((node, index) => message.childNodes[index] !== node)) {
-      message.replaceChildren(...said);
+      kept.around(() => message.replaceChildren(...said));
     }
   }
 
@@ -526,6 +541,8 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     // The log can open on another Repository with no close between: the commits of the one before are not acted on in this one.
     log.clear();
     messages.clear();
+    signal.clear();
+    say();
     goesOn = false;
     columns = 1;
     emptyRows();
@@ -861,6 +878,14 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
     // The answer is of no use once the log shows another repository or filters by something else.
     const stillAsked = () => repository === shown && filter === asked;
+    // The merges to expand are read before the log: the time of that read counts from here.
+    const mayExpand = anyCollapsed(asked.collapsed) && asked.text === null && !log.hasRead(hash);
+    const before = mayExpand ? signal.preparing(askedOfLog(asked)) : null;
+    const prepared = (): void => {
+      if (before !== null) {
+        signal.dropped(before);
+      }
+    };
     try {
       const reached = await filteredLogReaches(shown, asked, hash);
       if (!stillAsked()) {
@@ -873,10 +898,14 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
           return;
         }
         if (hiding.length > 0) {
-          await changeCollapsed((merges) => expand(merges, hiding));
+          // That times itself from here on.
+          const expanded = changeCollapsed((merges) => expand(merges, hiding));
+          prepared();
+          await expanded;
           asked = filter;
         }
       }
+      prepared();
       if (!stillAsked()) {
         return;
       }
@@ -896,6 +925,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       if (stillAsked()) {
         actionFailed(host.errorView(error));
       }
+    } finally {
+      // Over already on every path but those that leave early.
+      prepared();
     }
   }
 
@@ -911,6 +943,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     endReadOf(next);
     log.clear();
     messages.clear();
+    signal.clear();
     next = null;
     reading = null;
     selected = null;
@@ -974,12 +1007,17 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       return;
     }
     setWaiting(longEdgesButton, true);
+    // The setting is saved before the log is read: the time of the read counts from here.
+    const before = signal.preparing(askedOfLog(filter));
     try {
       const saved = await setShowLongEdges(!longEdges);
       longEdges = saved.showLongEdges;
       showLongEdges(longEdges);
-      await startOver();
+      const read = startOver();
+      signal.dropped(before);
+      await read;
     } catch (error) {
+      signal.failed(before);
       showLongEdges(longEdges);
       actionFailed(host.errorView(error));
     } finally {
@@ -996,10 +1034,18 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     setWaiting(collapseAllButton, changing > 0);
   }
 
-  /** How far below the top of the list the row of the commit `hash` is, in pixels, or null when it is not on screen. */
+  /**
+   * How far below the top the list would have with no error over it the row of the commit `hash` is, in pixels, or null when it
+   * is not on screen. So an offset holds while an error comes or goes before it is used.
+   */
   function offsetOf(hash: string): number | null {
     const index = log.onScreen.findIndex((row) => row.hash === hash);
-    return index < 0 ? null : ROWS_PADDING + index * ROW_HEIGHT - listView().scrolled;
+    return index < 0 ? null : ROWS_PADDING + index * ROW_HEIGHT - listView().scrolled + kept.room();
+  }
+
+  /** The offset of a commit at the top of the list, as {@link offsetOf} counts it. */
+  function topOffset(): number {
+    return ROWS_PADDING + kept.room();
   }
 
   /** Collapses the merge `hash`, which stays where it is on screen, and selects it when it now hides the selected commit. */
@@ -1031,7 +1077,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
   async function collapseAllMerges(): Promise<void> {
     const top = topRow();
     await changeCollapsed(collapseAll, {
-      keep: top === undefined ? undefined : { hash: top.hash, offset: ROWS_PADDING, mayHide: true },
+      keep: top === undefined ? undefined : { hash: top.hash, offset: topOffset(), mayHide: true },
       moveSelection: true,
     });
   }
@@ -1051,19 +1097,26 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     const shown = repository;
     changing += 1;
     drawCollapseButtons();
+    // The merges to collapse are read before the log: the time of the read counts from here.
+    const before = signal.preparing(askedOfLog({ ...filter, collapsed: change(filter.collapsed) }));
     // One change at a time, each from the merges the one before left collapsed, so that a second does not undo the first.
-    const run = collapsedChanges.then(() => (repository === shown ? readCollapsed(change(filter.collapsed), how) : undefined));
+    const run = collapsedChanges.then(() => (repository === shown ? readCollapsed(change(filter.collapsed), how, before) : undefined));
     collapsedChanges = run.catch(() => undefined);
     try {
       await run;
     } finally {
+      signal.dropped(before);
       changing -= 1;
       drawCollapseButtons();
     }
   }
 
-  /** Reads the log again with the merges `next` collapsed, for {@link changeCollapsed}. */
-  async function readCollapsed(next: CollapsedMerges, { keep, moveSelection = false, onlyIfShown }: CollapsedChange): Promise<void> {
+  /** Reads the log again with the merges `next` collapsed, for {@link changeCollapsed}, which `before` shows meanwhile. */
+  async function readCollapsed(
+    next: CollapsedMerges,
+    { keep, moveSelection = false, onlyIfShown }: CollapsedChange,
+    before: Ticket,
+  ): Promise<void> {
     const shown = repository;
     if (shown === null) {
       return;
@@ -1091,6 +1144,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       }
     } catch (error) {
       if (repository === shown) {
+        signal.failed(before);
         actionFailed(host.errorView(error));
       }
       return;
@@ -1107,7 +1161,9 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       selection = new Set([moved]);
       panes.show(shown, moved);
     }
-    await startOver(anchor === null ? undefined : { hash: anchor, offset: keep?.offset ?? ROWS_PADDING });
+    const read = startOver(anchor === null ? undefined : { hash: anchor, offset: keep?.offset ?? topOffset() });
+    signal.dropped(before);
+    await read;
   }
 
   /** Whether the log of `shown` no longer shows the commit `hash`, which was on screen when the user acted on it, as {@link isLeftOut} says. */
@@ -1153,8 +1209,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     if (repository === null) {
       return Promise.resolve(false);
     }
-    messages.reading(note(t("logReading")));
-    say();
+    following = signal.reading(askedOfLog(filter));
     const read = readFirst(repository, filter, keep);
     reading = read;
     return read;
@@ -1180,16 +1235,18 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     const question = questionOf(shownFilter);
     /** Where `keep` puts its commit, or else the place of the first commit in view, which may move while the log is read. */
     const place = (): Place => {
-      const inView = log.inView(question, { ...listView(), rowHeight: ROW_HEIGHT });
+      const view = listView();
+      // A list scrolled no further than for the error above it is at its top.
+      const inView = view.scrolled <= kept.room() ? [] : log.inView(question, { ...view, rowHeight: ROW_HEIGHT });
       return keep === undefined
-        ? { hashes: inView, offset: (inView[0] === undefined ? null : offsetOf(inView[0])) ?? ROWS_PADDING }
+        ? { hashes: inView, offset: (inView[0] === undefined ? null : offsetOf(inView[0])) ?? topOffset() }
         : { hashes: [keep.hash, ...inView], offset: keep.offset };
     };
     // The first page reaches the commits in view now, with room for those that came above them.
     const sought = place().hashes.map((hash) => log.onScreen.findIndex((row) => row.hash === hash));
     const count = Math.max(PAGE_SIZE, Math.max(-1, ...sought) + 1 + ROWS_BEYOND_VIEW);
     try {
-      const { rows, last, place: kept } = await readToPlace<LogRow, LogCursor, LogPage>({
+      const { rows, last, place: found } = await readToPlace<LogRow, LogCursor, LogPage>({
         page: async (after) => {
           // The first page waits for where HEAD is, a quick read, not for the whole branches pane.
           const [page] = await Promise.all([
@@ -1212,8 +1269,11 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
       addRows(rows, last, shownFilter, question);
       // As high as the new rows before it scrolls, or the scroll would stop at the end of the old ones.
       sizeRows();
-      const index = kept === null ? -1 : log.onScreen.findIndex((row) => row.hash === kept.hash);
-      scrollList(index < 0 ? 0 : ROWS_PADDING + index * ROW_HEIGHT - (kept?.offset ?? 0));
+      const index = found === null ? -1 : log.onScreen.findIndex((row) => row.hash === found.hash);
+      // With no commit to keep, the top of the list: under an error over it, as far as that has it scrolled, so that the
+      // commits in view stay while the error does.
+      const top = Math.min(list.scrollTop, kept.room());
+      scrollList(index < 0 ? top : ROWS_PADDING + index * ROW_HEIGHT - (found?.offset ?? 0) + kept.room());
       draw();
       // The refs may have moved since the details of the selected commit were read.
       panes.readDetailsAgain();
@@ -1251,8 +1311,15 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     columns = rows.reduce((widest, row) => Math.max(widest, columnsOf(row)), columns);
     const listed = log.read.length > 0;
     // A page of a search can find nothing while the search goes on through the history.
-    messages.readEnded(listed ? null : next !== null ? note(t("logSearching")) : emptyState(logEmpty(shownFilter), "full"));
+    const searching = !listed && next !== null;
+    messages.readEnded(listed || searching ? null : emptyState(logEmpty(shownFilter), "full"));
     say();
+    // A page read as the user scrolls ends no read the signal follows, as that one has ended.
+    if (searching) {
+      signal.searching(following);
+    } else {
+      signal.ended(following, listed ? askedOfLog(shownFilter).question : null);
+    }
     panes.showUnselected(listed);
   }
 
@@ -1267,6 +1334,7 @@ export function createLogView(element: Elements, host: LogViewHost): LogView {
     }
     messages.readFailed(host.errorView(error));
     say();
+    signal.failed(following);
     panes.showUnselected(log.onScreen.length > 0);
     return false;
   }

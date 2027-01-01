@@ -193,18 +193,78 @@ async function untilChangesRead(page) {
   await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="refresh-changes"]')].every((button) => !button.disabled));
 }
 
-/** Waits until the log is read: during a read, and after an error, its message says so. */
+/** Waits until the log is read: during a read its list is busy, and after an error its message says so. */
 async function untilLogRead(page) {
   await testId(page, "log").waitFor();
-  await page.waitForFunction(() => document.querySelector('[data-testid="log-message"]')?.textContent === "");
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="log-list"]')?.getAttribute("aria-busy") !== "true" &&
+      document.querySelector('[data-testid="log-message"]')?.textContent === "",
+  );
 }
 
 /** As {@link untilLogRead}, of the log in view, in a Project of several Repositories, which draws a log for each. */
 async function untilShownLogRead(page) {
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll('[data-testid="log-message"]:not(.project-tab-part[hidden] *)')].every((message) => message.textContent === ""),
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-testid="log-list"][aria-busy="true"]:not(.project-tab-part[hidden] *)') === null &&
+      [...document.querySelectorAll('[data-testid="log-message"]:not(.project-tab-part[hidden] *)')].every((message) => message.textContent === ""),
   );
 }
+
+/** Waits until a read that is held shows: its sign over the commits, or its words in the middle of a card with none. */
+const untilReadShows = (page, id = "read-sign") => testId(page, id).filter({ visible: true }).first().waitFor();
+
+/** Waits until the history of the file is read. */
+const untilHistoryRead = (page) =>
+  page.waitForFunction(() => document.querySelector('[data-testid="file-history-list"]')?.getAttribute("aria-busy") !== "true");
+
+/**
+ * Has the next search of the log find nothing in its first page, with more of the history left, and keeps the next page from
+ * coming: the search stays with no match yet, which the samples are too small to show by themselves.
+ */
+function answerNoMatchYet(page, root) {
+  return page.evaluate((root) => {
+    const realFetch = window.fetch;
+    let answered = false;
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith("/read_log")) {
+        return realFetch(input, init);
+      }
+      if (answered) {
+        window.fetch = realFetch;
+        return new Promise(() => {});
+      }
+      answered = true;
+      const body = JSON.stringify({ repository: { root }, rows: [], next: "more", historyCut: false });
+      return Promise.resolve(new Response(body, { headers: { "content-type": "application/json", "Tauri-Response": "ok" } }));
+    };
+  }, root);
+}
+
+/** Selects a commit and searches the log for `text`, the read of the search held until its sign shows. */
+async function searchHeld(page, text) {
+  await selectCommit(page, "Follow the system's dark mode");
+  await holdCall(page, "read_log");
+  await testId(page, "log-search").fill(text);
+  await testId(page, "log-search").press("Enter");
+  await untilReadShows(page);
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(0, 0);
+}
+
+/** Lets the read of a search held by {@link searchHeld} come, then clears the search. */
+async function endSearchHeld(page) {
+  await page.evaluate(() => window.__screenshotsSendHeld());
+  await untilSearchOver(page);
+  await testId(page, "log-search").fill("");
+  await untilCount(page, byTestId("log-row"), 15);
+  await untilLogRead(page);
+}
+
+/** Waits until the search under way is over, whether it found commits or none. */
+const untilSearchOver = (page) =>
+  page.waitForFunction(() => document.querySelector('[data-testid="log-list"]')?.getAttribute("aria-busy") !== "true");
 
 /** Waits until `selector` finds `count` elements. */
 async function untilCount(page, selector, count) {
@@ -1918,6 +1978,21 @@ export const LAUNCHES = [
     steps: [
       { run: acmeWebOpen },
       {
+        // The first read of the log, held: the band, and the words in the middle of the card (#584).
+        shot: "98-log-first-read",
+        run: async ({ page }) => {
+          await holdCall(page, "read_log");
+          await testId(page, "open-log").click();
+          await untilReadShows(page, "read-words");
+          await page.locator(`${byTestId("log-branches-list")} ${byTestId("branch")}`).first().waitFor({ state: "attached" });
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          await untilLogRead(page);
+        },
+      },
+      {
         shot: "30-log",
         run: async ({ page }) => {
           await openLog(page);
@@ -2138,6 +2213,7 @@ export const LAUNCHES = [
           await page.waitForFunction(() => window.__screenshotsSendHeld !== null);
           await openContextMenu(page, logRow(page, "Merge branch 'feature/checkout'"), "commit-menu");
           await testId(page, "commit-collapse").waitFor();
+          await untilReadShows(page);
         },
         after: async ({ page }) => {
           await closeMenu(page, "commit-menu");
@@ -2187,6 +2263,7 @@ export const LAUNCHES = [
           await testId(page, "log-refresh").click();
           await page.waitForFunction(() => window.__screenshotsSendHeld !== null && window.__screenshotsBranchesAnswered);
           await selectCommit(page, "Add the header and the cart");
+          await untilReadShows(page);
           await page.mouse.move(0, 0);
         },
         after: async ({ page }) => {
@@ -2202,6 +2279,7 @@ export const LAUNCHES = [
           await testId(page, "log-long-edges").focus();
           await page.keyboard.press("Enter");
           await page.waitForFunction(() => window.__screenshotsSendHeld !== null);
+          await untilReadShows(page);
           await page.mouse.move(0, 0);
         },
         after: async ({ page }) => {
@@ -2231,13 +2309,13 @@ export const LAUNCHES = [
         after: ({ page }) => testId(page, "log-go-to").fill(""),
       },
       {
-        // Read again after that, the read held: the error of the one that failed stays, and the log says under it that it reads (#583).
+        // Read again after that, the read held: the error of the one that failed stays, and the sign says that it reads (#583).
         shot: "98-log-read-again-after-failure",
         run: async ({ page }) => {
           await holdCall(page, "read_log");
           await testId(page, "log-refresh").click();
           await page.waitForFunction(() => window.__screenshotsSendHeld !== null);
-          await page.locator(`${byTestId("log-message")} > .log-note`).waitFor();
+          await untilReadShows(page);
           await page.mouse.move(0, 0);
         },
         after: async ({ page }) => {
@@ -2534,6 +2612,37 @@ export const LAUNCHES = [
         },
       },
       {
+        // A search over the commits of before, its read held: they turn grey but for the plate of the lead, under the band and
+        // the sign (#584).
+        shot: "98-log-reading-search",
+        run: ({ page }) => searchHeld(page, "search"),
+        after: ({ page }) => endSearchHeld(page),
+      },
+      {
+        // The same with forced colors emulated: the sign has an edge, and the band shows in system colors (#584).
+        shot: "98-log-reading-search",
+        forcedColors: true,
+        run: ({ page }) => searchHeld(page, "search"),
+        after: ({ page }) => endSearchHeld(page),
+      },
+      {
+        // A search with nothing found so far: the band, and the words in the middle of the card (#584).
+        shot: "98-log-no-match-yet",
+        run: async ({ page, samples }) => {
+          await answerNoMatchYet(page, samples.acmeWeb);
+          await testId(page, "log-search").fill("coupon");
+          await testId(page, "log-search").press("Enter");
+          await page.locator(byTestId("read-words"), { hasText: "No match yet" }).waitFor();
+          await page.evaluate(() => document.activeElement?.blur());
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await testId(page, "log-search").fill("");
+          await untilCount(page, byTestId("log-row"), 15);
+          await untilLogRead(page);
+        },
+      },
+      {
         // A search with Regex and Match case on, at 800 px: both toggles look pressed at the end of the field.
         shot: "37-log-search-options",
         run: async ({ page }) => {
@@ -2564,6 +2673,21 @@ export const LAUNCHES = [
           await page.setViewportSize(VIEWPORT);
           await untilCount(page, byTestId("log-row"), 15);
           await untilLogRead(page);
+        },
+      },
+      {
+        // A search too long for the sign, at 800 px: it is cut with an ellipsis, and the rest of the words stay whole (#584).
+        shot: "98-log-reading-search-long-800",
+        run: async ({ page }) => {
+          await page.setViewportSize(LEAST_VIEWPORT);
+          await searchHeld(page, "remember the shipping address between visits to the checkout and show it in the order summary");
+          // At this width the details of the selected commit float over the sign: Escape puts them away.
+          await page.keyboard.press("Escape");
+          await testId(page, "log-side").waitFor({ state: "hidden" });
+        },
+        after: async ({ page }) => {
+          await endSearchHeld(page);
+          await page.setViewportSize(VIEWPORT);
         },
       },
       {
@@ -2992,11 +3116,60 @@ export const LAUNCHES = [
     steps: [
       { run: acmeWebLog },
       {
+        // The first read of a file history, held: the band at the top of the card, and the words in its middle (#584).
+        shot: "98-file-history-first-read",
+        run: async ({ page }) => {
+          await selectCommit(page, "Show the search box under the header");
+          await holdCall(page, "file_history");
+          await page.locator('[data-testid="log-changes-content"] .change[data-path="src/main.ts"] [data-testid="show-file-history"]').click();
+          await untilReadShows(page, "read-words");
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          await untilCount(page, byTestId("file-history-row"), 2);
+          await testId(page, "file-history-close").click();
+          await testId(page, "file-history").waitFor({ state: "hidden" });
+        },
+      },
+      {
         shot: "45-file-history",
         run: async ({ page }) => {
           await selectCommit(page, "Show the search box under the header");
           await page.locator('[data-testid="log-changes-content"] .change[data-path="src/main.ts"] [data-testid="show-file-history"]').click();
           await untilCount(page, byTestId("file-history-row"), 2);
+          await testId(page, "file-history-row").first().click();
+          await page.locator('[data-testid="file-history-preview"] .cm-mergeView').waitFor();
+        },
+      },
+      {
+        // Refresh, its read held: the revisions keep their colours, under the band and the sign (#584).
+        shot: "98-file-history-reading",
+        run: async ({ page }) => {
+          await holdCall(page, "file_history");
+          await testId(page, "file-history-refresh").click();
+          await untilReadShows(page);
+          await page.mouse.move(0, 0);
+        },
+        after: async ({ page }) => {
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          await untilHistoryRead(page);
+        },
+      },
+      {
+        // Another branch, its read held: the revisions of before turn grey but for the plate of the lead (#584).
+        shot: "98-file-history-reading-branch",
+        run: async ({ page }) => {
+          await holdCall(page, "file_history");
+          await chooseHistoryBranch(page, "origin/feature/checkout");
+          await untilReadShows(page);
+        },
+        after: async ({ page }) => {
+          await page.evaluate(() => window.__screenshotsSendHeld());
+          await untilHistoryRead(page);
+          await chooseHistoryBranch(page, "Current branch");
+          await untilHistoryRead(page);
+          // The other branch left its only revision selected.
           await testId(page, "file-history-row").first().click();
           await page.locator('[data-testid="file-history-preview"] .cm-mergeView').waitFor();
         },
@@ -3024,9 +3197,11 @@ export const LAUNCHES = [
           await git(samples.acmeWeb, "branch", "--quiet", LONG_LOCAL_BRANCH, "main");
           await testId(page, "file-history-refresh").click();
           await chooseHistoryBranch(page, LONG_LOCAL_BRANCH);
+          await untilHistoryRead(page);
         },
         after: async ({ page, samples, git }) => {
           await chooseHistoryBranch(page, "Current branch");
+          await untilHistoryRead(page);
           await git(samples.acmeWeb, "branch", "--quiet", "--delete", "--force", LONG_LOCAL_BRANCH);
         },
       },
