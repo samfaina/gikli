@@ -347,6 +347,17 @@ function createAcmeWeb(folder, remote, gitconfig, sandbox) {
   return folder;
 }
 
+/**
+ * Makes acme-web and its remote again, as {@link createSampleRepositories} made them: each launch of the screenshots that opens it
+ * starts from there, whatever the launches before it did to it.
+ */
+export function remakeAcmeWeb({ acmeWeb, remote, gitconfig, sandbox }) {
+  for (const folder of [acmeWeb, remote]) {
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+  createAcmeWeb(acmeWeb, remote, gitconfig, sandbox);
+}
+
 function createConflictDemo(folder, gitconfig) {
   const demo = repository(folder, gitconfig);
   demo.git("config", "user.name", LAURA.name);

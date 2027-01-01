@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { before, describe, it } from "node:test";
 
-import { createSampleRepositories, HOLD_CHECKOUT, LONG_HISTORY_COMMITS, PLATFORM_BRANCH, PLATFORM_FILE, PLATFORM_ONTO, WIDE_REPOSITORY } from "./sample-repositories.js";
+import { createSampleRepositories, HOLD_CHECKOUT, LONG_HISTORY_COMMITS, PLATFORM_BRANCH, PLATFORM_FILE, PLATFORM_ONTO, remakeAcmeWeb, WIDE_REPOSITORY } from "./sample-repositories.js";
 import { runGit } from "../sandbox-git.js";
 
 /** The sample repositories, created once in a temporary folder removed when the tests end. */
@@ -112,6 +112,32 @@ describe("acme-web", () => {
     const changedLocally = sortedLines(git(acmeWeb, "diff", "--name-only", "HEAD"));
     const changedByCheckout = sortedLines(git(acmeWeb, "diff", "--name-only", "HEAD", "feature/dark-mode"));
     assert.deepEqual(changedLocally.filter((file) => changedByCheckout.includes(file)), ["styles/main.css"]);
+  });
+
+  it("is made again as it was, with its remote, whatever the steps of a launch did to them", () => {
+    const { acmeWeb, remote } = samples;
+    const state = () => ({
+      refs: git(acmeWeb, "for-each-ref"),
+      remoteRefs: git(remote, "for-each-ref"),
+      status: git(acmeWeb, "status", "--porcelain", "--ignored"),
+      stashes: git(acmeWeb, "stash", "list"),
+      checkouts: git(acmeWeb, "reflog", "--format=%gs"),
+      config: git(acmeWeb, "config", "--local", "--list"),
+    });
+    const made = state();
+    const changelists = path.join(acmeWeb, ".git", "gikli", "changelists.json");
+    git(acmeWeb, "stash", "drop", "--quiet");
+    git(acmeWeb, "reset", "--quiet");
+    git(acmeWeb, "switch", "--quiet", "--create", "spike/search");
+    git(acmeWeb, "config", "core.hooksPath", "elsewhere");
+    git(remote, "branch", "elsewhere", "main");
+    fs.mkdirSync(path.dirname(changelists), { recursive: true });
+    fs.writeFileSync(changelists, "{}");
+
+    remakeAcmeWeb(samples);
+
+    assert.deepEqual(state(), made);
+    assert.equal(fs.existsSync(changelists), false);
   });
 });
 

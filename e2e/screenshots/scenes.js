@@ -1,9 +1,10 @@
 // The screenshots of the UI, and how to bring the app to each. docs/design/after/README.md says
 // what each one shows.
 //
-// The app is launched once for each Project, in LAUNCHES, and each launch takes its screenshots in
-// order: a step starts where the one before it left the app. A step brings the app to what its
-// screenshot shows with `run`, and `after` puts back what the steps after it count on.
+// The app is launched once for each Project, and several times for acme-web, in LAUNCHES. Each launch
+// takes its screenshots in order: a step starts where the one before it left the app. A step brings
+// the app to what its screenshot shows with `run`, and `after` puts back what the steps after it
+// count on.
 //
 // The steps reach elements by their data-testid, which the redesign keeps (docs/design/BRIEF.md).
 // When a change of the UI moves a control, only the way to reach it here changes.
@@ -15,7 +16,7 @@ import { pathToFileURL } from "node:url";
 
 import { ASK_IN_POST_CHECKOUT, BLOCK_POST_CHECKOUT, installHoldingPreCommit } from "../post-checkout.js";
 import { heldMarker, installHoldingPreMergeCommit } from "../pre-merge-commit.js";
-import { ASK_FOR_PASSWORD, CATALOG_LONG_FILE, commitFirstOfNewApp, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, ORDERS_FILE, ORDERS_LOCALES, PLATFORM_FILE, PLATFORM_ONTO, stashOnceMore, switchToDeepFilesBranch, WIDE_REPOSITORY } from "./sample-repositories.js";
+import { ASK_FOR_PASSWORD, CATALOG_LONG_FILE, commitFirstOfNewApp, createWslDocs, DEEP_FILES_BRANCH, HOLD_CHECKOUT, HOLD_WSL_CHECKOUT, ORDERS_FILE, ORDERS_LOCALES, PLATFORM_FILE, PLATFORM_ONTO, remakeAcmeWeb, stashOnceMore, switchToDeepFilesBranch, WIDE_REPOSITORY } from "./sample-repositories.js";
 
 /** The themes of a screenshot, in the order taken, as the suffix of its file. */
 export const THEMES = ["light", "dark"];
@@ -516,14 +517,14 @@ async function writeCommit(samples, git, parents, date, subject) {
 }
 
 /**
- * Adds two commits with long subjects over main, which moves to the first with origin/main, and returns where both were. HEAD
+ * Adds two commits with long subjects over main, which moves to the first with origin/main. HEAD
  * moves to a branch of the second, which follows its remote one: neither has another tree than main, so no file and no change
  * of acme-web moves. Where acme-web has the tag v0.3.0, a candidate of it joins it.
  */
 async function addLongSubjects(samples, git) {
   const at = async (ref) => (await git(samples.acmeWeb, "rev-parse", ref)).trim();
-  const before = { main: await at("refs/heads/main"), remoteMain: await at("refs/remotes/origin/main") };
-  const few = await writeCommit(samples, git, [before.main, before.remoteMain], "2026-01-09T20:00:00", LONG_SUBJECT);
+  const parents = [await at("refs/heads/main"), await at("refs/remotes/origin/main")];
+  const few = await writeCommit(samples, git, parents, "2026-01-09T20:00:00", LONG_SUBJECT);
   const many = await writeCommit(samples, git, [few], "2026-01-09T21:00:00", MANY_REFS_SUBJECT);
   for (const ref of ["refs/heads/main", "refs/remotes/origin/main", ...FEW_REFS]) {
     await git(samples.acmeWeb, "update-ref", ref, few);
@@ -535,18 +536,6 @@ async function addLongSubjects(samples, git) {
   await git(samples.acmeWeb, "config", `branch.${BRANCH_OF_MANY_REFS}.remote`, "origin");
   await git(samples.acmeWeb, "config", `branch.${BRANCH_OF_MANY_REFS}.merge`, `refs/heads/${BRANCH_OF_MANY_REFS}`);
   await git(samples.acmeWeb, "symbolic-ref", "HEAD", `refs/heads/${BRANCH_OF_MANY_REFS}`);
-  return before;
-}
-
-/** Puts acme-web back as it was before {@link addLongSubjects}, which returned `before`. */
-async function removeLongSubjects(samples, git, before) {
-  await git(samples.acmeWeb, "symbolic-ref", "HEAD", "refs/heads/main");
-  await git(samples.acmeWeb, "update-ref", "refs/heads/main", before.main);
-  await git(samples.acmeWeb, "update-ref", "refs/remotes/origin/main", before.remoteMain);
-  for (const ref of [...FEW_REFS, ...MANY_REFS, TAG_OF_TAGS_ALONE]) {
-    await git(samples.acmeWeb, "update-ref", "-d", ref);
-  }
-  await git(samples.acmeWeb, "config", "--remove-section", `branch.${BRANCH_OF_MANY_REFS}`);
 }
 
 /** Opens the log from the Navigation bar, and waits for it to be read. */
@@ -940,13 +929,81 @@ async function deleteBranchesOn(page, git, repository, tip, names) {
   );
 }
 
-/** What the diff's file held before a step changed it on disk, for the step after it to put back. */
-let savedElsewhere;
-/** Where feature/checkout pointed, for the steps that delete it so that collapsing its merge hides what it brought in, and bring it back. */
-let checkoutTip;
+/** acme-web, open on the changes, with the change at `file` selected by a click, which shows behind what the steps open. */
+async function acmeWebSelected({ page }, file) {
+  await acmeWebOpen({ page });
+  await changeRow(page, file).click();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(0, 0);
+}
 
-/** Where main and origin/main were before 39-log-long-subject, to put them back. */
-let refsBefore;
+/** acme-web, open on the Log of every branch, read. */
+async function acmeWebLog({ page }) {
+  await acmeWebOpen({ page });
+  await openLog(page);
+  await untilCount(page, byTestId("log-row"), 15);
+  await untilLogRead(page);
+}
+
+/** Reads the Changes again `times` times, with their button: the Operation Log then ends in those reads. */
+async function readChangesAgain(page, times) {
+  for (let read = 0; read < times; read++) {
+    await testId(page, "refresh-changes").click();
+    await untilChangesRead(page);
+  }
+}
+
+/** Searches the Log once and clears the search, so that the button of the recent searches has one to list. */
+async function searchLogOnce(page) {
+  await testId(page, "log-search").fill("search");
+  await testId(page, "log-search").press("Enter");
+  await untilCount(page, byTestId("log-row"), 3);
+  await testId(page, "log-search").fill("");
+  await untilCount(page, byTestId("log-row"), 15);
+  await untilLogRead(page);
+}
+
+/** Moves the change of the cart to a new Changelist, Cart heading, and selects it there. */
+async function moveCartToItsChangelist(page) {
+  await openContextMenu(page, changeRow(page, CART), "change-menu");
+  await testId(page, "move-to-another-changelist").click();
+  await testId(page, "move-form-name").fill("Cart heading");
+  await testId(page, "move-form-submit").click();
+  const moved = changeRow(page, CART, '[data-testid="changelist"][data-name="Cart heading"]');
+  await moved.waitFor();
+  await untilChangesRead(page);
+  await moved.click();
+}
+
+/** Commits, with the cart ticked, over a `pre-commit` hook that fails: the commit panel shows what it wrote. */
+async function failCommit({ page, samples, git }) {
+  const hooks = path.join(samples.sandbox, "failing-pre-commit");
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.writeFileSync(path.join(hooks, "pre-commit"), FAILING_PRE_COMMIT, { mode: 0o755 });
+  await git(samples.acmeWeb, "config", "core.hooksPath", hooks.replaceAll("\\", "/"));
+  await changeRow(page, CART).locator(byTestId("commit-tick")).check();
+  await testId(page, "commit-message").fill("Show the item count in the cart heading");
+  await testId(page, "commit-submit").click();
+  await page.locator('[data-testid="commit-result"] [data-testid="hook-output"]').waitFor();
+  // Off Commit, so that its tooltip goes.
+  await page.mouse.move(0, VIEWPORT.height - 1);
+  await page.locator("#tooltip").waitFor({ state: "hidden" });
+}
+
+/** Reaches what the hook of {@link failCommit} wrote with Tab from the message, and scrolls it with Page Down. */
+async function scrollHookOutput(page) {
+  await testId(page, "commit-message").focus();
+  await page.keyboard.press("Tab");
+  await page.waitForFunction(() => document.activeElement?.dataset.testid === "hook-output");
+  await page.keyboard.press("PageDown");
+  await page.waitForFunction(() => document.activeElement.scrollTop > 0);
+}
+
+/** What every launch on acme-web shares: it makes acme-web again first, so that no launch before it shows in it. */
+const ON_ACME_WEB = {
+  project: (samples) => samples.acmeWeb,
+  prepare: ({ samples }) => remakeAcmeWeb(samples),
+};
 
 /**
  * The launches of the app, each with the Project it opens (from the sample repositories) and its
@@ -1101,8 +1158,10 @@ export const LAUNCHES = [
     ],
   },
   {
-    name: "acme-web",
-    project: (samples) => samples.acmeWeb,
+    // acme-web takes a launch for each part of the UI, so that a late screenshot of one runs the steps of that part alone. Each
+    // starts with what it needs to show what its screenshots show.
+    ...ON_ACME_WEB,
+    name: "acme-web-changes",
     steps: [
       { shot: "01-changes", run: acmeWebOpen },
       {
@@ -1386,14 +1445,19 @@ export const LAUNCHES = [
           await page.setViewportSize(LEAST_VIEWPORT);
           await hoverTooltip(page, testId(page, "changelist-comment"));
         },
-        // With no comment again, as the steps that follow found the Changelist.
-        after: async ({ page }) => {
-          await leaveTooltip(page);
-          await page.setViewportSize(VIEWPORT);
-          await saveChangelistComment(page, "");
-          await testId(page, "changelist-comment").waitFor({ state: "hidden" });
-          await page.waitForFunction(() => document.querySelector('[data-testid="commit-message"]')?.value === "");
-          await page.mouse.move(0, 0);
+      },
+    ],
+  },
+  {
+    // What belongs to the window: the tab of the Project, Clone, Settings and the Operation Log.
+    ...ON_ACME_WEB,
+    name: "acme-web-window",
+    steps: [
+      {
+        run: async (context) => {
+          await acmeWebOpen(context);
+          await readChangesAgain(context.page, 5);
+          await acmeWebSelected(context, ENV_EXAMPLE);
         },
       },
       {
@@ -1490,12 +1554,15 @@ export const LAUNCHES = [
         // The Operation Log's header at the least size: the capsules and the Project filter, on one line.
         shot: "12-operation-log-least-size",
         run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
-        after: async ({ page }) => {
-          await page.setViewportSize(VIEWPORT);
-          await showChanges(page);
-          await testId(page, "operation-log").waitFor({ state: "hidden" });
-        },
       },
+    ],
+  },
+  {
+    // The branch selector, and why a checkout from it failed.
+    ...ON_ACME_WEB,
+    name: "acme-web-branch-selector",
+    steps: [
+      { run: (context) => acmeWebSelected(context, ENV_EXAMPLE) },
       {
         shot: "13-branch-selector",
         run: async ({ page }) => {
@@ -1669,13 +1736,15 @@ export const LAUNCHES = [
           await openBranchSelector(page);
           await page.mouse.move(0, 0);
         },
-        after: async ({ page, samples }) => {
-          await closeBranchSelector(page);
-          fs.rmSync(path.join(samples.acmeWeb, ".git", "index.lock"), { force: true });
-          await page.locator(`${byTestId("action-messages")} ${byTestId("dismiss-notification")}`).click();
-          await page.locator(byTestId("action-messages")).waitFor({ state: "detached" });
-        },
       },
+    ],
+  },
+  {
+    // The diff of a change.
+    ...ON_ACME_WEB,
+    name: "acme-web-diff",
+    steps: [
+      { run: acmeWebOpen },
       { shot: "20-diff-modified-file", run: ({ page }) => openDiff(page, CART) },
       // The keyboard going through the diff, which opened with the focus in the local side: each editor takes the focus ring.
       { shot: "20-diff-keyboard-head", run: ({ page }) => page.keyboard.press("Shift+Tab") },
@@ -1800,8 +1869,7 @@ export const LAUNCHES = [
           await page.keyboard.type("// edited ");
           await page.waitForFunction(() => document.querySelector('[data-testid="diff"]')?.getAttribute("data-edited") === "true");
           const file = path.join(samples.acmeWeb, CART);
-          savedElsewhere = fs.readFileSync(file);
-          fs.writeFileSync(file, Buffer.concat([savedElsewhere, Buffer.from("// changed elsewhere\n")]));
+          fs.appendFileSync(file, "// changed elsewhere\n");
           await page.keyboard.press("Control+S");
           await testId(page, "diff-discard-edits").waitFor();
         },
@@ -1813,19 +1881,15 @@ export const LAUNCHES = [
           await testId(page, "diff-discard-edits").click();
           await untilAsked(page, "discardEdits");
         },
-        // The edits undone and the file put back, so that the diff closes with nothing to save and the sample stays as it was.
-        after: async ({ page, samples }) => {
-          await cancelQuestion(page);
-          await page.locator(".cm-merge-b .cm-content").focus();
-          const diff = testId(page, "diff");
-          for (let undo = 0; undo < 20 && (await diff.getAttribute("data-edited")) === "true"; undo++) {
-            await page.keyboard.press("Control+Z");
-          }
-          fs.writeFileSync(path.join(samples.acmeWeb, CART), savedElsewhere);
-          await closeDiff(page);
-          await untilChangesRead(page);
-        },
       },
+    ],
+  },
+  {
+    // The Log: its layout at each width, the selection, and merges collapsed.
+    ...ON_ACME_WEB,
+    name: "acme-web-log",
+    steps: [
+      { run: acmeWebOpen },
       {
         shot: "30-log",
         run: async ({ page }) => {
@@ -1903,6 +1967,7 @@ export const LAUNCHES = [
           await page.setViewportSize({ width: 952, height: 640 });
           await testId(page, "log-search").fill("header");
           await testId(page, "log-go-to").fill("main");
+          await testId(page, "select-list").waitFor();
           await page.mouse.move(0, 0);
         },
         after: async ({ page }) => {
@@ -2081,7 +2146,6 @@ export const LAUNCHES = [
         // graph, and the merge's station is a square with a plus.
         shot: "98-log-merge-collapsed",
         run: async ({ page, samples, git }) => {
-          checkoutTip = (await git(samples.acmeWeb, "rev-parse", "feature/checkout")).trim();
           await git(samples.acmeWeb, "update-ref", "-d", "refs/heads/feature/checkout");
           await git(samples.acmeWeb, "update-ref", "-d", "refs/remotes/origin/feature/checkout");
           await testId(page, "log-refresh").click();
@@ -2102,18 +2166,18 @@ export const LAUNCHES = [
           await page.waitForFunction(() => document.querySelector('[data-testid="log-collapse-all"]')?.getAttribute("aria-pressed") === "true");
           await untilLogRead(page);
         },
-        // Every merge expanded, and feature/checkout back where it was, here and on the remote.
-        after: async ({ page, samples, git }) => {
-          await testId(page, "log-expand-all").click();
-          await page.waitForFunction(() => document.querySelector('[data-testid="log-expand-all"]')?.getAttribute("aria-pressed") === "true");
-          await git(samples.acmeWeb, "update-ref", "refs/heads/feature/checkout", checkoutTip);
-          await git(samples.acmeWeb, "update-ref", "refs/remotes/origin/feature/checkout", checkoutTip);
-          await testId(page, "log-refresh").click();
-          await logRow(page, "Validate the shipping address").waitFor();
-          await untilCount(page, byTestId("log-row"), 15);
-          await untilLogRead(page);
-          // The commit the menu of 34 selected, as the steps after these found it.
-          await selectCommit(page, "Follow the system's dark mode");
+      },
+    ],
+  },
+  {
+    // What narrows the Log: the Branches pane, the search and Go to.
+    ...ON_ACME_WEB,
+    name: "acme-web-log-filters",
+    steps: [
+      {
+        run: async (context) => {
+          await acmeWebLog(context);
+          await selectCommit(context.page, "Follow the system's dark mode");
         },
       },
       {
@@ -2432,10 +2496,18 @@ export const LAUNCHES = [
           await testId(page, "select-list").waitFor();
           await page.keyboard.press("ArrowDown");
         },
-        after: async ({ page }) => {
-          await testId(page, "log-go-to").fill("");
-          await testId(page, "log-go-to").blur();
-          await testId(page, "select-list").waitFor({ state: "detached" });
+      },
+    ],
+  },
+  {
+    // The refs of a commit in the Log, with long subjects and names.
+    ...ON_ACME_WEB,
+    name: "acme-web-log-refs",
+    steps: [
+      {
+        run: async (context) => {
+          await acmeWebLog(context);
+          await searchLogOnce(context.page);
         },
       },
       {
@@ -2452,7 +2524,7 @@ export const LAUNCHES = [
         // first tag too (#553).
         shot: "39-log-long-subject",
         run: async ({ page, samples, git }) => {
-          refsBefore = await addLongSubjects(samples, git);
+          await addLongSubjects(samples, git);
           await testId(page, "log-refresh").click();
           await page.locator(".log-label-on-head", { hasText: BRANCH_OF_MANY_REFS }).waitFor();
           await untilHeadShown(page, BRANCH_OF_MANY_REFS);
@@ -2610,20 +2682,21 @@ export const LAUNCHES = [
           await page.evaluate(() => document.activeElement?.blur());
           await page.mouse.move(0, 0);
         },
-        after: async ({ page, samples, git }) => {
-          await git(samples.acmeWeb, "symbolic-ref", "HEAD", `refs/heads/${BRANCH_OF_MANY_REFS}`);
-          await testId(page, "log-refresh").click();
-          await logRow(page, MANY_REFS_SUBJECT).locator(".log-label-on-head").waitFor();
-          await untilLogRead(page);
-          await removeLongSubjects(samples, git, refsBefore);
-          await testId(page, "log-refresh").click();
-          await untilCount(page, byTestId("log-row"), 15);
-          await untilHeadShown(page, "main");
-          // main is as far from origin/main as it was.
-          await upstreamMark(page, "main").filter({ hasText: /\d/ }).waitFor();
-          await untilLogRead(page);
-          // Selected before these commits came, which the selection above does not outlive.
-          await selectCommit(page, "Merge branch 'feature/checkout'");
+      },
+    ],
+  },
+  {
+    // Creating, renaming and deleting branches, and the notifications of it.
+    ...ON_ACME_WEB,
+    name: "acme-web-branch-actions",
+    steps: [
+      {
+        run: async (context) => {
+          // The change selected shows behind the notifications, over Changes.
+          await acmeWebSelected(context, CART);
+          await acmeWebLog(context);
+          await searchLogOnce(context.page);
+          await selectCommit(context.page, "Merge branch 'feature/checkout'");
         },
       },
       {
@@ -2795,19 +2868,15 @@ export const LAUNCHES = [
           await startMadeUpOperation(page, { id: PROGRESS_OPERATIONS.folded, root: samples.acmeWeb, percent: 34 });
           await untilShown(page, 1);
         },
-        after: async ({ page }) => {
-          await emitCoreEvent(page, "operationFinished", { id: PROGRESS_OPERATIONS.folded });
-          await untilShown(page, 0);
-          await page.setViewportSize(VIEWPORT);
-          await testId(page, "notifications-count").click();
-          for (let left = 1; left >= 0; left -= 1) {
-            await testId(page, "dismiss-notification").first().click();
-            await untilCount(page, byTestId("notification"), left);
-          }
-          await openLog(page);
-          await untilLogRead(page);
-        },
       },
+    ],
+  },
+  {
+    // The history of a file.
+    ...ON_ACME_WEB,
+    name: "acme-web-file-history",
+    steps: [
+      { run: acmeWebLog },
       {
         shot: "45-file-history",
         run: async ({ page }) => {
@@ -2874,15 +2943,15 @@ export const LAUNCHES = [
         // At 800 px the files of the commit are still beside the diff.
         shot: "47-file-history-narrow",
         run: ({ page }) => page.setViewportSize(LEAST_VIEWPORT),
-        after: async ({ page }) => {
-          await page.setViewportSize(VIEWPORT);
-          await testId(page, "file-history-close").click();
-          await testId(page, "file-history").waitFor({ state: "hidden" });
-          if (await testId(page, "log").isVisible()) {
-            await leaveLog(page);
-          }
-        },
       },
+    ],
+  },
+  {
+    // Stashing, and the Stashes.
+    ...ON_ACME_WEB,
+    name: "acme-web-stashes",
+    steps: [
+      { run: acmeWebOpen },
       {
         shot: "50-stash-dialog",
         run: async ({ page }) => {
@@ -3033,13 +3102,15 @@ export const LAUNCHES = [
           // The warning about the uncommitted changes of acme-web comes once the dialog has read them.
           await testId(page, "unstash-dialog-warning").waitFor();
         },
-        after: async ({ page }) => {
-          await testId(page, "unstash-dialog-cancel").click();
-          await testId(page, "unstash-dialog").waitFor({ state: "hidden" });
-          await showChanges(page);
-          await testId(page, "stashes").waitFor({ state: "hidden" });
-        },
       },
+    ],
+  },
+  {
+    // Pull, Push, and the dialogs of a checkout that local changes or commits stand in the way of.
+    ...ON_ACME_WEB,
+    name: "acme-web-pull-push-checkout",
+    steps: [
+      { run: (context) => acmeWebSelected(context, CONTRIBUTING) },
       {
         shot: "53-pull-dialog",
         run: async ({ page }) => {
@@ -3190,10 +3261,19 @@ export const LAUNCHES = [
           await selectorBranch(page, "remote", "origin/main").click();
           await testId(page, "local-commits-dialog").waitFor();
         },
-        after: async ({ page }) => {
-          await testId(page, "local-commits-cancel").click();
-          await testId(page, "local-commits-dialog").waitFor({ state: "hidden" });
-          await closeBranchSelector(page);
+      },
+    ],
+  },
+  {
+    // The commit panel, staging mode and Changelists.
+    ...ON_ACME_WEB,
+    name: "acme-web-commit",
+    steps: [
+      {
+        run: async (context) => {
+          await acmeWebSelected(context, CONTRIBUTING);
+          // The pointer rests on a row.
+          await changeRow(context.page, ENV_EXAMPLE).hover();
         },
       },
       {
@@ -3309,16 +3389,7 @@ export const LAUNCHES = [
       },
       {
         shot: "67-two-changelists",
-        run: async ({ page }) => {
-          await openContextMenu(page, changeRow(page, CART), "change-menu");
-          await testId(page, "move-to-another-changelist").click();
-          await testId(page, "move-form-name").fill("Cart heading");
-          await testId(page, "move-form-submit").click();
-          const moved = changeRow(page, CART, '[data-testid="changelist"][data-name="Cart heading"]');
-          await moved.waitFor();
-          await untilChangesRead(page);
-          await moved.click();
-        },
+        run: ({ page }) => moveCartToItsChangelist(page),
       },
       {
         // The target of Move to Changelist open by the keyboard, inside the dialog, which does not cut it off: the Changelist
@@ -3394,31 +3465,30 @@ export const LAUNCHES = [
       {
         // A pre-commit hook that writes more than the block of its output shows, and fails.
         shot: "63-commit-hook-failed",
-        run: async ({ page, samples, git }) => {
-          const hooks = path.join(samples.sandbox, "failing-pre-commit");
-          fs.mkdirSync(hooks, { recursive: true });
-          fs.writeFileSync(path.join(hooks, "pre-commit"), FAILING_PRE_COMMIT, { mode: 0o755 });
-          await git(samples.acmeWeb, "config", "core.hooksPath", hooks.replaceAll("\\", "/"));
-          await changeRow(page, CART).locator(byTestId("commit-tick")).check();
-          await testId(page, "commit-message").fill("Show the item count in the cart heading");
-          await testId(page, "commit-submit").click();
-          await page.locator('[data-testid="commit-result"] [data-testid="hook-output"]').waitFor();
-          // Off Commit, so that its tooltip goes.
-          await page.mouse.move(0, VIEWPORT.height - 1);
-          await page.locator("#tooltip").waitFor({ state: "hidden" });
-        },
+        run: failCommit,
       },
       {
         // The same block reached with Tab from the message, with its focus ring, and scrolled with Page Down.
         shot: "63-commit-hook-failed-focused",
-        run: async ({ page }) => {
-          await testId(page, "commit-message").focus();
-          await page.keyboard.press("Tab");
-          await page.waitForFunction(() => document.activeElement?.dataset.testid === "hook-output");
-          await page.keyboard.press("PageDown");
-          await page.waitForFunction(() => document.activeElement.scrollTop > 0);
+        run: ({ page }) => scrollHookOutput(page),
+      },
+    ],
+  },
+  {
+    // The progress of operations, in the row of the foot.
+    ...ON_ACME_WEB,
+    name: "acme-web-progress",
+    steps: [
+      {
+        // Behind it: two Changelists, and in the commit panel what a hook that failed wrote, scrolled.
+        run: async (context) => {
+          const { page } = context;
+          await acmeWebOpen(context);
+          await moveCartToItsChangelist(page);
+          await changeRow(page, CONTRIBUTING).click();
+          await failCommit(context);
+          await scrollHookOutput(page);
         },
-        after: ({ git, samples }) => git(samples.acmeWeb, "config", "--unset", "core.hooksPath"),
       },
       {
         // One operation with a percent, a phase and a long name, at the right end of the Status area's row: the words end in an
@@ -3526,11 +3596,6 @@ export const LAUNCHES = [
           await toggleSettings(page, true);
           await untilShown(page, 1);
           await page.mouse.move(0, 0);
-        },
-        after: async ({ page }) => {
-          await toggleSettings(page, false);
-          await emitCoreEvent(page, "operationFinished", { id: PROGRESS_OPERATIONS.window });
-          await untilShown(page, 0);
         },
       },
     ],
