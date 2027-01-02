@@ -768,8 +768,13 @@ impl<'a> ComparedFile<'a> {
 
     /// Has git compare what `args`, the arguments after `git`, name.
     fn compare_args(&self, args: &[&str]) -> Result<Comparison, Failure> {
-        let invocation = self.run(args)?;
         // With `--no-index`, git says the files differ by failing, and writes the difference.
+        let invocation = self
+            .runner
+            .ask_when(self.root, args, |code, stdout, _| {
+                code == 1 && !stdout.is_empty()
+            })
+            .map_err(git_failed_to_start)?;
         if !invocation.success && invocation.stdout.is_empty() {
             return Err(self.unreadable(&invocation));
         }
@@ -810,7 +815,9 @@ impl<'a> ComparedFile<'a> {
         let mut args = vec!["check-attr", "-z"];
         args.extend(options);
         args.extend(["conflict-marker-size", "--", self.path]);
-        self.run(&args)
+        // git cannot read the attributes of a commit before 2.40, which it says with 129, nor of a
+        // HEAD with no commit, with 128.
+        self.ask(&args, if options.is_empty() { &[] } else { &[128, 129] })
     }
 
     /// What the index has of this file, if anything.
@@ -844,7 +851,7 @@ impl<'a> ComparedFile<'a> {
     /// What HEAD has of this file, if anything. A Repository with no commits has nothing.
     fn head_entry(&self) -> Result<Option<StoredEntry>, Failure> {
         if !self
-            .run(&["rev-parse", "--verify", "--quiet", "HEAD"])?
+            .ask(&["rev-parse", "--verify", "--quiet", "HEAD"], &[1])?
             .success
         {
             return Ok(None);
@@ -887,8 +894,12 @@ impl<'a> ComparedFile<'a> {
     }
 
     fn run(&self, args: &[&str]) -> Result<Invocation, Failure> {
+        self.ask(args, &[])
+    }
+
+    fn ask(&self, args: &[&str], answers: &'static [i32]) -> Result<Invocation, Failure> {
         self.runner
-            .run(self.root, args)
+            .ask(self.root, args, answers)
             .map_err(git_failed_to_start)
     }
 

@@ -298,7 +298,7 @@ fn nul_separated(paths: &[String]) -> Vec<u8> {
 pub(crate) fn ensure_identity(runner: &GitRunner, root: &Path) -> Result<(), Failure> {
     let is_missing = |key: &str| -> Result<bool, Failure> {
         let invocation = runner
-            .run(root, &["config", "--get", key])
+            .ask(root, &["config", "--get", key], &[1])
             .map_err(git_failed_to_start)?;
         Ok(!invocation.success || invocation.stdout_text().trim().is_empty())
     };
@@ -316,7 +316,7 @@ pub(crate) fn ensure_identity(runner: &GitRunner, root: &Path) -> Result<(), Fai
 /// Whether the Repository at `root` has a commit for HEAD to be on.
 pub(crate) fn has_commits(runner: &GitRunner, root: &Path) -> Result<bool, Failure> {
     Ok(runner
-        .run(root, &["rev-parse", "--verify", "--quiet", "HEAD"])
+        .ask(root, &["rev-parse", "--verify", "--quiet", "HEAD"], &[1])
         .map_err(git_failed_to_start)?
         .success)
 }
@@ -325,7 +325,7 @@ pub(crate) fn has_commits(runner: &GitRunner, root: &Path) -> Result<bool, Failu
 /// now, if it is not empty.
 pub(crate) fn user_email(runner: &GitRunner, root: &Path) -> Result<Option<String>, Failure> {
     let email = runner
-        .run(root, &["config", "--get", "user.email"])
+        .ask(root, &["config", "--get", "user.email"], &[1])
         .map_err(git_failed_to_start)?
         .stdout_text();
     let email = email.trim();
@@ -441,7 +441,8 @@ const PRINT_TEMPLATE: &str = "alias.gikli-print-template=!template=$(git config 
 /// no such setting, its file cannot be read or it holds no text: a commit does not depend on it.
 pub(crate) fn template(runner: &GitRunner, root: &Path) -> Result<Option<String>, Failure> {
     let invocation = runner
-        .run(root, &["-c", PRINT_TEMPLATE, "gikli-print-template"])
+        // The alias fails with 1 when the file of the template cannot be read.
+        .ask(root, &["-c", PRINT_TEMPLATE, "gikli-print-template"], &[1])
         .map_err(git_failed_to_start)?;
     let text = invocation.stdout_text();
     Ok((invocation.success && !text.trim().is_empty()).then_some(text))
@@ -470,7 +471,7 @@ pub(crate) fn warning(runner: &GitRunner, root: &Path) -> Result<Option<CommitWa
         return Ok(Some(CommitWarning::Rebase));
     }
     let on_a_branch = runner
-        .run(root, &["symbolic-ref", "--quiet", "HEAD"])
+        .ask(root, &["symbolic-ref", "--quiet", "HEAD"], &[1])
         .map_err(git_failed_to_start)?
         .success;
     Ok((!on_a_branch).then_some(CommitWarning::DetachedHead))

@@ -93,7 +93,7 @@ fn said_onto(runner: &GitRunner, repository: &Repository, onto: &str) -> Option<
         "HEAD",
         "--",
     ];
-    let started = only_line(runner, repository, &args)?;
+    let started = only_line(runner, repository, &args, &[])?;
     let (commit, message) = started.split_once('\0')?;
     let (_, revision) = message.split_once(": checkout ")?;
     (commit == onto).then(|| revision.to_owned())
@@ -263,15 +263,21 @@ fn branch_named(runner: &GitRunner, repository: &Repository, revision: &str) -> 
         return None;
     }
     let args = ["rev-parse", "--symbolic-full-name", revision];
-    RefLabel::of_ref(&only_line(runner, repository, &args)?)
+    // git fails with 128 for a revision it takes for nothing.
+    RefLabel::of_ref(&only_line(runner, repository, &args, &[128])?)
         .filter(|label| label.kind.is_branch())
         .map(|label| label.name)
 }
 
 /// The one line that git run with `args` in `repository` writes. None when it writes none or
-/// several, or fails.
-fn only_line(runner: &GitRunner, repository: &Repository, args: &[&str]) -> Option<String> {
-    let run = runner.run(&repository.root, args).ok()?;
+/// several, or fails. `answers` are the exit codes it can fail with as an answer.
+fn only_line(
+    runner: &GitRunner,
+    repository: &Repository,
+    args: &[&str],
+    answers: &'static [i32],
+) -> Option<String> {
+    let run = runner.ask(&repository.root, args, answers).ok()?;
     if !run.success {
         return None;
     }

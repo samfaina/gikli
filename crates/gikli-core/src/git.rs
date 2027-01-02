@@ -23,9 +23,10 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crate::explainer;
 use crate::host::HostEnvironment;
 use crate::lock;
-use crate::operation_log::{OperationLog, OperationLogEntry};
+use crate::operation_log::{self, OperationLog, OperationLogEntry, RunningAction};
 use crate::operations::{OperationRun, Progress};
 use crate::process_tree::{self, Cancellation};
 use crate::prompts;
@@ -175,6 +176,8 @@ pub(crate) struct GitRunner {
     program: GitProgram,
     host: HostEnvironment,
     log: Arc<OperationLog>,
+    /// The action it runs git for: the one of the thread it was made on.
+    action: Option<Arc<RunningAction>>,
     use_credential_helpers: bool,
     can_read_trace: bool,
 }
@@ -270,6 +273,7 @@ impl GitRunner {
             program,
             host,
             log,
+            action: operation_log::current_action(),
             use_credential_helpers: true,
             can_read_trace,
         }
@@ -320,14 +324,54 @@ impl GitRunner {
 
     /// Runs git with `args` in `folder`, for a command nobody needs to see or stop.
     pub fn run(&self, folder: &Path, args: &[&str]) -> std::io::Result<Invocation> {
-        let (command, entry, trace) = self.command(folder, args, true);
+        self.ask(folder, args, &[])
+    }
+
+    /// Runs git with `args` in `folder` as [`Self::run`] does, for a command gikli asks something
+    /// of: each of the exit codes `answers` is one it takes as an answer, such as a "no", so the
+    /// operation log does not count it as a failure.
+    pub fn ask(
+        &self,
+        folder: &Path,
+        args: &[&str],
+        answers: &'static [i32],
+    ) -> std::io::Result<Invocation> {
+        self.run_answering(folder, args, Answers::Codes(answers))
+    }
+
+    /// Runs git with `args` in `folder` as [`Self::ask`] does, for a command whose exit code is an
+    /// answer only with some output: `answers` tells from the exit code, the standard output and
+    /// the error output.
+    pub fn ask_when(
+        &self,
+        folder: &Path,
+        args: &[&str],
+        answers: fn(i32, &[u8], &str) -> bool,
+    ) -> std::io::Result<Invocation> {
+        self.run_answering(folder, args, Answers::When(answers))
+    }
+
+    fn run_answering(
+        &self,
+        folder: &Path,
+        args: &[&str],
+        answers: Answers,
+    ) -> std::io::Result<Invocation> {
+        let (command, mut entry, trace) = self.command(folder, args, true);
+        entry.answers = answers;
         self.run_to_the_end(command, entry, trace)
     }
 
     /// Runs git with `args` in `folder` as [`Self::run`] does, with git writing its messages in its
     /// own language whatever the user's is, for a failure no fixed part of the output tells apart.
-    fn run_untranslated(&self, folder: &Path, args: &[&str]) -> std::io::Result<Invocation> {
-        let (mut command, entry, trace) = self.command(folder, args, true);
+    fn run_untranslated(
+        &self,
+        folder: &Path,
+        args: &[&str],
+        answers: Answers,
+    ) -> std::io::Result<Invocation> {
+        let (mut command, mut entry, trace) = self.command(folder, args, true);
+        entry.answers = answers;
         command.env("LC_ALL", "C");
         if matches!(self.program, GitProgram::Wsl { .. }) {
             let mut shared = self.host.get("WSLENV").unwrap_or_default().to_owned();
@@ -341,7 +385,7 @@ impl GitRunner {
     fn run_to_the_end(
         &self,
         mut command: Command,
-        entry: OperationLogEntry,
+        entry: PendingEntry,
         mut trace: RunTrace,
     ) -> std::io::Result<Invocation> {
         let output = command.output().map(|mut output| {
@@ -385,9 +429,7 @@ impl GitRunner {
         let mut child = match self.spawn(&mut command, &cancellation) {
             Ok(child) => child,
             Err(error) => {
-                let mut entry = entry;
-                entry.error = Some(error.to_string());
-                self.log.record(entry);
+                entry.could_not_start(&self.log, &error);
                 return Err(error);
             }
         };
@@ -429,7 +471,7 @@ impl GitRunner {
         folder: &Path,
         args: &[&str],
         traced: bool,
-    ) -> (Command, OperationLogEntry, RunTrace) {
+    ) -> (Command, PendingEntry, RunTrace) {
         let mut command_line = vec!["--no-pager"];
         for setting in PINNED_CONFIG {
             command_line.extend(["-c", setting]);
@@ -467,8 +509,17 @@ impl GitRunner {
             stderr: String::new(),
             error: None,
             cancelled: false,
+            started_at: crate::now_in_milliseconds(),
+            duration: None,
+            read_only: only_reads(args),
+            failed: false,
+            action: None,
         };
-        (command, entry, trace)
+        (
+            command,
+            PendingEntry::new(entry, self.action.clone()),
+            trace,
+        )
     }
 
     /// The git directory of the repository `folder` is in, or None when git cannot say. Inside
@@ -479,11 +530,18 @@ impl GitRunner {
             .map(|git_dir| folder.join(git_dir)))
     }
 
+    /// The git directory of the repository `folder` is in, as [`Self::git_dir`] gives it, for a
+    /// folder that may be in none, which is no failure of git's.
+    pub fn git_dir_if_any(&self, folder: &Path) -> Option<PathBuf> {
+        let git_dir = self.relative_path(folder, &["--git-dir"], &[128]).ok()??;
+        Some(folder.join(git_dir))
+    }
+
     /// The git directory of the repository `folder` is in, relative to `folder` as git writes it, or
     /// None when git cannot say. Such a path needs no translation from WSL's Linux paths, so git
     /// inside WSL can also be given one.
     pub fn relative_git_dir(&self, folder: &Path) -> std::io::Result<Option<String>> {
-        self.relative_path(folder, &["--git-dir"])
+        self.relative_path(folder, &["--git-dir"], &[])
     }
 
     /// The git directory the repository `folder` is in shares with its other worktrees, where git
@@ -491,7 +549,7 @@ impl GitRunner {
     /// and submodules; the one of the main working tree for a linked worktree.
     pub fn common_git_dir(&self, folder: &Path) -> std::io::Result<Option<PathBuf>> {
         Ok(self
-            .relative_path(folder, &["--git-common-dir"])?
+            .relative_path(folder, &["--git-common-dir"], &[])?
             .map(|common_git_dir| folder.join(common_git_dir)))
     }
 
@@ -500,15 +558,20 @@ impl GitRunner {
     /// cannot say. For a linked worktree, a file all the worktrees share is in the common git
     /// directory.
     pub fn relative_git_path(&self, folder: &Path, name: &str) -> std::io::Result<Option<String>> {
-        self.relative_path(folder, &["--git-path", name])
+        self.relative_path(folder, &["--git-path", name], &[])
     }
 
     /// The path `git rev-parse` gives for `query` in `folder`, relative to `folder` as git writes
     /// it, or None when git cannot say.
-    fn relative_path(&self, folder: &Path, query: &[&str]) -> std::io::Result<Option<String>> {
+    fn relative_path(
+        &self,
+        folder: &Path,
+        query: &[&str],
+        answers: &'static [i32],
+    ) -> std::io::Result<Option<String>> {
         let mut args = vec!["rev-parse", "--path-format=relative"];
         args.extend(query);
-        let invocation = self.run(folder, &args)?;
+        let invocation = self.ask(folder, &args, answers)?;
         let output = invocation
             .stdout
             .strip_suffix(b"\n")
@@ -521,7 +584,11 @@ impl GitRunner {
     /// The root of the repository `folder` is in, as Windows sees it, or the run of git that could
     /// not give one, which says why in words [`crate::explainer`] can read.
     pub fn toplevel(&self, folder: &Path) -> std::io::Result<Result<PathBuf, Invocation>> {
-        let invocation = self.run_untranslated(folder, self.program.toplevel_args())?;
+        let invocation = self.run_untranslated(
+            folder,
+            self.program.toplevel_args(),
+            Answers::When(|code, _, stderr| code == 128 && explainer::says_no_working_tree(stderr)),
+        )?;
         Ok(if invocation.success {
             Ok(self.program.toplevel(folder, &invocation.stdout))
         } else {
@@ -537,11 +604,109 @@ impl GitRunner {
     }
 }
 
-/// Records in `log` the run described by `entry`, which ended with `output`, or could not start.
+/// The exit codes, other than 0, that gikli takes as an answer of a run.
+#[derive(Clone, Copy)]
+enum Answers {
+    Codes(&'static [i32]),
+    /// Told from the exit code, the standard output and the error output.
+    When(fn(i32, &[u8], &str) -> bool),
+}
+
+impl Answers {
+    fn include(self, code: i32, stdout: &[u8], stderr: &str) -> bool {
+        match self {
+            Self::Codes(codes) => codes.contains(&code),
+            Self::When(answers) => answers(code, stdout, stderr),
+        }
+    }
+}
+
+/// Whether git with `args` only reads, as far as gikli knows. A command it does not know to be a
+/// read counts as one that changes something, so the operation log hides nothing by mistake.
+fn only_reads(args: &[&str]) -> bool {
+    let mut args = args.iter().copied();
+    let command = loop {
+        match args.next() {
+            Some("--literal-pathspecs") => {}
+            Some("-c") => {
+                args.next();
+            }
+            other => break other,
+        }
+    };
+    let rest: Vec<&str> = args.collect();
+    // What comes after a name or a value, or after these, is no option, whatever it looks like.
+    let mut options = rest
+        .iter()
+        .take_while(|arg| arg.starts_with('-') && !matches!(**arg, "--" | "--end-of-options"));
+    match command {
+        Some(
+            "--version"
+            | "status"
+            | "rev-parse"
+            | "rev-list"
+            | "log"
+            | "diff"
+            | "diff-tree"
+            | "diff-index"
+            | "ls-files"
+            | "ls-tree"
+            | "ls-remote"
+            | "cat-file"
+            | "for-each-ref"
+            | "merge-base"
+            | "check-ref-format"
+            | "check-attr"
+            | "show"
+            | "gikli-print-template",
+        ) => true,
+        Some("config") => {
+            matches!(rest[..], ["--bool", _])
+                || options.any(|option| {
+                    matches!(*option, "--get" | "--get-all" | "--get-regexp" | "--list")
+                })
+        }
+        // With one name it says what the name points at, and with two it sets it.
+        Some("symbolic-ref") => rest.iter().filter(|arg| !arg.starts_with('-')).count() == 1,
+        Some("stash") => rest.first() == Some(&"list"),
+        Some("remote") => matches!(rest[..], [] | ["get-url", ..]),
+        Some("worktree") => rest.first() == Some(&"list"),
+        _ => false,
+    }
+}
+
+/// The operation log entry of a run that has not ended yet.
+struct PendingEntry {
+    entry: OperationLogEntry,
+    action: Option<Arc<RunningAction>>,
+    answers: Answers,
+    /// Since when git runs, by a clock that never goes back.
+    started: Instant,
+}
+
+impl PendingEntry {
+    fn new(entry: OperationLogEntry, action: Option<Arc<RunningAction>>) -> Self {
+        Self {
+            entry,
+            action,
+            answers: Answers::Codes(&[]),
+            started: Instant::now(),
+        }
+    }
+
+    /// Records in `log` that git could not start, for `error`.
+    fn could_not_start(mut self, log: &OperationLog, error: &std::io::Error) {
+        self.entry.error = Some(error.to_string());
+        self.entry.failed = true;
+        log.record(self.entry, self.action.as_deref());
+    }
+}
+
+/// Records in `log` the run described by `pending`, which ended with `output`, or could not start.
 /// `cancelled` tells whether a cancel is what ended a run with the status it ended with.
 fn finish_run(
     log: &OperationLog,
-    mut entry: OperationLogEntry,
+    pending: PendingEntry,
     output: std::io::Result<Output>,
     mut trace: RunTrace,
     cancelled: impl FnOnce(ExitStatus) -> bool,
@@ -553,19 +718,30 @@ fn finish_run(
     } = match output {
         Ok(output) => output,
         Err(error) => {
-            entry.error = Some(error.to_string());
-            log.record(entry);
+            pending.could_not_start(log, &error);
             return Err(error);
         }
     };
+    let PendingEntry {
+        mut entry,
+        action,
+        answers,
+        started,
+    } = pending;
+    entry.duration = Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
     trace.run_ended();
     let stderr = hide_url_passwords(&String::from_utf8_lossy(&stderr));
     let cancelled = cancelled(status);
     entry.cancelled = cancelled;
+    // No exit code means a signal ended git, which gikli asks of no run.
+    entry.failed = !cancelled
+        && !status
+            .code()
+            .is_some_and(|code| code == 0 || answers.include(code, &stdout, &stderr));
     entry.exit_code = status.code();
     entry.stdout = hide_url_passwords(&String::from_utf8_lossy(&stdout));
     entry.stderr = stderr.clone();
-    log.record(entry);
+    log.record(entry, action.as_deref());
     Ok(Invocation {
         success: status.success(),
         stdout,
@@ -595,7 +771,7 @@ struct StreamedRun {
     stdout: BufReader<ChildStdout>,
     /// Reads git's error output to its end, so git never waits on it.
     stderr: JoinHandle<Vec<u8>>,
-    entry: OperationLogEntry,
+    entry: PendingEntry,
     trace: RunTrace,
     cancellation: Cancellation,
     /// The start of what gikli has read of git's output, for the operation log: at most
@@ -1173,4 +1349,169 @@ fn find_on_path(host: &HostEnvironment, program: &str) -> Option<PathBuf> {
         .into_iter()
         .map(|folder| folder.join(&name))
         .find(|candidate| candidate.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::events::EventBus;
+
+    /// A folder of its own with a git that sees no configuration of this machine, and no repository
+    /// around the folder.
+    struct Sandbox {
+        dir: tempfile::TempDir,
+        log: Arc<OperationLog>,
+        runner: GitRunner,
+    }
+
+    impl Sandbox {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().expect("a temporary folder");
+            let root = dunce::canonicalize(dir.path()).expect("its absolute form");
+            let config = root.join("gitconfig");
+            std::fs::write(&config, "[user]\n\tname = Me\n\temail = me@example.com\n")
+                .expect("write the configuration");
+            let mut host = HostEnvironment::current();
+            host.set("GIT_CONFIG_GLOBAL", config);
+            host.set("GIT_CONFIG_NOSYSTEM", "1");
+            host.set("GIT_CEILING_DIRECTORIES", &root);
+            let log = Arc::new(OperationLog::new(Arc::new(EventBus::default())));
+            let runner = GitRunner::new(GitProgram::Native("git".into()), host, log.clone());
+            Self { dir, log, runner }
+        }
+
+        fn root(&self) -> &Path {
+            self.dir.path()
+        }
+
+        fn git(&self, args: &[&str]) {
+            let run = self.runner.run(self.root(), args).expect("git starts");
+            assert!(run.success, "{args:?}: {}", run.stderr);
+        }
+
+        /// Whether the run gikli made last failed, with the exit code it ended with.
+        fn last(&self) -> (Option<i32>, bool) {
+            let entry = self.log.entries().pop().expect("the run is logged");
+            (entry.exit_code, entry.failed)
+        }
+
+        /// Runs `args`, whose exit code `answers` git may give as an answer, and returns what the
+        /// operation log says of the run.
+        fn ask(&self, args: &[&str], answers: &'static [i32]) -> (Option<i32>, bool) {
+            self.runner
+                .ask(self.root(), args, answers)
+                .expect("git starts");
+            self.last()
+        }
+
+        /// Breaks the configuration of the repository, so git cannot read it.
+        fn break_the_configuration(&self) {
+            std::fs::write(self.root().join(".git/config"), "[broken\n").expect("break it");
+        }
+    }
+
+    #[test]
+    fn only_the_exit_codes_asked_for_are_answers() {
+        let sandbox = Sandbox::new();
+        let verify = ["rev-parse", "--verify", "--quiet", "HEAD"];
+        let detached = ["symbolic-ref", "--quiet", "HEAD"];
+        let configured = ["config", "--get", "core.pager"];
+        assert_eq!(sandbox.ask(&verify, &[1]), (Some(128), true));
+        assert_eq!(sandbox.ask(&detached, &[1]), (Some(128), true));
+
+        sandbox.git(&["init", "--quiet"]);
+        assert_eq!(sandbox.ask(&verify, &[1]), (Some(1), false));
+        assert_eq!(sandbox.ask(&configured, &[1]), (Some(1), false));
+        sandbox.git(&["commit", "--quiet", "--allow-empty", "--message", "First"]);
+        assert_eq!(sandbox.ask(&verify, &[1]), (Some(0), false));
+
+        let ancestor = ["merge-base", "--is-ancestor", "HEAD", "HEAD~0"];
+        assert_eq!(sandbox.ask(&ancestor, &[1]), (Some(0), false));
+        let unknown = "0123456789012345678901234567890123456789";
+        let of_unknown = ["merge-base", "--is-ancestor", unknown, "HEAD"];
+        assert_eq!(sandbox.ask(&of_unknown, &[1]), (Some(128), true));
+        sandbox.git(&["switch", "--quiet", "--orphan", "other"]);
+        sandbox.git(&["commit", "--quiet", "--allow-empty", "--message", "Other"]);
+        let reached = ["merge-base", "--is-ancestor", "main", "other"];
+        sandbox.git(&["branch", "main", "HEAD"]);
+        sandbox.git(&["commit", "--quiet", "--allow-empty", "--message", "More"]);
+        let not_reached = ["merge-base", "--is-ancestor", "other", "main"];
+        assert_eq!(sandbox.ask(&not_reached, &[1]), (Some(1), false));
+        assert_eq!(sandbox.ask(&reached, &[1]), (Some(0), false));
+
+        sandbox.break_the_configuration();
+        assert_eq!(sandbox.ask(&configured, &[1]), (Some(128), true));
+    }
+
+    #[test]
+    fn what_git_wrote_can_tell_whether_an_exit_code_is_an_answer() {
+        let sandbox = Sandbox::new();
+        std::fs::write(sandbox.root().join("a"), "a\n").expect("write a");
+        std::fs::write(sandbox.root().join("b"), "b\n").expect("write b");
+        let compare = |other: &str| {
+            let args = ["diff", "--no-index", "--", "a", other];
+            sandbox
+                .runner
+                .ask_when(sandbox.root(), &args, |code, stdout, _| {
+                    code == 1 && !stdout.is_empty()
+                })
+                .expect("git starts");
+            sandbox.last()
+        };
+
+        assert_eq!(compare("b"), (Some(1), false));
+        assert_eq!(compare("missing"), (Some(1), true));
+    }
+
+    #[test]
+    fn a_run_that_asks_for_no_exit_code_failed_with_any_but_0() {
+        let sandbox = Sandbox::new();
+        sandbox.git(&["init", "--quiet"]);
+
+        sandbox
+            .runner
+            .run(
+                sandbox.root(),
+                &["rev-parse", "--verify", "--quiet", "HEAD"],
+            )
+            .expect("git starts");
+
+        assert_eq!(sandbox.last(), (Some(1), true));
+    }
+
+    #[test]
+    fn a_command_gikli_does_not_know_to_be_a_read_is_none() {
+        for read in [
+            &["--version"][..],
+            &["--literal-pathspecs", "diff", "--", "a"],
+            &["config", "--get", "user.name"],
+            &["config", "--null", "--get-regexp", "^remote"],
+            &["config", "--bool", "core.ignorecase"],
+            &["symbolic-ref", "--quiet", "HEAD"],
+            &["stash", "list"],
+            &["remote"],
+            &["worktree", "list", "--porcelain"],
+            &[
+                "-c",
+                "alias.gikli-print-template=!true",
+                "gikli-print-template",
+            ],
+        ] {
+            assert!(only_reads(read), "{read:?}");
+        }
+        for change in [
+            &["frobnicate"][..],
+            &["config", "--global", "--add", "safe.directory", "--get"],
+            &["config", "--local", "--", "user.name", "--get"],
+            &["config", "--end-of-options", "branch.a.remote", "origin"],
+            &["symbolic-ref", "HEAD", "refs/heads/a"],
+            &["stash", "push"],
+            &["remote", "add", "--", "origin", "url"],
+            &["--literal-pathspecs", "add", "--", "diff"],
+            &["merge-tree", "--write-tree", "a", "b"],
+            &[],
+        ] {
+            assert!(!only_reads(change), "{change:?}");
+        }
+    }
 }

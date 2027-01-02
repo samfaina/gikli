@@ -698,6 +698,15 @@ pub(crate) fn refused_bare_repository(invocation: &Invocation) -> bool {
 /// and the value of the setting. In the words git uses untranslated.
 const BARE_REPOSITORY_REFUSED: &str = "fatal: cannot use bare repository '";
 
+/// Whether `stderr`, of an untranslated run that looks for the root of a repository, says that
+/// there is none to give: the folder is in no repository, or in one outside its working tree.
+pub(crate) fn says_no_working_tree(stderr: &str) -> bool {
+    stderr.lines().any(|line| {
+        line.starts_with("fatal: not a git repository")
+            || line.starts_with("fatal: this operation must be run in a work tree")
+    })
+}
+
 /// How git for Windows reports a path that is too long. It is the text of the system's error,
 /// which comes from Windows' C library in English, not from git's translations.
 const PATH_TOO_LONG: &str = "Filename too long";
@@ -712,7 +721,7 @@ const NEXT_INDEX_LOCK_PREFIX: &str = "next-index-";
 /// The lock of the index of the repository `folder` is in, when there is one. Each linked worktree
 /// has an index, and a lock, of its own.
 fn existing_index_lock(runner: &GitRunner, folder: &Path) -> Option<PathBuf> {
-    let git_dir = runner.git_dir(folder).ok().flatten()?;
+    let git_dir = runner.git_dir_if_any(folder)?;
     let lock = canonicalize(&git_dir).ok()?.join(INDEX_LOCK);
     lock.exists().then_some(lock)
 }

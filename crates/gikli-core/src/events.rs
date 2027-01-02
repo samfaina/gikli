@@ -6,6 +6,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use serde::Serialize;
 
 use crate::Repository;
+use crate::action::LoggedAction;
 use crate::notifications::Notification;
 use crate::operation_log::OperationLogEntry;
 use crate::operations::{LongOperation, Progress};
@@ -20,6 +21,9 @@ pub enum Event {
     /// The user cleared the operation log: every view of it drops the entries whose id is below
     /// `before`. Later entries count from there.
     OperationLogCleared { before: u64 },
+    /// An action some of whose commands the operation log holds, or held, changed: this is it now,
+    /// with the same id. It ended, or gikli now knows more of what it is about.
+    OperationLogActionChanged(LoggedAction),
     /// A feature raised a notification. It stays until the user acts on it or dismisses it.
     NotificationRaised(Notification),
     /// A notification still raised changed: this is it now, with the same id. It offers fewer

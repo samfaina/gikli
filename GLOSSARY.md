@@ -33,8 +33,12 @@ The column of icons at the left of the window that switches between the views: t
 _Avoid_: Sidebar, app menu, left menu
 
 **Operation Log**:
-The list of every git command gikli ran, with its output, for every Project and for none, such as a clone or a test of the git path. It belongs to gikli and to no Project; the user can narrow it to the commands of one open Project, and clearing it clears it whole.
+The list of every git command gikli ran, with its output, for every Project and for none, such as a clone or a test of the git path. It keeps what the user did, and whatever failed, apart from what gikli only read, each up to its own limit, so that the reads do not push out the rest. It belongs to gikli and to no Project; the user can narrow it to the commands of one open Project, and clearing it clears it whole.
 _Avoid_: Git log (that is the Log view), console, output
+
+**Action** (of the Operation Log):
+One thing the user asked for, whatever git it ran: a change they started, such as a commit or a push, or Test git. Every command it ran belongs to it, its reads too; what the views read again after it does not, nor does what gikli does on its own. An action inside another, as the push of Update and Push, is part of the outer one.
+_Avoid_: Operation (a long operation is one way an action runs), task, job
 
 **Recent Projects**:
 The Projects the user opened last, up to 10, newest first, offered to open again. The user can take a Project out of them, and opening it again brings it back. A Project is opened whenever it opens in a tab, however the user started it, and switching to its tab does not open it. A clone opens its Project when it ends. A Project open in a tab is not among them.

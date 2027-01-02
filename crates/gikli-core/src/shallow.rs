@@ -64,7 +64,7 @@ pub(crate) fn track_every_branch(
     let root = &repository.root;
     let key = format!("remote.{remote}.fetch");
     let configured = runner
-        .run(root, &["config", "--get-all", &key])
+        .ask(root, &["config", "--get-all", &key], &[1])
         .map_err(git_failed_to_start)?;
     if configured.stdout_text().contains('*') {
         return Ok(None);
@@ -87,12 +87,13 @@ pub(crate) fn remote_to_fetch_from(
     let listed = run(&["remote"])?;
     let remotes: Vec<String> = listed.stdout_text().lines().map(str::to_owned).collect();
     // `--quiet` fails quietly on a detached HEAD, which fetches from no branch's remote.
-    let head = run(&["symbolic-ref", "--quiet", "HEAD"])?;
+    let ask = |args: &[&str]| runner.ask(root, args, &[1]).map_err(git_failed_to_start);
+    let head = ask(&["symbolic-ref", "--quiet", "HEAD"])?;
     let branch = head.stdout_text();
     let upstream = match branch.trim_end().strip_prefix("refs/heads/") {
         Some(branch) if head.success => {
             let key = format!("branch.{branch}.remote");
-            let configured = run(&["config", "--get", &key])?;
+            let configured = ask(&["config", "--get", &key])?;
             configured
                 .success
                 .then(|| configured.stdout_text().trim_end().to_owned())

@@ -247,7 +247,11 @@ impl LogFilter {
                 continue;
             };
             let bases = runner
-                .run(&repository.root, &["merge-base", "--all", head, commit])
+                .ask(
+                    &repository.root,
+                    &["merge-base", "--all", head, commit],
+                    &[1],
+                )
                 .map_err(git_failed_to_start)?;
             // git fails, with nothing printed, when the histories never meet.
             tips.extend(bases.stdout_text().lines().map(str::to_owned));
@@ -1410,14 +1414,16 @@ fn branches_reach(
             hash,
             commit,
         ];
+        // git fails with nothing to say when the branch does not reach the commit, and says why
+        // when it cannot tell.
         let invocation = runner
-            .run(&repository.root, &args)
+            .ask_when(&repository.root, &args, |code, _, stderr| {
+                code == 1 && stderr.trim().is_empty()
+            })
             .map_err(git_failed_to_start)?;
         if invocation.success {
             return Ok(true);
         }
-        // git fails with nothing to say when the branch does not reach the commit, and says why
-        // when it cannot tell.
         if !invocation.stderr.trim().is_empty() {
             return Err(unreadable(runner, repository, &invocation));
         }
@@ -1483,9 +1489,10 @@ fn labels_of(listed: &[u8]) -> Vec<RefLabel> {
 fn head_commit(runner: &GitRunner, repository: &Repository) -> Result<Option<String>, Failure> {
     // `--verify --quiet` fails quietly for an unborn HEAD.
     let head = runner
-        .run(
+        .ask(
             &repository.root,
             &["rev-parse", "--verify", "--quiet", "HEAD"],
+            &[1],
         )
         .map_err(git_failed_to_start)?;
     Ok(head

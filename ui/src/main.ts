@@ -1055,6 +1055,10 @@ function handleCoreEvent(event: CoreEvent): void {
     case "operationLogCleared":
       clearLogEntries(event.payload.before);
       break;
+    case "operationLogActionChanged":
+      // The list shows nothing of actions, so there is nothing to draw again.
+      logEntries.changeAction(event.payload);
+      break;
     case "notificationRaised": {
       raisedNotifications.set(event.payload.id, event.payload);
       const open = tabOf(event.payload.project);
@@ -2045,7 +2049,10 @@ window.addEventListener(
   true,
 );
 
-/** How many operation log entries a window keeps, as many as the core keeps: a limit of the whole log, which the filter only hides. */
+/**
+ * How many reads of the operation log a window keeps and, apart from them, how many of the other commands, as many as the core keeps:
+ * limits of the whole log, which the filter only hides.
+ */
 const KEPT_LOG_ENTRIES = 1000;
 
 /** Every entry of the operation log this window holds, with which of them show while a Project is chosen. */
@@ -2090,9 +2097,9 @@ function appendLogEntry(entry: OperationLogEntry): void {
   if (!appended.added) {
     return;
   }
-  // The limit is of the whole log: the oldest entry went, and if the list showed it, it goes from there too.
-  if (appended.droppedShown) {
-    operationLogList.firstElementChild?.remove();
+  // The limits are of the whole log: the oldest entry of its kind went, and if the list showed it, it goes from there too.
+  if (appended.dropped !== null) {
+    operationLogList.children[appended.dropped]?.remove();
   }
   if (appended.shown) {
     operationLogStatus.replaceChildren();
@@ -2101,7 +2108,7 @@ function appendLogEntry(entry: OperationLogEntry): void {
     if (atEnd) {
       operationLogEntries.scrollTop = operationLogEntries.scrollHeight;
     }
-  } else if (appended.droppedShown && logEntries.visible().length === 0) {
+  } else if (appended.dropped !== null && logEntries.visible().length === 0) {
     showLogEmpty();
   }
 }

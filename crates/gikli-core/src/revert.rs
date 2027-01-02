@@ -35,9 +35,10 @@ pub(crate) fn prepared(
     repository: &Repository,
 ) -> Result<Option<PreparedRevert>, Failure> {
     let reverting = runner
-        .run(
+        .ask(
             &repository.root,
             &["rev-parse", "--quiet", "--verify", "REVERT_HEAD^{commit}"],
+            &[1],
         )
         .map_err(git_failed_to_start)?;
     if !reverting.success {

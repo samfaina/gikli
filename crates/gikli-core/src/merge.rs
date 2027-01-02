@@ -56,9 +56,11 @@ fn given_name(
         return Ok(full_name.to_owned());
     }
     let taken = runner
-        .run(
+        // git fails with 128 for a name it takes for nothing.
+        .ask(
             &repository.root,
             &["rev-parse", "--symbolic-full-name", &branch.name],
+            &[128],
         )
         .map_err(git_failed_to_start)?;
     let unambiguous = taken.success && taken.stdout_text().trim() == full_name;
@@ -152,9 +154,10 @@ pub(crate) fn autostash_waiting(
     repository: &Repository,
 ) -> Result<bool, Failure> {
     let named = runner
-        .run(
+        .ask(
             &repository.root,
             &["rev-parse", "--quiet", "--verify", "MERGE_AUTOSTASH"],
+            &[1],
         )
         .map_err(git_failed_to_start)?;
     Ok(named.success)
@@ -168,7 +171,12 @@ fn merge_base(
     commit: &str,
 ) -> Result<Option<String>, Failure> {
     let base = runner
-        .run(&repository.root, &["merge-base", "HEAD", commit])
+        // With no common ancestor git fails with 1, and with 128 while HEAD has no commit.
+        .ask_when(
+            &repository.root,
+            &["merge-base", "HEAD", commit],
+            |code, _, stderr| code == 1 || (code == 128 && stderr.contains("HEAD")),
+        )
         .map_err(git_failed_to_start)?;
     Ok(base.success.then(|| base.stdout_text().trim().to_owned()))
 }
@@ -216,7 +224,7 @@ fn fast_forward_configured(
     key: &str,
 ) -> Result<Option<FastForward>, Failure> {
     let config = runner
-        .run(&repository.root, &["config", "--get", key])
+        .ask(&repository.root, &["config", "--get", key], &[1])
         .map_err(git_failed_to_start)?;
     let value = config.stdout_text().trim().to_lowercase();
     Ok(match value.as_str() {
@@ -433,7 +441,9 @@ impl Merge<'_> {
         repository: &Repository,
     ) -> Result<Option<String>, Failure> {
         let merged = runner
-            .run(
+            // git says there are conflicts with 1, and a git before 2.38, which has no such
+            // merge, refuses the options with 129.
+            .ask(
                 &repository.root,
                 &[
                     "merge-tree",
@@ -442,6 +452,7 @@ impl Merge<'_> {
                     self.head,
                     self.commit,
                 ],
+                &[1, 129],
             )
             .map_err(git_failed_to_start)?;
         Ok(merged
@@ -462,9 +473,10 @@ impl Merge<'_> {
 /// The commit `git pull` fetched last in `repository`, which `FETCH_HEAD` names, if it names one.
 fn fetched_commit(runner: &GitRunner, repository: &Repository) -> Result<Option<String>, Failure> {
     let named = runner
-        .run(
+        .ask(
             &repository.root,
             &["rev-parse", "--quiet", "--verify", "FETCH_HEAD^{commit}"],
+            &[1],
         )
         .map_err(git_failed_to_start)?;
     Ok(named.success.then(|| named.stdout_text().trim().to_owned()))
@@ -507,9 +519,10 @@ fn reset_merge(runner: &GitRunner, repository: &Repository) -> Result<bool, Fail
 /// it did and has not brought them back.
 fn autostash_stash(runner: &GitRunner, repository: &Repository) -> Result<Option<String>, Failure> {
     let named = runner
-        .run(
+        .ask(
             &repository.root,
             &["rev-parse", "--quiet", "--verify", "MERGE_AUTOSTASH"],
+            &[1],
         )
         .map_err(git_failed_to_start)?;
     Ok(named.success.then(|| named.stdout_text().trim().to_owned()))

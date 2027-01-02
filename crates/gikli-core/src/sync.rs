@@ -139,9 +139,10 @@ pub(crate) fn configured(
     key: &str,
 ) -> Result<Option<String>, Failure> {
     let read = runner
-        .run(
+        .ask(
             &repository.root,
             &["config", "--get", "--end-of-options", key],
+            &[1],
         )
         .map_err(git_failed_to_start)?;
     Ok(read
@@ -274,9 +275,10 @@ fn fetch_refspecs(
     repository: &Repository,
 ) -> Result<Vec<FetchRefspec>, Failure> {
     let listed = runner
-        .run(
+        .ask(
             &repository.root,
             &["config", "--null", "--get-regexp", r"^remote\..*\.fetch$"],
+            &[1],
         )
         .map_err(git_failed_to_start)?;
     // Each entry is the key, a line break, then the refspec.
@@ -312,7 +314,7 @@ pub(crate) fn head_branch(
     repository: &Repository,
 ) -> Result<Option<String>, Failure> {
     let head = runner
-        .run(&repository.root, &["symbolic-ref", "--quiet", "HEAD"])
+        .ask(&repository.root, &["symbolic-ref", "--quiet", "HEAD"], &[1])
         .map_err(git_failed_to_start)?;
     Ok(head
         .stdout_text()
@@ -351,7 +353,7 @@ pub(crate) fn current_branch(
     repository: &Repository,
 ) -> Result<CurrentBranch, Failure> {
     let head = runner
-        .run(&repository.root, &["symbolic-ref", "--quiet", "HEAD"])
+        .ask(&repository.root, &["symbolic-ref", "--quiet", "HEAD"], &[1])
         .map_err(git_failed_to_start)?;
     let head_ref = head.stdout_text();
     let head_ref = head_ref.trim_end();

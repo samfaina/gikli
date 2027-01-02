@@ -334,14 +334,19 @@ impl Changelists {
         let invocation = match &self.head {
             Some(head) => {
                 let went_back = runner
-                    .run(root, &["merge-base", "--is-ancestor", new_head, head])
+                    .ask(
+                        root,
+                        &["merge-base", "--is-ancestor", new_head, head],
+                        &[1, 128],
+                    )
                     .is_ok_and(|invocation| invocation.success);
                 if went_back {
                     return BTreeSet::new();
                 }
-                runner.run(
+                runner.ask(
                     root,
                     &["diff", "--name-only", "-z", "--no-renames", head, new_head],
+                    &[128],
                 )
             }
             // Everything in the first commit came into the history with it.
