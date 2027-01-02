@@ -56,16 +56,22 @@ async function readChangesAgain() {
 }
 
 /**
- * Waits for the log to be read, as after opening it or choosing a branch in its branches pane.
- * During a read the log says so above its body, which moves the branches pane down, and back up
- * when the read ends. WebKitWebDriver picks the point it clicks before it clicks, so a read that
- * ends in between moves the target away and the click lands on what was below it: the Rename or
- * Delete button of the pane, clicked during the read of a branch, clicks Go to branch (issue #152).
+ * Waits for the log to be read, as after opening it or choosing a branch in its branches pane: a read
+ * draws its rows and its branches pane again, as new elements, which a click meant for those of before
+ * would miss. During a read the list is busy, and after an error, or with no commit, the log says so.
  */
 async function untilLogRead() {
   const message = $('[data-testid="log-message"]');
   try {
-    await browser.waitUntil(async () => (await message.getProperty("textContent")) === "", { timeout: 30000 });
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () =>
+            document.querySelector('[data-testid="log-list"]')?.getAttribute("aria-busy") !== "true" &&
+            document.querySelector('[data-testid="log-message"]')?.textContent === "",
+        ),
+      { timeout: 30000 },
+    );
   } catch {
     // Not only a read that never ends: an error, or an empty log, leaves its message too.
     throw new Error(`the log did not come: it says "${await message.getProperty("textContent")}"`);

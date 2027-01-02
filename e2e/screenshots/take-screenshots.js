@@ -144,9 +144,13 @@ async function launch(application, samples, index, project, extraEnv = {}) {
   }
 }
 
-/** Waits for what a step changed to be painted: the fonts, and two frames. */
+/**
+ * Waits for what a step changed to be painted: the fonts, and two frames. A read that ended shows that it did for a moment
+ * longer, its band full, which no screenshot is of.
+ */
 async function settle(page) {
   await page.waitForTimeout(250);
+  await page.waitForFunction(() => document.querySelector('[data-testid="read-band"][value]:not([hidden])') === null);
   await page.evaluate(async () => {
     await document.fonts.ready;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));

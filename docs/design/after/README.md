@@ -56,6 +56,19 @@ npm run screenshots -- docs/design/after
 | `70-long-changelist-scrolled` | *New.* Inside a long Changelist with a comment, scrolled: its band stays at the top of the card |
 | `70-long-changelist-row-focused` | *New.* The same once Shift+Tab reached a row scrolled past: it came into view under the band |
 
+## Reading the Log and a file history (#584)
+
+| Screenshot | What it shows |
+|---|---|
+| `98-log-first-read` | *New.* The first read of the Log, held: the band, and the words in the middle of the card |
+| `98-log-reading-search` | *New.* A search over the commits of before, its read held: they turn grey but for the plate of the lead, under the band and the sign |
+| `98-log-reading-search.forced-colors-light`, `.forced-colors-dark` | *New.* The same with forced colors emulated: the sign has an edge, and the band shows in system colors |
+| `98-log-reading-search-long-800` | *New.* A search too long for the sign, at 800 px: it is cut with an ellipsis, and the rest of the words stay whole |
+| `98-log-no-match-yet` | *New.* A search with nothing found so far: the band, and the words in the middle of the card |
+| `98-file-history-first-read` | *New.* The first read of a file history, held: the band at the top of the card, and the words in its middle |
+| `98-file-history-reading` | *New.* Refresh in a file history, its read held: the revisions keep their colours, under the band and the sign |
+| `98-file-history-reading-branch` | *New.* Another branch chosen in a file history, its read held: the revisions of before turn grey but for the plate of the lead |
+
 ## Startup and Project
 
 | Screenshot | What it shows |
@@ -337,7 +350,7 @@ npm run screenshots -- docs/design/after
 | `98-log-long-edges-waiting` | *New.* Enter on Show long edges, the read held: the button waits and keeps the focus, over the commits still there (#583) |
 | `98-log-read-failed` | *New.* A read that failed: why, over the commits of the read before, which stay (#583) |
 | `98-log-two-errors` | *New.* Then a Go to that finds nothing: why it failed, over why the read did (#583) |
-| `98-log-read-again-after-failure` | *New.* Read again after that, the read held: the error of the read that failed stays, and the log says under it that it reads (#583) |
+| `98-log-read-again-after-failure` | *New.* Read again after that, the read held: the error of the read that failed stays over the commits, and the sign says that it reads (#583, #584) |
 | `98-log-merge-stations` | *New.* The stations of the merges: dots, HEAD on one as a ring around a dot, one of three parents, and two on neighbouring lanes (#547) |
 | `98-log-merge-tooltip` | *New.* The pointer on the station of a merge: its tooltip says it is a merge commit (#547) |
 | `98-log-merge-button-hover` | *New.* A collapsed merge that hides commits, the pointer on its button: the `field-press` ground behind it, under the lines, and what a click does (#547) |

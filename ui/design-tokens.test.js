@@ -5,9 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const TOKENS = readFileSync(new URL("./src/tokens.css", import.meta.url), "utf8");
-const STYLES = readFileSync(new URL("./src/styles.css", import.meta.url), "utf8");
-const DIFF_THEME = readFileSync(new URL("./src/diff-theme.ts", import.meta.url), "utf8");
+/** A file of `src` with LF line ends, as a Windows checkout may write CRLF and a selector list spans lines. */
+const source = (name) => readFileSync(new URL(`./src/${name}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const TOKENS = source("tokens.css");
+const STYLES = source("styles.css");
+const DIFF_THEME = source("diff-theme.ts");
 
 /** The text of `css` without its comments. */
 function withoutComments(css) {
@@ -426,6 +428,15 @@ test("in forced-colors mode, the selected rows of a list and the active item of 
     declarations.find((declaration) => declaration.property === property && declaration.selector.split(",").some((one) => one.trim() === selector))?.value;
   assert.equal(valueOf(".list-row.selected", "color"), "HighlightText", "the text of a selected row");
   assert.equal(valueOf(".list-row.selected", "forced-color-adjust"), "none", "a selected row keeps the colors it names");
+  // The grey of the commits of before (#584) weighs more than a selected row, which keeps the token colors it names.
+  const greySelected = ":is(.log-list, .file-history-list)[data-old] .list-row.selected";
+  // Its selector list is taken whole, as `:is` holds a comma of its own.
+  const greyList = `${greySelected},\n  ${greySelected} :is(.log-hash, .file-history-path, .log-ref-count)`;
+  assert.equal(
+    declarations.find(({ selector, property }) => selector === greyList && property === "color")?.value,
+    "HighlightText",
+    "the text of a selected row stays readable while its commits are grey",
+  );
   // By the selectors that give the plates their ground outside the mode, so that the rules here weigh as much as those.
   const plates = [...withoutComments(STYLES).split("@media (forced-colors: active)")[0].matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .filter(([, selector, body]) => /\.list-row\.(selected|lead)/.test(selector) && /background: var\(--(selection|ink)\)/.test(body))
@@ -466,3 +477,42 @@ test("in forced-colors mode, the view in view of the Navigation bar and the Proj
     }
   }
 });
+
+// The signal of a read (#584): the words and the spinner of its sign, and the commits of before, which turn grey.
+for (const theme of ["light", "dark"]) {
+  test(`the sign of a read and the grey commits of before meet WCAG AA in ${theme}`, () => {
+    const tokens = themes()[theme];
+    const declarations = styleDeclarations(STYLES);
+    const tokenOf = (selector, property) => {
+      const value = declarations.find((declaration) => declaration.selector === selector && declaration.property === property)?.value;
+      const token = value?.match(/^var\((--[\w-]+)\)$/)?.[1];
+      assert.ok(token, `${selector} takes its ${property} from a token`);
+      return token;
+    };
+    const ground = tokens.get(tokenOf(".read-sign", "background"));
+    const grey = ":is(.log-list, .file-history-list)[data-old]";
+    const text = tokens.get(tokenOf(`${grey} .list-row:not(.lead),\n${grey} .list-row:not(.lead) :is(.log-hash, .file-history-path, .log-ref-count)`, "color"));
+    const mark = tokens.get(tokenOf(`${grey} .log-graph [class*="log-lane-"]`, "color"));
+    const failing = [];
+    const check = (name, first, second, least) => {
+      const ratio = contrast(first, second);
+      if (ratio < least) {
+        failing.push(`${name}: ${ratio.toFixed(2)}`);
+      }
+    };
+    check("the words of the sign", tokens.get(tokenOf(".read-sign", "color")), ground, 4.5);
+    check("that the commits are from before", tokens.get(tokenOf(".read-sign-old", "color")), ground, 4.5);
+    check("the spinner and the check of the sign", tokens.get(tokenOf(".read-sign-mark", "color")), ground, 3);
+    // A row of a grey list is on the card, on the ground of the commits HEAD reaches, or under the pointer on either.
+    for (const row of ["--panel", "--row-current"]) {
+      for (const [under, drawn] of [
+        [row, tokens.get(row)],
+        [`--row-hover on ${row}`, blend(tokens.get("--row-hover"), tokens.get(row))],
+      ]) {
+        check(`grey text on ${under}`, text, drawn, 4.5);
+        check(`grey lanes on ${under}`, mark, drawn, 3);
+      }
+    }
+    assert.deepEqual(failing, [], "pairs under their ratio");
+  });
+}

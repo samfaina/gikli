@@ -45,6 +45,8 @@
   --tooltip-card: #ffffff;
   --tooltip-card-edge: rgba(20, 30, 40, 0.14);
   --tooltip-chip: #eef0f2;
+  /* The sign of a read, over the commits: the card in light. */
+  --read-sign: #ffffff;
 
   /* Danger: the confirming button of a destructive action. */
   --danger: #c4262e;
@@ -315,6 +317,8 @@
     --tooltip-card: #24282c;
     --tooltip-card-edge: #4a5158;
     --tooltip-chip: #343a3f;
+    /* A step above the card, as field-hover: the card is almost the colour of the rows under the sign. */
+    --read-sign: #2c3135;
 
     --danger: #ff7b72;
     --danger-hover: #ff958e;
