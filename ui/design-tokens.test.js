@@ -5,9 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const TOKENS = readFileSync(new URL("./src/tokens.css", import.meta.url), "utf8");
-const STYLES = readFileSync(new URL("./src/styles.css", import.meta.url), "utf8");
-const DIFF_THEME = readFileSync(new URL("./src/diff-theme.ts", import.meta.url), "utf8");
+/** A file of `src` with LF line ends, as a Windows checkout may write CRLF and a selector list spans lines. */
+const source = (name) => readFileSync(new URL(`./src/${name}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const TOKENS = source("tokens.css");
+const STYLES = source("styles.css");
+const DIFF_THEME = source("diff-theme.ts");
 
 /** The text of `css` without its comments. */
 function withoutComments(css) {
