@@ -314,7 +314,7 @@ pub(crate) fn resolve(
 ) -> Result<String, Failure> {
     let wanted = format!("{}^{{commit}}", revision.trim());
     let invocation = runner
-        .run(
+        .ask(
             &repository.root,
             &[
                 "rev-parse",
@@ -323,6 +323,7 @@ pub(crate) fn resolve(
                 "--end-of-options",
                 &wanted,
             ],
+            &[1],
         )
         .map_err(git_failed_to_start)?;
     let hash = invocation.stdout_text().trim_end().to_owned();
@@ -371,9 +372,10 @@ pub(crate) fn exists(
     reference: &str,
 ) -> Result<bool, Failure> {
     Ok(runner
-        .run(
+        .ask(
             &repository.root,
             &["rev-parse", "--verify", "--quiet", reference],
+            &[1],
         )
         .map_err(git_failed_to_start)?
         .success)

@@ -270,9 +270,10 @@ pub(crate) fn commit_named(
     name: &str,
 ) -> Result<Option<String>, Failure> {
     let named = runner
-        .run(
+        .ask(
             &repository.root,
             &["rev-parse", "--quiet", "--verify", name],
+            &[1],
         )
         .map_err(git_failed_to_start)?;
     Ok(named

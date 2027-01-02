@@ -22,6 +22,15 @@ pub enum NewBranchBase {
 }
 
 impl NewBranchBase {
+    /// What it goes by: the name of its branch or tag, the hash of its commit, or `HEAD`.
+    pub(crate) fn shown_name(&self) -> String {
+        match self {
+            Self::Head => "HEAD".to_owned(),
+            Self::Branch { label } => label.name.clone(),
+            Self::Commit { hash } => hash.clone(),
+        }
+    }
+
     /// The revision git starts the branch from. A branch goes by its whole reference, so that a
     /// reference of another kind with the same name does not get in the way, and so that git sets
     /// up the upstream of a branch started from a remote branch as its configuration says.
@@ -108,7 +117,12 @@ pub(crate) fn check_name(
     name: &str,
 ) -> Result<(), Failure> {
     let checked = runner
-        .run(&repository.root, &["check-ref-format", "--branch", name])
+        // git says a name is no branch's with 128.
+        .ask(
+            &repository.root,
+            &["check-ref-format", "--branch", name],
+            &[128],
+        )
         .map_err(git_failed_to_start)?;
     let taken_as_is = checked.success && checked.stdout_text().trim_end_matches('\n') == name;
     if !taken_as_is || name == "HEAD" {

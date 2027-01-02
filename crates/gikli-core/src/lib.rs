@@ -3,6 +3,7 @@
 //! The core owns all behavior. [`Gikli`] is its application interface: the commands the UI sends
 //! and the events it listens to. The UI and the tests use this same interface.
 
+mod action;
 mod backups;
 mod branches;
 mod capability;
@@ -66,6 +67,7 @@ use serde::{Deserialize, Serialize};
 
 use left_waiting::{Left, LeftWaiting, Sequence};
 
+pub use action::{ActionKind, LoggedAction};
 pub use backups::{Backup, Rewrite};
 pub use branches::{Branch, BranchNode, Branches};
 pub use capability::{Capability, CapabilityState};
@@ -124,7 +126,7 @@ use events::EventBus;
 use git::{GitProgram, GitRunner, Invocation, UnfinishedHook};
 use hidden_changes::{HiddenChanges, Hiding};
 use notifications::{Deletion, Notifications, Rewritten};
-use operation_log::OperationLog;
+use operation_log::{OperationLog, outside_any_action};
 use operations::{Claim, LongOperations};
 use project::{ProjectRegistry, RememberedProject};
 use prompts::PromptBridge;
@@ -991,7 +993,9 @@ impl Gikli {
     }
 
     /// The git commands gikli ran, oldest first, with their raw output, passwords in URLs hidden:
-    /// the last thousand of them. Each new one also arrives as [`Event::OperationLogged`].
+    /// the last thousand reads and, apart from them, the last thousand of the others, a read that
+    /// failed among these. Each new one also arrives as [`Event::OperationLogged`], and an action
+    /// of theirs that changes as [`Event::OperationLogActionChanged`].
     pub fn operation_log(&self) -> Vec<OperationLogEntry> {
         self.log.entries()
     }
@@ -1006,7 +1010,8 @@ impl Gikli {
         let mut git = lock(&self.git);
         git.get_or_insert_with(|| {
             let configured = lock(&self.settings).git_path.clone();
-            git::check(configured, &self.host, &self.log)
+            // git's version is gikli's own business, whichever action first needs it.
+            outside_any_action(|| git::check(configured, &self.host, &self.log))
         })
         .clone()
     }
@@ -1187,6 +1192,12 @@ impl Gikli {
 
     /// Checks the git at `executable` without using it: the test button of the git path setting.
     pub fn test_git(&self, executable: &Path) -> GitCheck {
+        let _action = self.log.begin(
+            None,
+            ActionKind::TestGit {
+                path: hide_url_passwords(&executable.display().to_string()),
+            },
+        );
         git::check_executable(
             executable.to_path_buf(),
             GitSource::Configured,
@@ -1223,9 +1234,13 @@ impl Gikli {
         lock(&self.tabs).opened(folder, &place.folder);
         for repository in &project.repositories {
             // Best-effort: a Repository whose git cannot run keeps its Backups until next time.
-            if let Ok(runner) = self.runner(&repository.root) {
-                backups::delete_expired(&runner, repository);
-            }
+            // gikli's own upkeep, also when a clone opens the Project, so its runner is made
+            // outside the action, whose git it would run for otherwise.
+            outside_any_action(|| {
+                if let Ok(runner) = self.runner(&repository.root) {
+                    backups::delete_expired(&runner, repository);
+                }
+            });
         }
         Ok(project)
     }
@@ -1264,6 +1279,12 @@ impl Gikli {
     /// notification. One dropped since, as from the stashes tab, is gone already.
     fn drop_kept_stash(&self, notification: &Notification) -> Result<NotificationOutcome, Failure> {
         let (repository, stash) = notification.kept_stash()?;
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::DropStash {
+                stash: stash.hash.clone(),
+            },
+        );
         stash::drop_if_there(&self.runner(&repository.root)?, repository, &stash.hash)?;
         self.notifications.withdraw(notification.id);
         Ok(NotificationOutcome::StashesChanged(repository.clone()))
@@ -1281,6 +1302,12 @@ impl Gikli {
             branches,
             ..
         } = notification.deletion()?;
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::RestoreBranches {
+                branches: branches.iter().map(|branch| branch.name.clone()).collect(),
+            },
+        );
         delete_branches::restore(&self.runner(&repository.root)?, repository, branches)?;
         self.notifications.dismiss(notification.id);
         Ok(NotificationOutcome::BranchesChanged(repository.clone()))
@@ -1325,6 +1352,13 @@ impl Gikli {
         upstream: &RemoteBranch,
     ) -> Result<NotificationOutcome, Failure> {
         let repository = notification.deletion()?.repository;
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::DeleteRemoteBranch {
+                remote: upstream.remote.clone(),
+                branch: upstream.branch.clone(),
+            },
+        );
         let runner = self.runner(&repository.root)?;
         let root = &repository.root;
         let operation = LongOperation::DeleteRemoteBranch {
@@ -1362,6 +1396,13 @@ impl Gikli {
             backup,
             head,
         } = notification.history_rewrite()?;
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::RestoreBackup {
+                branch: backup.branch.clone(),
+                rewrite,
+            },
+        );
         let runner = self.runner(&repository.root)?;
         backups::restore(&runner, repository, rewrite, backup, head)?;
         self.notifications.dismiss(notification.id);
@@ -1371,6 +1412,21 @@ impl Gikli {
     /// Takes `action`, one of the actions of an [`Explanation`]. The UI asks the user to confirm
     /// first: explaining a failure never changes anything by itself.
     pub fn take_failure_action(&self, action: &FailureAction) -> Result<(), Failure> {
+        let (repository, kind) = match action {
+            FailureAction::TrustFolder { repository, folder } => (
+                repository,
+                ActionKind::TrustFolder {
+                    trusted: hide_url_passwords(folder),
+                },
+            ),
+            FailureAction::RemoveIndexLock { repository } => {
+                (repository, ActionKind::RemoveIndexLock)
+            }
+            FailureAction::RemoveShallowLock { repository } => {
+                (repository, ActionKind::RemoveShallowLock)
+            }
+        };
+        let _action = self.log.begin(Some(&repository.root), kind);
         match action {
             FailureAction::TrustFolder { repository, folder } => {
                 let runner = self.runner(&repository.root)?;
@@ -1593,6 +1649,10 @@ impl Gikli {
     /// Creates a new Repository in `folder` with `git init`, creating the folder when it does not
     /// exist. A folder inside another Repository gets a Repository of its own.
     pub fn create_repository(&self, folder: &Path) -> Result<Repository, Failure> {
+        let _action = self.log.begin(
+            Some(clone_destination(folder).as_deref().unwrap_or(folder)),
+            ActionKind::CreateRepository,
+        );
         let runner = self.runner(folder)?;
         std::fs::create_dir_all(folder).map_err(|error| Failure::FolderNotCreated {
             folder: folder.to_path_buf(),
@@ -1655,6 +1715,12 @@ impl Gikli {
     /// it.
     pub fn clone_repository(&self, url: &str, folder: &Path) -> Result<Project, Failure> {
         let target = clone_destination(folder);
+        let _action = self.log.begin(
+            Some(target.as_deref().unwrap_or(folder)),
+            ActionKind::Clone {
+                url: hide_url_passwords(url),
+            },
+        );
         // A git gikli cannot use is said before a folder it cannot resolve.
         let source = PromptSource::Clone {
             folder: target.as_deref().unwrap_or(folder).to_path_buf(),
@@ -1801,6 +1867,10 @@ impl Gikli {
         command: &[&str],
         paths: &[String],
     ) -> Result<(), Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::AddFiles { files: paths.len() },
+        );
         if paths.is_empty() {
             return Ok(());
         }
@@ -1813,11 +1883,15 @@ impl Gikli {
 
     /// Stages every change of `repository`, new files included.
     pub fn stage_all(&self, repository: &Repository) -> Result<(), Failure> {
+        let _action = self.log.begin(Some(&repository.root), ActionKind::StageAll);
         self.run_add(repository, &["add", "--all"])
     }
 
     /// Stages every change to a file git tracks in `repository`, leaving new files out.
     pub fn stage_tracked(&self, repository: &Repository) -> Result<(), Failure> {
+        let _action = self
+            .log
+            .begin(Some(&repository.root), ActionKind::StageTracked);
         self.run_add(repository, &["add", "--update"])
     }
 
@@ -1846,6 +1920,10 @@ impl Gikli {
     /// working tree stays as it is. A path with nothing staged is left alone, and unstaging a move
     /// unstages both of its paths.
     pub fn unstage_files(&self, repository: &Repository, paths: &[String]) -> Result<(), Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::UnstageFiles { files: paths.len() },
+        );
         let runner = self.runner(&repository.root)?;
         let operation = LongOperation::UnstageFiles {
             repository: repository.clone(),
@@ -1995,6 +2073,12 @@ impl Gikli {
         plan: &RollbackPlan,
         delete_added_files: bool,
     ) -> Result<ChangeSet, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::RollbackFiles {
+                files: plan.files.len(),
+            },
+        );
         let runner = self.runner(&repository.root)?;
         let operation = LongOperation::RollbackFiles {
             repository: repository.clone(),
@@ -2120,6 +2204,10 @@ impl Gikli {
         message: &str,
         kind: commit::CommitKind,
     ) -> Result<ChangeSet, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::commit(message, kind == commit::CommitKind::Amend),
+        );
         let _claim = self.claim_commit(repository)?;
         let runner = self.commit_runner(repository, message, kind)?;
         let status = read_status(&runner, repository, true)?;
@@ -2148,6 +2236,10 @@ impl Gikli {
         message: &str,
         kind: commit::CommitKind,
     ) -> Result<ChangeSet, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::commit(message, kind == commit::CommitKind::Amend),
+        );
         let _claim = self.claim_commit(repository)?;
         let runner = self.commit_runner(repository, message, kind)?;
         let git_dir = runner
@@ -2394,6 +2486,12 @@ impl Gikli {
         repository: &Repository,
         commit: &str,
     ) -> Result<ChangeSet, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::UndoCommit {
+                commit: commit.to_owned(),
+            },
+        );
         let runner = self.runner(&repository.root)?;
         let commit = details::resolve(&runner, repository, commit)?;
         let branch = sync::head_branch(&runner, repository)?;
@@ -2468,6 +2566,10 @@ impl Gikli {
         email: Option<&str>,
         everywhere: bool,
     ) -> Result<(), Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::SetCommitIdentity { everywhere },
+        );
         let answers = [("user.name", name), ("user.email", email)];
         let answers = answers.map(|(key, value)| (key, value.map(str::trim)));
         if answers.iter().any(|(_, value)| *value == Some("")) {
@@ -2703,6 +2805,10 @@ impl Gikli {
     /// The fetch runs as a [`LongOperation`] that reports its progress and that the user can
     /// cancel.
     pub fn fetch_rest_of_history(&self, repository: &Repository) -> Result<(), Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::FetchRestOfHistory { remote: None },
+        );
         self.operations.check_free(repository)?;
         let runner = self.runner(&repository.root)?;
         let root = &repository.root;
@@ -2711,6 +2817,7 @@ impl Gikli {
                 folder: root.clone(),
             }
         })?;
+        self.log.describe(|kind| kind.fetching_from(&remote));
         let operation = LongOperation::FetchRestOfHistory {
             repository: repository.clone(),
             remote: remote.clone(),
@@ -2761,6 +2868,7 @@ impl Gikli {
     /// them. The fetch runs as a [`LongOperation`] that reports its progress and that the user can
     /// cancel. A Repository without a remote returns [`Failure::NoRemoteToFetchFrom`].
     pub fn fetch_all(&self, repository: &Repository) -> Result<(), Failure> {
+        let _action = self.log.begin(Some(&repository.root), ActionKind::FetchAll);
         let runner = self.runner(&repository.root)?;
         let operation = LongOperation::FetchAll {
             repository: repository.clone(),
@@ -2787,9 +2895,17 @@ impl Gikli {
     /// branch without an upstream on a remote returns [`Failure::NoUpstream`], and a remote branch
     /// no remote fetches into [`Failure::NoRemoteToFetchFrom`].
     pub fn fetch_branch(&self, repository: &Repository, branch: &RefLabel) -> Result<(), Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::FetchBranch {
+                branch: branch.name.clone(),
+                remote: None,
+            },
+        );
         self.operations.check_free(repository)?;
         let runner = self.runner(&repository.root)?;
         let source = sync::branch_source(&runner, repository, branch)?;
+        self.log.describe(|kind| kind.fetching_from(&source.remote));
         let operation = LongOperation::FetchBranch {
             repository: repository.clone(),
             remote: source.remote.clone(),
@@ -2857,6 +2973,14 @@ impl Gikli {
         target: &PushTarget,
         tags: PushTags,
     ) -> Result<(), Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::Push {
+                branch: None,
+                remote: target.remote.clone(),
+                remote_branch: target.branch.clone(),
+            },
+        );
         let operation = LongOperation::Push {
             repository: repository.clone(),
             remote: target.remote.clone(),
@@ -2892,6 +3016,15 @@ impl Gikli {
         method: UpdateMethod,
         remember: bool,
     ) -> Result<(), Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::UpdateAndPush {
+                branch: None,
+                remote: target.remote.clone(),
+                remote_branch: target.branch.clone(),
+                method,
+            },
+        );
         let operation = LongOperation::Pull {
             repository: repository.clone(),
             remote: target.remote.clone(),
@@ -2917,7 +3050,8 @@ impl Gikli {
         method: UpdateMethod,
     ) -> Result<(), Failure> {
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
-        push::current_branch(&runner, repository)?;
+        let branch = push::current_branch(&runner, repository)?;
+        self.log.describe(|kind| kind.pushing(&branch));
         push::check(
             &runner,
             repository,
@@ -2951,6 +3085,7 @@ impl Gikli {
         let runner = self.runner(&repository.root)?;
         let root = &repository.root;
         let branch = push::current_branch(&runner, repository)?;
+        self.log.describe(|kind| kind.pushing(&branch));
         push::check(
             &runner,
             repository,
@@ -3043,6 +3178,13 @@ impl Gikli {
         source: &PullSource,
         options: PullOptions,
     ) -> Result<Option<OperationInProgress>, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::Pull {
+                remote: source.remote.clone(),
+                remote_branch: source.branch.clone(),
+            },
+        );
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
         let operation = LongOperation::Pull {
             repository: repository.clone(),
@@ -3104,6 +3246,12 @@ impl Gikli {
         repository: &Repository,
         branch: &RefLabel,
     ) -> Result<Option<OperationInProgress>, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::Merge {
+                branch: branch.name.clone(),
+            },
+        );
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
         let claim = self.claim_merge(repository, branch)?;
         let planned = merge::plan(&runner, repository, branch)?;
@@ -3128,6 +3276,12 @@ impl Gikli {
         repository: &Repository,
         branch: &RefLabel,
     ) -> Result<Option<OperationInProgress>, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::Merge {
+                branch: branch.name.clone(),
+            },
+        );
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
         let claim = self.claim_merge(repository, branch)?;
         let planned = merge::plan(&runner, repository, branch)?;
@@ -3244,6 +3398,12 @@ impl Gikli {
         repository: &Repository,
         commits: &[String],
     ) -> Result<Option<OperationInProgress>, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::CherryPick {
+                commits: commits.len(),
+            },
+        );
         let runner = self.runner(&repository.root)?.accepting_prepared_messages();
         let operation = LongOperation::CherryPick {
             repository: repository.clone(),
@@ -3358,6 +3518,12 @@ impl Gikli {
         repository: &Repository,
         commits: &[String],
     ) -> Result<PreparedRevert, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::Revert {
+                commits: commits.len(),
+            },
+        );
         let runner = self.runner(&repository.root)?;
         let operation = LongOperation::Revert {
             repository: repository.clone(),
@@ -3635,6 +3801,13 @@ impl Gikli {
         name: &str,
         url: &str,
     ) -> Result<(), Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::AddRemote {
+                remote: name.to_owned(),
+                url: hide_url_passwords(url.trim()),
+            },
+        );
         let runner = self.runner(&repository.root)?;
         let root = &repository.root;
         let url = url.trim();
@@ -3688,7 +3861,9 @@ impl Gikli {
             // remote stays, and the operation log says why. git before 2.38 takes the name of
             // `remote remove` as it is, so `--` would be the name, and later git takes a name that
             // starts with `-` for an option unless `--` comes first.
-            let removed = runner.run(root, &["remote", "remove", name]);
+            // Such a git says so with 129, which gikli answers with `--` and shows no error for.
+            let option: &[i32] = if name.starts_with('-') { &[129] } else { &[] };
+            let removed = runner.ask(root, &["remote", "remove", name], option);
             if name.starts_with('-') && !removed.is_ok_and(|removed| removed.success) {
                 let _ = runner.run(root, &["remote", "remove", "--", name]);
             }
@@ -3748,6 +3923,14 @@ impl Gikli {
         base: &NewBranchBase,
         check_out: bool,
     ) -> Result<CurrentBranch, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::CreateBranch {
+                name: name.to_owned(),
+                base: base.shown_name(),
+                check_out,
+            },
+        );
         let runner = self.runner(&repository.root)?;
         if check_out {
             let target = CheckoutTarget::NewBranch {
@@ -3772,6 +3955,13 @@ impl Gikli {
         new_name: &str,
         unset_upstream: bool,
     ) -> Result<CurrentBranch, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::RenameBranch {
+                name: name.to_owned(),
+                new_name: new_name.to_owned(),
+            },
+        );
         let runner = self.runner(&repository.root)?;
         rename_branch::rename(&runner, repository, name, new_name, unset_upstream)?;
         sync::current_branch(&runner, repository)
@@ -3790,6 +3980,12 @@ impl Gikli {
         repository: &Repository,
         names: &[String],
     ) -> Result<(), Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::DeleteBranches {
+                branches: names.to_vec(),
+            },
+        );
         let runner = self.runner(&repository.root)?;
         delete_branches::check_deletable(&runner, repository, names)?;
         let head = delete_branches::head_commit(&runner, repository)?;
@@ -3852,6 +4048,9 @@ impl Gikli {
         let target = CheckoutTarget::Branch {
             name: name.to_owned(),
         };
+        let _action = self
+            .log
+            .begin(Some(&repository.root), ActionKind::checking_out(&target));
         let runner = self.runner(&repository.root)?;
         self.check_out(&runner, project, repository, &target)
     }
@@ -3870,6 +4069,9 @@ impl Gikli {
         let target = CheckoutTarget::Tag {
             name: name.to_owned(),
         };
+        let _action = self
+            .log
+            .begin(Some(&repository.root), ActionKind::checking_out(&target));
         let runner = self.runner(&repository.root)?;
         self.check_out(&runner, project, repository, &target)
     }
@@ -3887,6 +4089,9 @@ impl Gikli {
         let target = CheckoutTarget::Revision {
             revision: revision.to_owned(),
         };
+        let _action = self
+            .log
+            .begin(Some(&repository.root), ActionKind::checking_out(&target));
         let runner = self.runner(&repository.root)?;
         self.check_out(&runner, project, repository, &target)
     }
@@ -3917,6 +4122,9 @@ impl Gikli {
             name: name.to_owned(),
             local_commits,
         };
+        let _action = self
+            .log
+            .begin(Some(&repository.root), ActionKind::checking_out(&target));
         let runner = self.runner(&repository.root)?;
         self.check_out(&runner, project, repository, &target)
     }
@@ -3941,6 +4149,9 @@ impl Gikli {
         target: &CheckoutTarget,
         over: &OverLocalChanges,
     ) -> Result<CurrentBranch, Failure> {
+        let _action = self
+            .log
+            .begin(Some(&repository.root), ActionKind::checking_out(target));
         let runner = self.runner(&repository.root)?;
         let _claim = self.claim_checkout(repository, target)?;
         let planned = checkout::plan(&runner, repository, target)?;
@@ -4327,6 +4538,10 @@ impl Gikli {
         paths: &[String],
         side: ConflictSide,
     ) -> Result<Vec<ConflictedFile>, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::ResolveConflicts { files: paths.len() },
+        );
         let runner = self.runner(&repository.root)?;
         let _claim = self.claim_resolving(repository)?;
         let commands = conflicts::taking_side(&runner, repository, paths, side)?;
@@ -4344,6 +4559,10 @@ impl Gikli {
         repository: &Repository,
         paths: &[String],
     ) -> Result<Vec<ConflictedFile>, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::ResolveConflicts { files: paths.len() },
+        );
         let runner = self.runner(&repository.root)?;
         let _claim = self.claim_resolving(repository)?;
         let command = conflicts::marking_resolved(&runner, repository, paths)?;
@@ -4416,6 +4635,13 @@ impl Gikli {
         repository: &Repository,
         action: OperationAction,
     ) -> Result<Option<OperationInProgress>, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::TakeOperationAction {
+                operation: None,
+                action,
+            },
+        );
         let claim = self.claim_operation_action(repository, action)?;
         self.run_operation_action_going_on(repository, action)?;
         self.read_operation_in_progress(project, repository, Some(&claim))
@@ -4431,6 +4657,7 @@ impl Gikli {
         self.operations.check_free(repository)?;
         let runner = self.runner(&repository.root)?;
         let kind = in_progress::kind(&runner, repository)?.ok_or(Failure::NoOperationInProgress)?;
+        self.log.describe(|described| described.taking_on(kind));
         let operation = LongOperation::TakeOperationAction {
             repository: repository.clone(),
             operation: kind,
@@ -4738,6 +4965,13 @@ impl Gikli {
         revision_path: &str,
         path: &str,
     ) -> Result<(), Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::GetFileVersion {
+                path: hide_url_passwords(path),
+                revision: revision.to_owned(),
+            },
+        );
         file_history::get_version(
             &self.runner(&repository.root)?,
             repository,
@@ -4768,6 +5002,12 @@ impl Gikli {
         repository: &Repository,
         options: &StashOptions,
     ) -> Result<Stashes, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::Stash {
+                message: hide_url_passwords(&options.message),
+            },
+        );
         let runner = self.runner(&repository.root)?;
         stash::push(&runner, repository, options)?;
         stash::list(&runner, repository)
@@ -4781,6 +5021,12 @@ impl Gikli {
     /// Drops the stash whose commit is `hash` from `repository`, wherever it is in the list now,
     /// once the user confirmed it. Returns the stashes after that.
     pub fn drop_stash(&self, repository: &Repository, hash: &str) -> Result<Stashes, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::DropStash {
+                stash: hash.to_owned(),
+            },
+        );
         let runner = self.runner(&repository.root)?;
         stash::drop(&runner, repository, hash)?;
         stash::list(&runner, repository)
@@ -4794,6 +5040,12 @@ impl Gikli {
         repository: &Repository,
         seen: &[String],
     ) -> Result<Stashes, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::ClearStashes {
+                stashes: seen.len(),
+            },
+        );
         let runner = self.runner(&repository.root)?;
         stash::clear(&runner, repository, seen)?;
         stash::list(&runner, repository)
@@ -4824,6 +5076,13 @@ impl Gikli {
         hash: &str,
         options: UnstashOptions,
     ) -> Result<Unstashed, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::ApplyStash {
+                stash: hash.to_owned(),
+                pop: options.pop,
+            },
+        );
         let runner = self.runner(&repository.root)?;
         let _claim = self.claim_applying_stash(repository)?;
         let mut args = vec!["stash", "apply", "--quiet"];
@@ -4847,6 +5106,13 @@ impl Gikli {
         hash: &str,
         name: &str,
     ) -> Result<Unstashed, Failure> {
+        let _action = self.log.begin(
+            Some(&repository.root),
+            ActionKind::StashBranch {
+                stash: hash.to_owned(),
+                branch: name.to_owned(),
+            },
+        );
         let runner = self.runner(&repository.root)?;
         let _claim = self.claim_applying_stash(repository)?;
         new_branch::check_name(&runner, repository, name)?;
@@ -5213,7 +5479,8 @@ impl Gikli {
     fn check_wsl_git(&self, share: &WslShare) -> GitCheck {
         lock(&self.wsl_git)
             .entry(share.clone())
-            .or_insert_with(|| git::check_wsl(share, &self.host, &self.log))
+            // As in [`Self::check_git`], no action's business.
+            .or_insert_with(|| outside_any_action(|| git::check_wsl(share, &self.host, &self.log)))
             .clone()
     }
 }

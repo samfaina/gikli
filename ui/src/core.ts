@@ -552,6 +552,58 @@ export type Failure =
   /** Another action holds the Repository, so this one did not start: a Repository runs one long operation at a time. */
   | { kind: "operationRunning"; operation: LongOperation };
 
+/** One thing the user asked for, whatever git it ran, as the operation log says it on each of its commands. */
+export type LoggedAction = {
+  /** Grows with each action. */
+  id: number;
+  /** The folder of its Repository, when it has one. */
+  folder: string | null;
+  /** Whether it is done, however it ended. */
+  ended: boolean;
+} & ActionKind;
+
+/** What an action is, and what it is about, in parts. A part that gikli only knows once git told it is null until then. */
+export type ActionKind =
+  | { kind: "clone"; url: string }
+  | { kind: "createRepository" }
+  | { kind: "setCommitIdentity"; everywhere: boolean }
+  | { kind: "commit"; subject: string; amend: boolean }
+  | { kind: "undoCommit"; commit: string }
+  | { kind: "addFiles"; files: number }
+  | { kind: "stageAll" }
+  | { kind: "stageTracked" }
+  | { kind: "unstageFiles"; files: number }
+  | { kind: "rollbackFiles"; files: number }
+  | { kind: "getFileVersion"; path: string; revision: string }
+  | { kind: "fetchAll" }
+  | { kind: "fetchBranch"; branch: string; remote: string | null }
+  | { kind: "fetchRestOfHistory"; remote: string | null }
+  | { kind: "addRemote"; remote: string; url: string }
+  | { kind: "push"; branch: string | null; remote: string; remoteBranch: string }
+  | { kind: "updateAndPush"; branch: string | null; remote: string; remoteBranch: string; method: UpdateMethod }
+  | { kind: "pull"; remote: string; remoteBranch: string }
+  | { kind: "deleteRemoteBranch"; remote: string; branch: string }
+  | { kind: "createBranch"; name: string; base: string; checkOut: boolean }
+  | { kind: "renameBranch"; name: string; newName: string }
+  | { kind: "deleteBranches"; branches: string[] }
+  | { kind: "restoreBranches"; branches: string[] }
+  | { kind: "restoreBackup"; branch: string | null; rewrite: Rewrite }
+  | { kind: "checkOut"; target: string }
+  | { kind: "merge"; branch: string }
+  | { kind: "cherryPick"; commits: number }
+  | { kind: "revert"; commits: number }
+  | { kind: "takeOperationAction"; operation: OperationKind | null; action: OperationAction }
+  | { kind: "resolveConflicts"; files: number }
+  | { kind: "stash"; message: string }
+  | { kind: "dropStash"; stash: string }
+  | { kind: "clearStashes"; stashes: number }
+  | { kind: "applyStash"; stash: string; pop: boolean }
+  | { kind: "stashBranch"; stash: string; branch: string }
+  | { kind: "trustFolder"; trusted: string }
+  | { kind: "removeIndexLock" }
+  | { kind: "removeShallowLock" }
+  | { kind: "testGit"; path: string };
+
 /** One git command gikli ran, with its raw output. A password in a URL shows as `***`. */
 export interface OperationLogEntry {
   /** Grows with each command: an entry read with {@link operationLog} may arrive again as an event. */
@@ -568,6 +620,16 @@ export interface OperationLogEntry {
   error: string | null;
   /** Whether the user cancelled this run, which ended it. */
   cancelled: boolean;
+  /** When gikli started git, in milliseconds since the Unix epoch. */
+  startedAt: number;
+  /** How long git ran, in milliseconds. null when it could not start. */
+  duration: number | null;
+  /** Whether the command only reads. One gikli does not know to be a read counts as one that changes something. */
+  readOnly: boolean;
+  /** Whether git could not start, or ended with an exit code gikli did not expect without being cancelled. */
+  failed: boolean;
+  /** The action that ran it, or null for a read of a view and for gikli's own upkeep. */
+  action: LoggedAction | null;
 }
 
 /** What a notification says. */
@@ -740,6 +802,8 @@ export type CoreEvent =
   | { event: "promptClosed"; payload: { id: number } }
   /** Drop the entries whose id is below `before`. */
   | { event: "operationLogCleared"; payload: { before: number } }
+  /** An action of commands in the operation log ended, or gikli knows more of it: this is it now, with the same id. */
+  | { event: "operationLogActionChanged"; payload: LoggedAction }
   | { event: "notificationRaised"; payload: Notification }
   /** A notification still raised changed, as after an action that cannot be taken again: this is it now, with the same id. */
   | { event: "notificationChanged"; payload: Notification }

@@ -187,16 +187,16 @@ fn recent(
         "HEAD",
         "--",
     ];
-    let read = runner
-        .run(&repository.root, &args)
-        .map_err(git_failed_to_start)?;
     let current_name = match current {
         CurrentBranch::Branch { name, .. } => Some(name.as_str()),
         CurrentBranch::Detached { .. } => None,
     };
+    // git cannot walk the reflog of a HEAD on a branch with no commit yet.
+    let unborn = current_name.is_some_and(|name| !upstreams.contains_key(name));
+    let read = runner
+        .ask(&repository.root, &args, if unborn { &[128] } else { &[] })
+        .map_err(git_failed_to_start)?;
     if !read.success {
-        // git cannot walk the reflog of a HEAD on a branch with no commit yet.
-        let unborn = current_name.is_some_and(|name| !upstreams.contains_key(name));
         if unborn {
             return Ok(Vec::new());
         }

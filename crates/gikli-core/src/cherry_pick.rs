@@ -34,9 +34,10 @@ pub(crate) fn on_current_branch(
     commit: &str,
 ) -> Result<bool, Failure> {
     let reached = runner
-        .run(
+        .ask(
             &repository.root,
             &["merge-base", "--is-ancestor", commit, "HEAD"],
+            &[1],
         )
         .map_err(git_failed_to_start)?;
     Ok(reached.success)

@@ -4,13 +4,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { OperationLogEntry } from "./core.ts";
+import type { LoggedAction, OperationLogEntry } from "./core.ts";
 import { createLogEntries as createEntries } from "./operation-log-entries.ts";
 import { belongsToProject, type FilterProject } from "./operation-log-filter.ts";
 
 const createLogEntries = (limit: number) => createEntries(limit, belongsToProject);
 
-const entry = (id: number, folder: string): OperationLogEntry => ({
+const entry = (id: number, folder: string, said: Partial<OperationLogEntry> = {}): OperationLogEntry => ({
   id,
   folder,
   args: ["status"],
@@ -19,7 +19,20 @@ const entry = (id: number, folder: string): OperationLogEntry => ({
   stderr: "",
   error: null,
   cancelled: false,
+  startedAt: 0,
+  duration: 1,
+  readOnly: false,
+  failed: false,
+  action: null,
+  ...said,
 });
+
+const read = (id: number): OperationLogEntry => entry(id, "C:\\work\\acme", { readOnly: true });
+const change = (id: number): OperationLogEntry => entry(id, "C:\\work\\acme");
+const failedRead = (id: number): OperationLogEntry => entry(id, "C:\\work\\acme", { readOnly: true, failed: true });
+const appendAll = (log: ReturnType<typeof createLogEntries>, ...entries: OperationLogEntry[]): void => {
+  entries.forEach((each) => log.append(each));
+};
 
 const IGNORED = { added: false };
 const acme: FilterProject = { folder: "C:\\work\\acme", roots: ["C:\\work\\acme"] };
@@ -71,13 +84,13 @@ describe("what an entry that arrives does", () => {
   it("is shown when it belongs to the Project chosen, with nothing dropped", () => {
     const log = createLogEntries(1000);
     log.filterBy(acme);
-    assert.deepEqual(log.append(entry(1, "C:\\work\\acme")), { added: true, shown: true, droppedShown: false });
+    assert.deepEqual(log.append(entry(1, "C:\\work\\acme")), { added: true, shown: true, dropped: null });
   });
 
   it("stays hidden when it belongs to another Project, and is kept for when the filter changes", () => {
     const log = createLogEntries(1000);
     log.filterBy(acme);
-    assert.deepEqual(log.append(entry(1, "C:\\work\\docs")), { added: true, shown: false, droppedShown: false });
+    assert.deepEqual(log.append(entry(1, "C:\\work\\docs")), { added: true, shown: false, dropped: null });
     assert.deepEqual(ids(log.visible()), []);
     log.filterBy(docs);
     assert.deepEqual(ids(log.visible()), [1]);
@@ -90,7 +103,7 @@ describe("what an entry that arrives does", () => {
     assert.deepEqual(log.append(entry(4, "C:\\work\\acme")), IGNORED);
     log.clear(10);
     assert.deepEqual(log.append(entry(9, "C:\\work\\acme")), IGNORED);
-    assert.deepEqual(log.append(entry(10, "C:\\work\\acme")), { added: true, shown: true, droppedShown: false });
+    assert.deepEqual(log.append(entry(10, "C:\\work\\acme")), { added: true, shown: true, dropped: null });
   });
 
   it("is ignored by the id of an entry the filter hides: the bookkeeping is of the whole log", () => {
@@ -102,7 +115,7 @@ describe("what an entry that arrives does", () => {
   });
 });
 
-describe("the limit of the whole log", () => {
+describe("the limits of the whole log", () => {
   it("keeps the last entries of the whole log, whatever the filter shows", () => {
     const log = createLogEntries(3);
     log.filterBy(acme);
@@ -110,7 +123,7 @@ describe("the limit of the whole log", () => {
     log.append(entry(2, "C:\\work\\docs"));
     log.append(entry(3, "C:\\work\\docs"));
     // Entry 1 goes with the limit: it was shown, so the view drops it, though the new entry stays hidden.
-    assert.deepEqual(log.append(entry(4, "C:\\work\\docs")), { added: true, shown: false, droppedShown: true });
+    assert.deepEqual(log.append(entry(4, "C:\\work\\docs")), { added: true, shown: false, dropped: 0 });
     assert.deepEqual(ids(log.visible()), []);
     log.filterBy(null);
     assert.deepEqual(ids(log.visible()), [2, 3, 4]);
@@ -121,7 +134,7 @@ describe("the limit of the whole log", () => {
     log.filterBy(acme);
     log.append(entry(1, "C:\\work\\acme"));
     log.append(entry(2, "C:\\work\\acme"));
-    assert.deepEqual(log.append(entry(3, "C:\\work\\acme")), { added: true, shown: true, droppedShown: true });
+    assert.deepEqual(log.append(entry(3, "C:\\work\\acme")), { added: true, shown: true, dropped: 0 });
     assert.deepEqual(ids(log.visible()), [2, 3]);
   });
 
@@ -130,7 +143,75 @@ describe("the limit of the whole log", () => {
     log.filterBy(acme);
     log.append(entry(1, "C:\\work\\docs"));
     log.append(entry(2, "C:\\work\\acme"));
-    assert.deepEqual(log.append(entry(3, "C:\\work\\acme")), { added: true, shown: true, droppedShown: false });
+    assert.deepEqual(log.append(entry(3, "C:\\work\\acme")), { added: true, shown: true, dropped: null });
+  });
+});
+
+describe("the limit of reads and the one of the other commands", () => {
+  it("drop each the oldest of its own kind", () => {
+    const log = createLogEntries(2);
+    appendAll(log, change(1), read(2), read(3), read(4));
+    assert.deepEqual(ids(log.visible()), [1, 3, 4]);
+    appendAll(log, change(5), change(6));
+    assert.deepEqual(ids(log.visible()), [3, 4, 5, 6]);
+  });
+
+  it("count a read that failed with the other commands", () => {
+    const log = createLogEntries(2);
+    appendAll(log, failedRead(1), read(2), read(3), read(4));
+    assert.deepEqual(ids(log.visible()), [1, 3, 4]);
+    appendAll(log, change(5), change(6));
+    assert.deepEqual(ids(log.visible()), [3, 4, 5, 6]);
+  });
+
+  it("say where, among the entries that show, the one dropped was", () => {
+    const log = createLogEntries(2);
+    log.filterBy(acme);
+    appendAll(log, change(1), entry(2, "C:\\work\\docs"), read(3), read(4));
+    assert.deepEqual(log.append(read(5)), { added: true, shown: true, dropped: 1 });
+    assert.deepEqual(ids(log.visible()), [1, 4, 5]);
+  });
+
+  it("hold when a read of the log arrives after entries that dropped some of it", () => {
+    const log = createLogEntries(2);
+    appendAll(log, read(5), read(6), read(7));
+    assert.equal(log.merge([change(1), read(2), change(3), change(4), read(5)]), true);
+    assert.deepEqual(ids(log.visible()), [3, 4, 6, 7]);
+    assert.equal(log.merge([read(2), change(3)]), false);
+  });
+
+  it("start again with a clear, also for a read of the log taken before it", () => {
+    const log = createLogEntries(2);
+    appendAll(log, change(1), read(2), read(3));
+    log.clear(4);
+    appendAll(log, read(4));
+    assert.equal(log.merge([change(1), read(2), read(3)]), false);
+    assert.deepEqual(ids(log.visible()), [4]);
+    appendAll(log, read(5), change(6), change(7), read(8));
+    assert.deepEqual(ids(log.visible()), [5, 6, 7, 8]);
+  });
+});
+
+describe("an action that changes", () => {
+  const running: LoggedAction = { id: 1, folder: "C:\\work\\acme", ended: false, kind: "push", branch: null, remote: "origin", remoteBranch: "main" };
+  const done: LoggedAction = { ...running, branch: "main", ended: true };
+  const of = (id: number, action: LoggedAction): OperationLogEntry => entry(id, "C:\\work\\acme", { action });
+  const actions = (entries: OperationLogEntry[]): (LoggedAction | null)[] => entries.map(({ action }) => action);
+
+  it("is as it is now on every command of it, and on no other", () => {
+    const log = createLogEntries(1000);
+    const other: LoggedAction = { id: 2, folder: null, ended: false, kind: "testGit", path: "git" };
+    appendAll(log, of(1, running), of(2, other), of(3, running), change(4));
+    log.changeAction(done);
+    assert.deepEqual(actions(log.visible()), [done, other, done, null]);
+  });
+
+  it("is as it is now on the commands a late read of the log brings", () => {
+    const log = createLogEntries(1000);
+    appendAll(log, of(5, running));
+    log.changeAction(done);
+    log.merge([of(3, running), of(4, running)]);
+    assert.deepEqual(actions(log.visible()), [done, done, done]);
   });
 });
 

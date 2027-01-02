@@ -238,7 +238,7 @@ pub(crate) fn is_reference_name(
     reference: &str,
 ) -> Result<bool, Failure> {
     Ok(runner
-        .run(&repository.root, &["check-ref-format", reference])
+        .ask(&repository.root, &["check-ref-format", reference], &[1])
         .map_err(git_failed_to_start)?
         .success)
 }

@@ -464,7 +464,11 @@ pub(crate) fn untracked_in_the_way(
 /// git sets where the file system ignores it.
 fn ignores_case(runner: &GitRunner, repository: &Repository) -> Result<bool, Failure> {
     let config = runner
-        .run(&repository.root, &["config", "--bool", "core.ignorecase"])
+        .ask(
+            &repository.root,
+            &["config", "--bool", "core.ignorecase"],
+            &[1],
+        )
         .map_err(git_failed_to_start)?;
     Ok(config.success && config.stdout_text().trim() == "true")
 }
